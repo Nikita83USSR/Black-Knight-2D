@@ -1,139 +1,34 @@
 /**
- * Knight RPG - Main Entry Point
- * Version: 2.0 (Tile-based & Camera System)
+ * Black Knight 2D
+ * Canvas runtime with deterministic, verified procedural dungeons.
  */
 
-const canvas = document.getElementById('gameCanvas');
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
 const TILE_SIZE = 40;
-const GRID_WIDTH = Math.ceil(window.innerWidth / TILE_SIZE);
-const GRID_HEIGHT = Math.ceil(window.innerHeight / TILE_SIZE);
-const ctx = canvas.getContext('2d');
 
-// UI Elements
-const hpFill = document.getElementById('hp-fill');
-const goldDisplay = document.getElementById('gold-count');
-const menuScreen = document.getElementById('menu-screen');
-const startBtn = document.getElementById('start-btn');
+// The dungeon is deliberately larger than the initial viewport.
+const GRID_WIDTH = Math.max(96, Math.ceil(window.innerWidth / TILE_SIZE) * 3);
+const GRID_HEIGHT = Math.max(54, Math.ceil(window.innerHeight / TILE_SIZE) * 3);
+
+if (typeof DungeonGenerator === "undefined") {
+    throw new Error("DungeonGenerator is missing. Load dungeon-generator.js before main.js.");
+}
 
 ctx.imageSmoothingEnabled = false;
 
-/**
- * DungeonGenerator - BSP based generation
- */
-class DungeonGenerator {
-    constructor(gridWidth, gridHeight, minRoomSize, maxRoomSize) {
-        this.gridWidth = gridWidth;
-        this.gridHeight = gridHeight;
-        this.minRoomSize = minRoomSize;
-        this.maxRoomSize = maxRoomSize;
-        this.grid = [];
-        this.rooms = [];
-    }
+const hpFill = document.getElementById("hp-fill");
+const goldDisplay = document.getElementById("gold-count");
+const menuScreen = document.getElementById("menu-screen");
+const startBtn = document.getElementById("start-btn");
 
-    generate() {
-        // 1. Init Grid (0: wall, 1: floor)
-        this.grid = Array(this.gridHeight).fill().map(() => Array(this.gridWidth).fill(0));
-        this.rooms = [];
-
-        const rects = this.splitArea(0, 0, this.gridWidth, this.gridHeight, 4);
-
-        for (const rect of rects) {
-            if (rect.w < this.minRoomSize * 2 || rect.h < this.minRoomSize * 2) continue;
-
-            const w = Math.floor(Math.random() * (rect.w - this.minRoomSize)) + this.minRoomSize;
-            const h = Math.floor(Math.random() * (rect.h - this.minRoomSize)) + this.minRoomSize;
-            if (w < this.minRoomSize || h < this.minRoomSize) continue;
-
-            const x = rect.x + Math.floor((rect.w - w) / 2);
-            const y = rect.y + Math.floor((rect.h - h) / 2);
-
-            this.rooms.push({ x, y, w, h });
-
-            for (let ry = y; ry < y + h; ry++) {
-                for (let rx = x; rx < x + w; rx++) {
-                    if (rx >= 0 && rx < this.gridWidth && ry >= 0 && ry < this.gridHeight) {
-                        this.grid[ry][rx] = 1; // Floor
-                    }
-                }
-            }
-        }
-
-        // Ensure at least one room exists for safety
-        if (this.rooms.length === 0) {
-             const w = Math.min(this.gridWidth - 2, this.maxRoomSize);
-             const h = Math.min(this.gridHeight - 2, this.minRoomSize + 5);
-             this.rooms.push({ x: 1, y: 1, w, h });
-             for (let ry = 1; ry < 1+h; ry++) {
-                 for (let rx = 1; rx < 1+w; rx++) {
-                     if(ry < this.gridHeight && rx < this.gridWidth) this.grid[ry][rx] = 1;
-                 }
-             }
-        }
-
-        // 4. Connect rooms with corridors (Guaranteed path via sequential L-shape)
-        for (let i = 0; i < this.rooms.length - 1; i++) {
-            this.carveCorridor(this.rooms[i], this.rooms[i+1]);
-        }
-
-        const startRoom = this.rooms[0];
-        const portalRoom = this.rooms[this.rooms.length - 1];
-        const portalPos = {
-            x: (portalRoom.x + Math.floor(portalRoom.w / 2)) * TILE_SIZE,
-            y: (portalRoom.y + Math.floor(portalRoom.h / 2)) * TILE_SIZE
-        };
-
-        return {
-            grid: this.grid,
-            portal: portalPos,
-            startRoom: startRoom
-        };
-    }
-
-    splitArea(x, y, w, h, depth) {
-        const rects = [];
-        if (depth <= 0 || w < this.minRoomSize * 3 || h < this.minRoomSize * 3) {
-            rects.push({ x, y, w, h });
-            return rects;
-        }
-
-        const splitHorizontal = Math.random() > 0.5;
-        if (splitHorizontal) {
-            const splitH = Math.floor(Math.random() * (h - this.minRoomSize * 3)) + this.minRoomSize;
-            rects.push(...this.splitArea(x, y, w, splitH, depth - 1));
-            rects.push(...this.splitArea(x, y + splitH, w, h - splitH, depth - 1));
-        } else {
-            const splitW = Math.floor(Math.random() * (w - this.minRoomSize * 3)) + this.minRoomSize;
-            rects.push(...this.splitArea(x, y, splitW, h, depth - 1));
-            rects.push(...this.splitArea(x + splitW, y, w - splitW, h, depth - 1));
-        }
-        return rects;
-    }
-
-    carveCorridor(roomA, roomB) {
-        let x = Math.floor(roomA.x + roomA.w / 2);
-        let y = Math.floor(roomA.y + roomA.h / 2);
-        const targetX = Math.floor(roomB.x + roomB.w / 2);
-        const targetY = Math.floor(roomB.y + roomB.h / 2);
-
-        while (x !== targetX) {
-            this.grid[y][x] = 1;
-            if (targetX > x) x++; else if (targetX < x) x--;
-        }
-        while (y !== targetY) {
-            this.grid[y][x] = 1;
-            if (targetY > y) y++; else if (targetY < y) y--;
-        }
-    }
-}
-
-// Game State
 const gameState = {
     running: false,
     gold: 0,
     lastTime: 0,
     player: {
-        x: 200,
-        y: 200,
+        x: 0,
+        y: 0,
         width: 48,
         height: 48,
         vx: 0,
@@ -141,8 +36,8 @@ const gameState = {
         moveSpeed: 300,
         hp: 100,
         maxHp: 100,
-        color: '#ffffff',
-        currentAnimation: 'idle',
+        color: "#ffffff",
+        currentAnimation: "idle",
         currentFrame: 0,
         animTime: 0,
         isAttacking: false,
@@ -150,243 +45,374 @@ const gameState = {
         facing: 1,
         animations: {
             idle: { frames: [], length: 4, speed: 200 },
-            walk: { frames: [], length: 4, speed: 60 },
-            attack: { frames: [], length: 4, speed: 80 },
-            shield: { frames: [], length: 4, speed: 200 }
+            walk: { frames: [], length: 4, speed: 90 },
+            attack: { frames: [], length: 5, speed: 80 },
+            shield: { frames: [], length: 4, speed: 160 }
         }
     },
-    keys: {},
-    grid: [], // Using grid for collision instead of walls
+    keys: Object.create(null),
+    grid: [],
+    rooms: [],
+    dungeonSeed: 0,
     portal: null,
     startRoom: null,
     camera: { x: 0, y: 0 }
 };
 
-// Initialize Dungeon (in tiles)
-const dungeon = new DungeonGenerator(Math.floor(window.innerWidth / TILE_SIZE), Math.floor(window.innerHeight / TILE_SIZE), 6, 12);
-const dungeonData = dungeon.generate();
+const dungeonData = new DungeonGenerator(
+    GRID_WIDTH,
+    GRID_HEIGHT,
+    8,
+    14,
+    {
+        tileSize: TILE_SIZE,
+        playerWidth: gameState.player.width,
+        playerHeight: gameState.player.height
+    }
+).generate();
+
 gameState.grid = dungeonData.grid;
+gameState.rooms = dungeonData.rooms;
 gameState.portal = dungeonData.portal;
 gameState.startRoom = dungeonData.startRoom;
+gameState.dungeonSeed = dungeonData.seed;
+gameState.player.x = dungeonData.spawn.x;
+gameState.player.y = dungeonData.spawn.y;
 
-// Spawn player in the center of the first room (guaranteed)
-if (gameState.startRoom) {
-    const sr = gameState.startRoom;
-    gameState.player.x = sr.x * TILE_SIZE + sr.w * TILE_SIZE / 2 - gameState.player.width / 2;
-    gameState.player.y = sr.y * TILE_SIZE + sr.h * TILE_SIZE / 2 - gameState.player.height / 2;
+const startupValidation = DungeonGenerator.validatePlayerRoute(
+    dungeonData,
+    gameState.player.width,
+    gameState.player.height,
+    TILE_SIZE
+);
+if (!startupValidation.reachable) {
+    console.error("Generated dungeon failed player-clearance validation.", {
+        seed: dungeonData.seed,
+        stats: dungeonData.stats
+    });
+} else {
+    console.info("Dungeon generated and validated.", {
+        seed: dungeonData.seed,
+        ...dungeonData.stats
+    });
 }
 
-// Sprite Manager
+function updateCamera() {
+    const p = gameState.player;
+    const worldWidth = GRID_WIDTH * TILE_SIZE;
+    const worldHeight = GRID_HEIGHT * TILE_SIZE;
+    const targetX = canvas.width / 2 - (p.x + p.width / 2);
+    const targetY = canvas.height / 2 - (p.y + p.height / 2);
+    const minX = Math.min(0, canvas.width - worldWidth);
+    const minY = Math.min(0, canvas.height - worldHeight);
+
+    gameState.camera.x = Math.max(minX, Math.min(0, targetX));
+    gameState.camera.y = Math.max(minY, Math.min(0, targetY));
+}
+
+function resize() {
+    canvas.width = Math.max(1, window.innerWidth);
+    canvas.height = Math.max(1, window.innerHeight);
+    ctx.imageSmoothingEnabled = false;
+    updateCamera();
+}
+window.addEventListener("resize", resize);
+resize();
+
 const SpriteManager = {
     sheet: new Image(),
-    sheet_url: 'assets/knight.png',
+    sheet_url: "assets/knight.png",
+    failed: false,
+
     init() {
+        this.sheet.onload = () => {
+            this.failed = false;
+            this.loadAnimations();
+        };
+        this.sheet.onerror = () => {
+            this.failed = true;
+            console.error("Unable to load player sprite sheet:", this.sheet_url);
+        };
         this.sheet.src = this.sheet_url;
-        this.sheet.onload = () => this.loadAnimations();
     },
+
     loadAnimations() {
-        const fW = 64, fH = 64;
-        gameState.player.animations.idle.frames = [{x:0,y:0,w:fW,h:fH},{x:64,y:0,w:fW,h:fH},{x:128,y:0,w:fW,h:fH},{x:192,y:0,w:fW,h:fH}];
-        gameState.player.animations.idle.length = 4;
+        const fW = 64;
+        const fH = 64;
+        const animations = gameState.player.animations;
 
-        gameState.player.animations.walk.frames = [{x:0,y:64,w:fW,h:fH},{x:64,y:64,w:fW,h:fH},{x:128,y:64,w:fW,h:fH},{x:192,y:64,w:fW,h:fH}];
-        gameState.player.animations.walk.length = 4;
-
-        gameState.player.animations.attack.frames = [{x:0,y:128,w:fW,h:fH},{x:64,y:128,w:fW,h:fH},{x:128,y:128,w:fW,h:fH},{x:192,y:128,w:fW,h:fH},{x:256,y:128,w:fW,h:fH}];
-        gameState.player.animations.attack.length = 4;
-
-        gameState.player.animations.shield.frames = [{x:0,y:192,w:fW,h:fH},{x:64,y:192,w:fW,h:fH},{x:128,y:192,w:fW,h:fH},{x:192,y:192,w:fW,h:fH}];
-        gameState.player.animations.shield.length = 4;
+        animations.idle.frames = [
+            { x: 0, y: 0, w: fW, h: fH },
+            { x: 64, y: 0, w: fW, h: fH },
+            { x: 128, y: 0, w: fW, h: fH },
+            { x: 192, y: 0, w: fW, h: fH }
+        ];
+        animations.walk.frames = [
+            { x: 0, y: 64, w: fW, h: fH },
+            { x: 64, y: 64, w: fW, h: fH },
+            { x: 128, y: 64, w: fW, h: fH },
+            { x: 192, y: 64, w: fW, h: fH }
+        ];
+        animations.attack.frames = [
+            { x: 0, y: 128, w: fW, h: fH },
+            { x: 64, y: 128, w: fW, h: fH },
+            { x: 128, y: 128, w: fW, h: fH },
+            { x: 192, y: 128, w: fW, h: fH },
+            { x: 256, y: 128, w: fW, h: fH }
+        ];
+        animations.shield.frames = [
+            { x: 0, y: 192, w: fW, h: fH },
+            { x: 64, y: 192, w: fW, h: fH },
+            { x: 128, y: 192, w: fW, h: fH },
+            { x: 192, y: 192, w: fW, h: fH }
+        ];
     },
+
     draw(player, x, y) {
-        if (!this.sheet.complete) {
+        const drawX = Math.floor(x);
+        const drawY = Math.floor(y);
+
+        if (!this.sheet.complete || this.sheet.naturalWidth === 0 || this.failed) {
             ctx.fillStyle = player.color;
-            ctx.fillRect(x, y, player.width, player.height);
+            ctx.fillRect(drawX, drawY, player.width, player.height);
             return;
         }
-        const anim = player.animations[player.currentAnimation];
-        if (anim && anim.frames.length > 0) {
-            const frame = anim.frames[player.currentFrame];
-            ctx.save();
-            const drawX = Math.floor(x);
-            const drawY = Math.floor(y) + 2;
 
-            if (player.facing === -1) {
-                ctx.translate(drawX + player.width, drawY);
-                ctx.scale(-1, 1);
-                ctx.drawImage(this.sheet, frame.x, frame.y + 2, frame.w, frame.h - 4, 0, 0, player.width, player.height - 2);
-            } else {
-                ctx.drawImage(this.sheet, frame.x, frame.y + 2, frame.w, frame.h - 4, drawX, drawY, player.width, player.height - 2);
-            }
-            ctx.restore();
-        } else {
-            ctx.fillStyle = '#444';
+        const anim = player.animations[player.currentAnimation];
+        if (!anim || !anim.frames || anim.frames.length === 0) {
+            ctx.fillStyle = "#aeb5c0";
             ctx.fillRect(drawX, drawY, player.width, player.height);
+            return;
         }
-    },
+
+        const frameIndex = Math.max(0, Math.min(player.currentFrame, anim.frames.length - 1));
+        const frame = anim.frames[frameIndex];
+        ctx.save();
+        if (player.facing === -1) {
+            ctx.translate(drawX + player.width, drawY);
+            ctx.scale(-1, 1);
+            ctx.drawImage(
+                this.sheet,
+                frame.x, frame.y + 2, frame.w, frame.h - 4,
+                0, 0, player.width, player.height - 2
+            );
+        } else {
+            ctx.drawImage(
+                this.sheet,
+                frame.x, frame.y + 2, frame.w, frame.h - 4,
+                drawX, drawY + 2, player.width, player.height - 2
+            );
+        }
+        ctx.restore();
+    }
 };
 SpriteManager.init();
 
-// Resize Handler
-function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-}
-window.addEventListener('resize', resize);
-resize();
+window.addEventListener("keydown", (event) => {
+    const key = event.code;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
+        event.preventDefault();
+    }
+    gameState.keys[key] = true;
 
-// Input Handlers
-window.addEventListener('keydown', (e) => {
-    gameState.keys[e.code] = true;
-    if (e.code === 'Space' && !gameState.player.isAttacking) {
+    if (key === "Space" && gameState.running && !gameState.player.isAttacking && !gameState.player.isShielding) {
         gameState.player.isAttacking = true;
-        gameState.player.currentAnimation = 'attack';
+        gameState.player.currentAnimation = "attack";
+        gameState.player.currentFrame = 0;
+        gameState.player.animTime = 0;
+    }
+
+    if (key === "KeyE" && gameState.running && !gameState.player.isAttacking) {
+        gameState.player.isShielding = true;
+        gameState.player.currentAnimation = "shield";
         gameState.player.currentFrame = 0;
         gameState.player.animTime = 0;
     }
 });
-window.addEventListener('keyup', (e) => {
-    gameState.keys[e.code] = false;
-    if (e.code === 'KeyE') {
+
+window.addEventListener("keyup", (event) => {
+    gameState.keys[event.code] = false;
+    if (event.code === "KeyE") {
         gameState.player.isShielding = false;
-        gameState.player.currentAnimation = 'idle';
+        if (!gameState.player.isAttacking) {
+            gameState.player.currentAnimation = "idle";
+            gameState.player.currentFrame = 0;
+        }
     }
 });
 
-startBtn.addEventListener('click', () => {
-    menuScreen.classList.add('hidden');
+startBtn.addEventListener("click", () => {
+    menuScreen.classList.add("hidden");
     gameState.running = true;
+    gameState.lastTime = performance.now();
+    updateCamera();
 });
 
-// Update logic
+function isPlayerPositionWalkable(x, y) {
+    return DungeonGenerator.isAabbWalkable(
+        gameState.grid,
+        x,
+        y,
+        gameState.player.width,
+        gameState.player.height,
+        TILE_SIZE
+    );
+}
+
+function movePlayerAxis(axis, distance) {
+    if (!distance) return;
+    const p = gameState.player;
+    const direction = Math.sign(distance);
+    let remaining = Math.abs(distance);
+
+    // Sub-stepping prevents a fast frame from tunnelling through a wall.
+    while (remaining > 0.001) {
+        const step = Math.min(8, remaining) * direction;
+        const nextX = axis === "x" ? p.x + step : p.x;
+        const nextY = axis === "y" ? p.y + step : p.y;
+        if (!isPlayerPositionWalkable(nextX, nextY)) break;
+        if (axis === "x") p.x = nextX;
+        else p.y = nextY;
+        remaining -= Math.abs(step);
+    }
+}
+
 function update(timestamp) {
     if (!gameState.running) return;
 
     let dt = timestamp - gameState.lastTime;
     gameState.lastTime = timestamp;
-    dt = Math.min(dt, 100);
+    dt = Math.min(Math.max(dt, 0), 50);
 
     const p = gameState.player;
 
-    // Movement & Collision (Grid-based)
     if (!p.isAttacking && !p.isShielding) {
         p.vx = 0;
         p.vy = 0;
-        if (gameState.keys['KeyW']) p.vy -= 1;
-        if (gameState.keys['KeyS']) p.vy += 1;
-        if (gameState.keys['KeyA']) p.vx -= 1;
-        if (gameState.keys['KeyD']) p.vx += 1;
-
-        const getTileAt = (x, y) => {
-            const tx = Math.floor(x / TILE_SIZE);
-            const ty = Math.floor(y / TILE_SIZE);
-            if (tx < 0 || tx >= GRID_WIDTH || ty < 0 || ty >= GRID_HEIGHT) return 0; // Boundary is wall
-            return gameState.grid[ty][tx];
-        };
-
-        const checkCollision = (nx, ny) => {
-            const points = [
-                {x: nx + 4, y: ny + 4},
-                {x: nx + p.width - 8, y: ny + 4},
-                {x: nx + 4, y: ny + p.height - 8},
-                {x: nx + p.width - 8, y: ny + p.height - 8}
-            ];
-            return points.some(pt => getTileAt(pt.x, pt.y) === 0);
-        };
+        if (gameState.keys.KeyW || gameState.keys.ArrowUp) p.vy -= 1;
+        if (gameState.keys.KeyS || gameState.keys.ArrowDown) p.vy += 1;
+        if (gameState.keys.KeyA || gameState.keys.ArrowLeft) p.vx -= 1;
+        if (gameState.keys.KeyD || gameState.keys.ArrowRight) p.vx += 1;
 
         if (p.vx !== 0 || p.vy !== 0) {
-            const mag = Math.hypot(p.vx, p.vy);
-            p.vx /= mag; p.vy /= mag;
-
-            let nextX = p.x + (p.vx * p.moveSpeed * dt / 1000);
-            if (!checkCollision(nextX, p.y)) {
-                p.x = nextX;
-                if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
-            }
-
-            let nextY = p.y + (p.vy * p.moveSpeed * dt / 1000);
-            if (!checkCollision(p.x, nextY)) {
-                p.y = nextY;
-            }
+            const magnitude = Math.hypot(p.vx, p.vy);
+            p.vx /= magnitude;
+            p.vy /= magnitude;
+            const movementX = p.vx * p.moveSpeed * dt / 1000;
+            const movementY = p.vy * p.moveSpeed * dt / 1000;
+            movePlayerAxis("x", movementX);
+            movePlayerAxis("y", movementY);
+            if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
         }
-        p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'walk' : 'idle';
+        p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? "walk" : "idle";
     }
 
-    // Animation Update
-    const anim = p.animations[p.currentAnimation];
-    if (anim && anim.frames.length > 0) {
+    const animation = p.animations[p.currentAnimation];
+    if (animation && animation.frames.length > 0) {
         p.animTime += dt;
-        if (p.animTime > anim.speed) {
-            p.currentFrame++;
-            if (p.currentFrame >= anim.length) {
-                p.currentFrame = 0;
-                if (p.isAttacking) { p.isAttacking = false; p.currentAnimation = 'idle'; }
-            }
+        if (p.animTime >= animation.speed) {
             p.animTime = 0;
+            p.currentFrame++;
+            if (p.currentFrame >= animation.frames.length) {
+                if (p.isAttacking) {
+                    p.isAttacking = false;
+                    p.currentAnimation = "idle";
+                }
+                p.currentFrame = 0;
+            }
         }
     }
 
-    // Camera Follow Player
-    gameState.camera.x = -p.x + canvas.width / 2 - p.width / 2;
-    gameState.camera.y = -p.y + canvas.height / 2 - p.height / 2;
+    updateCamera();
 
-    // Portal Detection (100% path guaranteed by BSP corridors)
     if (gameState.portal) {
-        const dist = Math.hypot(p.x - gameState.portal.x, p.y - gameState.portal.y);
-        if (dist < 40) {
+        const playerCenterX = p.x + p.width / 2;
+        const playerCenterY = p.y + p.height / 2;
+        const distance = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
+        if (distance < TILE_SIZE * 0.65) {
+            gameState.running = false;
             alert("Уровень пройден! Вы победили!");
             location.reload();
+            return;
         }
     }
 
-    hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    hpFill.style.width = ((p.hp / p.maxHp) * 100) + "%";
     goldDisplay.innerText = gameState.gold;
 }
 
-// Draw logic
+function drawFloorTile(x, y, variant) {
+    const colors = ["#35343a", "#39383f", "#302f35"];
+    ctx.fillStyle = colors[(variant - 1) % colors.length];
+    ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.10)";
+    ctx.fillRect(x, y + TILE_SIZE - 2, TILE_SIZE, 2);
+    ctx.fillRect(x + TILE_SIZE - 2, y, 2, TILE_SIZE);
+}
+
+function drawWallTile(x, y, gridX, gridY) {
+    const colors = ["#24262c", "#292b31", "#202228"];
+    const index = (gridX * 7 + gridY * 13) % colors.length;
+    ctx.fillStyle = colors[index];
+    ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+    ctx.fillStyle = "rgba(160, 166, 178, 0.07)";
+    ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+    ctx.fillRect(x, y + TILE_SIZE - 3, TILE_SIZE, 3);
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.strokeRect(x + 0.5, y + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+}
+
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(gameState.camera.x, gameState.camera.y);
+    ctx.fillStyle = "#101115";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // 1. Draw Ground and Walls from Grid
-    for (let ry = 0; ry < GRID_HEIGHT; ry++) {
-        for (let rx = 0; rx < GRID_WIDTH; rx++) {
-            if (gameState.grid[ry][rx] === 1) {
-                ctx.fillStyle = '#222'; // Floor
-            } else {
-                ctx.fillStyle = '#555'; // Wall
-            }
-            // Use +0.5 to prevent tiny gaps between tiles due to float rounding
-            ctx.fillRect(rx * TILE_SIZE, ry * TILE_SIZE, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+    const camera = gameState.camera;
+    const left = Math.max(0, Math.floor(-camera.x / TILE_SIZE) - 1);
+    const top = Math.max(0, Math.floor(-camera.y / TILE_SIZE) - 1);
+    const right = Math.min(GRID_WIDTH, Math.ceil((canvas.width - camera.x) / TILE_SIZE) + 1);
+    const bottom = Math.min(GRID_HEIGHT, Math.ceil((canvas.height - camera.y) / TILE_SIZE) + 1);
+
+    ctx.save();
+    ctx.translate(camera.x, camera.y);
+
+    for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+            const tile = gameState.grid[y][x];
+            const screenX = x * TILE_SIZE;
+            const screenY = y * TILE_SIZE;
+            if (tile === 0) drawWallTile(screenX, screenY, x, y);
+            else drawFloorTile(screenX, screenY, tile);
         }
     }
 
-    // 2. Draw Portal (on top of floor)
     if (gameState.portal) {
-        ctx.fillStyle = 'purple';
-        ctx.shadowBlur = 15; ctx.shadowColor = 'purple';
-        ctx.fillRect(gameState.portal.x - 20, gameState.portal.y - 20, 40, 40);
+        ctx.save();
+        ctx.translate(gameState.portal.x, gameState.portal.y);
+        ctx.shadowBlur = 22;
+        ctx.shadowColor = "#9d55e8";
+        ctx.fillStyle = "rgba(111, 45, 170, 0.24)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.fill();
         ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#b783eb";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 21, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
     }
 
-    // 3. Draw Player (on top)
-    SpriteManager.draw(gameState.player, Math.floor(gameState.player.x), Math.floor(gameState.player.y));
-
+    SpriteManager.draw(gameState.player, gameState.player.x, gameState.player.y);
     ctx.restore();
-
-    // Debug Overlay (Fixed position on screen)
-    ctx.fillStyle = 'white';
-    ctx.font = '14px monospace';
-    ctx.fillText(`Cam Offset: ${Math.round(gameState.camera.x)}, ${Math.round(gameState.camera.y)}`, 20, canvas.height - 30);
 }
 
-// Main Loop
 function gameLoop(timestamp) {
     update(timestamp);
     draw();
     requestAnimationFrame(gameLoop);
 }
 
-// Start the loop
 requestAnimationFrame(gameLoop);
