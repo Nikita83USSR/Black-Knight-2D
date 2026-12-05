@@ -133,14 +133,14 @@ if (menuScreen && menuCanvas) {
             emberPositions[i * 3] =
                 ((slot + 0.08 + Math.random() * 0.84) / embersPerSide) * width;
             emberPositions[i * 3 + 1] = direction > 0
-                ? height * (0.82 + Math.random() * 0.18)
-                : height * Math.random() * 0.18;
+                ? height * Math.random() * 0.18
+                : height * (0.82 + Math.random() * 0.18);
             emberPositions[i * 3 + 2] = 10;
 
             emberSpeeds[i] = 11 + Math.random() * 13;
             emberDrift[i] = (Math.random() - 0.5) * 8;
             emberLife[i] = Math.random() * 0.72;
-            emberLifeRate[i] = 0.014 + Math.random() * 0.016;
+            emberLifeRate[i] = 0.10 + Math.random() * 0.10;
             emberSizes[i] = 4.0 + Math.random() * 2.8;
             emberPhases[i] = Math.random() * Math.PI * 2;
         }
