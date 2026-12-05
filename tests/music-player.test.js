@@ -6,6 +6,7 @@ class FakeAudio {
         this.failingTracks = new Set(failingTracks);
         this.listeners = new Map();
         this.attempts = [];
+        this.loadCalls = 0;
         this.src = '';
         this.preload = '';
         this.volume = 1;
@@ -23,7 +24,9 @@ class FakeAudio {
     dispatch(type) {
         for (const listener of [...(this.listeners.get(type) || [])]) listener();
     }
-    load() {}
+    load() {
+        this.loadCalls++;
+    }
     pause() {
         this.paused = true;
     }
@@ -103,14 +106,26 @@ async function flushPromises() {
             return menuAudio;
         }
     });
+    assert.equal(menuAudio, null, 'menu audio is not constructed until preload is requested');
+    assert.equal(menuPlayer.preload(), true);
+    assert.ok(menuAudio, 'menu audio should be created immediately for buffering');
+    assert.equal(menuAudio.src, 'music/0.mp3');
+    assert.equal(menuAudio.preload, 'auto');
+    assert.equal(menuAudio.loadCalls, 1);
+    assert.deepEqual(menuAudio.attempts, [],
+        'preloading must never attempt playback or simulate a user gesture');
+
     assert.equal(menuPlayer.start(), true);
     await flushPromises();
     assert.deepEqual(menuAudio.attempts, ['music/0.mp3']);
+    assert.equal(menuAudio.loadCalls, 1,
+        'starting the preloaded track must reuse its existing media buffer');
     assert.equal(menuAudio.loop, true);
     assert.equal(menuPlayer.getState().track, 0);
     menuAudio.dispatch('ended');
     await flushPromises();
     assert.equal(menuAudio.attempts.length, 1, 'track zero loops in-place');
+    assert.equal(menuPlayer.preload(), false, 'an already running player cannot restart preloading');
 
     // Game playlist is shuffled, plays each available item once per round,
     // and avoids repeating the previous round's final track at the boundary.
