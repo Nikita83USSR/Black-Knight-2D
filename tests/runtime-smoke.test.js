@@ -29,6 +29,10 @@ assert.doesNotMatch(main, /selectTorchRooms/);
 assert.match(main, /playerLantern\.position\.set/);
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /dungeonWalls\.getSegments/);
+assert.match(main, /DungeonTextures\.createDungeonTextures/);
+assert.match(main, /map: dungeonTextures\.floor/);
+assert.match(main, /upperFaceMaterial/);
+assert.match(main, /lowerFaceMaterial/);
 assert.doesNotMatch(main, /WALL_FACE_FADE_HEIGHT|courses|joints/);
 assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
 assert.match(main, /musicPlayer\.start\(\)/);
@@ -51,7 +55,8 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=legacy-wall-layout-01/);
 assert.match(html, /dungeon-collision\.js\?v=wall-slide-02/);
 assert.match(html, /music-player\.js\?v=lazy-music-01/);
-assert.match(html, /main\.js\?v=three-engine-05/)
+assert.match(html, /dungeon-textures\.js\?v=stone-textures-01/);
+assert.match(html, /main\.js\?v=three-engine-06/)
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
