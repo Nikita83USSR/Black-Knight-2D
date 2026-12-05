@@ -36,7 +36,7 @@ closeTo(top.centerZ, TILE_SIZE + (UPPER_WALL_OVERLAP - WALL_DEPTH / 2) / 2,
     'upper wall retains a proportional inner/outer overlap');
 
 const right = runs[1];
-closeTo(right.centerX, TILE_SIZE * 2 + WALL_DEPTH / 2);
+closeTo(right.centerX, TILE_SIZE * 3 + WALL_DEPTH / 2);
 assert.equal(right.centerZ, TILE_SIZE * 2);
 assert.equal(right.depth, WALL_DEPTH);
 
