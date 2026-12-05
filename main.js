@@ -79,6 +79,28 @@ gameState.dungeonSeed = dungeonData.seed;
 gameState.player.x = dungeonData.spawn.x;
 gameState.player.y = dungeonData.spawn.y;
 
+// Decorative torches are placed only on existing walkable cells.
+// They are visual-only and do not alter the generator's collision map.
+const roomTorches = [];
+for (const room of gameState.rooms) {
+    const candidates = [
+        [room.x + 2, room.y + 2],
+        [room.x + room.w - 3, room.y + 2],
+        [room.x + 2, room.y + room.h - 3],
+        [room.x + room.w - 3, room.y + room.h - 3]
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+        const [tx, ty] = candidates[i];
+        if (gameState.grid[ty] && gameState.grid[ty][tx] !== 0 && (room.id + i) % 2 === 0) {
+            roomTorches.push({
+                x: (tx + 0.5) * TILE_SIZE,
+                y: (ty + 0.5) * TILE_SIZE,
+                phase: (room.id * 17 + i * 11) % 23
+            });
+        }
+    }
+}
+
 const startupValidation = DungeonGenerator.validatePlayerRoute(
     dungeonData,
     gameState.player.width,
@@ -340,6 +362,94 @@ function update(timestamp) {
     goldDisplay.innerText = gameState.gold;
 }
 
+function drawRoomDetails(room) {
+    const cx = (room.x + room.w / 2) * TILE_SIZE;
+    const cy = (room.y + room.h / 2) * TILE_SIZE;
+    const radius = Math.max(18, Math.min(room.w, room.h) * TILE_SIZE * 0.16);
+
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+
+    if (room.theme === "shrine") {
+        ctx.strokeStyle = "#9c7ac3";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * radius * 0.68, cy + Math.sin(angle) * radius * 0.68);
+            ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+            ctx.stroke();
+        }
+    } else if (room.theme === "sanctum" || room.role === "start" || room.role === "portal") {
+        ctx.strokeStyle = "#8d6bb4";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+    } else if (room.theme === "crypt") {
+        ctx.strokeStyle = "#9b9aa0";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - radius * 0.45, cy - radius * 0.9, radius * 0.9, radius * 1.8);
+        ctx.strokeRect(cx - radius * 0.31, cy - radius * 0.72, radius * 0.62, radius * 1.44);
+        ctx.beginPath();
+        ctx.moveTo(cx - radius * 0.35, cy);
+        ctx.lineTo(cx + radius * 0.35, cy);
+        ctx.stroke();
+    } else if (room.theme === "armory") {
+        ctx.strokeStyle = "#a88d6d";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - radius * 0.58, cy - radius * 0.58);
+        ctx.lineTo(cx + radius * 0.58, cy + radius * 0.58);
+        ctx.moveTo(cx + radius * 0.58, cy - radius * 0.58);
+        ctx.lineTo(cx - radius * 0.58, cy + radius * 0.58);
+        ctx.stroke();
+    } else if (room.theme === "library") {
+        ctx.strokeStyle = "#877b6b";
+        ctx.lineWidth = 2;
+        for (let i = -1; i <= 1; i++) {
+            ctx.strokeRect(cx - radius * 0.68, cy + i * 10 - 4, radius * 1.36, 8);
+        }
+    } else if (room.theme === "hall") {
+        ctx.strokeStyle = "#8e887f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - radius, cy);
+        ctx.lineTo(cx + radius, cy);
+        ctx.moveTo(cx, cy - radius);
+        ctx.lineTo(cx, cy + radius);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawTorch(torch, time) {
+    const flicker = 0.82 + Math.sin(time * 0.006 + torch.phase) * 0.12;
+    ctx.save();
+    ctx.globalAlpha = 0.14 * flicker;
+    ctx.fillStyle = "#e47a35";
+    ctx.beginPath();
+    ctx.arc(torch.x, torch.y, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#3c2922";
+    ctx.fillRect(torch.x - 4, torch.y - 4, 8, 10);
+    ctx.fillStyle = "#d45b24";
+    ctx.fillRect(torch.x - 3, torch.y - 10, 6, 8);
+    ctx.fillStyle = "#ffd08a";
+    ctx.fillRect(torch.x - 1, torch.y - 9, 2, 5);
+    ctx.restore();
+}
+
 function drawFloorTile(x, y, variant) {
     const colors = ["#35343a", "#39383f", "#302f35"];
     ctx.fillStyle = colors[(variant - 1) % colors.length];
@@ -383,6 +493,22 @@ function draw() {
             const screenY = y * TILE_SIZE;
             if (tile === 0) drawWallTile(screenX, screenY, x, y);
             else drawFloorTile(screenX, screenY, tile);
+        }
+    }
+
+    // Room-specific engravings and torch lights keep areas visually distinct.
+    for (const room of gameState.rooms) {
+        const roomScreenX = room.x * TILE_SIZE + camera.x;
+        const roomScreenY = room.y * TILE_SIZE + camera.y;
+        if (roomScreenX > canvas.width || roomScreenY > canvas.height ||
+            roomScreenX + room.w * TILE_SIZE < 0 || roomScreenY + room.h * TILE_SIZE < 0) continue;
+        drawRoomDetails(room);
+    }
+    for (const torch of roomTorches) {
+        const sx = torch.x + camera.x;
+        const sy = torch.y + camera.y;
+        if (sx > -40 && sx < canvas.width + 40 && sy > -40 && sy < canvas.height + 40) {
+            drawTorch(torch, gameState.lastTime);
         }
     }
 
