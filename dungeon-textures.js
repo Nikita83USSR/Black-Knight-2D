@@ -62,8 +62,8 @@
     // One obvious, repeating grey-brick pattern: dark joints, regular courses,
     // staggered blocks. No directional shading, gradients, fades or overlays.
     function createWallPixels(seed = 0) {
-        const width = 128;
-        const height = 64;
+        const width = 80;
+        const height = 80;
         const columns = WALL_PATTERN.bricksPerTile;
         const rows = WALL_PATTERN.courses;
         const brickWidth = width / columns;
@@ -85,8 +85,8 @@
                 rect(data, width, height, x, y + courseHeight - 4, brickWidth - 4, 2,
                     [shade - 22, shade - 21, shade - 19]);
                 if ((hash & 3) === 0) {
-                    pixel(data, width, height, x + 13 + (hash % 37),
-                        y + 7 + ((hash >>> 5) % 3), [shade + 7, shade + 8, shade + 10]);
+                    pixel(data, width, height, x + 8 + (hash % 24),
+                        y + 7 + ((hash >>> 5) % 5), [shade + 7, shade + 8, shade + 10]);
                 }
             }
         }
@@ -113,8 +113,7 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            wall: toTexture(THREE, createWallPixels(seed)),
-            wallPattern: WALL_PATTERN
+            wall: toTexture(THREE, createWallPixels(seed))
         };
     }
 

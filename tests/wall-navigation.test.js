@@ -3,7 +3,7 @@ const { DungeonGenerator } = require('../dungeon-generator.js');
 const { isBlockedPosition } = require('../dungeon-collision.js');
 
 const TILE_SIZE = 40;
-const PLAYER_SIZE = 48;
+const PLAYER_SIZE = 64
 const STEP = 4;
 
 const upperAndLowerBoundary = [
@@ -28,9 +28,9 @@ assert.equal(blocked(upperAndLowerBoundary, 60, 40), false,
     'the player may stand at the upper edge and overlap its shallow visible strip');
 assert.equal(blocked(upperAndLowerBoundary, 60, 39.9), true,
     'the player cannot leave the walkable grid beyond the upper wall');
-assert.equal(blocked(upperAndLowerBoundary, 60, 232), false,
+assert.equal(blocked(upperAndLowerBoundary, 60, 216), false,
     'the player may reach the lower edge from inside the room');
-assert.equal(blocked(upperAndLowerBoundary, 60, 232.1), true,
+assert.equal(blocked(upperAndLowerBoundary, 60, 216.1), true,
     'the player cannot step beyond the lower wall');
 
 function reachableRoomAnchors(width, height, seed) {
@@ -77,7 +77,7 @@ function reachableRoomAnchors(width, height, seed) {
         const x = Math.round(((room.cx + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
         const y = Math.round(((room.cy + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
         assert.ok(visited[y * nx + x],
-            'seed ' + seed + ': room ' + room.id + ' is unreachable with the 48x48 player AABB');
+            'seed ' + seed + ': room ' + room.id + ' is unreachable with the 64x64 player AABB');
     }
 
     return { rooms: rooms.length, visited: tail };
@@ -106,7 +106,7 @@ for (const testCase of cases) {
 
 console.log(
     'PASS: ' + cases.reduce((sum, item) => sum + item.seeds, 0) +
-    ' dungeons; all rooms reachable using one 48x48 floor AABB and no directional wall exceptions. ' +
+    ' dungeons; all rooms reachable using one 64x64 floor AABB and no directional wall exceptions. ' +
     'Rooms checked: ' + totalRooms + '; average player positions explored: ' +
     Math.round(totalVisited / cases.reduce((sum, item) => sum + item.seeds, 0)) + '.'
 );

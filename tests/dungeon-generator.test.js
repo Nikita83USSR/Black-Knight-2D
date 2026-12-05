@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 
 const TILE_SIZE = 40;
-const PLAYER_SIZE = 48;
+const PLAYER_SIZE = 64;
 const COLLISION_INSET = 4;
 
 function playerCanOccupyTileCenter(grid, tileX, tileY) {
@@ -78,7 +78,7 @@ function assertDungeon(width, height, seed) {
         assert.equal(grid[room.cy][room.cx], 1, "seed " + seed + ": room " + room.id + " anchor is not floor");
         assert.ok(visited[room.cy][room.cx], "seed " + seed + ": room " + room.id + " is disconnected");
         assert.ok(playerCanOccupyTileCenter(grid, room.cx, room.cy),
-            "seed " + seed + ": 48x48 player cannot stand in room " + room.id);
+            "seed " + seed + ": 64x64 player cannot stand in room " + room.id);
     }
 
     assert.ok(visited[portalRoom.cy][portalRoom.cx], "seed " + seed + ": portal room is unreachable");

@@ -29,8 +29,9 @@ function luminanceAt(pixels, x, y) {
 }
 assert.ok(luminanceAt(wall, 20, 10) - luminanceAt(wall, 0, 0) > 45,
     'light grey bricks must be clearly visible against dark mortar');
-assert.equal(wall.width, 128);
-assert.equal(wall.height, 64);
+assert.equal(wall.width, 80);
+assert.equal(wall.height, 80);
+assert.deepEqual(require('../dungeon-textures.js').wallPattern, { bricksPerTile: 2, courses: 4 });
 
 class FakeDataTexture {
     constructor(data, width, height, format) {

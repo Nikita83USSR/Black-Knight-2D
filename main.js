@@ -9,10 +9,13 @@ const CAMERA_HEIGHT = 900;
 const CAMERA_DEPTH = 520;
 const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
-const CAMERA_VERTICAL_PROJECTION = CAMERA_DEPTH / CAMERA_DISTANCE;
+const CAMERA_VERTICAL_PROJECTION = CAMERA_COS_PITCH;
 const TARGET_BRICK_SCREEN_RATIO = 2;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
+const PIXEL_ART_SCALE = 2;
+const PLAYER_ARTWORK_SIZE = 64;
+const PLAYER_WORLD_SIZE = PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM;
 // World scale is fixed in CSS pixels. The camera shows more or less of the
 // same-size world on different screens; it never stretches the geometry.
 const GRID_WIDTH = 96;
@@ -117,8 +120,8 @@ const gameState = {
     player: {
         x: 200,
         y: 200,
-        width: 48,
-        height: 48,
+        width: PLAYER_WORLD_SIZE,
+        height: PLAYER_WORLD_SIZE,
         vx: 0,
         vy: 0,
         moveSpeed: 300,
@@ -201,7 +204,7 @@ const wallRuns = dungeonWalls.getRuns(
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
-const wallPattern = dungeonTextures.wallPattern;
+const wallPattern = globalThis.DungeonTextures.wallPattern;
 if (!wallPattern?.bricksPerTile || !wallPattern?.courses ||
     CAMERA_VERTICAL_PROJECTION <= 0) {
     throw new Error('Dungeon wall pattern or camera projection is invalid.');
@@ -320,9 +323,15 @@ const playerMaterial = new THREE.MeshBasicMaterial({
     depthWrite: false,
     depthTest: false
 });
-const playerSprite = new THREE.Mesh(new THREE.PlaneGeometry(48, 52), playerMaterial);
+const playerSprite = new THREE.Mesh(
+    new THREE.PlaneGeometry(
+        PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM,
+        PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM
+    ),
+    playerMaterial
+);
 playerSprite.name = '3D knight billboard';
-playerSprite.userData.baseY = 26;
+playerSprite.userData.baseY = PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
 playerSprite.userData.directionalAtlas = false;
 // The camera looks down at the dungeon, so a world-upright plane would be
 // vertically foreshortened. Keep the hero upright in screen space instead.
@@ -342,7 +351,7 @@ function updatePlayerSprite() {
     spriteFloorAnchor.set(
         player.x + player.width / 2,
         0,
-        player.y + player.height + 1
+        player.y + player.height
     );
     playerSprite.position.copy(spriteFloorAnchor)
         .addScaledVector(spriteScreenUp, playerSprite.userData.baseY);
@@ -454,19 +463,20 @@ async function loadPixelLabPlayerAtlas() {
         playerMaterial.needsUpdate = true;
         gameState.player.animations = animations;
 
-        // The manifest defines the character artwork as 64x64. Use one scale
-        // factor on both axes: the 112x96 atlas cell adds transparent padding,
-        // not a different aspect ratio for the actual character.
-        const visualWidth = gameState.player.width;
-        const spriteScale = visualWidth / character.size.width;
-        const spriteWidth = cellWidth * spriteScale;
-        const spriteHeight = cellHeight * spriteScale;
+        // Pixel art is enlarged by an integer 2x nearest-neighbour scale.
+        // Camera zoom 2 makes every source pixel exactly two CSS pixels.
+        if (character.size.width !== PLAYER_ARTWORK_SIZE ||
+            character.size.height !== PLAYER_ARTWORK_SIZE) {
+            throw new Error('PixelLab character artwork must be 64x64 for the configured 2x pixel scale.');
+        }
+        const spriteWidth = cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
         playerSprite.geometry.dispose();
         playerSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-        // The atlas pivot is the cell center. Position the center of the
-        // declared character artwork above the floor so its feet touch the floor;
-        // do not use the larger transparent cell edge as the foot anchor.
-        playerSprite.userData.baseY = character.size.height * spriteScale / 2;
+        // The exported cell uses a cell-centre pivot; align the character's
+        // visible bottom with the floor while keeping transparent padding clear.
+        playerSprite.userData.baseY =
+            character.size.height * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
         playerSprite.userData.directionalAtlas = true;
 
         const activeAnimation = animations[gameState.player.currentAnimation] || animations.idle;
