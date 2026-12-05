@@ -424,12 +424,20 @@ async function loadPixelLabPlayerAtlas() {
         // The exported character is 64x64 inside a larger padded cell.
         // Scale the character to the existing 48x48 gameplay footprint while
         // retaining the full cell so weapon trails are not clipped.
-        const scale = gameState.player.width / character.size.width;
-        const spriteWidth = cellWidth * scale;
-        const spriteHeight = cellHeight * scale;
+        // Preserve the pre-atlas character's 48x52 visual dimensions.
+        // The exported 112x96 cell has transparent padding around the 64x64 character,
+        // so X and Y must be scaled independently instead of forcing a square scale.
+        const visualWidth = gameState.player.width;
+        const visualHeight = 52;
+        const scaleX = visualWidth / character.size.width;
+        const scaleY = visualHeight / character.size.height;
+        const spriteWidth = cellWidth * scaleX;
+        const spriteHeight = cellHeight * scaleY;
         playerSprite.geometry.dispose();
         playerSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-        playerSprite.userData.baseY = character.size.height * scale / 2;
+        // Anchor the full padded cell at floor level; its visual 64x64 character
+        // remains exactly 48x52, matching the previous renderer.
+        playerSprite.userData.baseY = spriteHeight / 2;
         playerSprite.userData.directionalAtlas = true;
 
         const activeAnimation = animations[gameState.player.currentAnimation] || animations.idle;
