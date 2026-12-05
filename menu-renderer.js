@@ -28,6 +28,7 @@ if (menuScreen && menuCanvas) {
             texture => {
                 texture.colorSpace = THREE.SRGBColorSpace;
                 texture.needsUpdate = true;
+                fitMenuArtwork();
             },
             undefined,
             error => console.error('Could not load menu artwork.', error)
@@ -37,8 +38,22 @@ if (menuScreen && menuCanvas) {
             new THREE.MeshBasicMaterial({ map: menuArtworkTexture, color: 0xffffff })
         );
         menuArtwork.position.set(0, 0, -15);
-        menuArtwork.scale.set(width, height, 1);
         scene.add(menuArtwork);
+
+        function fitMenuArtwork() {
+            const image = menuArtworkTexture.image;
+            if (!image || !image.width || !image.height) {
+                menuArtwork.scale.set(width, height, 1);
+                return;
+            }
+
+            // Cover the screen without distorting the original artwork aspect ratio.
+            const imageAspect = image.width / image.height;
+            const viewportAspect = width / height;
+            const coverWidth = viewportAspect > imageAspect ? width : height * imageAspect;
+            const coverHeight = viewportAspect > imageAspect ? width / imageAspect : height;
+            menuArtwork.scale.set(coverWidth, coverHeight, 1);
+        }
 
         const menuShade = new THREE.Mesh(
             new THREE.PlaneGeometry(1, 1),
@@ -400,7 +415,7 @@ if (menuScreen && menuCanvas) {
             width = window.innerWidth;
             height = window.innerHeight;
             renderer.setSize(width, height, false);
-            menuArtwork.scale.set(width, height, 1);
+            fitMenuArtwork();
             menuShade.scale.set(width, height, 1);
 
             camera.left = -width / 2;
