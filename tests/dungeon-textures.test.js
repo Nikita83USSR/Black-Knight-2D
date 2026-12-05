@@ -27,14 +27,16 @@ assert.notDeepEqual(upper.data, lower.data, 'inner and outer faces need separate
 assert.notDeepEqual(floor.data, createFloorPixels(54321).data,
     'floor surface detail should vary with the dungeon seed');
 
-function colorAt(pixels, x, y) {
-    const offset = (y * pixels.width + x) * 4;
-    return Array.from(pixels.data.slice(offset, offset + 3));
+function countUniqueColors(pixels) {
+    const colors = new Set();
+    for (let i = 0; i < pixels.data.length; i += 4) {
+        colors.add(`${pixels.data[i]},${pixels.data[i + 1]},${pixels.data[i + 2]}`);
+    }
+    return colors.size;
 }
-assert.notDeepEqual(colorAt(upper, 4, 4), colorAt(upper, 18, 18),
-    'brick face must contain mortar/edge/stone detail, not a flat gray fill');
-assert.notDeepEqual(colorAt(lower, 4, 4), colorAt(lower, 18, 18),
-    'outer brick face must contain visible block detail');
+assert.ok(countUniqueColors(floor) > 8, 'floor must not be a flat gray fill');
+assert.ok(countUniqueColors(upper) > 8, 'upper masonry must show blocks, joints and edges');
+assert.ok(countUniqueColors(lower) > 8, 'lower masonry must show blocks, joints and edges');
 
 class FakeDataTexture {
     constructor(data, width, height, format) {
