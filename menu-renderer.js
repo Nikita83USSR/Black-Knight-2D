@@ -291,6 +291,7 @@ if (menuScreen && menuCanvas) {
             const scale = sizeScale();
             const petal = {
                 mesh,
+                column: i % 15,
                 x: ((i % 15) + 0.08 + Math.random() * 0.84) / 15,
                 y: 0.40 + Math.random() * 0.70,
                 speed: 0.009 + Math.random() * 0.014,
@@ -441,7 +442,7 @@ if (menuScreen && menuCanvas) {
 
                 if (petal.y > 1.12) {
                     petal.y = -0.08 - Math.random() * 0.28;
-                    petal.x = ((i % 15) + 0.08 + Math.random() * 0.84) / 15;
+                    petal.x = (petal.column + 0.08 + Math.random() * 0.84) / 15;
                 }
                 if (petal.x < -0.08) petal.x = 1.08;
                 if (petal.x > 1.08) petal.x = -0.08;
