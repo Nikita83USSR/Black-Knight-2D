@@ -96,17 +96,40 @@ assert.deepEqual(
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
-    { x: 80, y: 120, width: 40, height: 100, visibleHeight: 64, fadeHeight: 36, view: 'inner' },
-    'upper inner wall must rise higher than the 48px character and fade into darkness'
+    { x: 80, y: 46, width: 40, height: 64, fadeY: 10, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'inner' },
+    'upper inner wall must project upward outside the playable floor'
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
-    { x: 80, y: 170, width: 40, height: 100, visibleHeight: 64, fadeHeight: 36, view: 'outer' },
-    'lower outer wall must rise higher than the 48px character and fade into darkness'
+    { x: 80, y: 170, width: 40, height: 64, fadeY: 234, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'down', view: 'outer' },
+    'lower outer wall must project downward outside the playable floor'
 );
 assert.ok(
     vm.runInContext('WALL_FACE_VISIBLE_HEIGHT > gameState.player.height', context),
     'visible wall height must exceed the character height'
+);
+
+const collisionFixture = [
+    [0, 0, 0, 0, 0],
+    [0, 1, 1, 1, 0],
+    [0, 1, 1, 1, 0],
+    [0, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0]
+];
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 40, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    false,
+    'full player hitbox must fit in open room space'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 39.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    true,
+    'full player hitbox must not cross the upper wall boundary'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 72, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    false,
+    'open room floor remains traversable'
 );
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context), null);
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context), null);
@@ -116,10 +139,10 @@ vm.runInContext("drawWallEdge(2, 3, 'top')", context);
 const topWallCalls = drawCalls.slice(beforeWallDraw);
 assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 110, 40, 10])),
     'upper boundary cap must be drawn in addition to the inner face');
-assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 120, 40, 64])),
-    'upper inner wall must draw a 64px visible stone face beside the boundary cap');
-assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 184 && call[1] < 220 && call[2] === 40),
-    'upper wall continuation must fade progressively into darkness');
+assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 46, 40, 64])),
+    'upper inner wall must draw outward/upward, away from the floor');
+assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 10 && call[1] < 46 && call[2] === 40),
+    'upper wall continuation must fade above the wall');
 const beforeSideDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'left')", context);
 const sideWallCalls = drawCalls.slice(beforeSideDraw);

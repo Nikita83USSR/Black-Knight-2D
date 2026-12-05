@@ -154,6 +154,24 @@ function updateCamera() {
 
 updateCamera();
 
+const COLLISION_EPSILON = 0.001;
+
+// Flat dungeon grid remains the single source of truth for gameplay collision.
+function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || width <= 0 || height <= 0) return true;
+    const left = Math.floor((x + COLLISION_EPSILON) / TILE_SIZE);
+    const right = Math.floor((x + width - COLLISION_EPSILON) / TILE_SIZE);
+    const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
+    const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
+    for (let ty = top; ty <= bottom; ty++) {
+        for (let tx = left; tx <= right; tx++) {
+            if (ty < 0 || ty >= GRID_HEIGHT || tx < 0 || tx >= GRID_WIDTH) return true;
+            if (!grid[ty] || grid[ty][tx] !== 1) return true;
+        }
+    }
+    return false;
+}
+
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
@@ -187,23 +205,9 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Test the complete inset collision rectangle, not just four corner points.
-    // Corridors are generated three tiles wide, leaving comfortable clearance.
-    const checkCollision = (x, y) => {
-        const inset = 4;
-        const left = Math.floor((x + inset) / TILE_SIZE);
-        const right = Math.floor((x + p.width - inset - 0.001) / TILE_SIZE);
-        const top = Math.floor((y + inset) / TILE_SIZE);
-        const bottom = Math.floor((y + p.height - inset - 0.001) / TILE_SIZE);
-
-        for (let ty = top; ty <= bottom; ty++) {
-            for (let tx = left; tx <= right; tx++) {
-                if (ty < 0 || ty >= GRID_HEIGHT || tx < 0 || tx >= GRID_WIDTH) return true;
-                if (gameState.grid[ty][tx] !== 1) return true;
-            }
-        }
-        return false;
-    };
+    // Use the complete player footprint; no inset allows the sprite to clip
+    // into a wall cap or visually climb onto the wall boundary.
+    const checkCollision = (x, y) => isBlockedPosition(x, y, p.width, p.height);
 
     // Movement & Collision (separate X/Y resolution preserves wall sliding).
     if (!p.isAttacking && !p.isShielding) {
@@ -300,22 +304,30 @@ const WALL_FACE_VISIBLE_HEIGHT = 64;
 const WALL_FACE_FADE_HEIGHT = 36;
 const WALL_BRICK_COURSE_HEIGHT = 12;
 
+// Wall faces extend away from the flat walkable floor.
+// Upper wall projects upward; lower wall projects downward.
 function wallFaceRectForSide(tileX, tileY, side) {
     const px = tileX * TILE_SIZE;
     const py = tileY * TILE_SIZE;
-    const fullHeight = WALL_FACE_VISIBLE_HEIGHT + WALL_FACE_FADE_HEIGHT;
+    const totalHeight = WALL_FACE_VISIBLE_HEIGHT + WALL_FACE_FADE_HEIGHT;
     if (side === 'top') {
+        const boundaryY = py - WALL_DEPTH;
         return {
-            x: px, y: py, width: TILE_SIZE, height: fullHeight,
+            x: px, y: boundaryY - WALL_FACE_VISIBLE_HEIGHT,
+            width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY - totalHeight,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
-            view: 'inner'
+            fadeDirection: 'up', view: 'inner'
         };
     }
     if (side === 'bottom') {
+        const boundaryY = py + TILE_SIZE + WALL_DEPTH;
         return {
-            x: px, y: py + TILE_SIZE + WALL_DEPTH, width: TILE_SIZE, height: fullHeight,
+            x: px, y: boundaryY,
+            width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY + WALL_FACE_VISIBLE_HEIGHT,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
-            view: 'outer'
+            fadeDirection: 'down', view: 'outer'
         };
     }
     return null;
@@ -365,12 +377,12 @@ function drawWallBoundary(tileX, tileY, side) {
 function drawPerspectiveWallFace(tileX, tileY, side) {
     const rect = wallFaceRectForSide(tileX, tileY, side);
     if (!rect) return;
-    const { x, y, width, visibleHeight, fadeHeight, view } = rect;
+    const { x, y, width, visibleHeight, fadeHeight, fadeY, fadeDirection, view } = rect;
     const inner = view === 'inner';
 
+    // Stone face is drawn outside the playable floor footprint.
     ctx.fillStyle = inner ? '#25292f' : '#363c43';
     ctx.fillRect(x, y, width, visibleHeight);
-
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, width, visibleHeight);
@@ -390,7 +402,6 @@ function drawPerspectiveWallFace(tileX, tileY, side) {
             const shade = (inner ? 51 : 70) + (hash % 17);
             ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 5) + ")";
             ctx.fillRect(bx + 1, rowY + 1, brickWidth - 2, WALL_BRICK_COURSE_HEIGHT - 2);
-
             ctx.fillStyle = inner ? 'rgba(0, 0, 0, 0.20)' : 'rgba(230, 230, 230, 0.15)';
             ctx.fillRect(bx + 1, rowY + 1, brickWidth - 2, 1);
             ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
@@ -399,13 +410,16 @@ function drawPerspectiveWallFace(tileX, tileY, side) {
     }
     ctx.restore();
 
+    // Fade sits at the far end of each wall: above the upper wall or below the lower.
     const fadeSteps = 9;
     const stepHeight = fadeHeight / fadeSteps;
     for (let step = 0; step < fadeSteps; step++) {
         const amount = (step + 1) / fadeSteps;
-        const alpha = 0.06 + amount * 0.90;
+        const alpha = fadeDirection === 'up'
+            ? 0.90 - amount * 0.82
+            : 0.06 + amount * 0.90;
         ctx.fillStyle = 'rgba(5, 6, 8, ' + alpha.toFixed(3) + ')';
-        ctx.fillRect(x, y + visibleHeight + step * stepHeight, width, stepHeight + 0.5);
+        ctx.fillRect(x, fadeY + step * stepHeight, width, stepHeight + 0.5);
     }
 }
 
@@ -432,21 +446,27 @@ function drawWallEdge(tileX, tileY, side) {
     drawWallBoundary(tileX, tileY, side);
 }
 
-function drawDungeonWalls(startCol, endCol, startRow, endRow) {
+function drawDungeonWalls(startCol, endCol, startRow, endRow, layer) {
     const left = Math.max(0, startCol - 1);
     const right = Math.min(GRID_WIDTH, endCol + 1);
     const top = Math.max(0, startRow - 1);
     const bottom = Math.min(GRID_HEIGHT, endRow + 1);
+    const frontLayer = layer === 'front';
 
     for (let tileY = top; tileY < bottom; tileY++) {
         for (let tileX = left; tileX < right; tileX++) {
             const edges = wallEdgesForCell(gameState.grid, tileX, tileY);
-            for (const side of edges) drawWallEdge(tileX, tileY, side);
-
-            if (edges.includes('top') && edges.includes('left')) drawWallCorner(tileX, tileY, 'top', 'left');
-            if (edges.includes('top') && edges.includes('right')) drawWallCorner(tileX, tileY, 'top', 'right');
-            if (edges.includes('bottom') && edges.includes('left')) drawWallCorner(tileX, tileY, 'bottom', 'left');
-            if (edges.includes('bottom') && edges.includes('right')) drawWallCorner(tileX, tileY, 'bottom', 'right');
+            for (const side of edges) {
+                if ((side === 'bottom') === frontLayer) drawWallEdge(tileX, tileY, side);
+            }
+            const corners = [['top', 'left'], ['top', 'right'], ['bottom', 'left'], ['bottom', 'right']];
+            for (const [horizontalSide, verticalSide] of corners) {
+                const bottomCorner = horizontalSide === 'bottom';
+                if (bottomCorner === frontLayer &&
+                    edges.includes(horizontalSide) && edges.includes(verticalSide)) {
+                    drawWallCorner(tileX, tileY, horizontalSide, verticalSide);
+                }
+            }
         }
     }
 }
@@ -491,7 +511,7 @@ function draw() {
         }
     }
 
-    drawDungeonWalls(startCol, endCol, startRow, endRow);
+    drawDungeonWalls(startCol, endCol, startRow, endRow, 'back');
 
     if (gameState.portal) {
         ctx.fillStyle = 'purple';
@@ -509,6 +529,7 @@ function draw() {
     }
 
     SpriteManager.draw(gameState.player, Math.floor(gameState.player.x), Math.floor(gameState.player.y));
+    drawDungeonWalls(startCol, endCol, startRow, endRow, 'front');
     ctx.restore();
 
     ctx.fillStyle = 'rgba(235, 225, 225, 0.72)';
