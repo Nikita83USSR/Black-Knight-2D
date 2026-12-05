@@ -120,14 +120,24 @@ const collisionFixture = [
     [0, 0, 0, 0, 0, 0]
 ];
 assert.equal(
-    vm.runInContext('isBlockedPosition(60, 104, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    vm.runInContext('isBlockedPosition(60, 80, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     false,
-    'the hero can stand immediately after the solid upper wall face ends'
+    'the hero body may visually overlap the upper wall while the feet remain clear'
 );
 assert.equal(
-    vm.runInContext('isBlockedPosition(60, 103.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    vm.runInContext('isBlockedPosition(60, 62, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    false,
+    'the hero may reach the upper wall until the feet touch its far edge'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 61.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     true,
-    'the hero cannot step into the upper wall face'
+    'the upper wall stops upward movement as soon as the 6px foot strip enters it'
+);
+assert.equal(
+    vm.runInContext('WALL_FOOT_COLLISION_HEIGHT', context),
+    6,
+    'upper wall contact must be resolved with the bottom 6px of the hero hitbox'
 );
 assert.equal(
     vm.runInContext('isBlockedPosition(60, 232, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
