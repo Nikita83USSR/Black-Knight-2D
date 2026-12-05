@@ -57,11 +57,34 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=straight-wall-runs-01/);
 assert.match(html, /dungeon-collision\.js\?v=grid-aabb-01/);
 assert.match(html, /dungeon-textures\.js\?v=simple-stone-01/);
-assert.match(html, /main\.js\?v=three-engine-12/);
+assert.match(html, /main\.js\?v=pixel-lab-player-atlas-01/);
 assert.match(html, /style\.css\?v=intro-screen-01/);
 assert.doesNotMatch(html, /dungeon-decoration\.js/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
+
+const atlasManifest = JSON.parse(fs.readFileSync(path.join(root, 'Black_knight_in_black_st-Idle.json'), 'utf8'));
+const atlasPng = fs.readFileSync(path.join(root, atlasManifest.spritesheet.path));
+assert.equal(atlasPng.readUInt32BE(16), atlasManifest.spritesheet.sheet_size.width);
+assert.equal(atlasPng.readUInt32BE(20), atlasManifest.spritesheet.sheet_size.height);
+assert.equal(atlasPng[25], 6, 'PixelLab PNG must retain its alpha channel');
+assert.equal(atlasManifest.spritesheet.columns * atlasManifest.spritesheet.cell_size.width, atlasManifest.spritesheet.sheet_size.width);
+assert.equal(atlasManifest.spritesheet.rows.length * atlasManifest.spritesheet.cell_size.height, atlasManifest.spritesheet.sheet_size.height);
+assert.equal(atlasManifest.character.directions, 8);
+const rotationRow = atlasManifest.spritesheet.rows.find(row => row.type === 'rotations');
+assert.equal(rotationRow?.frame_count, 8);
+for (const direction of ['south', 'east', 'north', 'west']) {
+    const idleRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Idle' && row.direction === direction);
+    const runRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Running' && row.direction === direction);
+    const attackRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.direction === direction && row.animation !== 'Idle' && row.animation !== 'Running');
+    assert.equal(idleRow?.frame_count, 8, 'Idle must have 8 frames for ' + direction);
+    assert.equal(runRow?.frame_count, 8, 'Run must have 8 frames for ' + direction);
+    assert.equal(attackRow?.frame_count, 9, 'Attack must have 9 frames for ' + direction);
+}
+assert.match(main, /loadPixelLabPlayerAtlas/);
+assert.match(main, /byDirection/);
+assert.match(main, /'run' : 'idle'/);
+assert.match(main, /p\.direction = horizontalDominant/);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
