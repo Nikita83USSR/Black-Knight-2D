@@ -57,10 +57,10 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=straight-wall-runs-01/);
 assert.match(html, /dungeon-collision\.js\?v=grid-aabb-01/);
 assert.match(html, /dungeon-textures\.js\?v=simple-stone-01/);
-assert.match(html, /main\.js\?v=three-engine-11/);
+assert.match(html, /main\.js\?v=three-engine-12/);
 assert.match(html, /style\.css\?v=intro-screen-01/);
 assert.doesNotMatch(html, /dungeon-decoration\.js/);
-assert.match(html, /music-player\.js\?v=lazy-music-03/);
+assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
