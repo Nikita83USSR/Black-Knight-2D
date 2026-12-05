@@ -155,6 +155,8 @@ function updateCamera() {
 updateCamera();
 
 const COLLISION_EPSILON = 0.001;
+// Only the bottom 6px of the hero hitbox act as feet when contacting the upper wall.
+const WALL_FOOT_COLLISION_HEIGHT = 6;
 
 // Flat dungeon grid remains the single source of truth for gameplay collision.
 function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
@@ -164,8 +166,8 @@ function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
     const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
     const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
 
-    // First enforce the true flat floor footprint. This is the hard outer
-    // boundary for both upper and lower walls.
+    // The whole character must remain on walkable floor. This also preserves
+    // the hard outer floor boundary below the lower wall.
     for (let ty = top; ty <= bottom; ty++) {
         for (let tx = left; tx <= right; tx++) {
             if (ty < 0 || ty >= grid.length || tx < 0 || tx >= (grid[0] ? grid[0].length : 0)) return true;
@@ -173,19 +175,22 @@ function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
         }
     }
 
-    // The upper wall has a solid inner face which starts just below its cap.
-    // Do not let the hero enter that face. The lower wall is deliberately not
-    // blocked here: the hero can sink behind it and is occluded by its front pass.
+    // The upper wall is drawn into the room, so let the hero's body overlap
+    // that art. Only the lower 6px foot strip stops at the wall face.
+    // The lower wall intentionally has no extra collision: its current
+    // foreground/occlusion behavior remains unchanged.
+    const feetTop = y + height - Math.min(height, WALL_FOOT_COLLISION_HEIGHT);
+    const feetBottom = y + height;
     const faceDepth = WALL_FACE_VISIBLE_HEIGHT;
-    const firstWallRow = Math.max(0, Math.floor((y - faceDepth) / TILE_SIZE));
-    const lastWallRow = Math.min(grid.length - 1, Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE));
+    const firstWallRow = Math.max(0, Math.floor((feetTop - faceDepth) / TILE_SIZE));
+    const lastWallRow = Math.min(grid.length - 1, Math.floor((feetBottom - COLLISION_EPSILON) / TILE_SIZE));
     for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
         const row = grid[wallY];
         const above = wallY > 0 ? grid[wallY - 1] : null;
         if (!row) continue;
         const faceTop = wallY * TILE_SIZE;
         const faceBottom = faceTop + faceDepth;
-        if (y >= faceBottom || y + height <= faceTop) continue;
+        if (feetTop >= faceBottom || feetBottom <= faceTop) continue;
 
         for (let tx = left; tx <= right; tx++) {
             if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
