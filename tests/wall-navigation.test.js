@@ -4,6 +4,7 @@ const { DungeonGenerator } = require('../dungeon-generator.js');
 const TILE_SIZE = 40;
 const PLAYER_SIZE = 48;
 const WALL_FACE_VISIBLE_HEIGHT = 64;
+const WALL_FOOT_COLLISION_HEIGHT = 6;
 const EPSILON = 0.001;
 const STEP = 4;
 
@@ -24,11 +25,13 @@ function isPlayerBlocked(grid, x, y) {
         }
     }
 
-    // The upper wall is solid from its beginning inward by 64px.
-    // The lower wall is intentionally not blocked: it visually occludes the
-    // player while the ordinary floor AABB still prevents leaving the dungeon.
-    const firstWallRow = Math.max(0, Math.floor((y - WALL_FACE_VISIBLE_HEIGHT) / TILE_SIZE));
-    const lastWallRow = Math.min(height - 1, Math.floor((y + PLAYER_SIZE - EPSILON) / TILE_SIZE));
+    // Match runtime: only the bottom 6px foot strip contacts the upper
+    // wall face, allowing the rest of the sprite to overlap its rendering.
+    // The lower wall stays render-only; the full floor AABB remains authoritative.
+    const feetTop = y + PLAYER_SIZE - WALL_FOOT_COLLISION_HEIGHT;
+    const feetBottom = y + PLAYER_SIZE;
+    const firstWallRow = Math.max(0, Math.floor((feetTop - WALL_FACE_VISIBLE_HEIGHT) / TILE_SIZE));
+    const lastWallRow = Math.min(height - 1, Math.floor((feetBottom - EPSILON) / TILE_SIZE));
     for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
         const row = grid[wallY];
         const above = wallY > 0 ? grid[wallY - 1] : null;
@@ -36,7 +39,7 @@ function isPlayerBlocked(grid, x, y) {
 
         const faceTop = wallY * TILE_SIZE;
         const faceBottom = faceTop + WALL_FACE_VISIBLE_HEIGHT;
-        if (y >= faceBottom || y + PLAYER_SIZE <= faceTop) continue;
+        if (feetTop >= faceBottom || feetBottom <= faceTop) continue;
 
         for (let tx = left; tx <= right; tx++) {
             if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
@@ -121,7 +124,7 @@ for (const testCase of cases) {
 
 console.log(
     'PASS: ' + cases.reduce((sum, item) => sum + item.seeds, 0) +
-    ' dungeons; all room anchors reachable with 48x48 AABB and 64px upper wall blocking. ' +
+    ' dungeons; all room anchors reachable with 48x48 floor AABB and 6px upper-wall foot contact. ' +
     'Rooms checked: ' + totalRooms + '; average player positions explored: ' +
     Math.round(totalVisited / cases.reduce((sum, item) => sum + item.seeds, 0)) + '.'
 );
