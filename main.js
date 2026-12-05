@@ -256,6 +256,45 @@ window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
 updatePlayerSprite();
 
+// The grid and AABB remain authoritative: meshes never define collision.
+function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || width <= 0 || height <= 0) return true;
+    const left = Math.floor((x + COLLISION_EPSILON) / TILE_SIZE);
+    const right = Math.floor((x + width - COLLISION_EPSILON) / TILE_SIZE);
+    const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
+    const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
+
+    // The full player footprint must stay on walkable floor.
+    for (let ty = top; ty <= bottom; ty++) {
+        for (let tx = left; tx <= right; tx++) {
+            if (ty < 0 || ty >= grid.length || tx < 0 || tx >= (grid[0] ? grid[0].length : 0)) return true;
+            if (!grid[ty] || grid[ty][tx] !== 1) return true;
+        }
+    }
+
+    // Preserve the upper wall's special foot strip: the sprite may overlap
+    // the wall art, but upward movement stops when the lower 6px reaches it.
+    const feetTop = y + height - Math.min(height, WALL_FOOT_COLLISION_HEIGHT);
+    const feetBottom = y + height;
+    const firstWallRow = Math.max(0, Math.floor((feetTop - WALL_FACE_VISIBLE_HEIGHT) / TILE_SIZE));
+    const lastWallRow = Math.min(grid.length - 1, Math.floor((feetBottom - COLLISION_EPSILON) / TILE_SIZE));
+    for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
+        const row = grid[wallY];
+        const above = wallY > 0 ? grid[wallY - 1] : null;
+        if (!row) continue;
+        const faceTop = wallY * TILE_SIZE;
+        const faceBottom = faceTop + WALL_FACE_VISIBLE_HEIGHT;
+        if (feetTop >= faceBottom || feetBottom <= faceTop) continue;
+        for (let tx = left; tx <= right; tx++) {
+            if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
+            const cellLeft = tx * TILE_SIZE;
+            const cellRight = cellLeft + TILE_SIZE;
+            if (x < cellRight && x + width > cellLeft) return true;
+        }
+    }
+    return false;
+}
+
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
