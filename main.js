@@ -20,6 +20,9 @@ const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     loopSingle: true,
     volume: 0.42
 });
+// Fetch the title theme as soon as the game module initializes. Playback still
+// begins only inside the first real user gesture.
+menuMusicPlayer.preload();
 const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
     basePath: 'music/',
