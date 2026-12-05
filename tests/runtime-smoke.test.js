@@ -10,12 +10,30 @@ const canvasContext = {
     fillRect(...args) { drawCalls.push(args); }, clearRect() {}, save() {}, restore() {}, translate() {}, scale() {},
     drawImage() {}, beginPath() {}, rect() {}, clip() {}, arc() {}, fill() {}, stroke() {}, fillText() {}
 };
+function mockClassList(initial = []) {
+    const values = new Set(initial);
+    return {
+        add(value) { values.add(value); },
+        remove(value) { values.delete(value); },
+        contains(value) { return values.has(value); }
+    };
+}
+
+function mockButton() {
+    return { addEventListener(type, handler) { this.clickHandler = handler; } };
+}
+
 const elements = {
     gameCanvas: { width: 0, height: 0, getContext: () => canvasContext },
     'hp-fill': { style: {} },
     'gold-count': { innerText: '' },
-    'menu-screen': { classList: { add() {} } },
-    'start-btn': { addEventListener(type, handler) { this.clickHandler = handler; } }
+    hud: { classList: mockClassList(['hidden']) },
+    'menu-screen': { classList: mockClassList() },
+    'main-menu-options': { classList: mockClassList() },
+    'settings-screen': { classList: mockClassList(['hidden']) },
+    'start-btn': mockButton(),
+    'settings-btn': mockButton(),
+    'back-btn': mockButton()
 };
 const windowHandlers = {};
 const rafQueue = [];
@@ -181,7 +199,26 @@ assert.ok(
     'portal is too close to the spawn point'
 );
 
+elements['settings-btn'].clickHandler();
+assert.equal(elements['main-menu-options'].classList.contains('hidden'), true,
+    'opening settings should hide the main menu options');
+assert.equal(elements['settings-screen'].classList.contains('hidden'), false,
+    'opening settings should show the empty settings screen');
+
+elements['back-btn'].clickHandler();
+assert.equal(elements['settings-screen'].classList.contains('hidden'), true,
+    'Back should close the settings screen');
+assert.equal(elements['main-menu-options'].classList.contains('hidden'), false,
+    'Back should restore the main menu options');
+
 elements['start-btn'].clickHandler();
+assert.equal(elements['menu-screen'].classList.contains('hidden'), true,
+    'Start should hide the menu');
+assert.equal(elements.hud.classList.contains('hidden'), false,
+    'Start should reveal the game HUD');
+assert.equal(vm.runInContext('gameState.running', context), true,
+    'Start should activate the game loop');
+
 windowHandlers.keydown({ code: 'KeyW' });
 for (let frame = 0; frame < 8; frame++) {
     const callback = rafQueue.shift();
