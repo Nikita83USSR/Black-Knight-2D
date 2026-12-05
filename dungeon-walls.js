@@ -61,7 +61,46 @@
         return segments;
     }
 
-    const api = { boundaryRect, faceRect, getSegments };
+    function getCorners(grid, tileSize = 40, wallDepth = 10) {
+        if (!Array.isArray(grid) || !grid.length) return [];
+        const width = Array.isArray(grid[0]) ? grid[0].length : 0;
+        if (!width) return [];
+        const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
+        const corners = [];
+        for (let tileY = 0; tileY < grid.length; tileY++) {
+            for (let tileX = 0; tileX < width; tileX++) {
+                if (!isFloor(tileX, tileY)) continue;
+                const sides = [
+                    ['top', !isFloor(tileX, tileY - 1)],
+                    ['right', !isFloor(tileX + 1, tileY)],
+                    ['bottom', !isFloor(tileX, tileY + 1)],
+                    ['left', !isFloor(tileX - 1, tileY)]
+                ];
+                const exposed = new Set(sides.filter(item => item[1]).map(item => item[0]));
+                for (const [horizontalSide, verticalSide] of [
+                    ['top', 'left'], ['top', 'right'],
+                    ['bottom', 'left'], ['bottom', 'right']
+                ]) {
+                    if (!exposed.has(horizontalSide) || !exposed.has(verticalSide)) continue;
+                    const px = tileX * tileSize;
+                    const py = tileY * tileSize;
+                    corners.push({
+                        tileX,
+                        tileY,
+                        horizontalSide,
+                        verticalSide,
+                        x: verticalSide === 'left' ? px - wallDepth : px + tileSize,
+                        y: horizontalSide === 'top' ? py - wallDepth : py + tileSize,
+                        width: wallDepth,
+                        height: wallDepth
+                    });
+                }
+            }
+        }
+        return corners;
+    }
+
+    const api = { boundaryRect, faceRect, getSegments, getCorners };
     root.DungeonWalls = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
