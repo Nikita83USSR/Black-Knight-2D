@@ -63,7 +63,6 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=straight-wall-runs-01/);
 assert.match(html, /dungeon-collision\.js\?v=grid-aabb-01/);
 assert.match(html, /dungeon-textures\.js\?v=simple-stone-01/);
-assert.match(html, /main\.js\?v=pixel-lab-player-atlas-03/);
 assert.match(html, /style\.css\?v=fixed-game-viewport-01/);
 assert.match(html, /main\.js\?v=fixed-game-viewport-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
@@ -73,7 +72,7 @@ assert.match(css, /background-size|cover/);
 assert.match(css, /center center \/ cover no-repeat/);
 assert.doesNotMatch(html, /dungeon-decoration\.js/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
-assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
+assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 
 const atlasManifest = JSON.parse(fs.readFileSync(path.join(root, 'Black_knight_in_black_st-Idle.json'), 'utf8'));
 const atlasPng = fs.readFileSync(path.join(root, atlasManifest.spritesheet.path));
