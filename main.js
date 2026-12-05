@@ -323,8 +323,8 @@ function wallBoundaryRectForSide(tileX, tileY, side) {
     return null;
 }
 
-// The stone part is taller than the 48px hero sprite. Its lower continuation
-// gradually disappears into darkness, suggesting a wall that rises beyond view.
+// The visible masonry face is taller than the 48px hero sprite; a short
+// directional fade blends the far edge of each face into the surrounding dark.
 const WALL_FACE_VISIBLE_HEIGHT = 64;
 const WALL_FACE_FADE_HEIGHT = 36;
 const WALL_BRICK_COURSE_HEIGHT = 12;
@@ -409,7 +409,7 @@ function drawPerspectiveWallFace(tileX, tileY, side) {
     const { x, y, width, visibleHeight, fadeHeight, fadeY, fadeDirection, view } = rect;
     const inner = view === 'inner';
 
-    // Stone face is drawn outside the playable floor footprint.
+    // The upper face sits inside the floor footprint; the lower face sits outside it.
     ctx.fillStyle = inner ? '#25292f' : '#363c43';
     ctx.fillRect(x, y, width, visibleHeight);
     ctx.save();
