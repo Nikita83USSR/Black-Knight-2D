@@ -53,5 +53,5 @@
 ## Lighting pass
 - Base scene lighting now combines a stronger neutral/warm hemisphere fill, a soft directional key and a secondary cool fill.
 - Stone wall albedo and mortar detail values are raised from near-black so normal lighting can read their grey texture.
-- Up to 10 distributed rooms receive visible wall torches with warm point lights and flicker; a subtle moving lantern light follows the player.
+- Up to 10 spatially distributed rooms receive wall-mounted warm point lights and flickering flames; a subtle moving lantern light follows the player.
 - The main menu's blood-text shader now has a separate offset black glyph silhouette using the exact same text alpha mask for stronger contrast.
