@@ -194,7 +194,7 @@ function buildDungeonScene() {
 buildDungeonScene();
 
 // Warm wall torches: use a small, distributed set of real point lights,
- // keeping the light count bounded on mobile GPUs.
+// Keep the light count bounded on mobile GPUs.
 const torchFixtures = [];
 const torchLightMaterial = new THREE.MeshStandardMaterial({
     color: 0x8d4420,
@@ -234,7 +234,7 @@ function selectTorchRooms(limit = 10) {
 
 for (const room of selectTorchRooms()) {
     const x = (room.cx + 0.5) * TILE_SIZE;
-    const wallFrontZ = (room.y + 1) * TILE_SIZE + WALL_FACE_VISIBLE_HEIGHT;
+    const wallFrontZ = room.y * TILE_SIZE + WALL_FACE_VISIBLE_HEIGHT;
     const mount = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 14), torchLightMaterial);
     mount.position.set(x, 40, wallFrontZ + 4);
     scene.add(mount);
