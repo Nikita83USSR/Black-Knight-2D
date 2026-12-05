@@ -61,7 +61,7 @@
                         ? (startTile + endTile) * tileSize / 2
                         : boundary + (group.side === 'right' ? wallDepth / 2 : -wallDepth / 2),
                     centerZ: horizontal
-                        ? boundary + centerOffset
+                        ? boundary + (group.side === 'top' ? centerOffset : wallDepth / 2)
                         : (startTile + endTile) * tileSize / 2
                 });
             }
