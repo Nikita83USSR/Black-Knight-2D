@@ -20,7 +20,7 @@ assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|W
 assert.doesNotMatch(main, /getCorners|upperFaceMaterial|lowerFaceMaterial|WALL_FACE_FADE/);
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /tileSize: TILE_SIZE,\s*epsilon: COLLISION_EPSILON/);
-assert.match(main, /playerSprite\.name='3D knight billboard'/);
+assert.match(main, /playerSprite\.name = '3D knight billboard'/);
 assert.match(main, /playerSprite\.renderOrder = 10/);
 assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
 assert.match(main, /tracks:\s*\[0\]/);
