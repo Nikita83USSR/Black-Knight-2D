@@ -3,8 +3,10 @@ const WORLD_SCALE = require('../world-scale.js');
 const {
     createFloorPixels,
     createWallPixels,
+    createWallDividerPixels,
     createDungeonTextures,
-    wallPattern
+    wallPattern,
+    dividerPattern
 } = require('../dungeon-textures.js');
 
 function assertPixelBuffer(pixels) {
@@ -18,8 +20,10 @@ function assertPixelBuffer(pixels) {
 
 const floor = createFloorPixels(12345);
 const wall = createWallPixels(12345);
+const divider = createWallDividerPixels(12345);
 assertPixelBuffer(floor);
 assertPixelBuffer(wall);
+assertPixelBuffer(divider);
 assert.notDeepEqual(wall.data, createWallPixels(54321).data,
     'brick variation should be deterministic but seed-dependent');
 
@@ -31,12 +35,24 @@ function luminanceAt(pixels, x, y) {
 }
 assert.ok(luminanceAt(wall, 20, 10) - luminanceAt(wall, 0, 0) > 45,
     'light grey bricks must be clearly visible against dark mortar');
+assert.ok(luminanceAt(divider, 10, 10) - luminanceAt(divider, 0, 0) > 45,
+    'flat grey bricks must be clearly visible against dark mortar');
 assert.equal(floor.width, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
 assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
 assert.equal(wall.width, wallPattern.textureWidth);
 assert.equal(wall.height, wallPattern.textureHeight);
 assert.equal(wall.width, 128);
 assert.equal(wall.height, 171);
+assert.equal(divider.width, 128);
+assert.equal(divider.height, 21);
+assert.equal(divider.width, dividerPattern.textureWidth);
+assert.equal(divider.height, dividerPattern.textureHeight);
+assert.deepEqual(dividerPattern, {
+    bricksPerTile: 3,
+    textureWidth: 128,
+    textureHeight: 21,
+    targetScreenRatio: 2
+});
 assert.deepEqual(wallPattern, {
     bricksPerTile: 3,
     courses: 8,
@@ -60,7 +76,7 @@ const THREE = {
     RepeatWrapping: 'repeat'
 };
 const textures = createDungeonTextures(THREE, 77);
-assert.deepEqual(Object.keys(textures).sort(), ['floor', 'wall']);
+assert.deepEqual(Object.keys(textures).sort(), ['divider', 'floor']);
 for (const texture of Object.values(textures)) {
     assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
@@ -71,4 +87,4 @@ for (const texture of Object.values(textures)) {
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: clear repeating grey masonry texture and a separate dark floor texture.');
+console.log('PASS: flat single-course grey-brick divider texture and dark floor texture.');
