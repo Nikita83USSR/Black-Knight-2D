@@ -23,6 +23,31 @@ if (menuScreen && menuCanvas) {
         camera.position.set(0, 0, 20);
         camera.lookAt(0, 0, 0);
 
+        const menuArtworkTexture = new THREE.TextureLoader().load(
+            'assets/main.jpg',
+            texture => {
+                texture.colorSpace = THREE.SRGBColorSpace;
+                texture.needsUpdate = true;
+            },
+            undefined,
+            error => console.error('Could not load menu artwork.', error)
+        );
+        const menuArtwork = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshBasicMaterial({ map: menuArtworkTexture, color: 0xffffff })
+        );
+        menuArtwork.position.set(0, 0, -15);
+        menuArtwork.scale.set(width, height, 1);
+        scene.add(menuArtwork);
+
+        const menuShade = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshBasicMaterial({ color: 0x080305, transparent: true, opacity: 0.20, depthWrite: false })
+        );
+        menuShade.position.set(0, 0, -14);
+        menuShade.scale.set(width, height, 1);
+        scene.add(menuShade);
+
         const textMeshes = [];
 
         const TEXT_MASK_PADDING_X = 2;
@@ -359,6 +384,8 @@ if (menuScreen && menuCanvas) {
             width = window.innerWidth;
             height = window.innerHeight;
             renderer.setSize(width, height, false);
+            menuArtwork.scale.set(width, height, 1);
+            menuShade.scale.set(width, height, 1);
 
             camera.left = -width / 2;
             camera.right = width / 2;
@@ -532,8 +559,8 @@ if (menuScreen && menuCanvas) {
         const observer = new MutationObserver(startAnimation);
         observer.observe(menuScreen, { attributes: true, attributeFilter: ['class'] });
 
-        // Never hide the HTML menu labels when WebGL initializes: they are both
-        // the click targets and the guaranteed fallback if a shader fails to compile.
+        // DOM buttons stay clickable; the visible lettering is rendered only by the 3D scene.
+        menuScreen.classList.add('webgl-ready');
         startAnimation();
     } catch (error) {
         console.warn('Three.js menu renderer unavailable; using CSS-only menu fallback.', error);
