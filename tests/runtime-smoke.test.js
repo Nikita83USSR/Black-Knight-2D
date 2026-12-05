@@ -96,12 +96,12 @@ assert.deepEqual(
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
-    { x: 80, y: 120, width: 40, height: 64, fadeY: 184, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'down', view: 'inner' },
+    { x: 80, y: 120, width: 40, height: 64, fadeY: 84, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'down', view: 'inner' },
     'upper inner wall must project down into the room below its boundary line'
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
-    { x: 80, y: 96, width: 40, height: 64, fadeY: 60, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'outer' },
+    { x: 80, y: 160, width: 40, height: 64, fadeY: 224, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'outer' },
     'lower outer wall must project up into the room above its boundary line'
 );
 assert.ok(
@@ -149,8 +149,16 @@ assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80,
     'upper boundary cap must be drawn in addition to the inner face');
 assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 120, 40, 64])),
     'upper inner wall must draw below its boundary line into the room');
-assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 184 && call[1] < 220 && call[2] === 40),
-    'upper wall continuation must fade farther into the room');
+assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 84 && call[1] < 120 && call[2] === 40),
+    'upper wall shadow must fade above the upper boundary line');
+const beforeBottomDraw = drawCalls.length;
+vm.runInContext("drawWallEdge(2, 3, 'bottom')", context);
+const bottomWallCalls = drawCalls.slice(beforeBottomDraw);
+assert.ok(bottomWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 160, 40, 64])),
+    'lower outer wall must begin at its boundary line and extend downward');
+assert.ok(bottomWallCalls.some(call => call[0] === 80 && call[1] >= 224 && call[1] < 260 && call[2] === 40),
+    'lower wall continuation must fade farther below the lower boundary');
+
 const beforeSideDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'left')", context);
 const sideWallCalls = drawCalls.slice(beforeSideDraw);
