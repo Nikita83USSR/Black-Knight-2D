@@ -45,3 +45,11 @@
 - Лёгкие частицы-угли проходят поверх фона. Кнопки остаются HTML-элементами для доступности и работы при недоступности WebGL; в этом случае включается CSS-запасной стиль.
 - «НАСТРОЙКИ» пока открывает пустой экран с единственной кнопкой «НАЗАД». «НАЧАТЬ ИГРУ» скрывает меню и запускает существующий 2D-цикл.
 - Three.js используется только для оформления меню. Игровой мир, стены, коллизии и управление остаются на прежнем Canvas-рендерере.
+
+
+## Menu atmosphere and presentation update
+
+- Black ash petals are separate transparent Three.js planes with individual fall speed, sway and spin; their size is normalized for desktop and mobile screens.
+- A warm gold God Ray is rendered as a soft animated GLSL shaft aimed at the knight, with a subtle contact glow around the armor.
+- The menu artwork is stretched to the complete visible viewport (`background-size: 100% 100%`) to avoid cropping at non-16:9 aspect ratios.
+- Menu labels are no longer hidden when WebGL initializes. The WebGL text is an enhancement layer above always-visible HTML buttons, so a shader/rendering failure cannot make the menu options disappear.

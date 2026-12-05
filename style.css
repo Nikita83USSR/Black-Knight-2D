@@ -98,7 +98,7 @@ body {
     background-color: #080406;
     background-image: url("assets/main.jpg");
     background-position: center center;
-    background-size: cover;
+    background-size: 100% 100%;
     background-repeat: no-repeat;
     pointer-events: auto;
 }
@@ -116,7 +116,7 @@ body {
 
 #menu-canvas {
     position: absolute;
-    z-index: 2;
+    z-index: 4;
     inset: 0;
     display: block;
     width: 100%;
@@ -176,16 +176,6 @@ body {
     outline-offset: 4px;
 }
 
-#menu-screen.webgl-ready .menu-action {
-    color: transparent;
-    text-shadow: none;
-    animation: none;
-}
-
-#menu-screen.webgl-ready .menu-action:hover {
-    filter: none;
-}
-
 .hidden {
     display: none !important;
 }
@@ -241,4 +231,17 @@ body {
         animation: none;
         transition: none;
     }
+}
+
+
+/* Menu stays visible until the player explicitly chooses Start.
+   The WebGL canvas is only an effects layer; the HTML labels remain as fallback. */
+#menu-screen:not(.hidden) {
+    visibility: visible;
+    opacity: 1;
+}
+
+#menu-screen .menu-action {
+    position: relative;
+    z-index: 1;
 }
