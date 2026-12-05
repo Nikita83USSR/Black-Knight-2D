@@ -104,13 +104,15 @@ const CAMERA_HEIGHT = 900;
 const CAMERA_DEPTH = 520;
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 
-scene.add(new THREE.HemisphereLight(0x9aa1b1, 0x171316, 1.25));
-const keyLight = new THREE.DirectionalLight(0xd7d3d0, 1.35);
+// Dungeon base lighting: readable neutral stone with a restrained warm bias.
+scene.add(new THREE.HemisphereLight(0xc2c9d4, 0x30251f, 1.75));
+const keyLight = new THREE.DirectionalLight(0xe0d8ca, 2.0);
 keyLight.position.set(-320, 720, 260);
 scene.add(keyLight);
-const fillLight = new THREE.DirectionalLight(0x62576d, 0.42);
+const fillLight = new THREE.DirectionalLight(0x88778a, 0.72);
 fillLight.position.set(420, 420, -500);
 scene.add(fillLight);
+scene.add(new THREE.AmbientLight(0xb8b0a5, 0.38));
 
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
 gameState.player.animations.walk.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
@@ -155,19 +157,19 @@ function buildDungeonScene() {
             const px=tx*TILE_SIZE, pz=ty*TILE_SIZE;
             const hash=(Math.imul(tx+11,374761393)^Math.imul(ty+7,668265263)^gameState.dungeonSeed)>>>0;
             const tone=0.84+(hash%13)/100;
-            floorEntries.push({x:px+20,y:0,z:pz+20,color:new THREE.Color(tone*0.16,tone*0.17,tone*0.19)});
+            floorEntries.push({x:px+20,y:0,z:pz+20,color:new THREE.Color(tone*0.21,tone*0.22,tone*0.24)});
             for (const side of wallEdgesForCell(gameState.grid,tx,ty)) {
                 const shade=0.9+((hash+side.length*17)%15)/100;
-                const entry={x:px+20,y:WALL_HEIGHT/2,z:pz+20,color:new THREE.Color(shade*0.31,shade*0.32,shade*0.34)};
+                const entry={x:px+20,y:WALL_HEIGHT/2,z:pz+20,color:new THREE.Color(shade*0.44,shade*0.45,shade*0.47)};
                 if (side==='top'||side==='bottom') {
                     const north=side==='top';
                     entry.z=north?pz+WALL_FACE_VISIBLE_HEIGHT/2:pz+TILE_SIZE+WALL_FACE_VISIBLE_HEIGHT/2;
                     (north?northEntries:southEntries).push(entry);
                     const faceZ=entry.z+WALL_FACE_VISIBLE_HEIGHT/2+0.9;
                     for(let row=1;row<WALL_HEIGHT/12;row++)
-                        courses.push({x:px+20,y:row*12,z:faceZ,color:new THREE.Color(0.075,0.078,0.085)});
+                        courses.push({x:px+20,y:row*12,z:faceZ,color:new THREE.Color(0.12,0.125,0.14)});
                     for(const offset of [0,20]) for(const line of [[0.5,6],[10.5,18],[0.5,30],[10.5,42]])
-                        joints.push({x:px+offset+line[0],y:line[1],z:faceZ+0.5,color:new THREE.Color(0.08,0.082,0.09)});
+                        joints.push({x:px+offset+line[0],y:line[1],z:faceZ+0.5,color:new THREE.Color(0.13,0.135,0.15)});
                 } else if(side==='left') {
                     entry.x=px+WALL_DEPTH/2; sideEntries.push(entry);
                 } else if(side==='right') {
@@ -191,6 +193,66 @@ function buildDungeonScene() {
 }
 buildDungeonScene();
 
+// Warm wall torches: use a small, distributed set of real point lights,
+ // keeping the light count bounded on mobile GPUs.
+const torchFixtures = [];
+const torchLightMaterial = new THREE.MeshStandardMaterial({
+    color: 0x8d4420,
+    roughness: 0.82,
+    metalness: 0.12
+});
+const torchFlameMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffa044,
+    emissive: 0xff4a12,
+    emissiveIntensity: 3.0,
+    roughness: 0.35,
+    metalness: 0
+});
+
+function selectTorchRooms(limit = 10) {
+    const rooms = gameState.rooms || [];
+    if (!rooms.length) return [];
+    const selected = [gameState.startRoom || rooms[0]];
+    while (selected.length < Math.min(limit, rooms.length)) {
+        let bestRoom = null;
+        let bestDistance = -1;
+        for (const room of rooms) {
+            if (selected.includes(room)) continue;
+            const nearest = Math.min(...selected.map(other =>
+                (room.cx - other.cx) ** 2 + (room.cy - other.cy) ** 2
+            ));
+            if (nearest > bestDistance) {
+                bestDistance = nearest;
+                bestRoom = room;
+            }
+        }
+        if (!bestRoom) break;
+        selected.push(bestRoom);
+    }
+    return selected;
+}
+
+for (const room of selectTorchRooms()) {
+    const x = (room.cx + 0.5) * TILE_SIZE;
+    const wallFrontZ = (room.y + 1) * TILE_SIZE + WALL_FACE_VISIBLE_HEIGHT;
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 14), torchLightMaterial);
+    mount.position.set(x, 40, wallFrontZ + 4);
+    scene.add(mount);
+
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(4.5, 8, 8), torchFlameMaterial);
+    flame.position.set(x, 53, wallFrontZ + 12);
+    scene.add(flame);
+
+    const glow = new THREE.PointLight(0xffa35c, 8.5, 430, 1.8);
+    glow.position.set(x, 62, wallFrontZ + 26);
+    scene.add(glow);
+    torchFixtures.push({ flame, glow, phase: Math.random() * Math.PI * 2 });
+}
+
+// A subtle travelling pool of light keeps nearby corridors readable around the knight.
+const playerLantern = new THREE.PointLight(0xffc58a, 2.4, 235, 2);
+scene.add(playerLantern);
+
 const playerTexture=new THREE.TextureLoader().load('assets/knight.png',texture=>{
     texture.colorSpace=THREE.SRGBColorSpace;
     texture.magFilter=THREE.NearestFilter;
@@ -210,6 +272,7 @@ scene.add(playerSprite);
 function updatePlayerSprite() {
     const player=gameState.player;
     playerSprite.position.set(player.x+player.width/2,26,player.y+player.height+1);
+    playerLantern.position.set(player.x+player.width/2,52,player.y+player.height+36);
     playerSprite.scale.x=player.facing;
     const animation=player.animations[player.currentAnimation];
     const frame=animation&&animation.frames?animation.frames[player.currentFrame]:null;
@@ -398,6 +461,12 @@ function update(timestamp) {
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
     updatePlayerSprite();
+    for (const torch of torchFixtures) {
+        const flicker = 0.88 + 0.12 * Math.sin(timestamp * 0.012 + torch.phase)
+            + 0.05 * Math.sin(timestamp * 0.027 + torch.phase * 1.7);
+        torch.glow.intensity = 8.5 * flicker;
+        torch.flame.scale.y = 0.9 + flicker * 0.16;
+    }
 
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
