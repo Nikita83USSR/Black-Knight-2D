@@ -13,14 +13,24 @@ assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /new THREE\.InstancedMesh/);
 assert.match(main, /new THREE\.MeshStandardMaterial/);
 assert.match(main, /new THREE\.PointLight/);
+assert.match(main, /new THREE\.AmbientLight/);
+assert.match(main, /function selectTorchRooms\(limit = 10\)/);
+assert.match(main, /new THREE\.PointLight\(0xffa35c, 8\.5, 430, 1\.8\)/);
+assert.match(main, /playerLantern\.position\.set/);
 assert.match(main, /function isBlockedPosition/);
 assert.match(main, /function buildDungeonScene/);
 assert.doesNotMatch(main, /canvas\.getContext\(['"]2d['"]\)/);
 assert.doesNotMatch(main, /ctx\.fillRect|ctx\.drawImage|ctx\.clearRect/);
 
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /<script type="module" src="main\.js\?v=three-engine-01"><\/script>/);
-assert.match(html, /menu-renderer\.js/);
+assert.match(html, /<script type="module" src="main\.js\?v=three-engine-02"><\/script>/);
+assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
+const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
+assert.match(menu, /shadowMaterial/);
+assert.match(menu, /shadow\.position\.set\(centerX \+ 2\.5, centerY - 3, 6\.82\)/);
+assert.match(menu, /shadowMesh\.renderOrder = 7/);
+assert.match(menu, /shadow\.material\.map = nextTexture/);
+assert.match(css, /0 4px 8px rgba\(0, 0, 0, 0\.95\)/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 

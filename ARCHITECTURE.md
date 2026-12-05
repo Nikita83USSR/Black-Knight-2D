@@ -63,3 +63,9 @@
 - Ember particles spawn in 12 evenly distributed horizontal columns across the entire bottom edge, with an individual hidden launch delay to stagger their arrival. Each rises to a randomized point around the screen midpoint.
 - At the midpoint, an ember flashes at full brightness for 0.5 seconds and continues rising during both the flash and the subsequent 1.45-second cooling/fade to near-black before respawning below the screen.
 - The previous top-down ember stream is removed. Black ash petals retain their own slow falling motion and full-width distribution.
+
+
+## Dungeon lighting and menu text contrast
+- Wall sconces are placed on the inner face of selected north room walls using maximin room spacing. Up to 10 warm point lights keep WebGL light cost predictable; a low-intensity player-follow light provides fill in dark corridors.
+- Grey stone uses mid-dark linear albedo values with mortar detail; the light rig adds neutral base visibility, cool fill and warm torch pools rather than a flat unlit tint.
+- Blood menu labels have a separate black silhouette mesh sharing the exact glyph alpha texture, offset slightly down/right and rendered behind the animated red text.

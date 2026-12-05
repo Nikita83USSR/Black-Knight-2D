@@ -164,11 +164,27 @@ if (menuScreen && menuCanvas) {
                 depthWrite: false,
                 blending: THREE.NormalBlending
             });
+            // A separate dark glyph silhouette sits just below/right of the blood text.
+            // It uses the very same alpha mask, so the shadow follows every letter exactly.
+            const shadowMaterial = new THREE.MeshBasicMaterial({
+                map: texture,
+                color: 0x030001,
+                transparent: true,
+                opacity: 0.96,
+                depthWrite: false,
+                blending: THREE.NormalBlending
+            });
+            const shadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMaterial);
+            shadowMesh.renderOrder = 7;
+            shadowMesh.position.z = 6.82;
+            scene.add(shadowMesh);
+
             const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
             mesh.renderOrder = 8;
             mesh.userData.button = button;
             mesh.userData.textRange = textRange;
             mesh.userData.textureReady = initiallyVisible;
+            mesh.userData.shadowMesh = shadowMesh;
             scene.add(mesh);
             textMeshes.push(mesh);
         }
@@ -425,21 +441,23 @@ if (menuScreen && menuCanvas) {
 
                 if (!mesh.userData.textureReady) {
                     const oldTexture = mesh.material.uniforms.uText.value;
-                    mesh.material.uniforms.uText.value = makeTextTexture(button, rect);
+                    const nextTexture = makeTextTexture(button, rect);
+                    mesh.material.uniforms.uText.value = nextTexture;
+                    mesh.userData.shadowMesh.material.map = nextTexture;
+                    mesh.userData.shadowMesh.material.needsUpdate = true;
                     mesh.userData.textureReady = true;
                     if (oldTexture) oldTexture.dispose();
                 }
 
-                mesh.position.set(
-                    worldX(rect.left + rect.width / 2),
-                    worldY(rect.top + rect.height / 2),
-                    7
-                );
-                mesh.scale.set(
-                    rect.width + TEXT_MASK_PADDING_X * 2,
-                    rect.height + TEXT_MASK_PADDING_Y * 2,
-                    1
-                );
+                const centerX = worldX(rect.left + rect.width / 2);
+                const centerY = worldY(rect.top + rect.height / 2);
+                const planeWidth = rect.width + TEXT_MASK_PADDING_X * 2;
+                const planeHeight = rect.height + TEXT_MASK_PADDING_Y * 2;
+                mesh.position.set(centerX, centerY, 7);
+                mesh.scale.set(planeWidth, planeHeight, 1);
+                const shadow = mesh.userData.shadowMesh;
+                shadow.position.set(centerX + 2.5, centerY - 3, 6.82);
+                shadow.scale.set(planeWidth + 1.5, planeHeight + 1.5, 1);
                 mesh.material.uniforms.uTime.value = time;
                 mesh.material.uniforms.uHover.value =
                     button.matches(':hover') || button === document.activeElement ? 1 : 0;
