@@ -69,6 +69,18 @@
 - Torch anchors are derived from exposed north-edge runs of room rectangles, never from room centers or corridor coordinates. Split upper walls receive centered torches on both sides of the opening; uninterrupted long walls receive a balanced pair.
 - All torch flames are emissive; up to ten actual point lights are distributed evenly across room anchors, with a brighter player-follow fill.
 - Stone uses a modest emissive baseline, broad neutral light and camera-side fill so wall albedo remains readable even away from a torch. Fog starts beyond the ordinary camera view.
-- North wall meshes do not write depth and render behind the knight, matching the old 2D back-wall ordering; south and side walls retain normal depth occlusion.
+- Upper and lower wall meshes are independent of the depth buffer and render before the knight; the lower wall cannot swallow the character. Collision prevents entering its outward volume.
 - The 48x48 grid AABB and separate 6px upper-wall foot contact remain the source of gameplay collision.
 - Blood menu labels have a separate black silhouette mesh sharing the exact glyph alpha texture, offset slightly down/right and rendered behind the animated red text.
+
+
+## Shared collision and lazy audio modules
+- `dungeon-collision.js` is the single source of truth for floor AABB, the upper-wall 6px foot strip, unchanged lower-wall behavior and axis-separated wall sliding. It is loaded before the Three.js runtime and can also be required directly by Node tests.
+- `music-player.js` owns one HTMLAudioElement, created only after the Start click. It scans the numbered `music/1.mp3`–`music/20.mp3` paths sequentially, skips missing/unsupported tracks, advances on `ended`, and repeats discovered playable tracks. Future tracks are not preloaded.
+- GitHub Pages does not expose a static directory index, so deterministic numbered-path probing replaces directory enumeration.
+
+
+## Legacy wall semantics on the 3D backend
+- \`dungeon-walls.js\` is the canonical translation of the old wall rectangles: top face into the room, bottom face outward, left/right as thin perimeter strips only.
+- The 3D renderer builds the perimeter, upper inner face and lower outer face as separate InstancedMeshes. Shadow/fade geometry and extra face-course/joint overlays are disabled.
+- Wall meshes render in explicit pre-character layers without depth-buffer occlusion. The full floor AABB plus 6px upper and lower foot-contact strips controls movement.

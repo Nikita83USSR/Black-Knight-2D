@@ -5,11 +5,22 @@ const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
 const WALL_DEPTH = 10;
 const WALL_FACE_VISIBLE_HEIGHT = 64;
-const WALL_FACE_FADE_HEIGHT = 36;
 const WALL_HEIGHT = 56;
 const WALL_FOOT_COLLISION_HEIGHT = 6;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
+const dungeonWalls = globalThis.DungeonWalls;
+if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonCollision = globalThis.DungeonCollision;
+if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
+
+const musicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+    audioFactory: () => new Audio(),
+    basePath: 'music/',
+    trackCount: 20,
+    volume: 0.42
+});
+
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
 const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
@@ -25,8 +36,6 @@ const startBtn = document.getElementById('start-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const backBtn = document.getElementById('back-btn');
 const hud = document.getElementById('hud');
-
-
 
 // Game State
 const gameState = {
@@ -124,21 +133,15 @@ gameState.player.animations.attack.frames = [0,1,2,3,4].map(x => ({x:x*64,y:128,
 gameState.player.animations.attack.length = 5;
 gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:64,h:64}));
 
-function wallEdgesForCell(grid, tileX, tileY) {
-    if (!grid[tileY] || grid[tileY][tileX] !== 1) return [];
-    const isFloor = (x,y) => !!(grid[y] && grid[y][x] === 1);
-    const edges = [];
-    if (!isFloor(tileX,tileY-1)) edges.push('top');
-    if (!isFloor(tileX+1,tileY)) edges.push('right');
-    if (!isFloor(tileX,tileY+1)) edges.push('bottom');
-    if (!isFloor(tileX-1,tileY)) edges.push('left');
-    return edges;
-}
+const wallSegments = dungeonWalls.getSegments(
+    gameState.grid, TILE_SIZE, WALL_DEPTH, WALL_FACE_VISIBLE_HEIGHT
+);
 
-function createInstances(geometry, material, entries, name) {
+function createInstances(geometry, material, entries, name, renderOrder = 0) {
     if (!entries.length) return null;
     const mesh = new THREE.InstancedMesh(geometry,material,entries.length);
     mesh.name = name;
+    mesh.renderOrder = renderOrder;
     const dummy = new THREE.Object3D();
     entries.forEach((entry,index) => {
         dummy.position.set(entry.x,entry.y,entry.z);
@@ -154,60 +157,124 @@ function createInstances(geometry, material, entries, name) {
 }
 
 function buildDungeonScene() {
-    const floorEntries=[], northEntries=[], southEntries=[], sideEntries=[], courses=[], joints=[];
-    for (let ty=0; ty<GRID_HEIGHT; ty++) {
-        for (let tx=0; tx<GRID_WIDTH; tx++) {
-            if (gameState.grid[ty][tx]!==1) continue;
-            const px=tx*TILE_SIZE, pz=ty*TILE_SIZE;
-            const hash=(Math.imul(tx+11,374761393)^Math.imul(ty+7,668265263)^gameState.dungeonSeed)>>>0;
-            const tone=0.84+(hash%13)/100;
-            floorEntries.push({x:px+20,y:0,z:pz+20,color:new THREE.Color(tone*0.21,tone*0.22,tone*0.24)});
-            for (const side of wallEdgesForCell(gameState.grid,tx,ty)) {
-                const shade=0.9+((hash+side.length*17)%15)/100;
-                const entry={x:px+20,y:WALL_HEIGHT/2,z:pz+20,color:new THREE.Color(shade*0.44,shade*0.45,shade*0.47)};
-                if (side==='top'||side==='bottom') {
-                    const north=side==='top';
-                    entry.z=north?pz+WALL_FACE_VISIBLE_HEIGHT/2:pz+TILE_SIZE+WALL_FACE_VISIBLE_HEIGHT/2;
-                    (north?northEntries:southEntries).push(entry);
-                    const faceZ=entry.z+WALL_FACE_VISIBLE_HEIGHT/2+0.9;
-                    for(let row=1;row<WALL_HEIGHT/12;row++)
-                        courses.push({x:px+20,y:row*12,z:faceZ,color:new THREE.Color(0.12,0.125,0.14)});
-                    for(const offset of [0,20]) for(const line of [[0.5,6],[10.5,18],[0.5,30],[10.5,42]])
-                        joints.push({x:px+offset+line[0],y:line[1],z:faceZ+0.5,color:new THREE.Color(0.13,0.135,0.15)});
-                } else if(side==='left') {
-                    entry.x=px+WALL_DEPTH/2; sideEntries.push(entry);
-                } else if(side==='right') {
-                    entry.x=px+TILE_SIZE-WALL_DEPTH/2; sideEntries.push(entry);
-                }
-            }
+    const floorEntries = [];
+    const upperFaceEntries = [];
+    const lowerFaceEntries = [];
+    const horizontalCapEntries = [];
+    const verticalCapEntries = [];
+    const cornerEntries = dungeonWalls.getCorners(gameState.grid, TILE_SIZE, WALL_DEPTH).map(corner => ({
+        x: corner.x + corner.width / 2,
+        y: WALL_HEIGHT / 2,
+        z: corner.y + corner.height / 2,
+        color: new THREE.Color(0.41, 0.42, 0.44)
+    }));
+
+    for (let ty = 0; ty < GRID_HEIGHT; ty++) {
+        for (let tx = 0; tx < GRID_WIDTH; tx++) {
+            if (gameState.grid[ty][tx] !== 1) continue;
+            const px = tx * TILE_SIZE;
+            const pz = ty * TILE_SIZE;
+            const hash = (Math.imul(tx + 11, 374761393) ^
+                Math.imul(ty + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
+            const tone = 0.84 + (hash % 13) / 100;
+            floorEntries.push({
+                x: px + TILE_SIZE / 2,
+                y: 0,
+                z: pz + TILE_SIZE / 2,
+                color: new THREE.Color(tone * 0.21, tone * 0.22, tone * 0.24)
+            });
         }
     }
-    const floorGeometry=new THREE.PlaneGeometry(TILE_SIZE,TILE_SIZE);
-    floorGeometry.rotateX(-Math.PI/2);
-    createInstances(floorGeometry,new THREE.MeshStandardMaterial({
-        color:0xffffff,roughness:1,metalness:0,vertexColors:true,
-        emissive:0x171a1f,emissiveIntensity:0.8
-    }),floorEntries,'3D stone floor');
 
-    // Upper/north faces are intentionally non-occluding: the legacy 2D renderer
-    // drew these walls behind the knight. South and side masonry still occlude.
-    const northWallMaterial=new THREE.MeshStandardMaterial({
-        color:0xffffff,roughness:0.94,metalness:0.02,vertexColors:true,
-        emissive:0x3b3f46,emissiveIntensity:1.35,depthWrite:false
+    for (const segment of wallSegments) {
+        const shade = 0.9 + ((segment.tileX * 17 + segment.tileY * 31 + segment.side.length) % 15) / 100;
+        const color = new THREE.Color(shade * 0.44, shade * 0.45, shade * 0.47);
+        const cap = segment.boundary;
+        const capEntry = {
+            x: cap.x + cap.width / 2,
+            y: WALL_HEIGHT / 2,
+            z: cap.y + cap.height / 2,
+            color
+        };
+
+        if (segment.side === 'top' || segment.side === 'bottom') {
+            horizontalCapEntries.push(capEntry);
+        } else {
+            verticalCapEntries.push(capEntry);
+        }
+
+        if (!segment.face) continue;
+        const face = segment.face;
+        const faceEntry = {
+            x: face.x + face.width / 2,
+            y: WALL_HEIGHT / 2,
+            z: face.y + face.height / 2,
+            color
+        };
+        if (face.direction === 'inner') upperFaceEntries.push(faceEntry);
+        if (face.direction === 'outer') lowerFaceEntries.push(faceEntry);
+    }
+
+    const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
+    floorGeometry.rotateX(-Math.PI / 2);
+    createInstances(floorGeometry, new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 1,
+        metalness: 0,
+        vertexColors: true,
+        emissive: 0x171a1f,
+        emissiveIntensity: 0.8
+    }), floorEntries, '3D stone floor');
+
+    // Separate legacy wall components: 10px perimeter, 64px inward upper
+    // face, 64px outward lower face. No shadow/fade or brick-overlay pass.
+    const wallMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.94,
+        metalness: 0.02,
+        vertexColors: true,
+        emissive: 0x252930,
+        emissiveIntensity: 0.9,
+        depthWrite: false,
+        depthTest: false
     });
-    const frontWallMaterial=new THREE.MeshStandardMaterial({
-        color:0xffffff,roughness:0.94,metalness:0.02,vertexColors:true,
-        emissive:0x3b3f46,emissiveIntensity:1.35
-    });
-    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),northWallMaterial,northEntries,'North raised masonry — behind knight');
-    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),frontWallMaterial,southEntries,'South raised masonry');
-    createInstances(new THREE.BoxGeometry(WALL_DEPTH,WALL_HEIGHT,TILE_SIZE),frontWallMaterial,sideEntries,'Side masonry');
-    const detailMaterial=new THREE.MeshStandardMaterial({
-        color:0xffffff,roughness:1,vertexColors:true,
-        emissive:0x25282e,emissiveIntensity:0.95,depthWrite:false
-    });
-    createInstances(new THREE.BoxGeometry(TILE_SIZE,1.2,1.2),detailMaterial,courses,'Brick courses');
-    createInstances(new THREE.BoxGeometry(1.2,12,1.2),detailMaterial,joints,'Brick joints');
+
+    createInstances(
+        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
+        wallMaterial,
+        upperFaceEntries,
+        'Upper inner wall faces — back layer',
+        2
+    );
+    createInstances(
+        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
+        wallMaterial,
+        lowerFaceEntries,
+        'Lower outer wall faces — character stays visible',
+        3
+    );
+    createInstances(
+        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_DEPTH),
+        wallMaterial,
+        horizontalCapEntries,
+        'Horizontal 10px wall perimeter',
+        4
+    );
+    createInstances(
+        new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, TILE_SIZE),
+        wallMaterial,
+        verticalCapEntries,
+        'Side 10px wall perimeter',
+        4
+    );
+    createInstances(
+        new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, WALL_DEPTH),
+        wallMaterial,
+        cornerEntries,
+        '10px wall corner blocks',
+        4
+    );
+
 }
 buildDungeonScene();
 
@@ -287,7 +354,7 @@ const playerSprite=new THREE.Mesh(new THREE.PlaneGeometry(48,52),new THREE.MeshB
     map:playerTexture,transparent:true,alphaTest:0.06,side:THREE.DoubleSide,depthWrite:false
 }));
 playerSprite.name='3D knight billboard';
-// Render after the back/north wall layer; front walls still depth-test and occlude it.
+// Render after wall layers: the wall pass does not depth-occlude the knight.
 playerSprite.renderOrder = 10;
 scene.add(playerSprite);
 
@@ -342,45 +409,6 @@ window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
 updatePlayerSprite();
 
-// The grid and AABB remain authoritative: meshes never define collision.
-function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || width <= 0 || height <= 0) return true;
-    const left = Math.floor((x + COLLISION_EPSILON) / TILE_SIZE);
-    const right = Math.floor((x + width - COLLISION_EPSILON) / TILE_SIZE);
-    const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
-    const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
-
-    // The full player footprint must stay on walkable floor.
-    for (let ty = top; ty <= bottom; ty++) {
-        for (let tx = left; tx <= right; tx++) {
-            if (ty < 0 || ty >= grid.length || tx < 0 || tx >= (grid[0] ? grid[0].length : 0)) return true;
-            if (!grid[ty] || grid[ty][tx] !== 1) return true;
-        }
-    }
-
-    // Preserve the upper wall's special foot strip: the sprite may overlap
-    // the wall art, but upward movement stops when the lower 6px reaches it.
-    const feetTop = y + height - Math.min(height, WALL_FOOT_COLLISION_HEIGHT);
-    const feetBottom = y + height;
-    const firstWallRow = Math.max(0, Math.floor((feetTop - WALL_FACE_VISIBLE_HEIGHT) / TILE_SIZE));
-    const lastWallRow = Math.min(grid.length - 1, Math.floor((feetBottom - COLLISION_EPSILON) / TILE_SIZE));
-    for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
-        const row = grid[wallY];
-        const above = wallY > 0 ? grid[wallY - 1] : null;
-        if (!row) continue;
-        const faceTop = wallY * TILE_SIZE;
-        const faceBottom = faceTop + WALL_FACE_VISIBLE_HEIGHT;
-        if (feetTop >= faceBottom || feetBottom <= faceTop) continue;
-        for (let tx = left; tx <= right; tx++) {
-            if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
-            const cellLeft = tx * TILE_SIZE;
-            const cellRight = cellLeft + TILE_SIZE;
-            if (x < cellRight && x + width > cellLeft) return true;
-        }
-    }
-    return false;
-}
-
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
@@ -419,6 +447,7 @@ startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
+    musicPlayer.start();
 });
 
 // Update logic
@@ -431,11 +460,8 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Keep the original 48x48 floor boundary and upper-wall 6px foot contact.
-    // The visual north-wall layer is handled separately by the render depth rules.
-    const checkCollision = (x, y) => isBlockedPosition(x, y, p.width, p.height);
-
-    // Movement & Collision (separate X/Y resolution preserves wall sliding).
+    // Preserve the agreed wall interaction: upper face meets only the feet;
+    // lower face remains a visual foreground occluder, not a new collider.
     if (!p.isAttacking && !p.isShielding) {
         p.vx = 0;
         p.vy = 0;
@@ -449,16 +475,24 @@ function update(timestamp) {
             p.vx /= mag;
             p.vy /= mag;
 
-            const nextX = p.x + (p.vx * p.moveSpeed * dt / 1000);
-            if (!checkCollision(nextX, p.y)) {
-                p.x = nextX;
-                if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
-            }
-
-            const nextY = p.y + (p.vy * p.moveSpeed * dt / 1000);
-            if (!checkCollision(p.x, nextY)) {
-                p.y = nextY;
-            }
+            const movement = dungeonCollision.moveWithWallSlide(
+                p,
+                {
+                    dx: p.vx * p.moveSpeed * dt / 1000,
+                    dy: p.vy * p.moveSpeed * dt / 1000
+                },
+                gameState.grid,
+                {
+                    tileSize: TILE_SIZE,
+                    upperWallFaceDepth: WALL_FACE_VISIBLE_HEIGHT,
+                    upperWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
+                    lowerWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
+                    epsilon: COLLISION_EPSILON
+                }
+            );
+            p.x = movement.x;
+            p.y = movement.y;
+            if (movement.movedX && p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
         }
         p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'walk' : 'idle';
     }

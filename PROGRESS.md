@@ -27,7 +27,7 @@
 
 ## Визуальный стиль
 - Пол — тёмно-серые каменные плиты с минимальной вариацией оттенков.
-- Стены — кирпичная полоса 10 px остаётся на периметре. Верхняя внутренняя грань начинается сразу под верхней линией и идёт вниз внутрь комнаты; её 36 px затенение находится над верхней линией и темнеет к стене. Персонаж может визуально зайти корпусом на грань: движение вверх останавливается только когда её касается нижняя полоса ног высотой 6 px. Нижняя наружная грань и её затухание ниже линии остаются без изменений; отдельной коллизии у неё нет, а выход за нижнюю границу по-прежнему блокирует полный хитбокс пола.
+- Стены разделены на три независимых элемента: периметрная кирпичная полоса 10 px; верхняя внутренняя грань 64 px, направленная внутрь комнаты; нижняя наружная грань 64 px, направленная за нижнюю границу. Геометрия вычисляется из исходной 2D-схемы и отображается отдельными 3D-мешами. Градиенты, затенение и дополнительные кирпичные накладки на гранях отключены. Верхняя грань допускает визуальное перекрытие корпусом, но контактирует с нижними 6 px ног; нижняя грань останавливает ноги за 6 px до внешнего объёма.
 - Оттенки стен детерминированно меняются от seed; фактура сдержанная, сохраняется чёткая геометрия.
 
 ## Автоматические проверки
@@ -53,8 +53,24 @@
 
 ## Lighting, wall depth and torch placement correction
 - Stone has a non-black emissive floor/wall baseline plus a camera-side directional fill; the black distance fog begins beyond normal play view.
-- Upper/north wall faces and their brick details do not write depth, preserving the former 2D back-layer rule so the knight can visibly overlap the upper wall. South and side walls still depth-occlude the knight.
+- Upper and lower wall faces are separate 3D meshes generated from the original pre-3D rectangles. Shadow/fade meshes and the extra brick-course/joint overlays are disabled; walls render before the knight and cannot swallow the sprite.
 - Torches are derived only from exposed north-edge segments on room rectangles. Each room gets a centered sconce or a symmetric pair when the wall is split by a doorway/long enough; no room-center or corridor placement is used.
 - Every valid anchor gets a visible emissive flame. Up to ten real point lights are distributed evenly among rooms; the player-follow lantern is stronger.
-- Collision remains the original 48x48 floor footprint plus the separate 6px upper-wall foot contact; regression fixtures now explicitly verify partial visual overlap.
+- Collision uses the full 48x48 floor footprint, a 6px upper-wall foot strip and a 6px lower-wall contact strip so the player cannot enter the lower outward wall volume.
 - The main menu's blood-text shader retains its offset black glyph silhouette for contrast.
+
+
+## Shared wall collision and lazy soundtrack
+- Wall collision is isolated in `dungeon-collision.js`, used by the runtime and direct Node regression tests.
+- Preserve directional contact: full 48×48 floor AABB, 6px foot contact at the upper inner wall and 6px clearance before the lower outer wall.
+- X-then-Y resolution is retained so a blocked axis does not prevent movement along the neighbouring wall.
+- The soundtrack is lazy: no audio element or MP3 request is created until the player clicks Start. Then `music-player.js` checks `music/1.mp3` through `music/20.mp3` one at a time, skips missing/unsupported files, advances on track end, and cycles through playable tracks after scanning.
+- Static GitHub Pages cannot enumerate a directory, so numbered filenames are the explicit discovery convention; see `music/README.md`.
+- Regression commands: `node tests/dungeon-collision.test.js`, `node tests/music-player.test.js`, plus the existing generator, wall-navigation, decoration and runtime-smoke tests.
+
+
+## Legacy wall layout restored in the 3D renderer
+- \`dungeon-walls.js\` reproduces the pre-3D wall rectangles: 10px exposed perimeter strips, 64px upper inner faces and 64px lower outer faces. Side edges have perimeter strips only.
+- Three.js renders the perimeter and two face directions as separate InstancedMeshes. The former fade/shadow bands and extra brick-course/joint overlay meshes are removed.
+- Wall meshes render before the character and do not depth-occlude the knight. Lower-wall foot contact prevents entering its outward volume.
+- Regression command: \`node tests/dungeon-walls.test.js\`. Navigation tests now call the same collision module as the runtime.
