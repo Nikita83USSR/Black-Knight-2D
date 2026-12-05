@@ -38,6 +38,16 @@ assert.ok(countUniqueColors(floor) > 8, 'floor must not be a flat gray fill');
 assert.ok(countUniqueColors(upper) > 8, 'upper masonry must show blocks, joints and edges');
 assert.ok(countUniqueColors(lower) > 8, 'lower masonry must show blocks, joints and edges');
 
+function luminanceAt(pixels, x, y) {
+    const offset = (y * pixels.width + x) * 4;
+    return (pixels.data[offset] * 0.2126 + pixels.data[offset + 1] * 0.7152
+        + pixels.data[offset + 2] * 0.0722);
+}
+assert.ok(luminanceAt(upper, 20, 20) - luminanceAt(upper, 0, 0) > 25,
+    'brick faces must have clear contrast against the dark mortar');
+assert.ok(luminanceAt(lower, 20, 20) - luminanceAt(lower, 0, 0) > 35,
+    'foreground brick faces must stand out from their mortar joints');
+
 class FakeDataTexture {
     constructor(data, width, height, format) {
         Object.assign(this, { data, width, height, format });
