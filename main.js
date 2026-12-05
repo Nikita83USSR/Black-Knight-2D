@@ -268,52 +268,127 @@ function update(timestamp) {
     goldDisplay.innerText = gameState.gold;
 }
 
-// Draw rectangular masonry in a consistent running-bond pattern.
-function drawWallTile(tileX, tileY) {
-    const px = tileX * TILE_SIZE;
-    const py = tileY * TILE_SIZE;
-    const brickWidth = TILE_SIZE;
-    const brickHeight = 18;
+// Masonry is drawn only along exposed floor boundaries. Everything outside the
+// rooms and corridors remains dark empty space instead of becoming solid walls.
+const WALL_THICKNESS = 10;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(px, py, TILE_SIZE, TILE_SIZE);
-    ctx.clip();
-    ctx.fillStyle = '#292b2e';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+function wallEdgesForCell(grid, tileX, tileY) {
+    if (!grid[tileY] || grid[tileY][tileX] !== 1) return [];
+    const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
+    const edges = [];
+    if (!isFloor(tileX, tileY - 1)) edges.push('top');
+    if (!isFloor(tileX + 1, tileY)) edges.push('right');
+    if (!isFloor(tileX, tileY + 1)) edges.push('bottom');
+    if (!isFloor(tileX - 1, tileY)) edges.push('left');
+    return edges;
+}
 
-    const firstRow = Math.floor(py / brickHeight);
-    const lastRow = Math.ceil((py + TILE_SIZE) / brickHeight);
-    for (let row = firstRow; row < lastRow; row++) {
-        const rowY = row * brickHeight;
-        const stagger = (row & 1) ? brickWidth / 2 : 0;
-        const firstBrick = Math.floor((px - stagger) / brickWidth);
-        const lastBrick = Math.ceil((px + TILE_SIZE - stagger) / brickWidth);
+function drawMasonryBlock(x, y, width, height, hash) {
+    // Dark mortar gap, then a slightly varied grey stone brick.
+    ctx.fillStyle = '#17191c';
+    ctx.fillRect(x, y, width, height);
 
-        for (let column = firstBrick; column < lastBrick; column++) {
-            const brickX = column * brickWidth + stagger;
-            const hash = (
-                Math.imul(column + 31, 374761393) ^
-                Math.imul(row + 17, 668265263) ^
-                gameState.dungeonSeed
-            ) >>> 0;
-            const shade = 62 + (hash % 23);
-            ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 4) + ")";
-            ctx.fillRect(brickX + 1, rowY + 1, brickWidth - 2, brickHeight - 2);
+    if (width > 2 && height > 2) {
+        const shade = 68 + (hash % 19);
+        ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 5) + ")";
+        ctx.fillRect(x + 1, y + 1, width - 2, height - 2);
 
-            ctx.fillStyle = 'rgba(220, 220, 220, 0.13)';
-            ctx.fillRect(brickX + 2, rowY + 2, brickWidth - 4, 1);
-            ctx.fillRect(brickX + 2, rowY + 2, 1, brickHeight - 4);
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-            ctx.fillRect(brickX + 2, rowY + brickHeight - 3, brickWidth - 4, 1);
+        ctx.fillStyle = 'rgba(225, 225, 225, 0.16)';
+        ctx.fillRect(x + 1, y + 1, width - 2, 1);
+        ctx.fillRect(x + 1, y + 1, 1, height - 2);
 
-            if (hash % 5 === 0) {
-                ctx.fillStyle = 'rgba(205, 205, 205, 0.08)';
-                ctx.fillRect(brickX + 9 + (hash % 13), rowY + 7, 8, 1);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.fillRect(x + 1, y + height - 2, width - 2, 1);
+        ctx.fillRect(x + width - 2, y + 1, 1, height - 2);
+
+        // A few deterministic, understated stone marks keep the masonry from
+        // looking like a perfectly repeated plastic border.
+        if (hash % 13 === 0) {
+            ctx.fillStyle = 'rgba(215, 215, 215, 0.10)';
+            if (width >= height) {
+                ctx.fillRect(x + Math.max(4, width * 0.45), y + Math.max(2, height - 4), 5, 1);
+            } else {
+                ctx.fillRect(x + Math.max(2, width - 4), y + Math.max(4, height * 0.45), 1, 5);
             }
         }
     }
-    ctx.restore();
+}
+
+function drawWallEdge(tileX, tileY, side) {
+    const px = tileX * TILE_SIZE;
+    const py = tileY * TILE_SIZE;
+    const t = WALL_THICKNESS;
+    let x = px, y = py, width = TILE_SIZE, height = t;
+
+    if (side === 'top') y = py - t;
+    else if (side === 'bottom') y = py + TILE_SIZE;
+    else if (side === 'left') {
+        x = px - t;
+        y = py;
+        width = t;
+        height = TILE_SIZE;
+    } else if (side === 'right') {
+        x = px + TILE_SIZE;
+        y = py;
+        width = t;
+        height = TILE_SIZE;
+    } else {
+        return;
+    }
+
+    const sideCode = side === 'top' ? 1 : side === 'right' ? 2 : side === 'bottom' ? 3 : 4;
+    const hash = (
+        Math.imul(tileX + 31, 374761393) ^
+        Math.imul(tileY + 17, 668265263) ^
+        Math.imul(sideCode, 2246822519) ^
+        gameState.dungeonSeed
+    ) >>> 0;
+    drawMasonryBlock(x, y, width, height, hash);
+}
+
+function drawWallCorner(tileX, tileY, horizontalSide, verticalSide) {
+    const px = tileX * TILE_SIZE;
+    const py = tileY * TILE_SIZE;
+    const x = verticalSide === 'left' ? px - WALL_THICKNESS : px + TILE_SIZE;
+    const y = horizontalSide === 'top' ? py - WALL_THICKNESS : py + TILE_SIZE;
+    const hash = (
+        Math.imul(tileX + 71, 374761393) ^
+        Math.imul(tileY + 29, 668265263) ^
+        gameState.dungeonSeed ^ 0x5bd1e995
+    ) >>> 0;
+    drawMasonryBlock(x, y, WALL_THICKNESS, WALL_THICKNESS, hash);
+}
+
+function drawDungeonWalls(startCol, endCol, startRow, endRow) {
+    // Scan one extra tile around the viewport so outward-facing wall thickness
+    // is still visible when its floor tile is just outside the screen.
+    const left = Math.max(0, startCol - 1);
+    const right = Math.min(GRID_WIDTH, endCol + 1);
+    const top = Math.max(0, startRow - 1);
+    const bottom = Math.min(GRID_HEIGHT, endRow + 1);
+
+    for (let tileY = top; tileY < bottom; tileY++) {
+        for (let tileX = left; tileX < right; tileX++) {
+            const edges = wallEdgesForCell(gameState.grid, tileX, tileY);
+            if (edges.length === 0) continue;
+
+            for (const side of edges) drawWallEdge(tileX, tileY, side);
+
+            // Fill only true outside corners where two exposed wall lines meet.
+            if (edges.includes('top') && edges.includes('left')) {
+                drawWallCorner(tileX, tileY, 'top', 'left');
+            }
+            if (edges.includes('top') && edges.includes('right')) {
+                drawWallCorner(tileX, tileY, 'top', 'right');
+            }
+            if (edges.includes('bottom') && edges.includes('left')) {
+                drawWallCorner(tileX, tileY, 'bottom', 'left');
+            }
+            if (edges.includes('bottom') && edges.includes('right')) {
+                drawWallCorner(tileX, tileY, 'bottom', 'right');
+            }
+        }
+    }
 }
 
 // Render only visible tiles; the player and all world objects use the same 2x transform.
@@ -327,6 +402,8 @@ function draw() {
     const visibleTop = -gameState.camera.y / CAMERA_ZOOM;
     const visibleRight = (canvas.width - gameState.camera.x) / CAMERA_ZOOM;
     const visibleBottom = (canvas.height - gameState.camera.y) / CAMERA_ZOOM;
+    ctx.fillStyle = '#07080a';
+    ctx.fillRect(visibleLeft, visibleTop, visibleRight - visibleLeft, visibleBottom - visibleTop);
     const startCol = Math.max(0, Math.floor(visibleLeft / TILE_SIZE) - 1);
     const endCol = Math.min(GRID_WIDTH, Math.ceil(visibleRight / TILE_SIZE) + 1);
     const startRow = Math.max(0, Math.floor(visibleTop / TILE_SIZE) - 1);
@@ -350,11 +427,11 @@ function draw() {
                     ctx.fillStyle = 'rgba(170, 170, 170, 0.09)';
                     ctx.fillRect(px + 8 + (hash % 17), py + 11 + ((hash >>> 5) % 15), 6, 1);
                 }
-            } else {
-                drawWallTile(rx, ry);
             }
         }
     }
+
+    drawDungeonWalls(startCol, endCol, startRow, endRow);
 
     if (gameState.portal) {
         ctx.fillStyle = 'purple';
