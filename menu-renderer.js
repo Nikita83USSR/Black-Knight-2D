@@ -214,7 +214,7 @@ if (menuScreen && menuCanvas) {
             `,
             transparent: true,
             depthWrite: false,
-            blending: THREE.AdditiveBlending
+            blending: THREE.NormalBlending
         });
 
         const embers = new THREE.Points(emberGeometry, emberMaterial);
