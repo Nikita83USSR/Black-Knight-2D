@@ -394,7 +394,7 @@ if (menuScreen && menuCanvas) {
                 if (petal.x < -0.08) petal.x = 1.08;
                 if (petal.x > 1.08) petal.x = -0.08;
 
-                petal.mesh.position.set(petal.x * width, height - petal.y * height, 4);
+                petal.mesh.position.set(petal.x * width, height - petal.y * height, 11);
                 petal.mesh.rotation.z = petal.rotation;
             }
 
