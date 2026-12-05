@@ -141,6 +141,7 @@ function createInstances(geometry, material, entries, name) {
         if (entry.color) mesh.setColorAt(index,entry.color);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.frustumCulled = false;
     scene.add(mesh);
     return mesh;
@@ -416,8 +417,10 @@ function update(timestamp) {
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw() { renderer.render(scene,camera); }
 function gameLoop(timestamp) {
-    update(timestamp);
-    draw();
+    if (gameState.running) {
+        update(timestamp);
+        draw();
+    }
     requestAnimationFrame(gameLoop);
 }
 requestAnimationFrame(gameLoop);
