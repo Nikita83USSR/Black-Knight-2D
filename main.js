@@ -162,6 +162,12 @@ function buildDungeonScene() {
     const lowerFaceEntries = [];
     const horizontalCapEntries = [];
     const verticalCapEntries = [];
+    const cornerEntries = dungeonWalls.getCorners(gameState.grid, TILE_SIZE, WALL_DEPTH).map(corner => ({
+        x: corner.x + corner.width / 2,
+        y: WALL_HEIGHT / 2,
+        z: corner.y + corner.height / 2,
+        color: new THREE.Color(0.41, 0.42, 0.44)
+    }));
 
     for (let ty = 0; ty < GRID_HEIGHT; ty++) {
         for (let tx = 0; tx < GRID_WIDTH; tx++) {
@@ -261,6 +267,14 @@ function buildDungeonScene() {
         'Side 10px wall perimeter',
         4
     );
+    createInstances(
+        new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, WALL_DEPTH),
+        wallMaterial,
+        cornerEntries,
+        '10px wall corner blocks',
+        4
+    );
+
 }
 buildDungeonScene();
 
