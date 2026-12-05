@@ -163,10 +163,35 @@ function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
     const right = Math.floor((x + width - COLLISION_EPSILON) / TILE_SIZE);
     const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
     const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
+
+    // First enforce the true flat floor footprint. This is the hard outer
+    // boundary for both upper and lower walls.
     for (let ty = top; ty <= bottom; ty++) {
         for (let tx = left; tx <= right; tx++) {
-            if (ty < 0 || ty >= GRID_HEIGHT || tx < 0 || tx >= GRID_WIDTH) return true;
+            if (ty < 0 || ty >= grid.length || tx < 0 || tx >= (grid[0] ? grid[0].length : 0)) return true;
             if (!grid[ty] || grid[ty][tx] !== 1) return true;
+        }
+    }
+
+    // The upper wall has a solid inner face which starts just below its cap.
+    // Do not let the hero enter that face. The lower wall is deliberately not
+    // blocked here: the hero can sink behind it and is occluded by its front pass.
+    const faceDepth = WALL_FACE_VISIBLE_HEIGHT;
+    const firstWallRow = Math.max(0, Math.floor((y - faceDepth) / TILE_SIZE));
+    const lastWallRow = Math.min(grid.length - 1, Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE));
+    for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
+        const row = grid[wallY];
+        const above = wallY > 0 ? grid[wallY - 1] : null;
+        if (!row) continue;
+        const faceTop = wallY * TILE_SIZE;
+        const faceBottom = faceTop + faceDepth;
+        if (y >= faceBottom || y + height <= faceTop) continue;
+
+        for (let tx = left; tx <= right; tx++) {
+            if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
+            const cellLeft = tx * TILE_SIZE;
+            const cellRight = cellLeft + TILE_SIZE;
+            if (x < cellRight && x + width > cellLeft) return true;
         }
     }
     return false;
@@ -306,28 +331,30 @@ const WALL_BRICK_COURSE_HEIGHT = 12;
 
 // Wall faces extend away from the flat walkable floor.
 // Upper wall projects upward; lower wall projects downward.
+// Both visible wall faces project into the room from their perimeter line.
+// Upper wall: begins below the north boundary and blocks the hero.
+// Lower wall: rises above the south boundary and is drawn in front of the hero.
 function wallFaceRectForSide(tileX, tileY, side) {
     const px = tileX * TILE_SIZE;
     const py = tileY * TILE_SIZE;
     const totalHeight = WALL_FACE_VISIBLE_HEIGHT + WALL_FACE_FADE_HEIGHT;
+
     if (side === 'top') {
-        const boundaryY = py - WALL_DEPTH;
+        const boundaryY = py;
         return {
-            x: px, y: boundaryY - WALL_FACE_VISIBLE_HEIGHT,
-            width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
-            fadeY: boundaryY - totalHeight,
+            x: px, y: boundaryY, width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY + WALL_FACE_VISIBLE_HEIGHT,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
-            fadeDirection: 'up', view: 'inner'
+            fadeDirection: 'down', view: 'inner'
         };
     }
     if (side === 'bottom') {
-        const boundaryY = py + TILE_SIZE + WALL_DEPTH;
+        const boundaryY = py + TILE_SIZE;
         return {
-            x: px, y: boundaryY,
-            width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
-            fadeY: boundaryY + WALL_FACE_VISIBLE_HEIGHT,
+            x: px, y: boundaryY - WALL_FACE_VISIBLE_HEIGHT, width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY - totalHeight,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
-            fadeDirection: 'down', view: 'outer'
+            fadeDirection: 'up', view: 'outer'
         };
     }
     return null;
