@@ -108,6 +108,29 @@ assert.ok(
     vm.runInContext('WALL_FACE_VISIBLE_HEIGHT > gameState.player.height', context),
     'visible wall height must exceed the character height'
 );
+
+const collisionFixture = [
+    [0, 0, 0, 0, 0],
+    [0, 1, 1, 1, 0],
+    [0, 1, 1, 1, 0],
+    [0, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0]
+];
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 40, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    false,
+    'full player hitbox must fit in open room space'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 39.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    true,
+    'full player hitbox must not cross the upper wall boundary'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 72, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    false,
+    'open room floor remains traversable'
+);
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context), null);
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context), null);
 
