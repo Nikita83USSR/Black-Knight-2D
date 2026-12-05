@@ -8,10 +8,10 @@ const UPPER_WALL_OVERLAP = 18;
 const WALL_HEIGHT = 48;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
-// Fixed logical game viewport. Screen resolution only changes how this 16:9
-// image is fitted into the browser; it never changes world scale or map size.
-const GAME_VIEW_WIDTH = 1920;
-const GAME_VIEW_HEIGHT = 1080;
+// World scale is fixed in CSS pixels. The camera shows more or less of the
+// same-size world on different screens; it never stretches the geometry.
+const GRID_WIDTH = 96;
+const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonCollision = globalThis.DungeonCollision;
@@ -89,8 +89,8 @@ document.addEventListener('pointerdown', enterMainMenuFromGesture, {
 document.addEventListener('keydown', enterMainMenuFromGesture, true);
 
 // The world is deliberately larger than the viewport so exploration matters.
-const GRID_WIDTH = Math.max(64, Math.ceil(GAME_VIEW_WIDTH / TILE_SIZE) * 2);
-const GRID_HEIGHT = Math.max(42, Math.ceil(GAME_VIEW_HEIGHT / TILE_SIZE) * 2);
+// The dungeon layout is independent of screen resolution.
+
 // Gameplay is rendered by WebGL; no Canvas 2D context is created.
 
 // UI Elements
@@ -169,7 +169,7 @@ if (gameState.startRoom) {
 // 3D game scene — one Three.js renderer, no 2D gameplay drawing.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-renderer.setSize(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT, false);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -177,10 +177,10 @@ scene.background = new THREE.Color(0x08090c);
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
-    -GAME_VIEW_WIDTH / (2 * CAMERA_ZOOM),
-    GAME_VIEW_WIDTH / (2 * CAMERA_ZOOM),
-    GAME_VIEW_HEIGHT / (2 * CAMERA_ZOOM),
-    -GAME_VIEW_HEIGHT / (2 * CAMERA_ZOOM),
+    -window.innerWidth / (2 * CAMERA_ZOOM),
+    window.innerWidth / (2 * CAMERA_ZOOM),
+    window.innerHeight / (2 * CAMERA_ZOOM),
+    -window.innerHeight / (2 * CAMERA_ZOOM),
     0.1,
     5000
 );
@@ -492,8 +492,8 @@ if(gameState.portal) {
 function updateCamera() {
     const p=gameState.player;
     const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
-    const viewWidth=GAME_VIEW_WIDTH/CAMERA_ZOOM;
-    const viewDepth=GAME_VIEW_HEIGHT/(CAMERA_ZOOM*CAMERA_COS_PITCH);
+    const viewWidth=window.innerWidth/CAMERA_ZOOM;
+    const viewDepth=window.innerHeight/(CAMERA_ZOOM*CAMERA_COS_PITCH);
     const tx=Math.max(viewWidth/2,Math.min(worldWidth-viewWidth/2,p.x+p.width/2));
     const tz=Math.max(viewDepth/2,Math.min(worldDepth-viewDepth/2,p.y+p.height/2));
     gameState.camera.x=tx; gameState.camera.y=tz;
@@ -501,8 +501,14 @@ function updateCamera() {
     camera.lookAt(tx,0,tz);
 }
 function resizeGame() {
-    // CSS fits the fixed 1920x1080 canvas into the screen with letterboxing.
-    // Keep the logical renderer, camera frustum and world coordinates unchanged.
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    renderer.setSize(width, height, false);
+    camera.left = -width / (2 * CAMERA_ZOOM);
+    camera.right = width / (2 * CAMERA_ZOOM);
+    camera.top = height / (2 * CAMERA_ZOOM);
+    camera.bottom = -height / (2 * CAMERA_ZOOM);
+    camera.updateProjectionMatrix();
     updateCamera();
 }
 window.addEventListener('resize',resizeGame,{passive:true});

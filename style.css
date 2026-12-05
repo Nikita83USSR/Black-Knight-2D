@@ -34,12 +34,10 @@ body {
 
 #gameCanvas {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 0;
     display: block;
-    width: min(100vw, 177.7778vh);
-    height: min(100vh, 56.25vw);
-    transform: translate(-50%, -50%);
+    width: 100%;
+    height: 100%;
     background: #08090c;
     image-rendering: auto;
 }
