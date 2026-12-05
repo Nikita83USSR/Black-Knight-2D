@@ -49,7 +49,8 @@
 
 ## Menu atmosphere and presentation update
 
-- Black ash petals are separate transparent Three.js planes with individual fall speed, sway and spin; their size is normalized for desktop and mobile screens. They render in the foreground and may pass over menu labels.
+- Black ash petals are separate transparent Three.js planes with individual fall speed, sway and spin; every petal enters above the top edge, crosses the full viewport and respawns above the top after leaving the bottom. Their size is normalized for desktop and mobile screens. They render in the foreground and may pass over menu labels.
+- Blood-text masks use the button's computed font and the measured DOM text range, so the animated shader follows the actual glyphs instead of stretching across the whole button.
 - The gold God Ray experiment was removed until its intended position and direction are defined.
 - The menu artwork is stretched to the complete visible viewport (`background-size: 100% 100%`) to avoid cropping at non-16:9 aspect ratios.
 - Menu labels are no longer hidden when WebGL initializes. The WebGL text is an enhancement layer above always-visible HTML buttons, so a shader/rendering failure cannot make the menu options disappear.
@@ -58,6 +59,6 @@
 ## Ember animation
 
 - The menu effect renderer uses a centered orthographic camera and explicit screen-pixel to world-coordinate conversion for labels, embers and ash petals.
-- Ember particles spawn in 12 evenly distributed horizontal columns across the entire bottom edge. Each rises to a randomized point around the screen midpoint.
-- At the midpoint, an ember flashes at full brightness for 0.5 seconds, cools to near-black coal, then slowly fades over 1.45 seconds before respawning below the screen.
+- Ember particles spawn in 12 evenly distributed horizontal columns across the entire bottom edge, with an individual hidden launch delay to stagger their arrival. Each rises to a randomized point around the screen midpoint.
+- At the midpoint, an ember flashes at full brightness for 0.5 seconds and continues rising during both the flash and the subsequent 1.45-second cooling/fade to near-black before respawning below the screen.
 - The previous top-down ember stream is removed. Black ash petals retain their own slow falling motion and full-width distribution.
