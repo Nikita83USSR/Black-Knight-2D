@@ -140,10 +140,25 @@ async function flushPromises() {
             return gameAudio;
         }
     });
+    assert.equal(gamePlayer.prepare(), true,
+        'preparing the gameplay playlist should start buffering its first shuffled track');
+    assert.ok(gameAudio, 'preparing the playlist should construct its audio element');
+    assert.equal(gameAudio.src, 'music/2.mp3',
+        'the first shuffled item should be selected before preloading');
+    assert.equal(gameAudio.preload, 'auto');
+    assert.equal(gameAudio.loadCalls, 1);
+    assert.deepEqual(gameAudio.attempts, [],
+        'preparing gameplay music must not start playback');
+    assert.equal(gamePlayer.getState().queue[0], 2);
+    assert.equal(gamePlayer.prepare(), true, 'repeated preparation should be harmless');
+    assert.equal(gameAudio.loadCalls, 1, 'repeated preparation must reuse the existing buffer');
+
     assert.equal(gamePlayer.start(), true);
     await flushPromises();
     assert.equal(gameAudio.attempts[0], 'music/2.mp3',
-        'deterministic shuffle should not preserve sequential order');
+        'Start should immediately play the already-preloaded shuffled track');
+    assert.equal(gameAudio.loadCalls, 1,
+        'starting the preloaded track must not reload it');
 
     for (let index = 0; index < 3; index++) {
         gameAudio.dispatch('ended');
@@ -160,6 +175,7 @@ async function flushPromises() {
     assert.notEqual(gameAudio.attempts[4], firstRound[3],
         'new round must not start with the previous final track');
     assert.equal(gamePlayer.getState().status, 'playing');
+    assert.equal(gamePlayer.prepare(), false, 'a running player cannot be prepared again');
 
     menuPlayer.stop();
     gamePlayer.stop();
