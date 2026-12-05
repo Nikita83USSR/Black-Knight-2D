@@ -37,7 +37,8 @@
 - node --check main.js и node --check dungeon-generator.js — синтаксис игровых файлов.
 - node tests/runtime-smoke.test.js — проверка Three.js WebGL renderer, 3D-камеры, InstancedMesh, портала и отсутствия Canvas 2D gameplay renderer.
 - `node --check menu-renderer.js` — синтаксис модуля Three.js (без запуска WebGL-браузера).
-- node tests/wall-navigation.test.js — 40 seeded dungeons на четырёх размерах; BFS по позициям персонажа с шагом 4 px, полным AABB 48×48 для пола и нижними 6 px для контакта с верхней стеной; все комнаты должны оставаться достижимыми.
+- node tests/wall-navigation.test.js — 40 seeded dungeons на четырёх размерах; BFS по позициям персонажа с шагом 4 px, полным AABB 48×48 для пола и нижними 6 px для контакта с верхней стеной; все комнаты должны оставаться достижимыми. В том же тесте есть точные регрессии частичного захода на верхнюю грань и нижней границы.
+- node tests/dungeon-decoration.test.js — факелы только на открытых верхних рёбрах комнат, симметрия на длинной стене и отсутствие факела в проёме.
 - После публикации нужен ручной визуальный осмотр страницы; mock WebGL не заменяет реальный браузер.
 
 ## Следующий этап
@@ -47,7 +48,7 @@
 
 ## Deployment
 - GitHub Pages публикует main / (root).
-- Рабочая ветка: feature/rectangular-brick-dungeons; после проверки изменения будут слиты в main.
+- Изменения вносятся в отдельные рабочие ветки и проходят PR перед слиянием в main.
 
 
 ## Lighting, wall depth and torch placement correction
