@@ -1,5 +1,5 @@
-# Black Knight 2D
+# Black Knight
 
-A 2D dark-fantasy RPG.
+Browser-based action RPG built with JavaScript and Three.js/WebGL.
 
-**Developer:** Nikita Markin 
+The dungeon is generated procedurally; gameplay uses grid-based movement and AABB collision while the world is rendered as 3D geometry.
