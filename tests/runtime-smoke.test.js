@@ -27,6 +27,7 @@ assert.match(main, /tracks:\s*\[0\]/);
 assert.match(main, /loopSingle:\s*true/);
 assert.match(main, /tracks:\s*Array\.from\(\{ length: 20 \}/);
 assert.match(main, /shuffle:\s*true/);
+assert.match(main, /menuMusicPlayer\.preload\(\)/);
 assert.match(main, /menuMusicPlayer\.start\(\)/);
 assert.match(main, /menuMusicPlayer\.stop\(\)/);
 assert.match(main, /gameMusicPlayer\.start\(\)/);
@@ -41,13 +42,14 @@ assert.equal(typeof textures.createWallPixels, 'function');
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
 
+assert.match(html, /<link rel="preload" href="music\/0\.mp3" as="audio" type="audio\/mpeg">/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=straight-wall-runs-01/);
 assert.match(html, /dungeon-collision\.js\?v=grid-aabb-01/);
 assert.match(html, /dungeon-textures\.js\?v=simple-stone-01/);
-assert.match(html, /main\.js\?v=three-engine-09/);
+assert.match(html, /main\.js\?v=three-engine-10/);
 assert.doesNotMatch(html, /dungeon-decoration\.js/);
-assert.match(html, /music-player\.js\?v=lazy-music-02/);
+assert.match(html, /music-player\.js\?v=lazy-music-03/);
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
