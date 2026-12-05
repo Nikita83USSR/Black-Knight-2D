@@ -65,7 +65,10 @@
 - The previous top-down ember stream is removed. Black ash petals retain their own slow falling motion and full-width distribution.
 
 
-## Dungeon lighting and menu text contrast
-- Wall sconces are placed on the inner face of selected north room walls using maximin room spacing. Up to 10 warm point lights keep WebGL light cost predictable; a low-intensity player-follow light provides fill in dark corridors.
-- Grey stone uses mid-dark linear albedo values with mortar detail; the light rig adds neutral base visibility, cool fill and warm torch pools rather than a flat unlit tint.
+## Dungeon lighting, wall layers and menu text contrast
+- Torch anchors are derived from exposed north-edge runs of room rectangles, never from room centers or corridor coordinates. Split upper walls receive centered torches on both sides of the opening; uninterrupted long walls receive a balanced pair.
+- All torch flames are emissive; up to ten actual point lights are distributed evenly across room anchors, with a brighter player-follow fill.
+- Stone uses a modest emissive baseline, broad neutral light and camera-side fill so wall albedo remains readable even away from a torch. Fog starts beyond the ordinary camera view.
+- North wall meshes do not write depth and render behind the knight, matching the old 2D back-wall ordering; south and side walls retain normal depth occlusion.
+- The 48x48 grid AABB and separate 6px upper-wall foot contact remain the source of gameplay collision.
 - Blood menu labels have a separate black silhouette mesh sharing the exact glyph alpha texture, offset slightly down/right and rendered behind the animated red text.
