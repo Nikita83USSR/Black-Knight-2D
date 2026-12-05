@@ -61,9 +61,9 @@ assert.equal(typeof music.createMusicPlayer, 'function');
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /dungeon-walls\.js\?v=legacy-wall-layout-01/);
 assert.match(html, /dungeon-collision\.js\?v=wall-slide-02/);
-assert.match(html, /music-player\.js\?v=lazy-music-01/);
+assert.match(html, /music-player\.js\?v=lazy-music-02/);
 assert.match(html, /dungeon-textures\.js\?v=stone-textures-01/);
-assert.match(html, /main\.js\?v=three-engine-06/)
+assert.match(html, /main\.js\?v=three-engine-07/)
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
