@@ -74,11 +74,37 @@ assert.equal(
 assert.equal(vm.runInContext('typeof drawWallTile', context), 'undefined',
     'the old solid wall-tile renderer must be removed');
 
+assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
+    { x: 80, y: 120, width: 40, height: 10, view: 'inner' },
+    'upper wall must expose its inner face into the room'
+);
+assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
+    { x: 80, y: 160, width: 40, height: 10, view: 'outer' },
+    'lower wall must expose its outer face beyond the room floor'
+);
+assert.equal(
+    vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context),
+    null,
+    'left side wall must have no perspective face'
+);
+assert.equal(
+    vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context),
+    null,
+    'right side wall must have no perspective face'
+);
+
 const beforeWallDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'top')", context);
 const topWallCalls = drawCalls.slice(beforeWallDraw);
-assert.deepEqual(topWallCalls[0], [80, 110, 40, 10],
-    'top wall should be a thin horizontal masonry line outside the room floor');
+assert.deepEqual(topWallCalls[1], [81, 121, 18, 8],
+    'upper inner face must be drawn as inset rectangular masonry inside the floor');
+const beforeSideDraw = drawCalls.length;
+vm.runInContext("drawWallEdge(2, 3, 'left')", context);
+const sideWallCalls = drawCalls.slice(beforeSideDraw);
+assert.deepEqual(sideWallCalls[0], [79, 120, 2, 40],
+    'side walls must remain a thin edge-on seam, not a visible wall face');
 assert.equal(vm.runInContext('gameState.camera.zoom', context), 2, 'camera zoom must be 2x');
 assert.notEqual(startRoom.id, vm.runInContext('dungeonData.portalRoom.id', context));
 assert.ok(
