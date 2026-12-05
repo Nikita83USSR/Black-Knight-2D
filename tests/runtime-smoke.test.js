@@ -23,7 +23,7 @@ assert.match(main, /playerSprite\.renderOrder = 10/);
 assert.match(main, /new THREE\.Fog\(0x08090c, 2400, 5200\)/);
 assert.doesNotMatch(main, /selectTorchRooms/);
 assert.match(main, /playerLantern\.position\.set/);
-assert.match(main, /DungeonCollision\.moveWithWallSlide/);
+assert.match(main, /dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
 assert.match(main, /musicPlayer\.start\(\)/);
 assert.match(main, /function buildDungeonScene/);
