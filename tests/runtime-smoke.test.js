@@ -3,10 +3,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
+const drawCalls = [];
 const canvasContext = {
     imageSmoothingEnabled: false,
     fillStyle: '', strokeStyle: '', lineWidth: 1, shadowBlur: 0, shadowColor: '', font: '',
-    fillRect() {}, clearRect() {}, save() {}, restore() {}, translate() {}, scale() {},
+    fillRect(...args) { drawCalls.push(args); }, clearRect() {}, save() {}, restore() {}, translate() {}, scale() {},
     drawImage() {}, beginPath() {}, rect() {}, clip() {}, arc() {}, fill() {}, stroke() {}, fillText() {}
 };
 const elements = {
@@ -53,6 +54,31 @@ const portal = vm.runInContext('gameState.portal', context);
 const player = vm.runInContext('gameState.player', context);
 
 assert.ok(startRoom && portal, 'start room or portal was not generated');
+
+const wallFixture = [
+    [0, 0, 0, 0],
+    [0, 1, 1, 0],
+    [0, 1, 1, 0],
+    [0, 0, 0, 0]
+];
+assert.equal(
+    vm.runInContext('JSON.stringify(wallEdgesForCell(' + JSON.stringify(wallFixture) + ', 1, 1))', context),
+    JSON.stringify(['top', 'left']),
+    'walls should exist only on the exposed top and left edges of a floor cell'
+);
+assert.equal(
+    vm.runInContext('JSON.stringify(wallEdgesForCell(' + JSON.stringify(wallFixture) + ', 1, 0))', context),
+    JSON.stringify([]),
+    'empty space must not generate wall geometry of its own'
+);
+assert.equal(vm.runInContext('typeof drawWallTile', context), 'undefined',
+    'the old solid wall-tile renderer must be removed');
+
+const beforeWallDraw = drawCalls.length;
+vm.runInContext("drawWallEdge(2, 3, 'top')", context);
+const topWallCalls = drawCalls.slice(beforeWallDraw);
+assert.deepEqual(topWallCalls[0], [80, 110, 40, 10],
+    'top wall should be a thin horizontal masonry line outside the room floor');
 assert.equal(vm.runInContext('gameState.camera.zoom', context), 2, 'camera zoom must be 2x');
 assert.notEqual(startRoom.id, vm.runInContext('dungeonData.portalRoom.id', context));
 assert.ok(
