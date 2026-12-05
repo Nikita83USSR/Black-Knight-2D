@@ -61,9 +61,9 @@
 
 
 ## Shared wall collision and lazy soundtrack
-- Wall collision is isolated in \`dungeon-collision.js\`, used by the runtime and direct Node regression tests.
+- Wall collision is isolated in `dungeon-collision.js`, used by the runtime and direct Node regression tests.
 - Preserve the agreed asymmetry: the full 48×48 floor AABB remains authoritative; only the bottom 6px foot strip contacts the upper wall's 64px face; the lower wall remains a foreground visual occluder with no extra collision.
 - X-then-Y resolution is retained so a blocked axis does not prevent movement along the neighbouring wall.
-- The soundtrack is lazy: no audio element or MP3 request is created until the player clicks Start. Then \`music-player.js\` checks \`music/1.mp3\` through \`music/20.mp3\` one at a time, skips missing/unsupported files, advances on track end, and cycles through playable tracks after scanning.
-- Static GitHub Pages cannot enumerate a directory, so numbered filenames are the explicit discovery convention; see \`music/README.md\`.
-- Regression commands: \`node tests/dungeon-collision.test.js\`, \`node tests/music-player.test.js\`, plus the existing generator, wall-navigation, decoration and runtime-smoke tests.
+- The soundtrack is lazy: no audio element or MP3 request is created until the player clicks Start. Then `music-player.js` checks `music/1.mp3` through `music/20.mp3` one at a time, skips missing/unsupported files, advances on track end, and cycles through playable tracks after scanning.
+- Static GitHub Pages cannot enumerate a directory, so numbered filenames are the explicit discovery convention; see `music/README.md`.
+- Regression commands: `node tests/dungeon-collision.test.js`, `node tests/music-player.test.js`, plus the existing generator, wall-navigation, decoration and runtime-smoke tests.
