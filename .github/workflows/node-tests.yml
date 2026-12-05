@@ -25,6 +25,7 @@ jobs:
           node --check dungeon-generator.js
           node --check dungeon-decoration.js
           node --check dungeon-collision.js
+          node --check dungeon-walls.js
           node --check music-player.js
       - name: Run regression tests
         run: |
