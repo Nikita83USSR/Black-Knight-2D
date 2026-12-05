@@ -15,7 +15,12 @@ const ctx = canvas.getContext('2d');
 const hpFill = document.getElementById('hp-fill');
 const goldDisplay = document.getElementById('gold-count');
 const menuScreen = document.getElementById('menu-screen');
+const mainMenuOptions = document.getElementById('main-menu-options');
+const settingsScreen = document.getElementById('settings-screen');
 const startBtn = document.getElementById('start-btn');
+const settingsBtn = document.getElementById('settings-btn');
+const backBtn = document.getElementById('back-btn');
+const hud = document.getElementById('hud');
 
 ctx.imageSmoothingEnabled = false;
 
@@ -220,8 +225,19 @@ window.addEventListener('keyup', (e) => {
     }
 });
 
+settingsBtn.addEventListener('click', () => {
+    mainMenuOptions.classList.add('hidden');
+    settingsScreen.classList.remove('hidden');
+});
+
+backBtn.addEventListener('click', () => {
+    settingsScreen.classList.add('hidden');
+    mainMenuOptions.classList.remove('hidden');
+});
+
 startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
     gameState.running = true;
 });
 
