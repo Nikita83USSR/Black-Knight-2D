@@ -54,8 +54,16 @@ function assertDungeon(width, height, seed) {
     const { grid, rooms, startRoom, portalRoom, portal } = result;
 
     assert.ok(rooms.length >= 8, "seed " + seed + ": expected >=8 rooms, got " + rooms.length);
-    assert.ok(new Set(rooms.map(room => room.shape)).size >= 3, "seed " + seed + ": room shapes lack variety");
+    assert.ok(rooms.every(room => room.shape === "rectangle"),
+        "seed " + seed + ": room is not a clean rectangle");
     assert.ok(result.connections.some(edge => edge.kind === "loop"), "seed " + seed + ": no alternate route was created");
+    for (const edge of result.connections) {
+        assert.equal(edge.route.length, 3, "seed " + seed + ": corridor should have one clean elbow");
+        for (let i = 1; i < edge.route.length; i++) {
+            const a = edge.route[i - 1], b = edge.route[i];
+            assert.ok(a.x === b.x || a.y === b.y, "seed " + seed + ": corridor segment is not axis-aligned");
+        }
+    }
     assert.ok(startRoom.id !== portalRoom.id, "seed " + seed + ": portal overlaps start room");
     assert.ok(Math.hypot(startRoom.cx - portalRoom.cx, startRoom.cy - portalRoom.cy) >= 8,
         "seed " + seed + ": portal is too close to spawn");

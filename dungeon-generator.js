@@ -130,8 +130,6 @@
             const h = this.randomInt(MIN_ROOM, maxH);
             const x = this.randomInt(leaf.x + 1, leaf.x + leaf.w - w - 1);
             const y = this.randomInt(leaf.y + 1, leaf.y + leaf.h - h - 1);
-            const shapes = ["rectangle", "rounded", "octagon", "ellipse", "cross", "notched"];
-            const shape = shapes[this.randomInt(0, shapes.length - 1)];
             const types = ["crypt", "chapel", "ossuary", "armory", "library", "hall", "sanctum", "reliquary"];
 
             return {
@@ -139,38 +137,13 @@
                 x, y, w, h,
                 cx: x + Math.floor(w / 2),
                 cy: y + Math.floor(h / 2),
-                shape,
+                shape: "rectangle",
                 type: types[this.randomInt(0, types.length - 1)]
             };
         }
 
         roomContains(room, localX, localY) {
-            const { w, h, shape } = room;
-            const centerX = (w - 1) / 2;
-            const centerY = (h - 1) / 2;
-            const dx = Math.abs(localX - centerX);
-            const dy = Math.abs(localY - centerY);
-
-            switch (shape) {
-                case "rounded":
-                    return !(dx > centerX - 1 && dy > centerY - 1);
-                case "octagon":
-                    return !((localX < 2 || localX >= w - 2) && (localY < 2 || localY >= h - 2));
-                case "ellipse": {
-                    const nx = (localX - centerX) / Math.max(1, centerX);
-                    const ny = (localY - centerY) / Math.max(1, centerY);
-                    return nx * nx + ny * ny <= 1.08;
-                }
-                case "cross": {
-                    const bandX = Math.max(2, Math.floor(w * 0.28));
-                    const bandY = Math.max(2, Math.floor(h * 0.28));
-                    return Math.abs(localX - centerX) <= bandX || Math.abs(localY - centerY) <= bandY;
-                }
-                case "notched":
-                    return !(localX < Math.floor(w * 0.42) && localY >= Math.floor(h * 0.55));
-                default:
-                    return true;
-            }
+            return localX >= 0 && localX < room.w && localY >= 0 && localY < room.h;
         }
 
         carveRoom(room) {
@@ -252,39 +225,25 @@
             const key = low + ":" + high;
             if (edgeKeys.has(key)) return;
             edgeKeys.add(key);
-            this.connections.push({ from: aIndex, to: bIndex, kind });
-            this.carveWideCorridor(a, b, this.random() < 0.5);
+
+            const route = this.carveWideCorridor(a, b, this.random() < 0.5);
+            this.connections.push({ from: aIndex, to: bIndex, kind, route });
         }
 
         carveWideCorridor(roomA, roomB, horizontalFirst) {
-            const x1 = roomA.cx;
-            const y1 = roomA.cy;
-            const x2 = roomB.cx;
-            const y2 = roomB.cy;
-            const dogleg = this.random() < 0.38;
+            const x1 = roomA.cx, y1 = roomA.cy;
+            const x2 = roomB.cx, y2 = roomB.cy;
 
-            if (!dogleg) {
-                if (horizontalFirst) {
-                    this.carveHorizontal(x1, x2, y1);
-                    this.carveVertical(y1, y2, x2);
-                } else {
-                    this.carveVertical(y1, y2, x1);
-                    this.carveHorizontal(x1, x2, y2);
-                }
-                return;
-            }
-
+            // Straight horizontal/vertical runs only, with at most one 90-degree turn.
             if (horizontalFirst) {
-                const midX = Math.max(2, Math.min(this.gridWidth - 3, Math.round((x1 + x2) / 2) + this.randomInt(-2, 2)));
-                this.carveHorizontal(x1, midX, y1);
-                this.carveVertical(y1, y2, midX);
-                this.carveHorizontal(midX, x2, y2);
-            } else {
-                const midY = Math.max(2, Math.min(this.gridHeight - 3, Math.round((y1 + y2) / 2) + this.randomInt(-2, 2)));
-                this.carveVertical(y1, midY, x1);
-                this.carveHorizontal(x1, x2, midY);
-                this.carveVertical(midY, y2, x2);
+                this.carveHorizontal(x1, x2, y1);
+                this.carveVertical(y1, y2, x2);
+                return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }];
             }
+
+            this.carveVertical(y1, y2, x1);
+            this.carveHorizontal(x1, x2, y2);
+            return [{ x: x1, y: y1 }, { x: x1, y: y2 }, { x: x2, y: y2 }];
         }
 
         carveHorizontal(x1, x2, centerY) {
