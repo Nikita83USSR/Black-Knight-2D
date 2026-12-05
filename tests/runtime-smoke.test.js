@@ -132,7 +132,7 @@ assert.equal(
 assert.equal(
     vm.runInContext('isBlockedPosition(60, 232, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     false,
-    'the hero can sink behind the lower wall face while remaining on floor'
+    'the lower wall adds no collision beyond the flat floor boundary'
 );
 assert.equal(
     vm.runInContext('isBlockedPosition(60, 233, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
