@@ -208,30 +208,54 @@
             emit('unavailable', { message: 'No playable MP3 files found (' + range + ').' });
         }
 
+        function preloadTrack(track) {
+            const selectedTrack = Number(track);
+            if (started || !tracks.includes(selectedTrack)) return false;
+            const player = ensureAudio();
+            if (!player) return false;
+
+            const source = basePath + selectedTrack + '.mp3';
+            player.preload = 'auto';
+            if (preloadedTrack === selectedTrack && audioSource === source) return true;
+
+            try {
+                player.src = source;
+                audioSource = source;
+                preloadedTrack = selectedTrack;
+                if (typeof player.load === 'function') player.load();
+                return true;
+            } catch (error) {
+                preloadedTrack = null;
+                emit('unavailable', { error });
+                return false;
+            }
+        }
+
+        function prepare() {
+            if (started || !tracks.length) return false;
+
+            // Lock in the shuffled order before loading so Start plays the
+            // exact track that has already entered the browser's media buffer.
+            if (!queue.length || queueIndex >= queue.length) {
+                const available = playable.filter(track => !failed.has(track));
+                buildQueue(available.length ? available : tracks);
+            }
+            while (queueIndex < queue.length && failed.has(queue[queueIndex])) {
+                queueIndex++;
+            }
+            return queueIndex < queue.length ? preloadTrack(queue[queueIndex]) : false;
+        }
+
         return {
             // Begin fetching the first configured track before user interaction.
             // This never calls play(), so browser autoplay policies remain intact.
             preload(track = tracks[0]) {
-                const selectedTrack = Number(track);
-                if (started || !tracks.includes(selectedTrack)) return false;
-                const player = ensureAudio();
-                if (!player) return false;
+                return preloadTrack(track);
+            },
 
-                const source = basePath + selectedTrack + '.mp3';
-                player.preload = 'auto';
-                if (preloadedTrack === selectedTrack && audioSource === source) return true;
-
-                try {
-                    player.src = source;
-                    audioSource = source;
-                    preloadedTrack = selectedTrack;
-                    if (typeof player.load === 'function') player.load();
-                    return true;
-                } catch (error) {
-                    preloadedTrack = null;
-                    emit('unavailable', { error });
-                    return false;
-                }
+            // Shuffle and buffer the first playlist item without playing it.
+            prepare() {
+                return prepare();
             },
 
             start() {
