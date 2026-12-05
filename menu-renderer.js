@@ -291,7 +291,7 @@ if (menuScreen && menuCanvas) {
             const scale = sizeScale();
             const petal = {
                 mesh,
-                x: Math.random(),
+                x: ((i % 15) + 0.08 + Math.random() * 0.84) / 15,
                 y: 0.40 + Math.random() * 0.70,
                 speed: 0.009 + Math.random() * 0.014,
                 drift: (Math.random() - 0.5) * 0.018,
@@ -330,6 +330,8 @@ if (menuScreen && menuCanvas) {
                     const screenY = (oldHeight / 2 - emberPositions[i * 3 + 1]) * (height / oldHeight);
                     emberPositions[i * 3] = worldX(screenX);
                     emberPositions[i * 3 + 1] = worldY(screenY);
+                    emberTargets[i] *= height / oldHeight;
+                    emberSpeeds[i] *= height / oldHeight;
                 }
             }
             const scale = sizeScale();
@@ -378,7 +380,7 @@ if (menuScreen && menuCanvas) {
 
             for (let i = 0; i < emberCount; i++) {
                 const index = i * 3;
-                const screenX = emberPositions[index] + width / 2 + emberDrift[i] * delta;
+                let screenX = emberPositions[index] + width / 2 + emberDrift[i] * delta;
                 let screenY = height / 2 - emberPositions[index + 1];
 
                 if (emberPhases[i] === 0) {
@@ -412,6 +414,7 @@ if (menuScreen && menuCanvas) {
 
                     if (emberTimers[i] <= 0) {
                         placeEmberAtBottom(i);
+                        screenX = emberPositions[index] + width / 2;
                         screenY = height + 8 + Math.random() * Math.max(12, height * 0.10);
                     }
                 }
@@ -438,7 +441,7 @@ if (menuScreen && menuCanvas) {
 
                 if (petal.y > 1.12) {
                     petal.y = -0.08 - Math.random() * 0.28;
-                    petal.x = Math.random();
+                    petal.x = ((i % 15) + 0.08 + Math.random() * 0.84) / 15;
                 }
                 if (petal.x < -0.08) petal.x = 1.08;
                 if (petal.x > 1.08) petal.x = -0.08;
