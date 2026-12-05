@@ -43,8 +43,8 @@
                 const boundary = group.line * tileSize;
                 const outsideDepth = group.side === 'top' ? wallDepth / 2 : 0;
                 const insideDepth = group.side === 'top' ? upperOverlap : 0;
-                const depth = horizontal
-                    ? outsideDepth + insideDepth
+                const depth = horizontal && group.side === 'top'
+                    ? wallDepth / 2 + upperOverlap
                     : wallDepth;
                 const centerOffset = (insideDepth - outsideDepth) / 2;
 
