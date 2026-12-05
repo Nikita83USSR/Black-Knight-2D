@@ -21,6 +21,23 @@ const musicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     volume: 0.42
 });
 
+// Browsers block audible autoplay until a real user gesture. Start the
+// soundtrack on the first interaction with the menu, then keep it playing
+// when the player enters the dungeon.
+let menuMusicStarted = false;
+function startMenuMusicFromGesture() {
+    if (menuMusicStarted) return false;
+    menuMusicStarted = true;
+    document.removeEventListener('pointerdown', startMenuMusicFromGesture, true);
+    document.removeEventListener('keydown', startMenuMusicFromGesture, true);
+    return musicPlayer.start();
+}
+document.addEventListener('pointerdown', startMenuMusicFromGesture, {
+    capture: true,
+    passive: true
+});
+document.addEventListener('keydown', startMenuMusicFromGesture, true);
+
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
 const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
@@ -136,6 +153,9 @@ gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:
 const wallSegments = dungeonWalls.getSegments(
     gameState.grid, TILE_SIZE, WALL_DEPTH, WALL_FACE_VISIBLE_HEIGHT
 );
+const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
+    THREE, gameState.dungeonSeed
+);
 
 function createInstances(geometry, material, entries, name, renderOrder = 0) {
     if (!entries.length) return null;
@@ -166,7 +186,7 @@ function buildDungeonScene() {
         x: corner.x + corner.width / 2,
         y: WALL_HEIGHT / 2,
         z: corner.y + corner.height / 2,
-        color: new THREE.Color(0.41, 0.42, 0.44)
+        color: new THREE.Color(0.92, 0.92, 0.92)
     }));
 
     for (let ty = 0; ty < GRID_HEIGHT; ty++) {
@@ -181,14 +201,14 @@ function buildDungeonScene() {
                 x: px + TILE_SIZE / 2,
                 y: 0,
                 z: pz + TILE_SIZE / 2,
-                color: new THREE.Color(tone * 0.21, tone * 0.22, tone * 0.24)
+                color: new THREE.Color(tone, tone, tone)
             });
         }
     }
 
     for (const segment of wallSegments) {
-        const shade = 0.9 + ((segment.tileX * 17 + segment.tileY * 31 + segment.side.length) % 15) / 100;
-        const color = new THREE.Color(shade * 0.44, shade * 0.45, shade * 0.47);
+        const shade = 0.9 + ((segment.tileX * 17 + segment.tileY * 31 + segment.side.length) % 11) / 100;
+        const color = new THREE.Color(shade, shade, shade);
         const cap = segment.boundary;
         const capEntry = {
             x: cap.x + cap.width / 2,
@@ -218,58 +238,77 @@ function buildDungeonScene() {
     const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
     floorGeometry.rotateX(-Math.PI / 2);
     createInstances(floorGeometry, new THREE.MeshStandardMaterial({
+        map: dungeonTextures.floor,
         color: 0xffffff,
         roughness: 1,
         metalness: 0,
         vertexColors: true,
-        emissive: 0x171a1f,
-        emissiveIntensity: 0.8
-    }), floorEntries, '3D stone floor');
+        emissive: 0x08090a,
+        emissiveIntensity: 0.18
+    }), floorEntries, 'Textured 3D stone floor');
 
-    // Separate legacy wall components: 10px perimeter, 64px inward upper
-    // face, 64px outward lower face. No shadow/fade or brick-overlay pass.
-    const wallMaterial = new THREE.MeshStandardMaterial({
+    // Procedural textures restore the original hand-drawn masonry pattern:
+    // staggered stone blocks, readable mortar gaps and lit/dark block edges.
+    // The old fade/shadow band is intentionally still disabled.
+    const makeWallMaterial = (map) => new THREE.MeshStandardMaterial({
+        map,
         color: 0xffffff,
-        roughness: 0.94,
-        metalness: 0.02,
+        roughness: 1,
+        metalness: 0,
         vertexColors: true,
-        emissive: 0x252930,
-        emissiveIntensity: 0.9,
+        emissive: 0x08090a,
+        emissiveIntensity: 0.16,
         depthWrite: false,
         depthTest: false
     });
+    const wallSideMaterial = makeWallMaterial(dungeonTextures.side);
+    const wallCapMaterial = makeWallMaterial(dungeonTextures.cap);
+    const upperFaceMaterial = makeWallMaterial(dungeonTextures.upperFace);
+    const lowerFaceMaterial = makeWallMaterial(dungeonTextures.lowerFace);
+    const upperWallMaterials = [
+        wallSideMaterial, wallSideMaterial, wallCapMaterial,
+        wallCapMaterial, upperFaceMaterial, upperFaceMaterial
+    ];
+    const lowerWallMaterials = [
+        wallSideMaterial, wallSideMaterial, wallCapMaterial,
+        wallCapMaterial, lowerFaceMaterial, lowerFaceMaterial
+    ];
+    const perimeterMaterials = [
+        wallSideMaterial, wallSideMaterial, wallCapMaterial,
+        wallCapMaterial, wallSideMaterial, wallSideMaterial
+    ];
 
     createInstances(
         new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
-        wallMaterial,
+        upperWallMaterials,
         upperFaceEntries,
         'Upper inner wall faces — back layer',
         2
     );
     createInstances(
         new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
-        wallMaterial,
+        lowerWallMaterials,
         lowerFaceEntries,
         'Lower outer wall faces — character stays visible',
         3
     );
     createInstances(
         new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_DEPTH),
-        wallMaterial,
+        perimeterMaterials,
         horizontalCapEntries,
         'Horizontal 10px wall perimeter',
         4
     );
     createInstances(
         new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, TILE_SIZE),
-        wallMaterial,
+        perimeterMaterials,
         verticalCapEntries,
         'Side 10px wall perimeter',
         4
     );
     createInstances(
         new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, WALL_DEPTH),
-        wallMaterial,
+        perimeterMaterials,
         cornerEntries,
         '10px wall corner blocks',
         4
@@ -447,7 +486,7 @@ startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
-    musicPlayer.start();
+    startMenuMusicFromGesture();
 });
 
 // Update logic
