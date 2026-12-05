@@ -41,7 +41,11 @@ let gameMusicStarted = false;
 function startMenuMusicFromGesture() {
     if (menuMusicStarted || gameMusicStarted) return false;
     menuMusicStarted = true;
-    return menuMusicPlayer.start();
+    const started = menuMusicPlayer.start();
+    // Buffer one already-shuffled gameplay track while the player is in the
+    // menu. prepare() never calls play(), so it does not bypass autoplay rules.
+    gameMusicPlayer.prepare();
+    return started;
 }
 
 function enterMainMenuFromGesture(event) {
