@@ -268,11 +268,12 @@ function update(timestamp) {
     goldDisplay.innerText = gameState.gold;
 }
 
-// Perspective masonry: only horizontal walls have visible faces.
-// The upper wall is seen from inside the room; the lower wall is seen from outside.
-// Left/right walls are edge-on in this 2D perspective and remain hairline seams.
+// Perspective masonry built on explicit wall boundaries.
+// The boundary/cap remains visible around every room and corridor. The upper
+// horizontal wall exposes its inner face; the lower wall exposes its outer face.
+// Left/right walls keep only their narrow boundary cap (no perspective side face).
+const WALL_CAP_DEPTH = 4;
 const WALL_FACE_DEPTH = 10;
-const SIDE_WALL_LINE = 2;
 
 function wallEdgesForCell(grid, tileX, tileY) {
     if (!grid[tileY] || grid[tileY][tileX] !== 1) return [];
@@ -285,76 +286,87 @@ function wallEdgesForCell(grid, tileX, tileY) {
     return edges;
 }
 
-// The face is deliberately placed on the room side for the upper wall and
-// beyond the floor boundary for the lower wall. Side walls have no face.
+function wallBoundaryRectForSide(tileX, tileY, side) {
+    const px = tileX * TILE_SIZE;
+    const py = tileY * TILE_SIZE;
+    const half = WALL_CAP_DEPTH / 2;
+    if (side === 'top') return { x: px, y: py - half, width: TILE_SIZE, height: WALL_CAP_DEPTH };
+    if (side === 'bottom') return { x: px, y: py + TILE_SIZE - half, width: TILE_SIZE, height: WALL_CAP_DEPTH };
+    if (side === 'left') return { x: px - half, y: py, width: WALL_CAP_DEPTH, height: TILE_SIZE };
+    if (side === 'right') return { x: px + TILE_SIZE - half, y: py, width: WALL_CAP_DEPTH, height: TILE_SIZE };
+    return null;
+}
+
 function wallFaceRectForSide(tileX, tileY, side) {
     const px = tileX * TILE_SIZE;
     const py = tileY * TILE_SIZE;
     if (side === 'top') {
-        return { x: px, y: py, width: TILE_SIZE, height: WALL_FACE_DEPTH, view: 'inner' };
+        return { x: px, y: py + WALL_CAP_DEPTH / 2, width: TILE_SIZE, height: WALL_FACE_DEPTH, view: 'inner' };
     }
     if (side === 'bottom') {
-        return { x: px, y: py + TILE_SIZE, width: TILE_SIZE, height: WALL_FACE_DEPTH, view: 'outer' };
+        return { x: px, y: py + TILE_SIZE + WALL_CAP_DEPTH / 2, width: TILE_SIZE, height: WALL_FACE_DEPTH, view: 'outer' };
     }
     return null;
 }
 
-function drawPerspectiveWallFace(tileX, tileY, face) {
-    const { x, y, width, height, view } = face;
-    const isInner = view === 'inner';
-    const base = isInner ? '#202328' : '#292d32';
-    ctx.fillStyle = base;
+function drawWallBrickStrip(rect, orientation, tone, seedOffset) {
+    const { x, y, width, height } = rect;
+    const horizontal = orientation === 'horizontal';
+    const brickLength = 20;
+    const count = Math.ceil((horizontal ? width : height) / brickLength);
+    ctx.fillStyle = '#111417';
     ctx.fillRect(x, y, width, height);
 
-    // Two short rectangular stone bricks per 40px tile, with real mortar seams.
-    const brickWidth = 20;
-    for (let i = 0; i < Math.ceil(width / brickWidth); i++) {
-        const bx = x + i * brickWidth;
-        const bw = Math.min(brickWidth, x + width - bx);
+    for (let i = 0; i < count; i++) {
+        const offset = i * brickLength;
+        const bx = horizontal ? x + offset : x;
+        const by = horizontal ? y : y + offset;
+        const bw = horizontal ? Math.min(brickLength, width - offset) : width;
+        const bh = horizontal ? height : Math.min(brickLength, height - offset);
         const hash = (
-            Math.imul(tileX + i * 13 + 31, 374761393) ^
-            Math.imul(tileY + (isInner ? 17 : 29), 668265263) ^
+            Math.imul(Math.floor(x / TILE_SIZE) + i * 19 + 31, 374761393) ^
+            Math.imul(Math.floor(y / TILE_SIZE) + seedOffset + 17, 668265263) ^
             gameState.dungeonSeed
         ) >>> 0;
-        const shade = (isInner ? 54 : 72) + (hash % 15);
+        const shade = tone + (hash % 13);
         ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 5) + ")";
-        ctx.fillRect(bx + 1, y + 1, Math.max(1, bw - 2), height - 2);
+        ctx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), Math.max(1, bh - 2));
 
-        // The upper inner face falls into shadow; the lower outer face catches
-        // a little more light, helping the viewer read the two different sides.
-        ctx.fillStyle = isInner ? 'rgba(0, 0, 0, 0.34)' : 'rgba(225, 225, 225, 0.18)';
-        ctx.fillRect(bx + 1, y + 1, Math.max(1, bw - 2), 1);
-        ctx.fillStyle = isInner ? 'rgba(190, 190, 190, 0.10)' : 'rgba(0, 0, 0, 0.30)';
-        ctx.fillRect(bx + 1, y + height - 2, Math.max(1, bw - 2), 1);
+        ctx.fillStyle = 'rgba(225, 225, 225, 0.13)';
+        if (horizontal) ctx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), 1);
+        else ctx.fillRect(bx + 1, by + 1, 1, Math.max(1, bh - 2));
 
-        ctx.fillStyle = 'rgba(8, 9, 11, 0.75)';
-        ctx.fillRect(bx, y, 1, height);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        if (horizontal) ctx.fillRect(bx + 1, by + bh - 2, Math.max(1, bw - 2), 1);
+        else ctx.fillRect(bx + bw - 2, by + 1, 1, Math.max(1, bh - 2));
     }
-    // A fine continuous bevel at the edge nearest the floor/outside.
-    ctx.fillStyle = isInner ? 'rgba(110, 115, 122, 0.55)' : 'rgba(12, 14, 17, 0.75)';
-    ctx.fillRect(x, isInner ? y + height - 1 : y, width, 1);
 }
 
-function drawSideWallSeam(tileX, tileY, side) {
-    const px = tileX * TILE_SIZE;
-    const py = tileY * TILE_SIZE;
-    const x = side === 'left' ? px - 1 : px + TILE_SIZE - 1;
-    // Side walls are viewed edge-on: only a dark 2px boundary, no visible face.
-    ctx.fillStyle = '#171a1e';
-    ctx.fillRect(x, py, SIDE_WALL_LINE, TILE_SIZE);
-    ctx.fillStyle = 'rgba(150, 155, 162, 0.24)';
-    ctx.fillRect(side === 'left' ? x : x + 1, py, 1, TILE_SIZE);
+function drawWallBoundary(tileX, tileY, side) {
+    const rect = wallBoundaryRectForSide(tileX, tileY, side);
+    if (!rect) return;
+    const horizontal = side === 'top' || side === 'bottom';
+    // The restored perimeter is the wall's visible top/edge line. It is drawn
+    // after the side face so it stays crisp and clearly defines the room shape.
+    drawWallBrickStrip(rect, horizontal ? 'horizontal' : 'vertical', 76, side === 'top' ? 1 : side === 'bottom' ? 3 : 5);
+}
+
+function drawPerspectiveWallFace(tileX, tileY, side) {
+    const rect = wallFaceRectForSide(tileX, tileY, side);
+    if (!rect) return;
+    const inner = rect.view === 'inner';
+    // Interior face is darker; exterior face catches the light differently.
+    drawWallBrickStrip(rect, 'horizontal', inner ? 48 : 67, inner ? 7 : 11);
+    ctx.fillStyle = inner ? 'rgba(0, 0, 0, 0.42)' : 'rgba(205, 210, 216, 0.16)';
+    ctx.fillRect(rect.x, inner ? rect.y + rect.height - 1 : rect.y, rect.width, 1);
 }
 
 function drawWallEdge(tileX, tileY, side) {
-    const face = wallFaceRectForSide(tileX, tileY, side);
-    if (face) {
-        drawPerspectiveWallFace(tileX, tileY, face);
-        return;
+    // Draw the perspective side first, then restore the sharp boundary over it.
+    if (side === 'top' || side === 'bottom') {
+        drawPerspectiveWallFace(tileX, tileY, side);
     }
-    if (side === 'left' || side === 'right') {
-        drawSideWallSeam(tileX, tileY, side);
-    }
+    drawWallBoundary(tileX, tileY, side);
 }
 
 function drawDungeonWalls(startCol, endCol, startRow, endRow) {
