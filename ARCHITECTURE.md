@@ -53,3 +53,11 @@
 - The gold God Ray experiment was removed until its intended position and direction are defined.
 - The menu artwork is stretched to the complete visible viewport (`background-size: 100% 100%`) to avoid cropping at non-16:9 aspect ratios.
 - Menu labels are no longer hidden when WebGL initializes. The WebGL text is an enhancement layer above always-visible HTML buttons, so a shader/rendering failure cannot make the menu options disappear.
+
+
+## Ember animation
+
+- The menu effect renderer uses a centered orthographic camera and explicit screen-pixel to world-coordinate conversion for labels, embers and ash petals.
+- Ember particles spawn in 12 evenly distributed horizontal columns across the entire bottom edge. Each rises to a randomized point around the screen midpoint.
+- At the midpoint, an ember flashes at full brightness for 0.5 seconds, cools to near-black coal, then slowly fades over 1.45 seconds before respawning below the screen.
+- The previous top-down ember stream is removed. Black ash petals retain their own slow falling motion and full-width distribution.
