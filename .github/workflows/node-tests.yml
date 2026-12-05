@@ -32,5 +32,6 @@ jobs:
           node tests/wall-navigation.test.js
           node tests/dungeon-decoration.test.js
           node tests/dungeon-collision.test.js
+          node tests/dungeon-walls.test.js
           node tests/music-player.test.js
           node tests/runtime-smoke.test.js
