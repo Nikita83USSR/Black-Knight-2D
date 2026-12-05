@@ -65,6 +65,10 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'dungeon-generator.js
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), context);
 
 assert.equal(rafQueue.length, 1, 'game loop did not start');
+assert.equal(elements['menu-screen'].classList.contains('hidden'), false,
+    'the main menu must be visible on page load');
+assert.equal(elements.hud.classList.contains('hidden'), true,
+    'the HUD must stay hidden until Start is clicked');
 rafQueue.shift()(1000);
 const initialY = vm.runInContext('gameState.player.y', context);
 const startRoom = vm.runInContext('gameState.startRoom', context);
