@@ -321,14 +321,53 @@ function wallFaceRectForSide(tileX, tileY, side) {
     return null;
 }
 
+function drawWallBrickStrip(rect, orientation, tone, seedOffset) {
+    const { x, y, width, height } = rect;
+    const horizontal = orientation === 'horizontal';
+    const brickLength = 20;
+    const count = Math.ceil((horizontal ? width : height) / brickLength);
+    ctx.fillStyle = '#111417';
+    ctx.fillRect(x, y, width, height);
+
+    for (let i = 0; i < count; i++) {
+        const offset = i * brickLength;
+        const bx = horizontal ? x + offset : x;
+        const by = horizontal ? y : y + offset;
+        const bw = horizontal ? Math.min(brickLength, width - offset) : width;
+        const bh = horizontal ? height : Math.min(brickLength, height - offset);
+        const hash = (
+            Math.imul(Math.floor(x / TILE_SIZE) + i * 19 + 31, 374761393) ^
+            Math.imul(Math.floor(y / TILE_SIZE) + seedOffset + 17, 668265263) ^
+            gameState.dungeonSeed
+        ) >>> 0;
+        const shade = tone + (hash % 13);
+        ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 5) + ")";
+        ctx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), Math.max(1, bh - 2));
+
+        ctx.fillStyle = 'rgba(225, 225, 225, 0.13)';
+        if (horizontal) ctx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), 1);
+        else ctx.fillRect(bx + 1, by + 1, 1, Math.max(1, bh - 2));
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        if (horizontal) ctx.fillRect(bx + 1, by + bh - 2, Math.max(1, bw - 2), 1);
+        else ctx.fillRect(bx + bw - 2, by + 1, 1, Math.max(1, bh - 2));
+    }
+}
+
+function drawWallBoundary(tileX, tileY, side) {
+    const rect = wallBoundaryRectForSide(tileX, tileY, side);
+    if (!rect) return;
+    const horizontal = side === 'top' || side === 'bottom';
+    const sideOffset = side === 'top' ? 1 : side === 'bottom' ? 3 : side === 'left' ? 5 : 7;
+    drawWallBrickStrip(rect, horizontal ? 'horizontal' : 'vertical', 76, sideOffset);
+}
+
 function drawPerspectiveWallFace(tileX, tileY, side) {
     const rect = wallFaceRectForSide(tileX, tileY, side);
     if (!rect) return;
     const { x, y, width, visibleHeight, fadeHeight, view } = rect;
     const inner = view === 'inner';
 
-    // Main visible stone face: dark on the room-facing upper wall, lighter on
-    // the outer-facing lower wall. Draw a proper running-bond brick pattern.
     ctx.fillStyle = inner ? '#25292f' : '#363c43';
     ctx.fillRect(x, y, width, visibleHeight);
 
@@ -360,8 +399,6 @@ function drawPerspectiveWallFace(tileX, tileY, side) {
     }
     ctx.restore();
 
-    // Fade the upper part of the implied wall into near-black. The masonry
-    // remains readable for 64px (> the 48px character), then vanishes smoothly.
     const fadeSteps = 9;
     const stepHeight = fadeHeight / fadeSteps;
     for (let step = 0; step < fadeSteps; step++) {
