@@ -323,37 +323,39 @@ function wallBoundaryRectForSide(tileX, tileY, side) {
     return null;
 }
 
-// The stone part is taller than the 48px hero sprite. Its lower continuation
-// gradually disappears into darkness, suggesting a wall that rises beyond view.
+// The visible masonry face is taller than the 48px hero sprite; a short
+// directional fade blends the far edge of each face into the surrounding dark.
 const WALL_FACE_VISIBLE_HEIGHT = 64;
 const WALL_FACE_FADE_HEIGHT = 36;
 const WALL_BRICK_COURSE_HEIGHT = 12;
 
-// Wall faces extend away from the flat walkable floor.
-// Upper wall projects upward; lower wall projects downward.
-// Both visible wall faces project into the room from their perimeter line.
-// Upper wall: begins below the north boundary and blocks the hero.
-// Lower wall: rises above the south boundary and is drawn in front of the hero.
+// Wall faces extend away from the flat walkable floor perimeter.
+// The upper face remains inside the room and blocks the hero; its dark fade
+// sits above the north boundary. The lower face is outside/below the south
+// boundary and remains in the foreground pass so the hero can sink behind it.
 function wallFaceRectForSide(tileX, tileY, side) {
     const px = tileX * TILE_SIZE;
     const py = tileY * TILE_SIZE;
-    const totalHeight = WALL_FACE_VISIBLE_HEIGHT + WALL_FACE_FADE_HEIGHT;
 
     if (side === 'top') {
         const boundaryY = py;
         return {
             x: px, y: boundaryY, width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
-            fadeY: boundaryY + WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY - WALL_FACE_FADE_HEIGHT,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
+            // The gradient runs down toward the upper wall line: transparent
+            // at its far/northern edge and darkest where it meets the wall.
             fadeDirection: 'down', view: 'inner'
         };
     }
     if (side === 'bottom') {
         const boundaryY = py + TILE_SIZE;
         return {
-            x: px, y: boundaryY - WALL_FACE_VISIBLE_HEIGHT, width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
-            fadeY: boundaryY - totalHeight,
+            x: px, y: boundaryY, width: TILE_SIZE, height: WALL_FACE_VISIBLE_HEIGHT,
+            fadeY: boundaryY + WALL_FACE_VISIBLE_HEIGHT,
             visibleHeight: WALL_FACE_VISIBLE_HEIGHT, fadeHeight: WALL_FACE_FADE_HEIGHT,
+            // The gradient starts dark just beyond the lower face and fades
+            // farther down, away from the playable floor.
             fadeDirection: 'up', view: 'outer'
         };
     }
@@ -407,7 +409,7 @@ function drawPerspectiveWallFace(tileX, tileY, side) {
     const { x, y, width, visibleHeight, fadeHeight, fadeY, fadeDirection, view } = rect;
     const inner = view === 'inner';
 
-    // Stone face is drawn outside the playable floor footprint.
+    // The upper face sits inside the floor footprint; the lower face sits outside it.
     ctx.fillStyle = inner ? '#25292f' : '#363c43';
     ctx.fillRect(x, y, width, visibleHeight);
     ctx.save();
