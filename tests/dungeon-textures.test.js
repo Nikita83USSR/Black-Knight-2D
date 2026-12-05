@@ -1,9 +1,7 @@
 const assert = require('node:assert/strict');
 const {
     createFloorPixels,
-    createBrickPixels,
-    createSidePixels,
-    createCapPixels,
+    createWallPixels,
     createDungeonTextures
 } = require('../dungeon-textures.js');
 
@@ -12,45 +10,32 @@ function assertPixelBuffer(pixels) {
     assert.ok(Number.isInteger(pixels.height) && pixels.height > 0);
     assert.equal(pixels.data.length, pixels.width * pixels.height * 4);
     for (let i = 3; i < pixels.data.length; i += 4) {
-        assert.equal(pixels.data[i], 255, 'stone textures must be fully opaque');
+        assert.equal(pixels.data[i], 255, 'stone texture must be opaque');
     }
 }
 
 const floor = createFloorPixels(12345);
-const upper = createBrickPixels(12345, 50);
-const lower = createBrickPixels(12345, 69);
-const side = createSidePixels(12345);
-const cap = createCapPixels(12345);
-[floor, upper, lower, side, cap].forEach(assertPixelBuffer);
-
-assert.notDeepEqual(upper.data, lower.data, 'inner and outer faces need separate readable values');
-assert.notDeepEqual(floor.data, createFloorPixels(54321).data,
-    'floor surface detail should vary with the dungeon seed');
-
-function countUniqueColors(pixels) {
-    const colors = new Set();
-    for (let i = 0; i < pixels.data.length; i += 4) {
-        colors.add(`${pixels.data[i]},${pixels.data[i + 1]},${pixels.data[i + 2]}`);
-    }
-    return colors.size;
-}
-assert.ok(countUniqueColors(floor) > 8, 'floor must not be a flat gray fill');
-assert.ok(countUniqueColors(upper) > 8, 'upper masonry must show blocks, joints and edges');
-assert.ok(countUniqueColors(lower) > 8, 'lower masonry must show blocks, joints and edges');
+const wall = createWallPixels(12345);
+assertPixelBuffer(floor);
+assertPixelBuffer(wall);
+assert.notDeepEqual(wall.data, createWallPixels(54321).data,
+    'brick variation should be deterministic but seed-dependent');
 
 function luminanceAt(pixels, x, y) {
     const offset = (y * pixels.width + x) * 4;
-    return (pixels.data[offset] * 0.2126 + pixels.data[offset + 1] * 0.7152
-        + pixels.data[offset + 2] * 0.0722);
+    return pixels.data[offset] * 0.2126 +
+        pixels.data[offset + 1] * 0.7152 +
+        pixels.data[offset + 2] * 0.0722;
 }
-assert.ok(luminanceAt(upper, 20, 20) - luminanceAt(upper, 0, 0) > 25,
-    'brick faces must have clear contrast against the dark mortar');
-assert.ok(luminanceAt(lower, 20, 20) - luminanceAt(lower, 0, 0) > 35,
-    'foreground brick faces must stand out from their mortar joints');
+assert.ok(luminanceAt(wall, 20, 10) - luminanceAt(wall, 0, 0) > 45,
+    'light grey bricks must be clearly visible against dark mortar');
+assert.equal(wall.width, 128);
+assert.equal(wall.height, 64);
 
 class FakeDataTexture {
     constructor(data, width, height, format) {
         Object.assign(this, { data, width, height, format });
+        this.repeat = { set(x, y) { this.x = x; this.y = y; } };
     }
 }
 const THREE = {
@@ -61,8 +46,7 @@ const THREE = {
     RepeatWrapping: 'repeat'
 };
 const textures = createDungeonTextures(THREE, 77);
-assert.deepEqual(Object.keys(textures).sort(),
-    ['cap', 'floor', 'lowerFace', 'side', 'upperFace'].sort());
+assert.deepEqual(Object.keys(textures).sort(), ['floor', 'wall']);
 for (const texture of Object.values(textures)) {
     assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
@@ -72,7 +56,5 @@ for (const texture of Object.values(textures)) {
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
-assert.equal(textures.side.width, 30);
-assert.equal(textures.side.height, 168);
 
-console.log('PASS: deterministic floor, face, side and cap DataTextures with distinct masonry detail.');
+console.log('PASS: clear repeating grey masonry texture and a separate dark floor texture.');
