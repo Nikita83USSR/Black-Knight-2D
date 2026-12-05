@@ -36,6 +36,7 @@ assert.match(main, /menuScreen\.setAttribute\('aria-hidden', 'false'\)/);
 assert.match(main, /document\.addEventListener\('pointerdown', enterMainMenuFromGesture/);
 assert.match(main, /document\.addEventListener\('keydown', enterMainMenuFromGesture/);
 assert.match(main, /menuMusicPlayer\.start\(\)/);
+assert.match(main, /gameMusicPlayer\.prepare\(\)/);
 assert.match(main, /menuMusicPlayer\.stop\(\)/);
 assert.match(main, /gameMusicPlayer\.start\(\)/);
 
