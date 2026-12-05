@@ -8,8 +8,8 @@ const ctx = canvas.getContext("2d");
 const TILE_SIZE = 40;
 
 // The dungeon is deliberately larger than the initial viewport.
-const GRID_WIDTH = Math.max(96, Math.ceil(window.innerWidth / TILE_SIZE) * 3);
-const GRID_HEIGHT = Math.max(54, Math.ceil(window.innerHeight / TILE_SIZE) * 3);
+const GRID_WIDTH = Math.max(96, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
+const GRID_HEIGHT = Math.max(54, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
 
 if (typeof DungeonGenerator === "undefined") {
     throw new Error("DungeonGenerator is missing. Load dungeon-generator.js before main.js.");
@@ -46,7 +46,7 @@ const gameState = {
         animations: {
             idle: { frames: [], length: 4, speed: 200 },
             walk: { frames: [], length: 4, speed: 90 },
-            attack: { frames: [], length: 5, speed: 80 },
+            attack: { frames: [], length: 4, speed: 80 },
             shield: { frames: [], length: 4, speed: 160 }
         }
     },
@@ -157,8 +157,7 @@ const SpriteManager = {
             { x: 0, y: 128, w: fW, h: fH },
             { x: 64, y: 128, w: fW, h: fH },
             { x: 128, y: 128, w: fW, h: fH },
-            { x: 192, y: 128, w: fW, h: fH },
-            { x: 256, y: 128, w: fW, h: fH }
+            { x: 192, y: 128, w: fW, h: fH }
         ];
         animations.shield.frames = [
             { x: 0, y: 192, w: fW, h: fH },
