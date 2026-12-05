@@ -3,28 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090305">
     <title>Black Knight 2D</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=three-menu-blood-01">
 </head>
 <body class="game-body">
     <div id="game-container">
-        <canvas id="gameCanvas"></canvas>
+        <canvas id="gameCanvas" aria-label="Игровое поле"></canvas>
         <div id="ui-layer">
-            <div id="hud">
+            <div id="hud" class="hidden">
                 <div class="stat-bar">
                     <span class="stat-label">HP:</span>
                     <div class="hp-bg"><div id="hp-fill"></div></div>
                 </div>
                 <div class="gold-display">Золото: <span id="gold-count">0</span></div>
             </div>
-            <div id="menu-screen">
-                <h1 class="title">Black Knight 2D</h1>
-                <p>Приготовься к приключению</p>
-                <button id="start-btn">Начать игру</button>
-            </div>
+
+            <section id="menu-screen" aria-label="Главное меню Black Knight 2D">
+                <canvas id="menu-canvas" aria-hidden="true"></canvas>
+
+                <nav id="main-menu-options" class="menu-actions" aria-label="Главное меню">
+                    <button id="start-btn" class="menu-action" type="button">НАЧАТЬ ИГРУ</button>
+                    <button id="settings-btn" class="menu-action" type="button">НАСТРОЙКИ</button>
+                </nav>
+
+                <nav id="settings-screen" class="menu-actions hidden" aria-label="Настройки">
+                    <button id="back-btn" class="menu-action" type="button">НАЗАД</button>
+                </nav>
+            </section>
         </div>
     </div>
+
     <script src="dungeon-generator.js"></script>
-    <script src="main.js?v=upper-wall-feet-contact"></script>
+    <script src="main.js?v=three-menu-blood-01"></script>
+    <script type="module" src="menu-renderer.js?v=three-menu-blood-01"></script>
 </body>
 </html>
