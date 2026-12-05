@@ -1,7 +1,15 @@
 (function attachBlackKnightMusic(root) {
     function createMusicPlayer(options = {}) {
         const basePath = String(options.basePath || 'music/').replace(/\/?$/, '/');
-        const trackCount = Math.max(0, Math.floor(options.trackCount ?? 20));
+        const defaultTrackCount = Math.max(0, Math.floor(options.trackCount ?? 20));
+        const tracks = Array.isArray(options.tracks)
+            ? [...new Set(options.tracks.map(Number).filter(track =>
+                Number.isInteger(track) && track >= 0
+            ))]
+            : Array.from({ length: defaultTrackCount }, (_, index) => index + 1);
+        const shuffle = options.shuffle === true;
+        const loopSingle = options.loopSingle === true && tracks.length === 1;
+        const random = typeof options.random === 'function' ? options.random : Math.random;
         const audioFactory = options.audioFactory ||
             (() => typeof root.Audio === 'function' ? new root.Audio() : null);
         const onStateChange = typeof options.onStateChange === 'function'
@@ -12,10 +20,12 @@
         let started = false;
         let status = 'idle';
         let currentTrack = null;
-        let nextCandidate = 1;
-        let repeatIndex = 0;
         let attemptId = 0;
         let volume = clampVolume(options.volume ?? 0.42);
+        let queue = [];
+        let queueIndex = 0;
+        let lastTrack = null;
+        let activeCleanup = null;
         const failed = new Set();
         const playable = [];
 
@@ -54,6 +64,26 @@
             if (!playable.includes(track)) playable.push(track);
         }
 
+        function buildQueue(source) {
+            queue = source.filter(track => !failed.has(track)).slice();
+            if (shuffle) {
+                for (let index = queue.length - 1; index > 0; index--) {
+                    const value = Number(random());
+                    const safeValue = Number.isFinite(value) ? Math.max(0, Math.min(0.999999, value)) : 0;
+                    const swapIndex = Math.floor(safeValue * (index + 1));
+                    [queue[index], queue[swapIndex]] = [queue[swapIndex], queue[index]];
+                }
+                // Do not replay the final track of the previous round first.
+                if (queue.length > 1 && queue[0] === lastTrack) {
+                    const differentIndex = queue.findIndex((track, index) => index > 0 && track !== lastTrack);
+                    if (differentIndex > 0) {
+                        [queue[0], queue[differentIndex]] = [queue[differentIndex], queue[0]];
+                    }
+                }
+            }
+            queueIndex = 0;
+        }
+
         function startTrack(track) {
             const player = ensureAudio();
             if (!player || !started) {
@@ -64,7 +94,9 @@
                 return;
             }
 
+            if (activeCleanup) activeCleanup();
             currentTrack = track;
+            lastTrack = track;
             const thisAttempt = ++attemptId;
             let failedThisAttempt = false;
             let reportedPlaying = false;
@@ -76,13 +108,18 @@
                 if (onError) player.removeEventListener('error', onError);
                 if (onEnded) player.removeEventListener('ended', onEnded);
                 if (onPlaying) player.removeEventListener('playing', onPlaying);
+                if (activeCleanup === cleanup) activeCleanup = null;
             };
+            activeCleanup = cleanup;
 
             const markPlaying = () => {
                 if (!started || thisAttempt !== attemptId || failedThisAttempt || reportedPlaying) return;
                 reportedPlaying = true;
                 rememberPlayable(track);
-                if (onPlaying) player.removeEventListener('playing', onPlaying);
+                if (onPlaying) {
+                    player.removeEventListener('playing', onPlaying);
+                    onPlaying = null;
+                }
                 emit('playing');
             };
 
@@ -93,6 +130,7 @@
 
                 if (error && error.name === 'NotAllowedError') {
                     started = false;
+                    queueIndex = Math.max(0, queueIndex - 1);
                     emit('blocked', { error });
                     return;
                 }
@@ -106,7 +144,7 @@
 
             onError = () => fail(new Error('Audio file could not be loaded.'));
             onEnded = () => {
-                if (!started || thisAttempt !== attemptId || failedThisAttempt) return;
+                if (!started || thisAttempt !== attemptId || failedThisAttempt || loopSingle) return;
                 cleanup();
                 playNext();
             };
@@ -118,6 +156,7 @@
 
             emit('loading');
             try {
+                player.loop = loopSingle;
                 player.src = basePath + track + '.mp3';
                 if (typeof player.load === 'function') player.load();
                 const result = player.play();
@@ -132,33 +171,45 @@
         function playNext() {
             if (!started) return;
 
-            while (nextCandidate <= trackCount && failed.has(nextCandidate)) {
-                nextCandidate++;
+            while (queueIndex < queue.length && failed.has(queue[queueIndex])) {
+                queueIndex++;
             }
 
-            if (nextCandidate <= trackCount) {
-                const track = nextCandidate++;
-                startTrack(track);
+            if (queueIndex < queue.length) {
+                startTrack(queue[queueIndex++]);
                 return;
             }
 
             const available = playable.filter(track => !failed.has(track));
             if (available.length) {
-                const track = available[repeatIndex % available.length];
-                repeatIndex++;
-                startTrack(track);
-                return;
+                buildQueue(available);
+                if (queue.length) {
+                    playNext();
+                    return;
+                }
             }
 
             started = false;
             currentTrack = null;
-            emit('unavailable', { message: 'No playable MP3 files found in music/1.mp3–20.mp3.' });
+            let range = 'no configured tracks';
+            if (tracks.length) {
+                range = 'music/' + Math.min(...tracks) + '.mp3–' + Math.max(...tracks) + '.mp3';
+            }
+            emit('unavailable', { message: 'No playable MP3 files found (' + range + ').' });
         }
 
         return {
             start() {
                 if (started) return false;
-                if (nextCandidate > trackCount && playable.length === 0) {
+                if (!tracks.length) {
+                    emit('unavailable', { message: 'No MP3 tracks configured.' });
+                    return false;
+                }
+                if (queueIndex >= queue.length) {
+                    const available = playable.filter(track => !failed.has(track));
+                    buildQueue(available.length ? available : tracks);
+                }
+                if (!queue.length) {
                     emit('unavailable', { message: 'No playable MP3 files found.' });
                     return false;
                 }
@@ -170,6 +221,7 @@
             stop() {
                 started = false;
                 attemptId++;
+                if (activeCleanup) activeCleanup();
                 if (audio) {
                     audio.pause();
                     audio.removeAttribute('src');
@@ -190,7 +242,8 @@
                     status,
                     started,
                     track: currentTrack,
-                    nextCandidate,
+                    queue: queue.slice(),
+                    queueIndex,
                     playable: playable.slice(),
                     failed: Array.from(failed)
                 };
