@@ -27,3 +27,12 @@
     - Редкий: #0000FF (Синий)
     - Эпический: #FF00FF (Фиолетовый)
     - Легендарный: #FFD700 (Золотой)
+
+## Rendering architecture: flat 2D world with 3D/WebGL effects
+
+- The dungeon grid, room rectangles, player coordinates, AABB collision and path connectivity remain authoritative 2D data. Rendering meshes never define gameplay collision.
+- The planned rendering backend is WebGL with an orthographic camera: no perspective camera and no conversion of the dungeon layout into a navigable 3D world.
+- Floor, wall caps/faces and character sprites are rendered as 2D-aligned planes/quads with explicit render layers/depth for occlusion.
+- Use the 3D renderer for dynamic point lights, soft shadows, emissive materials, animated torch light, fog, particles, spell effects and post-processing.
+- Migrate incrementally: keep the current Canvas renderer as a known-good fallback until WebGL has feature parity for floor, wall boundaries, sprite animation, portal, camera, resize and UI.
+- Keep simulation, update and collision code independent of the rendering backend so the visual layer can be replaced without changing gameplay rules.
