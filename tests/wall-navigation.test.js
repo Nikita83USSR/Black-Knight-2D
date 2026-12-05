@@ -18,7 +18,7 @@ const upperAndLowerBoundary = [
 ];
 
 function blocked(grid, x, y) {
-    return isBlockedPosition(grid, x, y, PLAYER_SIZE, PLAYER_SIZE, {
+    return isBlockedPosition(x, y, PLAYER_SIZE, PLAYER_SIZE, grid, {
         tileSize: TILE_SIZE,
         epsilon: 0.001
     });
