@@ -287,10 +287,10 @@ if (menuScreen && menuCanvas) {
                 swayPhase: Math.random() * Math.PI * 2,
                 rotation: Math.random() * Math.PI * 2,
                 spin: (Math.random() - 0.5) * 1.7,
-                baseWidth: (7 + Math.random() * 10) * scale,
-                baseHeight: (14 + Math.random() * 18) * scale
+                widthFactor: 7 + Math.random() * 10,
+                heightFactor: 14 + Math.random() * 18
             };
-            mesh.scale.set(petal.baseWidth, petal.baseHeight, 1);
+            mesh.scale.set(petal.widthFactor * scale, petal.heightFactor * scale, 1);
             mesh.position.z = 4;
             mesh.renderOrder = 4;
             scene.add(mesh);
@@ -334,8 +334,7 @@ if (menuScreen && menuCanvas) {
             }
             const scale = sizeScale();
             for (const petal of petals) {
-                petal.mesh.scale.set(petal.baseWidth * scale / Math.max(sizeScale(), 0.0001),
-                    petal.baseHeight * scale / Math.max(sizeScale(), 0.0001), 1);
+                petal.mesh.scale.set(petal.widthFactor * scale, petal.heightFactor * scale, 1);
             }
             placeScreenEffects();
         }
