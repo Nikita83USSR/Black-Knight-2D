@@ -5,14 +5,10 @@ const canvas = document.getElementById('gameCanvas');
 const WORLD_SCALE = globalThis.BlackKnightWorldScale;
 if (!WORLD_SCALE) throw new Error('Character-based world scale module was not loaded.');
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
-const WALL_DEPTH = WORLD_SCALE.WALL_DEPTH;
-const UPPER_WALL_OVERLAP = WORLD_SCALE.UPPER_WALL_OVERLAP;
 const CAMERA_HEIGHT = WORLD_SCALE.CAMERA_HEIGHT;
 const CAMERA_DEPTH = WORLD_SCALE.CAMERA_DEPTH;
 const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
-const CAMERA_VERTICAL_PROJECTION = CAMERA_COS_PITCH;
-const TARGET_BRICK_SCREEN_RATIO = 2;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = WORLD_SCALE.CAMERA_ZOOM;
 const PIXEL_ART_SCALE = WORLD_SCALE.PIXEL_ART_SCALE;
@@ -200,25 +196,16 @@ gameState.player.animations.run.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h
 gameState.player.animations.attack.frames = [0,1,2,3,4].map(x => ({x:x*64,y:128,w:64,h:64}));
 gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:64,h:64}));
 
-const wallRuns = dungeonWalls.getRuns(
-    gameState.grid, TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP
-);
+const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
-const wallPattern = globalThis.DungeonTextures.wallPattern;
-if (!wallPattern?.bricksPerTile || !wallPattern?.courses ||
-    !wallPattern?.textureWidth || !wallPattern?.textureHeight ||
-    wallPattern.targetScreenRatio !== TARGET_BRICK_SCREEN_RATIO ||
-    CAMERA_VERTICAL_PROJECTION <= 0) {
-    throw new Error('Dungeon wall pattern or camera projection is invalid.');
+const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
+const WALL_DIVIDER_LIFT = 0.1;
+if (!dungeonTextures.divider ||
+    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile) {
+    throw new Error('Flat brick divider texture is unavailable.');
 }
-// A 40-unit floor tile is split into two bricks. Convert the desired 2:1
-// on-screen brick ratio back through the camera pitch to get each course height.
-const brickWorldWidth = TILE_SIZE / wallPattern.bricksPerTile;
-const brickWorldHeight = brickWorldWidth /
-    TARGET_BRICK_SCREEN_RATIO / CAMERA_VERTICAL_PROJECTION;
-const WALL_HEIGHT = brickWorldHeight * wallPattern.courses;
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -270,23 +257,37 @@ function buildDungeonScene() {
         'Walkable floor tiles'
     );
 
-    // Each run is one straight solid box. The upper edge overlaps the room
-    // by a character-relative amount; the lower edge stays wholly outside it.
+    // Temporary wall treatment: a single flat brick strip on the floor.
+    // No vertical wall volume is rendered; the walkable grid remains the only
+    // authority for movement and collision.
     for (const run of wallRuns) {
-        const texture = dungeonTextures.wall.clone();
+        const texture = dungeonTextures.divider.clone();
         texture.wrapS = THREE.RepeatWrapping;
         texture.repeat.set(run.length / TILE_SIZE, 1);
         texture.needsUpdate = true;
 
-        const geometry = run.orientation === 'horizontal'
-            ? new THREE.BoxGeometry(run.length, WALL_HEIGHT, run.depth)
-            : new THREE.BoxGeometry(run.depth, WALL_HEIGHT, run.length);
+        const horizontal = run.orientation === 'horizontal';
+        const geometry = new THREE.PlaneGeometry(run.length, WALL_DIVIDER_DEPTH);
+        geometry.rotateX(-Math.PI / 2);
+        if (!horizontal) geometry.rotateY(Math.PI / 2);
+
         const wall = new THREE.Mesh(
             geometry,
             new THREE.MeshBasicMaterial({ map: texture, color: 0xffffff })
         );
-        wall.name = 'Straight ' + run.side + ' wall ' + run.startTile + '-' + run.endTile;
-        wall.position.set(run.centerX, WALL_HEIGHT / 2, run.centerZ);
+        wall.name = 'Flat ' + run.side + ' brick divider ' +
+            run.startTile + '-' + run.endTile;
+        const centerX = horizontal
+            ? (run.startTile + run.endTile) * TILE_SIZE / 2
+            : run.boundary;
+        const centerZ = horizontal
+            ? run.boundary
+            : (run.startTile + run.endTile) * TILE_SIZE / 2;
+        wall.position.set(
+            centerX,
+            WALL_DIVIDER_LIFT + (horizontal ? 0 : 0.05),
+            centerZ
+        );
         wall.userData.wallRun = {
             side: run.side,
             startTile: run.startTile,
