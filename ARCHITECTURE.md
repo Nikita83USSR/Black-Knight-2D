@@ -30,12 +30,12 @@
 
 ## Rendering architecture: Three.js 3D world
 
-- The dungeon grid, room rectangles, player coordinates, AABB collision and path connectivity remain authoritative 2D data. Rendering meshes never define gameplay collision.
+- The dungeon grid, room rectangles, player coordinates, AABB collision and path connectivity remain authoritative logical data. Their coordinates are mapped into the X/Z ground plane; rendering meshes never define gameplay collision.
 - The complete dungeon world is rendered with Three.js: instanced stone floor, raised volumetric masonry, portal meshes and a character billboard in 3D space.
 - An elevated angled orthographic camera creates visible depth while preserving the room grid and readable controls.
-- Floor, wall caps/faces and character sprites are rendered as 2D-aligned planes/quads with explicit render layers/depth for occlusion.
+- Floor surfaces, volumetric brick walls, portal and character billboard are all Three.js objects placed in 3D world coordinates.
 - Use the 3D renderer for dynamic point lights, soft shadows, emissive materials, animated torch light, fog, particles, spell effects and post-processing.
-- Gameplay rendering is WebGL-only. The menu renderer uses its own Three.js overlay canvas for blood text and particles; the small offscreen 2D canvas only rasterizes glyph/leaf textures.
+- Gameplay rendering is WebGL-only. The menu renderer uses a second Three.js WebGL canvas for artwork, blood text and particles; its small offscreen 2D canvases only rasterize glyph and ash textures.
 - Keep simulation, update and collision code independent of the rendering backend so the visual layer can be replaced without changing gameplay rules.
 
 
@@ -44,7 +44,7 @@
 - Заставка `assets/main.jpg` используется как полноэкранный фон главного меню.
 - Надписи «НАЧАТЬ ИГРУ», «НАСТРОЙКИ» и «НАЗАД» отрисовываются отдельными плоскостями Three.js с GLSL-шейдером: движущиеся красные прожилки, мокрые блики и мягкое свечение.
 - Лёгкие частицы-угли проходят поверх фона. Кнопки остаются HTML-элементами для доступности и работы при недоступности WebGL; в этом случае включается CSS-запасной стиль.
-- «НАСТРОЙКИ» пока открывает пустой экран с единственной кнопкой «НАЗАД». «НАЧАТЬ ИГРУ» скрывает меню и запускает существующий 2D-цикл.
+- Группа меню центрирована и увеличена на 30%; «НАСТРОЙКИ» пока открывает пустой экран с единственной кнопкой «НАЗАД». «НАЧАТЬ ИГРУ» скрывает меню и запускает существующий 2D-цикл.
 - Игровой мир, пол, объёмные стены, портал и персонаж теперь рисуются Three.js через WebGL. Генерация комнат и коллизии сохраняют исходную сеточную логику.
 
 
@@ -54,7 +54,7 @@
 - Blood-text masks use the button's computed font and the measured DOM text range, so the animated shader follows the actual glyphs instead of stretching across the whole button.
 - The gold God Ray experiment was removed until its intended position and direction are defined.
 - The menu artwork is stretched to the complete visible viewport (`background-size: 100% 100%`) to avoid cropping at non-16:9 aspect ratios.
-- Menu labels are no longer hidden when WebGL initializes. The WebGL text is an enhancement layer above always-visible HTML buttons, so a shader/rendering failure cannot make the menu options disappear.
+- After successful WebGL initialization, visible menu lettering is rendered only as Three.js shader meshes. The underlying HTML buttons remain transparent clickable hit areas; if the menu renderer fails, CSS labels remain available as fallback.
 
 
 ## Ember animation
