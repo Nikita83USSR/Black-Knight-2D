@@ -11,15 +11,18 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /new THREE\.OrthographicCamera/);
-assert.match(main, /dungeonWalls\.getRuns/);
-assert.match(main, /UPPER_WALL_OVERLAP = WORLD_SCALE\.UPPER_WALL_OVERLAP/);
+assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
+assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
 assert.match(main, /renderer\.setSize\(window\.innerWidth, window\.innerHeight, false\)/);
 assert.match(main, /-window\.innerWidth \/ \(2 \* CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=window\.innerWidth\/CAMERA_ZOOM/);
 assert.match(main, /const viewDepth=window\.innerHeight\/\(CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
-assert.match(main, /const CAMERA_VERTICAL_PROJECTION = CAMERA_COS_PITCH/);
+assert.match(main, /new THREE\.PlaneGeometry\(run\.length, WALL_DIVIDER_DEPTH\)/);
+assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
+assert.match(main, /geometry\.rotateY\(Math\.PI \/ 2\)/);
+assert.doesNotMatch(main, /new THREE\.BoxGeometry\(run\./);
 assert.match(main, /const WORLD_SCALE = globalThis\.BlackKnightWorldScale/);
 assert.match(main, /const PIXEL_ART_SCALE = WORLD_SCALE\.PIXEL_ART_SCALE/);
 assert.match(main, /const PLAYER_WORLD_SIZE = WORLD_SCALE\.CHARACTER_WORLD_SIZE/);
@@ -30,12 +33,10 @@ assert.match(main, /width: PLAYER_WORLD_SIZE,[\s\S]*?height: PLAYER_WORLD_SIZE/)
 assert.match(main, /spriteWidth = cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /spriteHeight = cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /2x nearest-neighbour scale/);
-assert.match(main, /const TARGET_BRICK_SCREEN_RATIO = 2/);
-assert.match(main, /const brickWorldHeight = brickWorldWidth \/[\s\S]*?CAMERA_VERTICAL_PROJECTION/);
-assert.match(main, /const WALL_HEIGHT = brickWorldHeight \* wallPattern\.courses/);
+assert.match(main, /const WALL_DIVIDER_LIFT = 0\.1/);
+assert.match(main, /dungeonTextures\.divider\.clone\(\)/);
 assert.doesNotMatch(main, /GAME_VIEW_WIDTH|GAME_VIEW_HEIGHT|177\.7778vh|56\.25vw/);
-assert.match(main, /new THREE\.BoxGeometry\(run\.length, WALL_HEIGHT, run\.depth\)/);
-assert.match(main, /new THREE\.BoxGeometry\(run\.depth, WALL_HEIGHT, run\.length\)/);
+assert.match(main, /new THREE\.PlaneGeometry\(run\.length, WALL_DIVIDER_DEPTH\)/);
 assert.match(main, /new THREE\.MeshBasicMaterial\(\{ map: texture, color: 0xffffff \}\)/);
 assert.match(main, /new THREE\.MeshBasicMaterial\(\{\s*map: dungeonTextures\.floor/);
 assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|WALL_FACE_FADE|Fog\(|PointLight|DirectionalLight|HemisphereLight|torchFixtures|playerLantern/);
@@ -69,21 +70,13 @@ assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
+assert.equal(typeof textures.createWallDividerPixels, 'function');
 assert.equal(textures.wallPattern.bricksPerTile, 3);
 assert.equal(textures.wallPattern.courses, 8);
-const cameraVerticalProjection = WORLD_SCALE.CAMERA_HEIGHT /
-    Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
-const brickWorldWidth = WORLD_SCALE.TILE_SIZE / textures.wallPattern.bricksPerTile;
-const brickWorldHeight = brickWorldWidth / textures.wallPattern.targetScreenRatio / cameraVerticalProjection;
-const wallScreenHeight = brickWorldHeight * textures.wallPattern.courses *
-    cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM;
-assert.ok(Math.abs(brickWorldWidth * WORLD_SCALE.CAMERA_ZOOM /
-    (brickWorldHeight * cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM) - 2) < 1e-12);
-assert.ok(wallScreenHeight >=
-    WORLD_SCALE.CHARACTER_ARTWORK_SIZE *
-    WORLD_SCALE.PIXEL_ART_SCALE *
-    WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER,
-    'procedural wall must stand 33% taller than the visible 2x character art');
+assert.equal(textures.dividerPattern.bricksPerTile, 3);
+assert.equal(textures.dividerPattern.textureWidth, 128);
+assert.equal(textures.dividerPattern.textureHeight, 21);
+assert.equal(textures.dividerPattern.targetScreenRatio, 2);
 assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
@@ -93,11 +86,11 @@ assert.match(html, /id="intro-screen" class="intro-screen"/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=character-world-scale-02/);
-assert.match(html, /dungeon-walls\.js\?v=character-world-scale-02/);
+assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=character-world-scale-02/);
-assert.match(html, /dungeon-textures\.js\?v=character-world-scale-02/);
+assert.match(html, /dungeon-textures\.js\?v=flat-brick-divider-01/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=character-world-scale-02/);
+assert.match(html, /main\.js\?v=flat-brick-divider-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
@@ -147,4 +140,4 @@ assert.match(css, /\.intro-prompt/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 
-console.log('PASS: simple grid walls, unlit masonry, shared collision, 3D runtime and soundtrack.');
+console.log('PASS: flat brick dividers, grid-only collision, 3D runtime and soundtrack.');
