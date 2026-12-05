@@ -47,7 +47,7 @@ const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
 assert.match(menu, /shadow\.position\.set\(centerX \+ 2\.5, centerY - 3, 6\.82\)/);
 assert.match(menu, /shadowMesh\.renderOrder = 7/);
-assert.match(menu, /shadow\.material\.map = nextTexture/);
+assert.match(menu, /mesh\.userData\.shadowMesh\.material\.map = nextTexture/);
 assert.match(css, /0 4px 8px rgba\(0, 0, 0, 0\.95\)/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
