@@ -96,13 +96,13 @@ assert.deepEqual(
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
-    { x: 80, y: 46, width: 40, height: 64, fadeY: 10, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'inner' },
-    'upper inner wall must project upward outside the playable floor'
+    { x: 80, y: 120, width: 40, height: 64, fadeY: 184, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'down', view: 'inner' },
+    'upper inner wall must project down into the room below its boundary line'
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
-    { x: 80, y: 170, width: 40, height: 64, fadeY: 234, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'down', view: 'outer' },
-    'lower outer wall must project downward outside the playable floor'
+    { x: 80, y: 96, width: 40, height: 64, fadeY: 60, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'outer' },
+    'lower outer wall must project up into the room above its boundary line'
 );
 assert.ok(
     vm.runInContext('WALL_FACE_VISIBLE_HEIGHT > gameState.player.height', context),
@@ -110,26 +110,34 @@ assert.ok(
 );
 
 const collisionFixture = [
-    [0, 0, 0, 0, 0],
-    [0, 1, 1, 1, 0],
-    [0, 1, 1, 1, 0],
-    [0, 1, 1, 1, 0],
-    [0, 0, 0, 0, 0]
+    [0, 0, 0, 0, 0, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0, 0]
 ];
 assert.equal(
-    vm.runInContext('isBlockedPosition(60, 40, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    vm.runInContext('isBlockedPosition(60, 104, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     false,
-    'full player hitbox must fit in open room space'
+    'the hero can stand immediately after the solid upper wall face ends'
 );
 assert.equal(
-    vm.runInContext('isBlockedPosition(60, 39.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    vm.runInContext('isBlockedPosition(60, 103.9, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     true,
-    'full player hitbox must not cross the upper wall boundary'
+    'the hero cannot step into the upper wall face'
 );
 assert.equal(
-    vm.runInContext('isBlockedPosition(60, 72, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    vm.runInContext('isBlockedPosition(60, 232, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
     false,
-    'open room floor remains traversable'
+    'the hero can sink behind the lower wall face while remaining on floor'
+);
+assert.equal(
+    vm.runInContext('isBlockedPosition(60, 233, 48, 48, ' + JSON.stringify(collisionFixture) + ')', context),
+    true,
+    'the flat floor boundary still prevents leaving the dungeon'
 );
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context), null);
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context), null);
@@ -139,10 +147,10 @@ vm.runInContext("drawWallEdge(2, 3, 'top')", context);
 const topWallCalls = drawCalls.slice(beforeWallDraw);
 assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 110, 40, 10])),
     'upper boundary cap must be drawn in addition to the inner face');
-assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 46, 40, 64])),
-    'upper inner wall must draw outward/upward, away from the floor');
-assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 10 && call[1] < 46 && call[2] === 40),
-    'upper wall continuation must fade above the wall');
+assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 120, 40, 64])),
+    'upper inner wall must draw below its boundary line into the room');
+assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 184 && call[1] < 220 && call[2] === 40),
+    'upper wall continuation must fade farther into the room');
 const beforeSideDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'left')", context);
 const sideWallCalls = drawCalls.slice(beforeSideDraw);
