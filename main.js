@@ -276,8 +276,10 @@ function buildDungeonScene() {
         vertexColors: true,
         emissive: 0x08090a,
         emissiveIntensity: 0.16,
-        depthWrite: false,
-        depthTest: false
+        // Keep the wall depth buffer active: farther instances must never
+        // repaint the near masonry just because their batch renders later.
+        depthWrite: true,
+        depthTest: true
     });
     const wallSideMaterial = makeWallMaterial(dungeonTextures.side);
     const wallCapMaterial = makeWallMaterial(dungeonTextures.cap);
@@ -408,10 +410,11 @@ playerTexture.colorSpace=THREE.SRGBColorSpace;
 playerTexture.magFilter=THREE.NearestFilter;
 playerTexture.minFilter=THREE.NearestFilter;
 const playerSprite=new THREE.Mesh(new THREE.PlaneGeometry(48,52),new THREE.MeshBasicMaterial({
-    map:playerTexture,transparent:true,alphaTest:0.06,side:THREE.DoubleSide,depthWrite:false
+    map:playerTexture,transparent:true,alphaTest:0.06,side:THREE.DoubleSide,
+    depthWrite:false,depthTest:false
 }));
 playerSprite.name='3D knight billboard';
-// Render after wall layers: the wall pass does not depth-occlude the knight.
+// The knight is an intentional foreground overlay; walls still depth-test against each other.
 playerSprite.renderOrder = 10;
 scene.add(playerSprite);
 
