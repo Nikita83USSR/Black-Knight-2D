@@ -496,7 +496,7 @@ updatePlayerSprite();
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
-    if (e.code === 'Space' && !gameState.player.isAttacking && !gameState.player.isShielding) {
+    if (e.code === 'Space' && !e.repeat && !gameState.player.isAttacking && !gameState.player.isShielding) {
         gameState.player.isAttacking = true;
         gameState.player.currentAnimation = 'attack';
         gameState.player.currentFrame = 0;
@@ -583,21 +583,32 @@ function update(timestamp) {
         p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
     }
 
-    // Animation Update
+    // Animation Update — new atlas clips are stored in byDirection, not frames.
     const anim = p.animations[p.currentAnimation];
-    if (anim && anim.frames.length > 0) {
+    const directionalFrames = anim?.byDirection?.[p.direction];
+    const frameList = directionalFrames?.length ? directionalFrames : anim?.frames;
+    const frameCount = frameList?.length || 0;
+    if (anim && frameCount > 0) {
         p.animTime += dt;
-        if (p.animTime > anim.speed) {
+        if (p.animTime >= anim.speed) {
             p.currentFrame++;
-            if (p.currentFrame >= anim.length) {
+            if (p.currentFrame >= frameCount) {
                 p.currentFrame = 0;
                 if (p.isAttacking) {
                     p.isAttacking = false;
                     p.currentAnimation = 'idle';
+                    p.animTime = 0;
                 }
+            } else {
+                p.animTime -= anim.speed;
             }
-            p.animTime = 0;
         }
+    } else if (p.isAttacking) {
+        // Never leave movement locked if an animation clip is missing.
+        p.isAttacking = false;
+        p.currentAnimation = 'idle';
+        p.currentFrame = 0;
+        p.animTime = 0;
     }
 
     // Center the player at 2x zoom without exposing space outside the map.
