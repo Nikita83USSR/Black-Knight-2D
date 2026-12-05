@@ -69,7 +69,7 @@
 - Torch anchors are derived from exposed north-edge runs of room rectangles, never from room centers or corridor coordinates. Split upper walls receive centered torches on both sides of the opening; uninterrupted long walls receive a balanced pair.
 - All torch flames are emissive; up to ten actual point lights are distributed evenly across room anchors, with a brighter player-follow fill.
 - Stone uses a modest emissive baseline, broad neutral light and camera-side fill so wall albedo remains readable even away from a torch. Fog starts beyond the ordinary camera view.
-- North wall meshes do not write depth and render behind the knight, matching the old 2D back-wall ordering; south and side walls retain normal depth occlusion.
+- Upper and lower wall meshes are independent of the depth buffer and render before the knight; the lower wall cannot swallow the character. Collision prevents entering its outward volume.
 - The 48x48 grid AABB and separate 6px upper-wall foot contact remain the source of gameplay collision.
 - Blood menu labels have a separate black silhouette mesh sharing the exact glyph alpha texture, offset slightly down/right and rendered behind the animated red text.
 
