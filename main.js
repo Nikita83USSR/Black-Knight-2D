@@ -4,9 +4,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
 const WALL_DEPTH = 10;
-const WALL_FACE_VISIBLE_HEIGHT = 64;
-const WALL_HEIGHT = 56;
-const WALL_FOOT_COLLISION_HEIGHT = 6;
+const UPPER_WALL_OVERLAP = 18;
+const WALL_HEIGHT = 48;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
 const dungeonWalls = globalThis.DungeonWalls;
@@ -141,26 +140,13 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
-scene.fog = new THREE.Fog(0x08090c, 2400, 5200);
+// Walls and floor use unlit materials: their texture must stay readable
+// and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(-window.innerWidth/4, window.innerWidth/4,
     window.innerHeight/4, -window.innerHeight/4, 0.1, 5000);
 const CAMERA_HEIGHT = 900;
 const CAMERA_DEPTH = 520;
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
-
-// Readable stone lighting: broad neutral fill plus a camera-side light for
-// the vertical north/south masonry faces (the old key light mostly hit the floor).
-scene.add(new THREE.HemisphereLight(0xd7dce5, 0x51473f, 1.9));
-const keyLight = new THREE.DirectionalLight(0xe8e0d5, 2.4);
-keyLight.position.set(-320, 720, 260);
-scene.add(keyLight);
-const wallFaceLight = new THREE.DirectionalLight(0xd8deea, 2.6);
-wallFaceLight.position.set(0, 260, 900);
-scene.add(wallFaceLight);
-const fillLight = new THREE.DirectionalLight(0x958da5, 0.9);
-fillLight.position.set(420, 420, -500);
-scene.add(fillLight);
-scene.add(new THREE.AmbientLight(0xc7c0b6, 0.68));
 
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
 gameState.player.animations.walk.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
@@ -168,24 +154,23 @@ gameState.player.animations.attack.frames = [0,1,2,3,4].map(x => ({x:x*64,y:128,
 gameState.player.animations.attack.length = 5;
 gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:64,h:64}));
 
-const wallSegments = dungeonWalls.getSegments(
-    gameState.grid, TILE_SIZE, WALL_DEPTH, WALL_FACE_VISIBLE_HEIGHT
+const wallRuns = dungeonWalls.getRuns(
+    gameState.grid, TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP
 );
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
 
-function createInstances(geometry, material, entries, name, renderOrder = 0) {
+function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
-    const mesh = new THREE.InstancedMesh(geometry,material,entries.length);
+    const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
     mesh.name = name;
-    mesh.renderOrder = renderOrder;
     const dummy = new THREE.Object3D();
-    entries.forEach((entry,index) => {
-        dummy.position.set(entry.x,entry.y,entry.z);
+    entries.forEach((entry, index) => {
+        dummy.position.set(entry.x, entry.y, entry.z);
         dummy.updateMatrix();
-        mesh.setMatrixAt(index,dummy.matrix);
-        if (entry.color) mesh.setColorAt(index,entry.color);
+        mesh.setMatrixAt(index, dummy.matrix);
+        if (entry.color) mesh.setColorAt(index, entry.color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -196,25 +181,14 @@ function createInstances(geometry, material, entries, name, renderOrder = 0) {
 
 function buildDungeonScene() {
     const floorEntries = [];
-    const upperFaceEntries = [];
-    const lowerFaceEntries = [];
-    const horizontalCapEntries = [];
-    const verticalCapEntries = [];
-    const cornerEntries = dungeonWalls.getCorners(gameState.grid, TILE_SIZE, WALL_DEPTH).map(corner => ({
-        x: corner.x + corner.width / 2,
-        y: WALL_HEIGHT / 2,
-        z: corner.y + corner.height / 2,
-        color: new THREE.Color(0.92, 0.92, 0.92)
-    }));
-
-    for (let ty = 0; ty < GRID_HEIGHT; ty++) {
-        for (let tx = 0; tx < GRID_WIDTH; tx++) {
-            if (gameState.grid[ty][tx] !== 1) continue;
-            const px = tx * TILE_SIZE;
-            const pz = ty * TILE_SIZE;
-            const hash = (Math.imul(tx + 11, 374761393) ^
-                Math.imul(ty + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
-            const tone = 0.84 + (hash % 13) / 100;
+    for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
+        for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
+            if (gameState.grid[tileY][tileX] !== 1) continue;
+            const px = tileX * TILE_SIZE;
+            const pz = tileY * TILE_SIZE;
+            const hash = (Math.imul(tileX + 11, 374761393) ^
+                Math.imul(tileY + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
+            const tone = 0.88 + (hash % 9) / 100;
             floorEntries.push({
                 x: px + TILE_SIZE / 2,
                 y: 0,
@@ -224,180 +198,45 @@ function buildDungeonScene() {
         }
     }
 
-    for (const segment of wallSegments) {
-        const shade = 0.9 + ((segment.tileX * 17 + segment.tileY * 31 + segment.side.length) % 11) / 100;
-        const color = new THREE.Color(shade, shade, shade);
-        const cap = segment.boundary;
-        const capEntry = {
-            x: cap.x + cap.width / 2,
-            y: WALL_HEIGHT / 2,
-            z: cap.y + cap.height / 2,
-            color
-        };
-
-        if (segment.side === 'top' || segment.side === 'bottom') {
-            horizontalCapEntries.push(capEntry);
-        } else {
-            verticalCapEntries.push(capEntry);
-        }
-
-        if (!segment.face) continue;
-        const face = segment.face;
-        const faceEntry = {
-            x: face.x + face.width / 2,
-            y: WALL_HEIGHT / 2,
-            z: face.y + face.height / 2,
-            color
-        };
-        if (face.direction === 'inner') upperFaceEntries.push(faceEntry);
-        if (face.direction === 'outer') lowerFaceEntries.push(faceEntry);
-    }
-
     const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
     floorGeometry.rotateX(-Math.PI / 2);
-    createInstances(floorGeometry, new THREE.MeshStandardMaterial({
-        map: dungeonTextures.floor,
-        color: 0xffffff,
-        roughness: 1,
-        metalness: 0,
-        vertexColors: true,
-        emissive: 0x08090a,
-        emissiveIntensity: 0.18
-    }), floorEntries, 'Textured 3D stone floor');
-
-    // Procedural textures restore the original hand-drawn masonry pattern:
-    // staggered stone blocks, readable mortar gaps and lit/dark block edges.
-    // The old fade/shadow band is intentionally still disabled.
-    const makeWallMaterial = (map) => new THREE.MeshStandardMaterial({
-        map,
-        color: 0xffffff,
-        roughness: 1,
-        metalness: 0,
-        vertexColors: true,
-        emissive: 0x08090a,
-        emissiveIntensity: 0.16,
-        // Keep the wall depth buffer active: farther instances must never
-        // repaint the near masonry just because their batch renders later.
-        depthWrite: true,
-        depthTest: true
-    });
-    const wallSideMaterial = makeWallMaterial(dungeonTextures.side);
-    const wallCapMaterial = makeWallMaterial(dungeonTextures.cap);
-    const upperFaceMaterial = makeWallMaterial(dungeonTextures.upperFace);
-    const lowerFaceMaterial = makeWallMaterial(dungeonTextures.lowerFace);
-    const upperWallMaterials = [
-        wallSideMaterial, wallSideMaterial, wallCapMaterial,
-        wallCapMaterial, upperFaceMaterial, upperFaceMaterial
-    ];
-    const lowerWallMaterials = [
-        wallSideMaterial, wallSideMaterial, wallCapMaterial,
-        wallCapMaterial, lowerFaceMaterial, lowerFaceMaterial
-    ];
-    const perimeterMaterials = [
-        wallSideMaterial, wallSideMaterial, wallCapMaterial,
-        wallCapMaterial, wallSideMaterial, wallSideMaterial
-    ];
-
     createInstances(
-        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
-        upperWallMaterials,
-        upperFaceEntries,
-        'Upper inner wall faces — back layer',
-        2
-    );
-    createInstances(
-        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_FACE_VISIBLE_HEIGHT),
-        lowerWallMaterials,
-        lowerFaceEntries,
-        'Lower outer wall faces — character stays visible',
-        3
-    );
-    createInstances(
-        new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, WALL_DEPTH),
-        perimeterMaterials,
-        horizontalCapEntries,
-        'Horizontal 10px wall perimeter',
-        4
-    );
-    createInstances(
-        new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, TILE_SIZE),
-        perimeterMaterials,
-        verticalCapEntries,
-        'Side 10px wall perimeter',
-        4
-    );
-    createInstances(
-        new THREE.BoxGeometry(WALL_DEPTH, WALL_HEIGHT, WALL_DEPTH),
-        perimeterMaterials,
-        cornerEntries,
-        '10px wall corner blocks',
-        4
+        floorGeometry,
+        new THREE.MeshBasicMaterial({
+            map: dungeonTextures.floor,
+            color: 0xffffff,
+            vertexColors: true
+        }),
+        floorEntries,
+        'Walkable floor tiles'
     );
 
+    // Each run is one straight solid box. The upper edge has a shallow
+    // 18px overlap into the room; the lower edge stays wholly outside it.
+    for (const run of wallRuns) {
+        const texture = dungeonTextures.wall.clone();
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.repeat.set(run.length / TILE_SIZE, 1);
+        texture.needsUpdate = true;
+
+        const geometry = run.orientation === 'horizontal'
+            ? new THREE.BoxGeometry(run.length, WALL_HEIGHT, run.depth)
+            : new THREE.BoxGeometry(run.depth, WALL_HEIGHT, run.length);
+        const wall = new THREE.Mesh(
+            geometry,
+            new THREE.MeshBasicMaterial({ map: texture, color: 0xffffff })
+        );
+        wall.name = 'Straight ' + run.side + ' wall ' + run.startTile + '-' + run.endTile;
+        wall.position.set(run.centerX, WALL_HEIGHT / 2, run.centerZ);
+        wall.userData.wallRun = {
+            side: run.side,
+            startTile: run.startTile,
+            endTile: run.endTile
+        };
+        scene.add(wall);
+    }
 }
 buildDungeonScene();
-
-// Every sconce is anchored to an exposed north edge of a real room wall.
-// The geometry helper returns centered, deterministic positions—never room centers
-// or corridor coordinates. Point lights are evenly sampled and capped at ten.
-const TORCH_LIGHT_INTENSITY = 62;
-const TORCH_LIGHT_RANGE = 520;
-const torchFixtures = [];
-const torchLightMaterial = new THREE.MeshStandardMaterial({
-    color: 0x8d4420,
-    emissive: 0x261006,
-    emissiveIntensity: 0.8,
-    roughness: 0.82,
-    metalness: 0.12,
-    depthWrite: false
-});
-const torchFlameMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffa044,
-    emissive: 0xff5a18,
-    emissiveIntensity: 3.2,
-    roughness: 0.35,
-    metalness: 0,
-    depthWrite: false
-});
-
-const torchAnchors = globalThis.DungeonDecoration.getNorthWallTorchAnchors(
-    gameState.grid, gameState.rooms, TILE_SIZE, WALL_FACE_VISIBLE_HEIGHT
-);
-const primaryTorchAnchors = torchAnchors.filter(anchor => anchor.primary);
-const torchLightCount = Math.min(10, primaryTorchAnchors.length);
-const litTorchKeys = new Set();
-for (let index = 0; index < torchLightCount; index++) {
-    const sourceIndex = torchLightCount === 1
-        ? Math.floor((primaryTorchAnchors.length - 1) / 2)
-        : Math.round(index * (primaryTorchAnchors.length - 1) / (torchLightCount - 1));
-    litTorchKeys.add(primaryTorchAnchors[sourceIndex].key);
-}
-
-for (const anchor of torchAnchors) {
-    const { x, wallZ, key, roomId, tileX } = anchor;
-    const mount = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 12), torchLightMaterial);
-    mount.position.set(x, 39, wallZ + 2);
-    mount.renderOrder = 2;
-    scene.add(mount);
-
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(4.5, 8, 8), torchFlameMaterial);
-    flame.position.set(x, 50, wallZ + 8);
-    flame.renderOrder = 3;
-    scene.add(flame);
-
-    let glow = null;
-    if (litTorchKeys.has(key)) {
-        glow = new THREE.PointLight(0xffa35c, TORCH_LIGHT_INTENSITY, TORCH_LIGHT_RANGE, 2);
-        glow.position.set(x, 54, wallZ + 22);
-        scene.add(glow);
-    }
-    const phase = ((roomId * 131 + tileX * 47) % 628) / 100;
-    torchFixtures.push({ flame, glow, phase });
-}
-
-// A stronger travelling pool of light keeps the nearby stone readable around the knight.
-const playerLantern = new THREE.PointLight(0xffc58a, 18, 310, 2);
-scene.add(playerLantern);
 
 const playerTexture=new THREE.TextureLoader().load('assets/knight.png',texture=>{
     texture.colorSpace=THREE.SRGBColorSpace;
@@ -421,7 +260,6 @@ scene.add(playerSprite);
 function updatePlayerSprite() {
     const player=gameState.player;
     playerSprite.position.set(player.x+player.width/2,26,player.y+player.height+1);
-    playerLantern.position.set(player.x+player.width/2,52,player.y+player.height+36);
     playerSprite.scale.x=player.facing;
     const animation=player.animations[player.currentAnimation];
     const frame=animation&&animation.frames?animation.frames[player.currentFrame]:null;
@@ -435,14 +273,19 @@ function updatePlayerSprite() {
 
 const portalGroup=new THREE.Group();
 if(gameState.portal) {
-    const base=new THREE.Mesh(new THREE.CylinderGeometry(24,28,3,32),
-        new THREE.MeshStandardMaterial({color:0x241334,roughness:0.55,metalness:0.18}));
-    base.position.y=2; portalGroup.add(base);
-    const ring=new THREE.Mesh(new THREE.TorusGeometry(19,3.2,10,48),
-        new THREE.MeshStandardMaterial({color:0xb66bff,emissive:0x6d21b5,emissiveIntensity:2.1,roughness:0.24,metalness:0.38}));
-    ring.rotation.x=Math.PI/2; ring.position.y=5; portalGroup.add(ring);
-    const glow=new THREE.PointLight(0x9c42ff,3.5,210,2);
-    glow.position.set(0,40,0); portalGroup.add(glow);
+    const base=new THREE.Mesh(
+        new THREE.CylinderGeometry(24, 28, 3, 32),
+        new THREE.MeshBasicMaterial({ color: 0x241334 })
+    );
+    base.position.y = 2;
+    portalGroup.add(base);
+    const ring=new THREE.Mesh(
+        new THREE.TorusGeometry(19, 3.2, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0xb66bff })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 5;
+    portalGroup.add(ring);
     portalGroup.position.set(gameState.portal.x,0,gameState.portal.y);
     scene.add(portalGroup);
 }
@@ -544,9 +387,6 @@ function update(timestamp) {
                 gameState.grid,
                 {
                     tileSize: TILE_SIZE,
-                    upperWallFaceDepth: WALL_FACE_VISIBLE_HEIGHT,
-                    upperWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
-                    lowerWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
                     epsilon: COLLISION_EPSILON
                 }
             );
@@ -577,13 +417,6 @@ function update(timestamp) {
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
     updatePlayerSprite();
-    for (const torch of torchFixtures) {
-        const flicker = 0.88 + 0.12 * Math.sin(timestamp * 0.012 + torch.phase)
-            + 0.05 * Math.sin(timestamp * 0.027 + torch.phase * 1.7);
-        if (torch.glow) torch.glow.intensity = TORCH_LIGHT_INTENSITY * flicker;
-        torch.flame.scale.y = 0.9 + flicker * 0.16;
-    }
-
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
         const playerCenterX = p.x + p.width / 2;
