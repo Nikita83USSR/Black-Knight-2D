@@ -91,8 +91,8 @@
                 }
             }
             this.portalRoom = farthestRoom || this.rooms[this.rooms.length - 1];
-            this.startRoom.type = "start";
-            this.portalRoom.type = "portal";
+            this.startRoom.role = "start";
+            this.portalRoom.role = "portal";
 
             const portalCell = this.roomCenter(this.portalRoom);
             const tileSize = Number(this.options.tileSize) || 40;
@@ -188,7 +188,7 @@
             const y = leaf.y + margin + this.random(0, Math.max(0, availableH - h));
             const room = {
                 id: -1, x, y, w, h, shape,
-                type: this.rng.pick(["chamber", "hall", "crypt", "shrine", "armory", "library"]),
+                theme: this.rng.pick(["chamber", "hall", "crypt", "shrine", "armory", "library"]),
                 centerX: x + Math.floor(w / 2),
                 centerY: y + Math.floor(h / 2)
             };
