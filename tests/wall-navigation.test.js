@@ -3,7 +3,7 @@ const { DungeonGenerator } = require('../dungeon-generator.js');
 const { isBlockedPosition } = require('../dungeon-collision.js');
 
 const TILE_SIZE = 40;
-const PLAYER_SIZE = 64
+const PLAYER_SIZE = 64;
 const STEP = 4;
 
 const upperAndLowerBoundary = [
