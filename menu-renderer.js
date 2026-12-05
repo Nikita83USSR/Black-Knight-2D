@@ -25,19 +25,52 @@ if (menuScreen && menuCanvas) {
 
         const textMeshes = [];
 
-        function makeTextTexture(label) {
+        const TEXT_MASK_PADDING_X = 2;
+        const TEXT_MASK_PADDING_Y = 1;
+
+        function makeTextTexture(button, textRect) {
+            // Build the mask from the same computed font as the real DOM label.
+            // Its canvas dimensions follow the actual text range, not the whole button.
+            const pixelRatio = 2;
+            const cssWidth = Math.max(1, textRect.width);
+            const cssHeight = Math.max(1, textRect.height);
+            const canvasCssWidth = cssWidth + TEXT_MASK_PADDING_X * 2;
+            const canvasCssHeight = cssHeight + TEXT_MASK_PADDING_Y * 2;
             const surface = document.createElement('canvas');
-            surface.width = 1536;
-            surface.height = 256;
+            surface.width = Math.max(2, Math.ceil(canvasCssWidth * pixelRatio));
+            surface.height = Math.max(2, Math.ceil(canvasCssHeight * pixelRatio));
+
             const context = surface.getContext('2d');
-            context.clearRect(0, 0, surface.width, surface.height);
-            context.textAlign = 'center';
+            context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+            context.clearRect(0, 0, surface.width / pixelRatio, surface.height / pixelRatio);
+
+            const computed = window.getComputedStyle(button);
+            context.font = computed.font || `${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`;
+            if ('fontKerning' in context) context.fontKerning = computed.fontKerning;
+
+            const spacing = computed.letterSpacing === 'normal' ? '0px' : computed.letterSpacing;
+            const label = button.textContent.trim();
             context.textBaseline = 'middle';
-            context.font = '700 142px Georgia, "Times New Roman", serif';
-            context.shadowColor = 'rgba(255, 24, 42, 0.75)';
-            context.shadowBlur = 26;
             context.fillStyle = '#ffffff';
-            context.fillText(label.toLocaleUpperCase('ru-RU'), surface.width / 2, surface.height / 2, 1460);
+
+            if ('letterSpacing' in context) {
+                context.letterSpacing = spacing;
+                context.textAlign = 'center';
+                context.fillText(label, canvasCssWidth / 2, canvasCssHeight / 2, cssWidth);
+            } else {
+                // Older Canvas implementations lack letterSpacing; reproduce tracking manually.
+                const tracking = Number.parseFloat(spacing) || 0;
+                const characters = Array.from(label);
+                context.textAlign = 'left';
+                const widths = characters.map(character => context.measureText(character).width);
+                const textWidth = widths.reduce((sum, value) => sum + value, 0)
+                    + tracking * Math.max(0, characters.length - 1);
+                let cursorX = (canvasCssWidth - textWidth) / 2;
+                for (let i = 0; i < characters.length; i++) {
+                    context.fillText(characters[i], cursorX, canvasCssHeight / 2);
+                    cursorX += widths[i] + tracking;
+                }
+            }
 
             const texture = new THREE.CanvasTexture(surface);
             texture.colorSpace = THREE.SRGBColorSpace;
@@ -89,7 +122,11 @@ if (menuScreen && menuCanvas) {
         };
 
         function addMenuLabel(button) {
-            const texture = makeTextTexture(button.textContent.trim());
+            const textRange = document.createRange();
+            textRange.selectNodeContents(button);
+            const rect = textRange.getBoundingClientRect();
+            const initiallyVisible = rect.width > 0 && rect.height > 0 && !button.closest('.hidden');
+            const texture = makeTextTexture(button, initiallyVisible ? rect : { width: 2, height: 2 });
             const material = new THREE.ShaderMaterial({
                 uniforms: {
                     uText: { value: texture },
@@ -105,6 +142,8 @@ if (menuScreen && menuCanvas) {
             const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
             mesh.renderOrder = 8;
             mesh.userData.button = button;
+            mesh.userData.textRange = textRange;
+            mesh.userData.textureReady = initiallyVisible;
             scene.add(mesh);
             textMeshes.push(mesh);
         }
@@ -123,6 +162,7 @@ if (menuScreen && menuCanvas) {
         const emberTargets = new Float32Array(emberCount);
         const emberPhases = new Float32Array(emberCount);
         const emberTimers = new Float32Array(emberCount);
+        const emberLaunchWaits = new Float32Array(emberCount);
         const emberHeat = new Float32Array(emberCount);
         const emberOpacity = new Float32Array(emberCount);
         const emberSizes = new Float32Array(emberCount);
@@ -140,9 +180,11 @@ if (menuScreen && menuCanvas) {
             emberPositions[index * 3] = worldX(screenX);
             emberPositions[index * 3 + 1] = worldY(screenY);
             emberPositions[index * 3 + 2] = 10;
-            emberTargets[index] = height * (0.43 + Math.random() * 0.08);
+            emberTargets[index] = height * (0.40 + Math.random() * 0.14);
             emberPhases[index] = 0;      // 0 = rising, 1 = bright flash, 2 = cooling/fading
             emberTimers[index] = 0;
+            // Randomize the launch while the ember is still below the visible screen.
+            emberLaunchWaits[index] = Math.random() * 3.8;
             emberHeat[index] = 0.42 + Math.random() * 0.20;
             emberOpacity[index] = 0.55 + Math.random() * 0.20;
         }
@@ -293,8 +335,9 @@ if (menuScreen && menuCanvas) {
                 mesh,
                 column: i % 15,
                 x: ((i % 15) + 0.08 + Math.random() * 0.84) / 15,
-                y: 0.40 + Math.random() * 0.70,
-                speed: 0.009 + Math.random() * 0.014,
+                // Start above the top edge so every petal traverses the full viewport.
+                y: -0.08 - Math.random() * 0.92,
+                speed: 0.055 + Math.random() * 0.035,
                 drift: (Math.random() - 0.5) * 0.018,
                 sway: 0.006 + Math.random() * 0.014,
                 swayPhase: Math.random() * Math.PI * 2,
@@ -339,23 +382,37 @@ if (menuScreen && menuCanvas) {
             for (const petal of petals) {
                 petal.mesh.scale.set(petal.widthFactor * scale, petal.heightFactor * scale, 1);
             }
+            for (const mesh of textMeshes) {
+                mesh.userData.textureReady = false;
+            }
         }
 
         function updateLabels(time) {
             for (const mesh of textMeshes) {
                 const button = mesh.userData.button;
-                const rect = button.getBoundingClientRect();
+                const rect = mesh.userData.textRange.getBoundingClientRect();
                 const visible = rect.width > 0 && rect.height > 0 && !button.closest('.hidden');
                 mesh.visible = !!visible;
 
                 if (!visible) continue;
+
+                if (!mesh.userData.textureReady) {
+                    const oldTexture = mesh.material.uniforms.uText.value;
+                    mesh.material.uniforms.uText.value = makeTextTexture(button, rect);
+                    mesh.userData.textureReady = true;
+                    if (oldTexture) oldTexture.dispose();
+                }
 
                 mesh.position.set(
                     worldX(rect.left + rect.width / 2),
                     worldY(rect.top + rect.height / 2),
                     7
                 );
-                mesh.scale.set(rect.width, rect.height, 1);
+                mesh.scale.set(
+                    rect.width + TEXT_MASK_PADDING_X * 2,
+                    rect.height + TEXT_MASK_PADDING_Y * 2,
+                    1
+                );
                 mesh.material.uniforms.uTime.value = time;
                 mesh.material.uniforms.uHover.value =
                     button.matches(':hover') || button === document.activeElement ? 1 : 0;
@@ -385,20 +442,24 @@ if (menuScreen && menuCanvas) {
                 let screenY = height / 2 - emberPositions[index + 1];
 
                 if (emberPhases[i] === 0) {
-                    // Rising stage: move upward from below the visible edge.
-                    screenY -= emberSpeeds[i] * delta;
-                    emberHeat[i] = 0.42 + 0.12 * Math.sin(elapsed * 4.0 + emberFlicker[i]);
-                    emberOpacity[i] = 0.56 + 0.16 * Math.sin(elapsed * 3.2 + emberFlicker[i]);
+                    // Launch delay is invisible below the screen and randomizes each flare's arrival.
+                    if (emberLaunchWaits[i] > 0) {
+                        emberLaunchWaits[i] = Math.max(0, emberLaunchWaits[i] - delta);
+                    } else {
+                        screenY -= emberSpeeds[i] * delta;
+                        emberHeat[i] = 0.42 + 0.12 * Math.sin(elapsed * 4.0 + emberFlicker[i]);
+                        emberOpacity[i] = 0.56 + 0.16 * Math.sin(elapsed * 3.2 + emberFlicker[i]);
 
-                    if (screenY <= emberTargets[i]) {
-                        screenY = emberTargets[i];
-                        emberPhases[i] = 1;
-                        emberTimers[i] = 0.5;
-                        emberHeat[i] = 1.0;
-                        emberOpacity[i] = 1.0;
+                        if (screenY <= emberTargets[i]) {
+                            emberPhases[i] = 1;
+                            emberTimers[i] = 0.5;
+                            emberHeat[i] = 1.0;
+                            emberOpacity[i] = 1.0;
+                        }
                     }
                 } else if (emberPhases[i] === 1) {
-                    // Hot flare holds for exactly half a second.
+                    // Flash for half a second while continuing to rise.
+                    screenY -= emberSpeeds[i] * delta;
                     emberTimers[i] -= delta;
                     emberHeat[i] = 1.0;
                     emberOpacity[i] = 1.0;
@@ -407,7 +468,8 @@ if (menuScreen && menuCanvas) {
                         emberTimers[i] = 1.45;
                     }
                 } else {
-                    // The ember turns into a dark coal, then slowly fades into the air.
+                    // Keep rising as the ember cools to black and slowly fades away.
+                    screenY -= emberSpeeds[i] * delta;
                     emberTimers[i] -= delta;
                     const fade = Math.max(0, Math.min(1, emberTimers[i] / 1.45));
                     emberHeat[i] = 0.04 + fade * 0.30;
@@ -441,7 +503,8 @@ if (menuScreen && menuCanvas) {
                 petal.rotation += petal.spin * delta;
 
                 if (petal.y > 1.12) {
-                    petal.y = -0.08 - Math.random() * 0.28;
+                    // Re-enter just above the top edge, then fall all the way through.
+                    petal.y = -0.08 - Math.random() * 0.24;
                     petal.x = (petal.column + 0.08 + Math.random() * 0.84) / 15;
                 }
                 if (petal.x < -0.08) petal.x = 1.08;
