@@ -3,27 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0c10">
     <title>Black Knight 2D</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="game-body">
-    <div id="game-container">
-        <canvas id="gameCanvas"></canvas>
+    <main id="game-container">
+        <canvas id="gameCanvas" aria-label="Игровое поле Black Knight 2D"></canvas>
         <div id="ui-layer">
-            <div id="hud">
+            <section id="hud" aria-label="Игровые показатели">
                 <div class="stat-bar">
                     <span class="stat-label">HP:</span>
                     <div class="hp-bg"><div id="hp-fill"></div></div>
                 </div>
                 <div class="gold-display">Золото: <span id="gold-count">0</span></div>
-            </div>
-            <div id="menu-screen">
-                <h1 class="title">Knight RPG</h1>
-                <p>Приготовься к приключению</p>
-                <button id="start-btn">Начать игру</button>
-            </div>
+            </section>
+            <section id="menu-screen" aria-label="Главное меню">
+                <div class="menu-controls">
+                    <p>Подземелье ждёт своего рыцаря</p>
+                    <button id="start-btn" type="button">Начать игру</button>
+                </div>
+            </section>
         </div>
-    </div>
+    </main>
     <script src="dungeon-generator.js"></script>
     <script src="main.js"></script>
 </body>
