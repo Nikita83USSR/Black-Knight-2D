@@ -4,25 +4,9 @@ const { isBlockedPosition } = require('../dungeon-collision.js');
 
 const TILE_SIZE = 40;
 const PLAYER_SIZE = 48;
-const WALL_FACE_VISIBLE_HEIGHT = 64;
-const WALL_FOOT_COLLISION_HEIGHT = 6;
-const EPSILON = 0.001;
 const STEP = 4;
 
-// Mirrors the runtime AABB test: the whole player must stay on the walkable
-// 2D floor. Render-only wall faces never become collision meshes.
-function isPlayerBlocked(grid, x, y) {
-    return isBlockedPosition(x, y, PLAYER_SIZE, PLAYER_SIZE, grid, {
-        tileSize: TILE_SIZE,
-        upperWallFaceDepth: WALL_FACE_VISIBLE_HEIGHT,
-        upperWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
-        lowerWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
-        epsilon: EPSILON
-    });
-}
-
-
-const upperWallFixture = [
+const upperAndLowerBoundary = [
     [0, 0, 0, 0, 0, 0],
     [0, 1, 1, 1, 1, 0],
     [0, 1, 1, 1, 1, 0],
@@ -32,18 +16,22 @@ const upperWallFixture = [
     [0, 1, 1, 1, 1, 0],
     [0, 0, 0, 0, 0, 0]
 ];
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 80), false,
-    'the upper wall must allow the character body to overlap its inner face');
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 62), false,
-    'the character must reach the upper wall until the 6px foot strip touches it');
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 61.9), true,
-    'the upper wall must stop upward movement when the 6px foot strip enters');
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 226), false,
-    'the player may approach the lower wall until the 6px foot strip reaches it');
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 227), true,
-    'the lower wall must stop the player before the outward wall volume');
-assert.equal(isPlayerBlocked(upperWallFixture, 60, 233), true,
-    'the outer floor boundary must still block leaving the dungeon');
+
+function blocked(grid, x, y) {
+    return isBlockedPosition(grid, x, y, PLAYER_SIZE, PLAYER_SIZE, {
+        tileSize: TILE_SIZE,
+        epsilon: 0.001
+    });
+}
+
+assert.equal(blocked(upperAndLowerBoundary, 60, 40), false,
+    'the player may stand at the upper edge and overlap its shallow visible strip');
+assert.equal(blocked(upperAndLowerBoundary, 60, 39.9), true,
+    'the player cannot leave the walkable grid beyond the upper wall');
+assert.equal(blocked(upperAndLowerBoundary, 60, 232), false,
+    'the player may reach the lower edge from inside the room');
+assert.equal(blocked(upperAndLowerBoundary, 60, 232.1), true,
+    'the player cannot step beyond the lower wall');
 
 function reachableRoomAnchors(width, height, seed) {
     const result = new DungeonGenerator(width, height, { seed, tileSize: TILE_SIZE }).generate();
@@ -56,8 +44,8 @@ function reachableRoomAnchors(width, height, seed) {
     const startX = Math.round(((startRoom.cx + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
     const startY = Math.round(((startRoom.cy + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
     const startId = startY * nx + startX;
-    assert.ok(!isPlayerBlocked(grid, startX * STEP, startY * STEP),
-        'seed ' + seed + ': player spawn is blocked by wall depth');
+    assert.ok(!blocked(grid, startX * STEP, startY * STEP),
+        'seed ' + seed + ': player spawn is blocked by the floor grid');
 
     let head = 0;
     let tail = 0;
@@ -79,7 +67,7 @@ function reachableRoomAnchors(width, height, seed) {
             if (nextId < 0 || visited[nextId]) continue;
             const x = (nextId % nx) * STEP;
             const y = Math.floor(nextId / nx) * STEP;
-            if (isPlayerBlocked(grid, x, y)) continue;
+            if (blocked(grid, x, y)) continue;
             visited[nextId] = 1;
             queue[tail++] = nextId;
         }
@@ -89,7 +77,7 @@ function reachableRoomAnchors(width, height, seed) {
         const x = Math.round(((room.cx + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
         const y = Math.round(((room.cy + 0.5) * TILE_SIZE - PLAYER_SIZE / 2) / STEP);
         assert.ok(visited[y * nx + x],
-            'seed ' + seed + ': room ' + room.id + ' is unreachable with the 48x48 player hitbox');
+            'seed ' + seed + ': room ' + room.id + ' is unreachable with the 48x48 player AABB');
     }
 
     return { rooms: rooms.length, visited: tail };
@@ -118,7 +106,7 @@ for (const testCase of cases) {
 
 console.log(
     'PASS: ' + cases.reduce((sum, item) => sum + item.seeds, 0) +
-    ' dungeons; all room anchors reachable with 48x48 floor AABB and 6px upper- and lower-wall foot contact. ' +
+    ' dungeons; all rooms reachable using one 48x48 floor AABB and no directional wall exceptions. ' +
     'Rooms checked: ' + totalRooms + '; average player positions explored: ' +
     Math.round(totalVisited / cases.reduce((sum, item) => sum + item.seeds, 0)) + '.'
 );
