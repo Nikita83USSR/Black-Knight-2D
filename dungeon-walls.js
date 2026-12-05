@@ -1,106 +1,79 @@
 (function attachDungeonWalls(root) {
-    function boundaryRect(tileX, tileY, side, tileSize = 40, wallDepth = 10) {
-        const px = tileX * tileSize;
-        const py = tileY * tileSize;
-        if (side === 'top') return { x: px, y: py - wallDepth, width: tileSize, height: wallDepth };
-        if (side === 'bottom') return { x: px, y: py + tileSize, width: tileSize, height: wallDepth };
-        if (side === 'left') return { x: px - wallDepth, y: py, width: wallDepth, height: tileSize };
-        if (side === 'right') return { x: px + tileSize, y: py, width: wallDepth, height: tileSize };
-        return null;
-    }
-
-    // These are the original pre-3D wall rectangles mapped without changing
-    // their X/Y layout: upper face goes inward; lower face goes outward.
-    // There is deliberately no shadow/fade rectangle in this module.
-    function faceRect(tileX, tileY, side, tileSize = 40, faceDepth = 64) {
-        const px = tileX * tileSize;
-        const py = tileY * tileSize;
-        if (side === 'top') {
-            return {
-                x: px, y: py, width: tileSize, height: faceDepth,
-                direction: 'inner', renderLayer: 'back'
-            };
-        }
-        if (side === 'bottom') {
-            return {
-                x: px, y: py + tileSize, width: tileSize, height: faceDepth,
-                direction: 'outer', renderLayer: 'front'
-            };
-        }
-        return null;
-    }
-
-    function getSegments(grid, tileSize = 40, wallDepth = 10, faceDepth = 64) {
+    // Build only exposed grid boundaries. Adjacent cells on the same straight
+    // edge are merged into one run, so corners cannot create doubled blocks.
+    function getRuns(grid, tileSize = 40, wallDepth = 10, upperOverlap = 18) {
         if (!Array.isArray(grid) || !grid.length) return [];
         const width = Array.isArray(grid[0]) ? grid[0].length : 0;
-        if (!width) return [];
+        if (!width || tileSize <= 0 || wallDepth <= 0 || upperOverlap < 0) return [];
 
         const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
-        const segments = [];
-        for (let tileY = 0; tileY < grid.length; tileY++) {
-            for (let tileX = 0; tileX < width; tileX++) {
-                if (!isFloor(tileX, tileY)) continue;
-                const exposed = [
-                    ['top', !isFloor(tileX, tileY - 1)],
-                    ['right', !isFloor(tileX + 1, tileY)],
-                    ['bottom', !isFloor(tileX, tileY + 1)],
-                    ['left', !isFloor(tileX - 1, tileY)]
-                ];
-                for (const [side, isExposed] of exposed) {
-                    if (!isExposed) continue;
-                    segments.push({
-                        tileX,
-                        tileY,
-                        side,
-                        boundary: boundaryRect(tileX, tileY, side, tileSize, wallDepth),
-                        face: faceRect(tileX, tileY, side, tileSize, faceDepth)
-                    });
-                }
+        const groups = new Map();
+
+        function add(side, line, tile) {
+            const key = side + ':' + line;
+            if (!groups.has(key)) groups.set(key, { side, line, tiles: [] });
+            groups.get(key).tiles.push(tile);
+        }
+
+        for (let y = 0; y < grid.length; y++) {
+            for (let x = 0; x < width; x++) {
+                if (!isFloor(x, y)) continue;
+                if (!isFloor(x, y - 1)) add('top', y, x);
+                if (!isFloor(x + 1, y)) add('right', x + 1, y);
+                if (!isFloor(x, y + 1)) add('bottom', y + 1, x);
+                if (!isFloor(x - 1, y)) add('left', x, y);
             }
         }
-        return segments;
-    }
 
-    function getCorners(grid, tileSize = 40, wallDepth = 10) {
-        if (!Array.isArray(grid) || !grid.length) return [];
-        const width = Array.isArray(grid[0]) ? grid[0].length : 0;
-        if (!width) return [];
-        const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
-        const corners = [];
-        for (let tileY = 0; tileY < grid.length; tileY++) {
-            for (let tileX = 0; tileX < width; tileX++) {
-                if (!isFloor(tileX, tileY)) continue;
-                const sides = [
-                    ['top', !isFloor(tileX, tileY - 1)],
-                    ['right', !isFloor(tileX + 1, tileY)],
-                    ['bottom', !isFloor(tileX, tileY + 1)],
-                    ['left', !isFloor(tileX - 1, tileY)]
-                ];
-                const exposed = new Set(sides.filter(item => item[1]).map(item => item[0]));
-                for (const [horizontalSide, verticalSide] of [
-                    ['top', 'left'], ['top', 'right'],
-                    ['bottom', 'left'], ['bottom', 'right']
-                ]) {
-                    if (!exposed.has(horizontalSide) || !exposed.has(verticalSide)) continue;
-                    const px = tileX * tileSize;
-                    const py = tileY * tileSize;
-                    corners.push({
-                        tileX,
-                        tileY,
-                        horizontalSide,
-                        verticalSide,
-                        x: verticalSide === 'left' ? px - wallDepth : px + tileSize,
-                        y: horizontalSide === 'top' ? py - wallDepth : py + tileSize,
-                        width: wallDepth,
-                        height: wallDepth
-                    });
+        const runs = [];
+        for (const group of groups.values()) {
+            const tiles = group.tiles.sort((a, b) => a - b);
+            let index = 0;
+            while (index < tiles.length) {
+                const startTile = tiles[index];
+                let endTile = startTile + 1;
+                index++;
+                while (index < tiles.length && tiles[index] === endTile) {
+                    endTile++;
+                    index++;
                 }
+
+                const horizontal = group.side === 'top' || group.side === 'bottom';
+                const length = (endTile - startTile) * tileSize;
+                const boundary = group.line * tileSize;
+                const outsideDepth = group.side === 'top' ? wallDepth / 2 : 0;
+                const insideDepth = group.side === 'top' ? upperOverlap : 0;
+                const depth = horizontal
+                    ? outsideDepth + insideDepth
+                    : wallDepth;
+                const centerOffset = (insideDepth - outsideDepth) / 2;
+
+                runs.push({
+                    side: group.side,
+                    orientation: horizontal ? 'horizontal' : 'vertical',
+                    startTile,
+                    endTile,
+                    line: group.line,
+                    boundary,
+                    length,
+                    depth,
+                    centerX: horizontal
+                        ? (startTile + endTile) * tileSize / 2
+                        : boundary + (group.side === 'right' ? wallDepth / 2 : -wallDepth / 2),
+                    centerZ: horizontal
+                        ? boundary + centerOffset
+                        : (startTile + endTile) * tileSize / 2
+                });
             }
         }
-        return corners;
+
+        const sideOrder = { top: 0, right: 1, bottom: 2, left: 3 };
+        runs.sort((a, b) => sideOrder[a.side] - sideOrder[b.side] ||
+            a.line - b.line || a.startTile - b.startTile);
+        return runs;
     }
 
-    const api = { boundaryRect, faceRect, getSegments, getCorners };
+    const api = { getRuns };
     root.DungeonWalls = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
