@@ -21,6 +21,23 @@ const musicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     volume: 0.42
 });
 
+// Browsers block audible autoplay until a real user gesture. Start the
+// soundtrack on the first interaction with the menu, then keep it playing
+// when the player enters the dungeon.
+let menuMusicStarted = false;
+function startMenuMusicFromGesture() {
+    if (menuMusicStarted) return false;
+    menuMusicStarted = true;
+    document.removeEventListener('pointerdown', startMenuMusicFromGesture, true);
+    document.removeEventListener('keydown', startMenuMusicFromGesture, true);
+    return musicPlayer.start();
+}
+document.addEventListener('pointerdown', startMenuMusicFromGesture, {
+    capture: true,
+    passive: true
+});
+document.addEventListener('keydown', startMenuMusicFromGesture, true);
+
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
 const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
@@ -469,7 +486,7 @@ startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
-    musicPlayer.start();
+    startMenuMusicFromGesture();
 });
 
 // Update logic
