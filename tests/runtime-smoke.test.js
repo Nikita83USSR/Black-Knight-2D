@@ -75,36 +75,48 @@ assert.equal(vm.runInContext('typeof drawWallTile', context), 'undefined',
     'the old solid wall-tile renderer must be removed');
 
 assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallBoundaryRectForSide(2, 3, 'top'))", context)),
+    { x: 80, y: 118, width: 40, height: 4 },
+    'upper wall boundary/cap must be restored on the perimeter'
+);
+assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallBoundaryRectForSide(2, 3, 'bottom'))", context)),
+    { x: 80, y: 158, width: 40, height: 4 },
+    'lower wall boundary/cap must be restored on the perimeter'
+);
+assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallBoundaryRectForSide(2, 3, 'left'))", context)),
+    { x: 78, y: 120, width: 4, height: 40 },
+    'left wall boundary must remain visible without a side face'
+);
+assert.deepEqual(
+    JSON.parse(vm.runInContext("JSON.stringify(wallBoundaryRectForSide(2, 3, 'right'))", context)),
+    { x: 118, y: 120, width: 4, height: 40 },
+    'right wall boundary must remain visible without a side face'
+);
+assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
-    { x: 80, y: 120, width: 40, height: 10, view: 'inner' },
-    'upper wall must expose its inner face into the room'
+    { x: 80, y: 122, width: 40, height: 10, view: 'inner' },
+    'upper wall must add its inner side face alongside its restored boundary'
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
-    { x: 80, y: 160, width: 40, height: 10, view: 'outer' },
-    'lower wall must expose its outer face beyond the room floor'
+    { x: 80, y: 162, width: 40, height: 10, view: 'outer' },
+    'lower wall must add its outer side face alongside its restored boundary'
 );
-assert.equal(
-    vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context),
-    null,
-    'left side wall must have no perspective face'
-);
-assert.equal(
-    vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context),
-    null,
-    'right side wall must have no perspective face'
-);
+assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context), null);
+assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context), null);
 
 const beforeWallDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'top')", context);
 const topWallCalls = drawCalls.slice(beforeWallDraw);
-assert.deepEqual(topWallCalls[1], [81, 121, 18, 8],
-    'upper inner face must be drawn as inset rectangular masonry inside the floor');
+assert.deepEqual(topWallCalls[topWallCalls.length - 1], [80, 118, 40, 4],
+    'upper wall boundary must be drawn over the inner face and remain visible');
 const beforeSideDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'left')", context);
 const sideWallCalls = drawCalls.slice(beforeSideDraw);
-assert.deepEqual(sideWallCalls[0], [79, 120, 2, 40],
-    'side walls must remain a thin edge-on seam, not a visible wall face');
+assert.deepEqual(sideWallCalls[0], [78, 120, 4, 40],
+    'side wall must keep its boundary cap but have no perspective face');
 assert.equal(vm.runInContext('gameState.camera.zoom', context), 2, 'camera zoom must be 2x');
 assert.notEqual(startRoom.id, vm.runInContext('dungeonData.portalRoom.id', context));
 assert.ok(
