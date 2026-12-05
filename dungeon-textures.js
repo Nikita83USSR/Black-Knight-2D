@@ -1,15 +1,34 @@
 (function attachDungeonTextures(root) {
     const WORLD_SCALE = root.BlackKnightWorldScale;
     if (!WORLD_SCALE) throw new Error('Character-based world scale must load before dungeon textures.');
-    const WALL_PATTERN = Object.freeze({
-        bricksPerTile: 3,
-        courses: 7,
-        textureWidth: Math.round(WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM),
-        textureHeight: Math.round(
-            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM / 3 / 2 * 7
-        ),
-        targetScreenRatio: 2
-    });
+    const WALL_PATTERN = (() => {
+        const bricksPerTile = 3;
+        const targetScreenRatio = 2;
+        const brickWorldWidth = WORLD_SCALE.CHARACTER_WORLD_SIZE / bricksPerTile;
+        const brickWorldHeight = brickWorldWidth / targetScreenRatio;
+        // Wall height is measured against the full billboard cell because
+        // attack frames may use its transparent padding for wide weapon arcs.
+        const minimumWallScreenHeight =
+            WORLD_SCALE.CHARACTER_ATLAS_CELL_HEIGHT *
+            WORLD_SCALE.CAMERA_ZOOM *
+            WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL;
+        const brickScreenHeight = brickWorldHeight * WORLD_SCALE.CAMERA_ZOOM;
+        const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight);
+        const textureWidth = Math.round(
+            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM
+        );
+        const textureHeight = Math.round(
+            textureWidth / bricksPerTile / targetScreenRatio * courses
+        );
+        return Object.freeze({
+            bricksPerTile,
+            courses,
+            textureWidth,
+            textureHeight,
+            targetScreenRatio,
+            clearanceOverSpriteCell: WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL
+        });
+    })();
 
     function hash32(x, y, seed) {
         return (Math.imul(x + 31, 374761393) ^

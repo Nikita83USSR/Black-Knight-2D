@@ -70,7 +70,7 @@ assert.equal(typeof collision.moveWithWallSlide, 'function');
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(textures.wallPattern.bricksPerTile, 3);
-assert.equal(textures.wallPattern.courses, 7);
+assert.equal(textures.wallPattern.courses, 11);
 const cameraVerticalProjection = WORLD_SCALE.CAMERA_HEIGHT /
     Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
 const brickWorldWidth = WORLD_SCALE.TILE_SIZE / textures.wallPattern.bricksPerTile;
@@ -79,8 +79,11 @@ const wallScreenHeight = brickWorldHeight * textures.wallPattern.courses *
     cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM;
 assert.ok(Math.abs(brickWorldWidth * WORLD_SCALE.CAMERA_ZOOM /
     (brickWorldHeight * cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM) - 2) < 1e-12);
-assert.ok(wallScreenHeight > WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM,
-    'procedural wall must stand taller than a standard character');
+assert.ok(wallScreenHeight >=
+    WORLD_SCALE.CHARACTER_ATLAS_CELL_HEIGHT *
+    WORLD_SCALE.CAMERA_ZOOM *
+    WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL,
+    'procedural wall must stand at least 20% taller than the complete billboard cell');
 assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');

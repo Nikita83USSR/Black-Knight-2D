@@ -36,13 +36,14 @@ assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA
 assert.equal(wall.width, wallPattern.textureWidth);
 assert.equal(wall.height, wallPattern.textureHeight);
 assert.equal(wall.width, 128);
-assert.equal(wall.height, 149);
+assert.equal(wall.height, 235);
 assert.deepEqual(wallPattern, {
     bricksPerTile: 3,
-    courses: 7,
+    courses: 11,
     textureWidth: 128,
-    textureHeight: 149,
-    targetScreenRatio: 2
+    textureHeight: 235,
+    targetScreenRatio: 2,
+    clearanceOverSpriteCell: 1.2
 });
 
 class FakeDataTexture {
