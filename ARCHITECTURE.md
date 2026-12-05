@@ -36,3 +36,12 @@
 - Use the 3D renderer for dynamic point lights, soft shadows, emissive materials, animated torch light, fog, particles, spell effects and post-processing.
 - Migrate incrementally: keep the current Canvas renderer as a known-good fallback until WebGL has feature parity for floor, wall boundaries, sprite animation, portal, camera, resize and UI.
 - Keep simulation, update and collision code independent of the rendering backend so the visual layer can be replaced without changing gameplay rules.
+
+
+## Главный экран
+
+- Заставка `assets/main.jpg` используется как полноэкранный фон главного меню.
+- Надписи «НАЧАТЬ ИГРУ», «НАСТРОЙКИ» и «НАЗАД» отрисовываются отдельными плоскостями Three.js с GLSL-шейдером: движущиеся красные прожилки, мокрые блики и мягкое свечение.
+- Лёгкие частицы-угли проходят поверх фона. Кнопки остаются HTML-элементами для доступности и работы при недоступности WebGL; в этом случае включается CSS-запасной стиль.
+- «НАСТРОЙКИ» пока открывает пустой экран с единственной кнопкой «НАЗАД». «НАЧАТЬ ИГРУ» скрывает меню и запускает существующий 2D-цикл.
+- Three.js используется только для оформления меню. Игровой мир, стены, коллизии и управление остаются на прежнем Canvas-рендерере.
