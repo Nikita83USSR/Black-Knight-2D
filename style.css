@@ -96,7 +96,7 @@ body {
     overflow: hidden;
     isolation: isolate;
     background-color: #080406;
-    background-image: url("assets/main.jpg");
+    background-image: none;
     background-position: center center;
     background-size: 100% 100%;
     background-repeat: no-repeat;
@@ -244,4 +244,15 @@ body {
 #menu-screen .menu-action {
     position: relative;
     z-index: 1;
+}
+
+
+/* The WebGL scene renders the artwork and visible menu lettering. */
+#menu-screen.webgl-ready .menu-action,
+#menu-screen.webgl-ready .menu-action:hover,
+#menu-screen.webgl-ready .menu-action:active {
+    color: transparent;
+    text-shadow: none;
+    filter: none;
+    animation: none;
 }
