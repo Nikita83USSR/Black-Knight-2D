@@ -1,0 +1,141 @@
+{
+  "character": {
+    "id": "45bdda73-4f43-484e-a263-eba424b838e8",
+    "name": "Idle",
+    "prompt": "Black knight in black steel armor, Dark Souls greathelm with narrow glowing red visor, longsword held in right hand, long dark crimson cape, subtle red armor details.",
+    "size": {
+      "width": 64,
+      "height": 64
+    },
+    "directions": 8,
+    "view": "high top-down"
+  },
+  "spritesheet": {
+    "path": "Black_knight_in_black_st-Idle.png",
+    "cell_size": {
+      "width": 112,
+      "height": 96
+    },
+    "sheet_size": {
+      "width": 1008,
+      "height": 1248
+    },
+    "columns": 9,
+    "pivot": "cell-center",
+    "rows": [
+      {
+        "row": 0,
+        "type": "rotations",
+        "frame_count": 8,
+        "directions": [
+          "south",
+          "south-east",
+          "east",
+          "north-east",
+          "north",
+          "north-west",
+          "west",
+          "south-west"
+        ]
+      },
+      {
+        "row": 1,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up by sweeping the sword down in a wide horizontal arc with heavy momentum, then swing it across the front and lift it back to the starting raised position.",
+        "animation_group_id": "0597b47d-d50a-4eb0-8be3-87105aef4ce9",
+        "direction": "south"
+      },
+      {
+        "row": 2,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up by sweeping the sword down in a wide horizontal arc with heavy momentum, then swing it across the front and lift it back to the starting raised position.",
+        "animation_group_id": "0597b47d-d50a-4eb0-8be3-87105aef4ce9",
+        "direction": "east"
+      },
+      {
+        "row": 3,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up by sweeping the sword down in a wide horizontal arc with heavy momentum, then swing it across the front and lift it back to the starting raised position.",
+        "animation_group_id": "0597b47d-d50a-4eb0-8be3-87105aef4ce9",
+        "direction": "north"
+      },
+      {
+        "row": 4,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up by sweeping the sword down in a wide horizontal arc with heavy momentum, then swing it across the front and lift it back to the starting raised position.",
+        "animation_group_id": "0597b47d-d50a-4eb0-8be3-87105aef4ce9",
+        "direction": "west"
+      },
+      {
+        "row": 5,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "66e3d097-7c08-4a4f-9104-13fb914546cf",
+        "direction": "south"
+      },
+      {
+        "row": 6,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "66e3d097-7c08-4a4f-9104-13fb914546cf",
+        "direction": "east"
+      },
+      {
+        "row": 7,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "66e3d097-7c08-4a4f-9104-13fb914546cf",
+        "direction": "north"
+      },
+      {
+        "row": 8,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "66e3d097-7c08-4a4f-9104-13fb914546cf",
+        "direction": "west"
+      },
+      {
+        "row": 9,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Idle",
+        "animation_group_id": "a406614d-3c55-4689-be45-6476519c4b70",
+        "direction": "south"
+      },
+      {
+        "row": 10,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Idle",
+        "animation_group_id": "a406614d-3c55-4689-be45-6476519c4b70",
+        "direction": "east"
+      },
+      {
+        "row": 11,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Idle",
+        "animation_group_id": "a406614d-3c55-4689-be45-6476519c4b70",
+        "direction": "north"
+      },
+      {
+        "row": 12,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Idle",
+        "animation_group_id": "a406614d-3c55-4689-be45-6476519c4b70",
+        "direction": "west"
+      }
+    ]
+  },
+  "export_version": "1.0",
+  "export_date": "2026-12-05T21:05:54.334442+00:00"
+}
