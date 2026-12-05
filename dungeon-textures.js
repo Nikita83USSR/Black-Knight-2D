@@ -65,14 +65,14 @@
         return { width, height, data };
     }
 
-    function createBrickPixels(seed = 0, baseShade = 56, width = 120, height = 180, rows = 5) {
+    function createBrickPixels(seed = 0, baseShade = 56, width = 120, height = 180, rows = 5, columns = 2) {
         const data = createPixels(width, height, [19, 22, 26]);
         const courseHeight = height / rows;
-        const brickWidth = width / 2;
+        const brickWidth = width / columns;
         for (let row = 0; row < rows; row++) {
             const rowOffset = row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col <= 3; col++) {
-                const brickSeed = hash32((col % 2 + 2) % 2, row, seed);
+            for (let col = -columns - 1; col <= columns + 1; col++) {
+                const brickSeed = hash32((col % columns + columns) % columns, row, seed);
                 const shade = baseShade + brickSeed % 15;
                 const x = col * brickWidth + rowOffset + 2;
                 const y = row * courseHeight + 2;
@@ -98,7 +98,7 @@
     }
 
     function createSidePixels(seed = 0, baseShade = 62) {
-        return createBrickPixels(seed ^ 0x13579bdf, baseShade, 30, 168, 5);
+        return createBrickPixels(seed ^ 0x13579bdf, baseShade, 30, 168, 5, 1);
     }
 
     function createCapPixels(seed = 0) {
