@@ -19,9 +19,9 @@ if (menuScreen && menuCanvas) {
         const scene = new THREE.Scene();
         let width = window.innerWidth;
         let height = window.innerHeight;
-        const camera = new THREE.OrthographicCamera(0, width, height, 0, 0.1, 100);
-        camera.position.set(width / 2, height / 2, 20);
-        camera.lookAt(width / 2, height / 2, 0);
+        const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
+        camera.position.set(0, 0, 20);
+        camera.lookAt(0, 0, 0);
 
         const textMeshes = [];
 
@@ -111,88 +111,104 @@ if (menuScreen && menuCanvas) {
 
         document.querySelectorAll('#menu-screen .menu-action').forEach(addMenuLabel);
 
-        // Warm embers rise from the lower edge and sink from the upper edge.
-        // Each group is distributed in equal-width bands so the whole screen is covered.
-        const emberCount = 144;
-        const embersPerSide = emberCount / 2;
+        // Ember cycle: rise from the bottom, flare for 0.5s, cool into black ash,
+        // then slowly fade out before respawning at the lower edge.
+        // Screen X positions are stratified into 12 columns to cover the whole viewport.
+        const emberCount = 96;
+        const emberColumns = 12;
+        const embersPerColumn = emberCount / emberColumns;
         const emberPositions = new Float32Array(emberCount * 3);
         const emberSpeeds = new Float32Array(emberCount);
         const emberDrift = new Float32Array(emberCount);
-        const emberDirections = new Float32Array(emberCount);
-        const emberLife = new Float32Array(emberCount);
-        const emberLifeRate = new Float32Array(emberCount);
-        const emberSizes = new Float32Array(emberCount);
+        const emberTargets = new Float32Array(emberCount);
         const emberPhases = new Float32Array(emberCount);
+        const emberTimers = new Float32Array(emberCount);
+        const emberHeat = new Float32Array(emberCount);
+        const emberOpacity = new Float32Array(emberCount);
+        const emberSizes = new Float32Array(emberCount);
+        const emberFlicker = new Float32Array(emberCount);
+
+        function worldX(screenX) { return screenX - width / 2; }
+        function worldY(screenY) { return height / 2 - screenY; }
+
+        function placeEmberAtBottom(index) {
+            const column = index % emberColumns;
+            const withinColumn = Math.random();
+            const screenX = ((column + 0.12 + withinColumn * 0.76) / emberColumns) * width;
+            const screenY = height + 8 + Math.random() * Math.max(12, height * 0.10);
+
+            emberPositions[index * 3] = worldX(screenX);
+            emberPositions[index * 3 + 1] = worldY(screenY);
+            emberPositions[index * 3 + 2] = 10;
+            emberTargets[index] = height * (0.43 + Math.random() * 0.08);
+            emberPhases[index] = 0;      // 0 = rising, 1 = bright flash, 2 = cooling/fading
+            emberTimers[index] = 0;
+            emberHeat[index] = 0.42 + Math.random() * 0.20;
+            emberOpacity[index] = 0.55 + Math.random() * 0.20;
+        }
 
         for (let i = 0; i < emberCount; i++) {
-            const slot = i % embersPerSide;
-            const direction = i < embersPerSide ? 1 : -1;
-            emberDirections[i] = direction;
-
-            // In this orthographic scene, larger Y is the top of the screen.
-            emberPositions[i * 3] =
-                ((slot + 0.08 + Math.random() * 0.84) / embersPerSide) * width;
-            emberPositions[i * 3 + 1] = direction > 0
-                ? height * Math.random() * 0.18
-                : height * (0.82 + Math.random() * 0.18);
-            emberPositions[i * 3 + 2] = 10;
-
-            emberSpeeds[i] = 11 + Math.random() * 13;
+            placeEmberAtBottom(i);
+            emberSpeeds[i] = height * (0.055 + Math.random() * 0.045);
             emberDrift[i] = (Math.random() - 0.5) * 8;
-            emberLife[i] = Math.random() * 0.72;
-            emberLifeRate[i] = 0.10 + Math.random() * 0.10;
-            emberSizes[i] = 4.0 + Math.random() * 2.8;
-            emberPhases[i] = Math.random() * Math.PI * 2;
+            emberSizes[i] = 4.4 + Math.random() * 3.0;
+            emberFlicker[i] = Math.random() * Math.PI * 2;
         }
 
         const emberGeometry = new THREE.BufferGeometry();
         emberGeometry.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
         emberGeometry.setAttribute('aSize', new THREE.BufferAttribute(emberSizes, 1));
-        emberGeometry.setAttribute('aPhase', new THREE.BufferAttribute(emberPhases, 1));
-        emberGeometry.setAttribute('aLife', new THREE.BufferAttribute(emberLife, 1));
+        emberGeometry.setAttribute('aFlicker', new THREE.BufferAttribute(emberFlicker, 1));
+        emberGeometry.setAttribute('aHeat', new THREE.BufferAttribute(emberHeat, 1));
+        emberGeometry.setAttribute('aOpacity', new THREE.BufferAttribute(emberOpacity, 1));
 
         const emberMaterial = new THREE.ShaderMaterial({
             uniforms: { uTime: { value: 0 } },
             vertexShader: `
                 attribute float aSize;
-                attribute float aPhase;
-                attribute float aLife;
+                attribute float aFlicker;
+                attribute float aHeat;
+                attribute float aOpacity;
                 uniform float uTime;
                 varying float vAlpha;
-                varying vec3 vColor;
+                varying float vHeat;
+                varying float vFlicker;
 
                 void main() {
-                    float flicker = 0.5
-                        + 0.32 * sin(uTime * (2.8 + aPhase * 0.22) + aPhase)
-                        + 0.18 * sin(uTime * (7.0 + aPhase * 0.35) + aPhase * 2.1);
-                    flicker = clamp(flicker, 0.08, 1.0);
+                    float flicker = 0.78
+                        + 0.18 * sin(uTime * 5.0 + aFlicker)
+                        + 0.10 * sin(uTime * 11.0 + aFlicker * 1.7);
+                    vFlicker = clamp(flicker, 0.32, 1.12);
+                    vHeat = aHeat;
+                    vAlpha = aOpacity;
 
-                    // Every ember slowly burns out, dims and then gets reborn.
-                    float dying = 1.0 - smoothstep(0.48, 1.0, aLife);
-                    vAlpha = dying * (0.42 + flicker * 0.58);
-                    vColor = mix(
-                        vec3(0.68, 0.045, 0.008),
-                        vec3(1.0, 0.66, 0.16),
-                        flicker * 0.82
-                    );
-
-                    gl_PointSize = aSize * (0.72 + flicker * 0.62);
+                    gl_PointSize = aSize * (0.78 + vFlicker * 0.36) * (0.82 + aHeat * 0.40);
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }
             `,
             fragmentShader: `
                 precision highp float;
                 varying float vAlpha;
-                varying vec3 vColor;
+                varying float vHeat;
+                varying float vFlicker;
 
                 void main() {
-                    float distanceToCenter = length(gl_PointCoord - vec2(0.5));
-                    float core = 1.0 - smoothstep(0.04, 0.25, distanceToCenter);
-                    float halo = 1.0 - smoothstep(0.10, 0.50, distanceToCenter);
-                    float alpha = (core * 0.82 + halo * 0.26) * vAlpha;
-                    if (alpha < 0.012) discard;
+                    float d = length(gl_PointCoord - vec2(0.5));
+                    float core = 1.0 - smoothstep(0.04, 0.22, d);
+                    float halo = 1.0 - smoothstep(0.12, 0.50, d);
 
-                    vec3 color = vColor * (0.56 + core * 1.15);
+                    vec3 coalBlack = vec3(0.012, 0.009, 0.008);
+                    vec3 darkCoal = vec3(0.18, 0.035, 0.008);
+                    vec3 hotEmber = vec3(1.0, 0.20, 0.025);
+                    vec3 hotCore = vec3(1.0, 0.88, 0.46);
+
+                    vec3 ashColor = mix(coalBlack, darkCoal, vHeat);
+                    vec3 fireColor = mix(hotEmber, hotCore, core);
+                    vec3 color = mix(ashColor, fireColor, smoothstep(0.18, 0.82, vHeat));
+                    color *= 0.74 + vFlicker * 0.42;
+
+                    float alpha = (core * 0.92 + halo * 0.24) * vAlpha;
+                    if (alpha < 0.008) discard;
                     gl_FragColor = vec4(color, alpha);
                 }
             `,
@@ -300,18 +316,20 @@ if (menuScreen && menuCanvas) {
             height = window.innerHeight;
             renderer.setSize(width, height, false);
 
-            camera.left = 0;
-            camera.right = width;
-            camera.top = height;
-            camera.bottom = 0;
-            camera.position.set(width / 2, height / 2, 20);
-            camera.lookAt(width / 2, height / 2, 0);
+            camera.left = -width / 2;
+            camera.right = width / 2;
+            camera.top = height / 2;
+            camera.bottom = -height / 2;
+            camera.position.set(0, 0, 20);
+            camera.lookAt(0, 0, 0);
             camera.updateProjectionMatrix();
 
             if (oldWidth > 0 && oldHeight > 0) {
                 for (let i = 0; i < emberCount; i++) {
-                    emberPositions[i * 3] *= width / oldWidth;
-                    emberPositions[i * 3 + 1] *= height / oldHeight;
+                    const screenX = (emberPositions[i * 3] + oldWidth / 2) * (width / oldWidth);
+                    const screenY = (oldHeight / 2 - emberPositions[i * 3 + 1]) * (height / oldHeight);
+                    emberPositions[i * 3] = worldX(screenX);
+                    emberPositions[i * 3 + 1] = worldY(screenY);
                 }
             }
             const scale = sizeScale();
@@ -330,8 +348,8 @@ if (menuScreen && menuCanvas) {
                 if (!visible) continue;
 
                 mesh.position.set(
-                    rect.left + rect.width / 2,
-                    height - (rect.top + rect.height / 2),
+                    worldX(rect.left + rect.width / 2),
+                    worldY(rect.top + rect.height / 2),
                     7
                 );
                 mesh.scale.set(rect.width, rect.height, 1);
@@ -360,27 +378,58 @@ if (menuScreen && menuCanvas) {
 
             for (let i = 0; i < emberCount; i++) {
                 const index = i * 3;
-                emberPositions[index + 1] += emberSpeeds[i] * emberDirections[i] * delta;
-                emberPositions[index] += emberDrift[i] * delta;
-                emberLife[i] += emberLifeRate[i] * delta;
+                const screenX = emberPositions[index] + width / 2 + emberDrift[i] * delta;
+                let screenY = height / 2 - emberPositions[index + 1];
 
-                const crossedEdge = emberDirections[i] > 0
-                    ? emberPositions[index + 1] > height + 8
-                    : emberPositions[index + 1] < -8;
+                if (emberPhases[i] === 0) {
+                    // Rising stage: move upward from below the visible edge.
+                    screenY -= emberSpeeds[i] * delta;
+                    emberHeat[i] = 0.42 + 0.12 * Math.sin(elapsed * 4.0 + emberFlicker[i]);
+                    emberOpacity[i] = 0.56 + 0.16 * Math.sin(elapsed * 3.2 + emberFlicker[i]);
 
-                if (crossedEdge || emberLife[i] >= 1) {
-                    const slot = i % embersPerSide;
-                    emberPositions[index] =
-                        ((slot + 0.08 + Math.random() * 0.84) / embersPerSide) * width;
-                    emberPositions[index + 1] = emberDirections[i] > 0 ? -8 : height + 8;
-                    emberLife[i] = 0;
+                    if (screenY <= emberTargets[i]) {
+                        screenY = emberTargets[i];
+                        emberPhases[i] = 1;
+                        emberTimers[i] = 0.5;
+                        emberHeat[i] = 1.0;
+                        emberOpacity[i] = 1.0;
+                    }
+                } else if (emberPhases[i] === 1) {
+                    // Hot flare holds for exactly half a second.
+                    emberTimers[i] -= delta;
+                    emberHeat[i] = 1.0;
+                    emberOpacity[i] = 1.0;
+                    if (emberTimers[i] <= 0) {
+                        emberPhases[i] = 2;
+                        emberTimers[i] = 1.45;
+                    }
+                } else {
+                    // The ember turns into a dark coal, then slowly fades into the air.
+                    emberTimers[i] -= delta;
+                    const fade = Math.max(0, Math.min(1, emberTimers[i] / 1.45));
+                    emberHeat[i] = 0.04 + fade * 0.30;
+                    emberOpacity[i] = fade * 0.72;
+
+                    if (emberTimers[i] <= 0) {
+                        placeEmberAtBottom(i);
+                        screenY = height + 8 + Math.random() * Math.max(12, height * 0.10);
+                    }
                 }
 
-                if (emberPositions[index] < -8) emberPositions[index] += width + 16;
-                if (emberPositions[index] > width + 8) emberPositions[index] -= width + 16;
+                // Keep the whole stream on-screen horizontally; particles may drift freely at any X.
+                if (screenX < -10) {
+                    emberPositions[index] = worldX(width - 2);
+                } else if (screenX > width + 10) {
+                    emberPositions[index] = worldX(2);
+                } else {
+                    emberPositions[index] = worldX(screenX);
+                }
+                emberPositions[index + 1] = worldY(screenY);
             }
+
             emberGeometry.attributes.position.needsUpdate = true;
-            emberGeometry.attributes.aLife.needsUpdate = true;
+            emberGeometry.attributes.aHeat.needsUpdate = true;
+            emberGeometry.attributes.aOpacity.needsUpdate = true;
 
             for (const petal of petals) {
                 petal.y += petal.speed * delta;
@@ -394,7 +443,7 @@ if (menuScreen && menuCanvas) {
                 if (petal.x < -0.08) petal.x = 1.08;
                 if (petal.x > 1.08) petal.x = -0.08;
 
-                petal.mesh.position.set(petal.x * width, height - petal.y * height, 11);
+                petal.mesh.position.set(worldX(petal.x * width), worldY(petal.y * height), 11);
                 petal.mesh.rotation.z = petal.rotation;
             }
 
