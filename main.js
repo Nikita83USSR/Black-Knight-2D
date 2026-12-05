@@ -5,7 +5,8 @@ const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
 const WALL_DEPTH = 10;
 const UPPER_WALL_OVERLAP = 18;
-const WALL_HEIGHT = 48;
+// Four brick courses now render at a clear 2:1 screen ratio with the current camera pitch.
+const WALL_HEIGHT = 80;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
 // World scale is fixed in CSS pixels. The camera shows more or less of the
@@ -312,17 +313,28 @@ const playerSprite = new THREE.Mesh(new THREE.PlaneGeometry(48, 52), playerMater
 playerSprite.name = '3D knight billboard';
 playerSprite.userData.baseY = 26;
 playerSprite.userData.directionalAtlas = false;
+// The camera looks down at the dungeon, so a world-upright plane would be
+// vertically foreshortened. Keep the hero upright in screen space instead.
+const spriteWorldUp = new THREE.Vector3(0, 1, 0);
+const spriteScreenUp = new THREE.Vector3();
+const spriteFloorAnchor = new THREE.Vector3();
 // The knight is an intentional foreground overlay; walls still depth-test against each other.
 playerSprite.renderOrder = 10;
 scene.add(playerSprite);
 
 function updatePlayerSprite() {
     const player = gameState.player;
-    playerSprite.position.set(
+    // Face the camera and lift the full padded atlas cell along screen-up.
+    // This keeps the feet anchored to the same floor point without squashing height.
+    playerSprite.quaternion.copy(camera.quaternion);
+    spriteScreenUp.copy(spriteWorldUp).applyQuaternion(camera.quaternion).normalize();
+    spriteFloorAnchor.set(
         player.x + player.width / 2,
-        playerSprite.userData.baseY,
+        0,
         player.y + player.height + 1
     );
+    playerSprite.position.copy(spriteFloorAnchor)
+        .addScaledVector(spriteScreenUp, playerSprite.userData.baseY);
     playerSprite.scale.x = playerSprite.userData.directionalAtlas ? 1 : player.facing;
 
     const animation = player.animations[player.currentAnimation];
