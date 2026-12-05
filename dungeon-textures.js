@@ -6,12 +6,12 @@
         const targetScreenRatio = 2;
         const brickWorldWidth = WORLD_SCALE.CHARACTER_WORLD_SIZE / bricksPerTile;
         const brickWorldHeight = brickWorldWidth / targetScreenRatio;
-        // Wall height is measured against the full billboard cell because
-        // attack frames may use its transparent padding for wide weapon arcs.
+        // Visible artwork is 64 source pixels at 2x = 128 screen pixels.
+        // Atlas padding is transparent and must not inflate world dimensions.
         const minimumWallScreenHeight =
-            WORLD_SCALE.CHARACTER_ATLAS_CELL_HEIGHT *
-            WORLD_SCALE.CAMERA_ZOOM *
-            WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL;
+            WORLD_SCALE.CHARACTER_ARTWORK_SIZE *
+            WORLD_SCALE.PIXEL_ART_SCALE *
+            WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER;
         const brickScreenHeight = brickWorldHeight * WORLD_SCALE.CAMERA_ZOOM;
         const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight);
         const textureWidth = Math.round(
@@ -26,7 +26,7 @@
             textureWidth,
             textureHeight,
             targetScreenRatio,
-            clearanceOverSpriteCell: WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL
+            clearanceOverCharacter: WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER
         });
     })();
 

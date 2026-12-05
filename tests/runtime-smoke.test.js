@@ -70,7 +70,7 @@ assert.equal(typeof collision.moveWithWallSlide, 'function');
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(textures.wallPattern.bricksPerTile, 3);
-assert.equal(textures.wallPattern.courses, 11);
+assert.equal(textures.wallPattern.courses, 8);
 const cameraVerticalProjection = WORLD_SCALE.CAMERA_HEIGHT /
     Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
 const brickWorldWidth = WORLD_SCALE.TILE_SIZE / textures.wallPattern.bricksPerTile;
@@ -80,10 +80,10 @@ const wallScreenHeight = brickWorldHeight * textures.wallPattern.courses *
 assert.ok(Math.abs(brickWorldWidth * WORLD_SCALE.CAMERA_ZOOM /
     (brickWorldHeight * cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM) - 2) < 1e-12);
 assert.ok(wallScreenHeight >=
-    WORLD_SCALE.CHARACTER_ATLAS_CELL_HEIGHT *
-    WORLD_SCALE.CAMERA_ZOOM *
-    WORLD_SCALE.WALL_CLEARANCE_OVER_SPRITE_CELL,
-    'procedural wall must stand at least 20% taller than the complete billboard cell');
+    WORLD_SCALE.CHARACTER_ARTWORK_SIZE *
+    WORLD_SCALE.PIXEL_ART_SCALE *
+    WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER,
+    'procedural wall must stand 33% taller than the visible 2x character art');
 assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
@@ -92,12 +92,12 @@ assert.match(html, /<link rel="preload" href="music\/0\.mp3" as="audio" type="au
 assert.match(html, /id="intro-screen" class="intro-screen"/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /world-scale\.js\?v=character-world-scale-01/);
-assert.match(html, /dungeon-walls\.js\?v=character-world-scale-01/);
-assert.match(html, /dungeon-collision\.js\?v=character-world-scale-01/);
-assert.match(html, /dungeon-textures\.js\?v=character-world-scale-01/);
+assert.match(html, /world-scale\.js\?v=character-world-scale-02/);
+assert.match(html, /dungeon-walls\.js\?v=character-world-scale-02/);
+assert.match(html, /dungeon-collision\.js\?v=character-world-scale-02/);
+assert.match(html, /dungeon-textures\.js\?v=character-world-scale-02/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=character-world-scale-01/);
+assert.match(html, /main\.js\?v=character-world-scale-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
