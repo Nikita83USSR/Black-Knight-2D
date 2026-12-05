@@ -102,7 +102,7 @@ assert.deepEqual(
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
     { x: 80, y: 160, width: 40, height: 64, fadeY: 224, visibleHeight: 64, fadeHeight: 36, fadeDirection: 'up', view: 'outer' },
-    'lower outer wall must project up into the room above its boundary line'
+    'lower outer wall must start at the boundary and project below it'
 );
 assert.ok(
     vm.runInContext('WALL_FACE_VISIBLE_HEIGHT > gameState.player.height', context),
