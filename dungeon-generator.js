@@ -103,6 +103,12 @@
                 tileY: portalCell.y
             };
             const start = this.roomCenter(this.startRoom);
+            const playerWidth = Number(this.options.playerWidth) || 48;
+            const playerHeight = Number(this.options.playerHeight) || 48;
+            const spawn = {
+                x: (start.x + 0.5) * tileSize - playerWidth / 2,
+                y: (start.y + 0.5) * tileSize - playerHeight / 2
+            };
 
             return {
                 grid: this.grid,
@@ -113,7 +119,8 @@
                 portalRoom: this.portalRoom,
                 seed: this.seed,
                 stats: this.collectStats(distances, farthestDistance),
-                startTile: start
+                startTile: start,
+                spawn
             };
         }
 
@@ -374,35 +381,63 @@
 
         static validatePlayerRoute(result, playerWidth, playerHeight, tileSize) {
             const grid = result.grid;
-            const width = grid[0].length, height = grid.length;
-            const start = result.startTile;
-            const startX = start.x * tileSize + tileSize / 2 - playerWidth / 2;
-            const startY = start.y * tileSize + tileSize / 2 - playerHeight / 2;
-            const cols = Math.floor((width * tileSize - playerWidth) / tileSize) + 1;
-            const rows = Math.floor((height * tileSize - playerHeight) / tileSize) + 1;
-            const startCol = Math.round(startX / tileSize);
-            const startRow = Math.round(startY / tileSize);
-            const queue = [[startCol, startRow]];
-            const seen = new Set([startCol + "," + startRow]);
+            const gridWidth = grid[0].length;
+            const gridHeight = grid.length;
+            const worldWidth = gridWidth * tileSize;
+            const worldHeight = gridHeight * tileSize;
+            const startX = result.spawn.x;
+            const startY = result.spawn.y;
+            const step = 8;
 
-            for (let head = 0; head < queue.length; head++) {
-                const [cx, cy] = queue[head];
-                const px = cx * tileSize, py = cy * tileSize;
-                if (!DungeonGenerator.isAabbWalkable(grid, px, py, playerWidth, playerHeight, tileSize)) continue;
-                if (Math.hypot(px + playerWidth / 2 - result.portal.x, py + playerHeight / 2 - result.portal.y) <= tileSize * 0.75) {
-                    return { reachable: true, visited: queue.length };
+            if (!DungeonGenerator.isAabbWalkable(grid, startX, startY, playerWidth, playerHeight, tileSize)) {
+                return { reachable: false, visited: 0, spawnWalkable: false };
+            }
+
+            const minCol = Math.ceil(-startX / step);
+            const maxCol = Math.floor((worldWidth - playerWidth - startX) / step);
+            const minRow = Math.ceil(-startY / step);
+            const maxRow = Math.floor((worldHeight - playerHeight - startY) / step);
+            const cols = maxCol - minCol + 1;
+            const rows = maxRow - minRow + 1;
+            const startCol = -minCol;
+            const startRow = -minRow;
+            const total = cols * rows;
+            const seen = new Uint8Array(total);
+            const queue = new Int32Array(total);
+            const startIndex = startRow * cols + startCol;
+            let head = 0, tail = 0;
+            seen[startIndex] = 1;
+            queue[tail++] = startIndex;
+
+            while (head < tail) {
+                const index = queue[head++];
+                const col = index % cols;
+                const row = Math.floor(index / cols);
+                const x = startX + (col - startCol) * step;
+                const y = startY + (row - startRow) * step;
+                const centerX = x + playerWidth / 2;
+                const centerY = y + playerHeight / 2;
+
+                if (Math.hypot(centerX - result.portal.x, centerY - result.portal.y) <= tileSize * 0.75) {
+                    return { reachable: true, visited: tail, spawnWalkable: true };
                 }
-                for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-                    const nx = cx + dx, ny = cy + dy;
-                    if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-                    const key = nx + "," + ny;
-                    if (seen.has(key)) continue;
-                    if (!DungeonGenerator.isAabbWalkable(grid, nx * tileSize, ny * tileSize, playerWidth, playerHeight, tileSize)) continue;
-                    seen.add(key);
-                    queue.push([nx, ny]);
+
+                const neighbors = [index - 1, index + 1, index - cols, index + cols];
+                for (let n = 0; n < neighbors.length; n++) {
+                    const next = neighbors[n];
+                    if (next < 0 || next >= total || seen[next]) continue;
+                    const nextCol = next % cols;
+                    const nextRow = Math.floor(next / cols);
+                    if (Math.abs(nextCol - col) + Math.abs(nextRow - row) !== 1) continue;
+
+                    const nextX = startX + (nextCol - startCol) * step;
+                    const nextY = startY + (nextRow - startRow) * step;
+                    if (!DungeonGenerator.isAabbWalkable(grid, nextX, nextY, playerWidth, playerHeight, tileSize)) continue;
+                    seen[next] = 1;
+                    queue[tail++] = next;
                 }
             }
-            return { reachable: false, visited: queue.length };
+            return { reachable: false, visited: tail, spawnWalkable: true };
         }
     }
 
