@@ -1,12 +1,13 @@
 /**
- * Knight RPG - Main Entry Point
- * Version: 2.0 (Tile-based & Camera System)
+ * Black Knight 2D - Main Entry Point
+ * Procedural dungeon generation is isolated in dungeon-generator.js.
  */
 
 const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
-const GRID_WIDTH = Math.ceil(window.innerWidth / TILE_SIZE);
-const GRID_HEIGHT = Math.ceil(window.innerHeight / TILE_SIZE);
+// The world is deliberately larger than the viewport so exploration matters.
+const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
+const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
 const ctx = canvas.getContext('2d');
 
 // UI Elements
@@ -16,115 +17,6 @@ const menuScreen = document.getElementById('menu-screen');
 const startBtn = document.getElementById('start-btn');
 
 ctx.imageSmoothingEnabled = false;
-
-/**
- * DungeonGenerator - BSP based generation
- */
-class DungeonGenerator {
-    constructor(gridWidth, gridHeight, minRoomSize, maxRoomSize) {
-        this.gridWidth = gridWidth;
-        this.gridHeight = gridHeight;
-        this.minRoomSize = minRoomSize;
-        this.maxRoomSize = maxRoomSize;
-        this.grid = [];
-        this.rooms = [];
-    }
-
-    generate() {
-        // 1. Init Grid (0: wall, 1: floor)
-        this.grid = Array(this.gridHeight).fill().map(() => Array(this.gridWidth).fill(0));
-        this.rooms = [];
-
-        const rects = this.splitArea(0, 0, this.gridWidth, this.gridHeight, 4);
-
-        for (const rect of rects) {
-            if (rect.w < this.minRoomSize * 2 || rect.h < this.minRoomSize * 2) continue;
-
-            const w = Math.floor(Math.random() * (rect.w - this.minRoomSize)) + this.minRoomSize;
-            const h = Math.floor(Math.random() * (rect.h - this.minRoomSize)) + this.minRoomSize;
-            if (w < this.minRoomSize || h < this.minRoomSize) continue;
-
-            const x = rect.x + Math.floor((rect.w - w) / 2);
-            const y = rect.y + Math.floor((rect.h - h) / 2);
-
-            this.rooms.push({ x, y, w, h });
-
-            for (let ry = y; ry < y + h; ry++) {
-                for (let rx = x; rx < x + w; rx++) {
-                    if (rx >= 0 && rx < this.gridWidth && ry >= 0 && ry < this.gridHeight) {
-                        this.grid[ry][rx] = 1; // Floor
-                    }
-                }
-            }
-        }
-
-        // Ensure at least one room exists for safety
-        if (this.rooms.length === 0) {
-             const w = Math.min(this.gridWidth - 2, this.maxRoomSize);
-             const h = Math.min(this.gridHeight - 2, this.minRoomSize + 5);
-             this.rooms.push({ x: 1, y: 1, w, h });
-             for (let ry = 1; ry < 1+h; ry++) {
-                 for (let rx = 1; rx < 1+w; rx++) {
-                     if(ry < this.gridHeight && rx < this.gridWidth) this.grid[ry][rx] = 1;
-                 }
-             }
-        }
-
-        // 4. Connect rooms with corridors (Guaranteed path via sequential L-shape)
-        for (let i = 0; i < this.rooms.length - 1; i++) {
-            this.carveCorridor(this.rooms[i], this.rooms[i+1]);
-        }
-
-        const startRoom = this.rooms[0];
-        const portalRoom = this.rooms[this.rooms.length - 1];
-        const portalPos = {
-            x: (portalRoom.x + Math.floor(portalRoom.w / 2)) * TILE_SIZE,
-            y: (portalRoom.y + Math.floor(portalRoom.h / 2)) * TILE_SIZE
-        };
-
-        return {
-            grid: this.grid,
-            portal: portalPos,
-            startRoom: startRoom
-        };
-    }
-
-    splitArea(x, y, w, h, depth) {
-        const rects = [];
-        if (depth <= 0 || w < this.minRoomSize * 3 || h < this.minRoomSize * 3) {
-            rects.push({ x, y, w, h });
-            return rects;
-        }
-
-        const splitHorizontal = Math.random() > 0.5;
-        if (splitHorizontal) {
-            const splitH = Math.floor(Math.random() * (h - this.minRoomSize * 3)) + this.minRoomSize;
-            rects.push(...this.splitArea(x, y, w, splitH, depth - 1));
-            rects.push(...this.splitArea(x, y + splitH, w, h - splitH, depth - 1));
-        } else {
-            const splitW = Math.floor(Math.random() * (w - this.minRoomSize * 3)) + this.minRoomSize;
-            rects.push(...this.splitArea(x, y, splitW, h, depth - 1));
-            rects.push(...this.splitArea(x + splitW, y, w - splitW, h, depth - 1));
-        }
-        return rects;
-    }
-
-    carveCorridor(roomA, roomB) {
-        let x = Math.floor(roomA.x + roomA.w / 2);
-        let y = Math.floor(roomA.y + roomA.h / 2);
-        const targetX = Math.floor(roomB.x + roomB.w / 2);
-        const targetY = Math.floor(roomB.y + roomB.h / 2);
-
-        while (x !== targetX) {
-            this.grid[y][x] = 1;
-            if (targetX > x) x++; else if (targetX < x) x--;
-        }
-        while (y !== targetY) {
-            this.grid[y][x] = 1;
-            if (targetY > y) y++; else if (targetY < y) y--;
-        }
-    }
-}
 
 // Game State
 const gameState = {
@@ -156,24 +48,35 @@ const gameState = {
         }
     },
     keys: {},
-    grid: [], // Using grid for collision instead of walls
+    grid: [],
+    rooms: [],
+    connections: [],
     portal: null,
     startRoom: null,
+    dungeonSeed: 0,
     camera: { x: 0, y: 0 }
 };
 
-// Initialize Dungeon (in tiles)
-const dungeon = new DungeonGenerator(Math.floor(window.innerWidth / TILE_SIZE), Math.floor(window.innerHeight / TILE_SIZE), 6, 12);
+// Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
+// so a problematic layout can be recreated exactly.
+const dungeonSeed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
+const dungeon = new DungeonGenerator(GRID_WIDTH, GRID_HEIGHT, {
+    seed: dungeonSeed,
+    tileSize: TILE_SIZE
+});
 const dungeonData = dungeon.generate();
 gameState.grid = dungeonData.grid;
+gameState.rooms = dungeonData.rooms;
+gameState.connections = dungeonData.connections;
 gameState.portal = dungeonData.portal;
 gameState.startRoom = dungeonData.startRoom;
+gameState.dungeonSeed = dungeonData.seed;
 
-// Spawn player in the center of the first room (guaranteed)
+// Spawn exactly at the center of the safe starting room.
 if (gameState.startRoom) {
     const sr = gameState.startRoom;
-    gameState.player.x = sr.x * TILE_SIZE + sr.w * TILE_SIZE / 2 - gameState.player.width / 2;
-    gameState.player.y = sr.y * TILE_SIZE + sr.h * TILE_SIZE / 2 - gameState.player.height / 2;
+    gameState.player.x = (sr.cx + 0.5) * TILE_SIZE - gameState.player.width / 2;
+    gameState.player.y = (sr.cy + 0.5) * TILE_SIZE - gameState.player.height / 2;
 }
 
 // Sprite Manager
@@ -221,7 +124,7 @@ const SpriteManager = {
             ctx.restore();
         } else {
             ctx.fillStyle = '#444';
-            ctx.fillRect(drawX, drawY, player.width, player.height);
+            ctx.fillRect(Math.floor(x), Math.floor(y), player.width, player.height);
         }
     },
 };
@@ -268,7 +171,25 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Movement & Collision (Grid-based)
+    // Test the complete inset collision rectangle, not just four corner points.
+    // Corridors are generated three tiles wide, leaving comfortable clearance.
+    const checkCollision = (x, y) => {
+        const inset = 4;
+        const left = Math.floor((x + inset) / TILE_SIZE);
+        const right = Math.floor((x + p.width - inset - 0.001) / TILE_SIZE);
+        const top = Math.floor((y + inset) / TILE_SIZE);
+        const bottom = Math.floor((y + p.height - inset - 0.001) / TILE_SIZE);
+
+        for (let ty = top; ty <= bottom; ty++) {
+            for (let tx = left; tx <= right; tx++) {
+                if (ty < 0 || ty >= GRID_HEIGHT || tx < 0 || tx >= GRID_WIDTH) return true;
+                if (gameState.grid[ty][tx] !== 1) return true;
+            }
+        }
+        return false;
+    };
+
+    // Movement & Collision (separate X/Y resolution preserves wall sliding).
     if (!p.isAttacking && !p.isShielding) {
         p.vx = 0;
         p.vy = 0;
@@ -277,34 +198,18 @@ function update(timestamp) {
         if (gameState.keys['KeyA']) p.vx -= 1;
         if (gameState.keys['KeyD']) p.vx += 1;
 
-        const getTileAt = (x, y) => {
-            const tx = Math.floor(x / TILE_SIZE);
-            const ty = Math.floor(y / TILE_SIZE);
-            if (tx < 0 || tx >= GRID_WIDTH || ty < 0 || ty >= GRID_HEIGHT) return 0; // Boundary is wall
-            return gameState.grid[ty][tx];
-        };
-
-        const checkCollision = (nx, ny) => {
-            const points = [
-                {x: nx + 4, y: ny + 4},
-                {x: nx + p.width - 8, y: ny + 4},
-                {x: nx + 4, y: ny + p.height - 8},
-                {x: nx + p.width - 8, y: ny + p.height - 8}
-            ];
-            return points.some(pt => getTileAt(pt.x, pt.y) === 0);
-        };
-
         if (p.vx !== 0 || p.vy !== 0) {
             const mag = Math.hypot(p.vx, p.vy);
-            p.vx /= mag; p.vy /= mag;
+            p.vx /= mag;
+            p.vy /= mag;
 
-            let nextX = p.x + (p.vx * p.moveSpeed * dt / 1000);
+            const nextX = p.x + (p.vx * p.moveSpeed * dt / 1000);
             if (!checkCollision(nextX, p.y)) {
                 p.x = nextX;
                 if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
             }
 
-            let nextY = p.y + (p.vy * p.moveSpeed * dt / 1000);
+            const nextY = p.y + (p.vy * p.moveSpeed * dt / 1000);
             if (!checkCollision(p.x, nextY)) {
                 p.y = nextY;
             }
@@ -320,65 +225,98 @@ function update(timestamp) {
             p.currentFrame++;
             if (p.currentFrame >= anim.length) {
                 p.currentFrame = 0;
-                if (p.isAttacking) { p.isAttacking = false; p.currentAnimation = 'idle'; }
+                if (p.isAttacking) {
+                    p.isAttacking = false;
+                    p.currentAnimation = 'idle';
+                }
             }
             p.animTime = 0;
         }
     }
 
-    // Camera Follow Player
-    gameState.camera.x = -p.x + canvas.width / 2 - p.width / 2;
-    gameState.camera.y = -p.y + canvas.height / 2 - p.height / 2;
+    // Camera follows the player but never reveals space outside the dungeon.
+    const worldWidth = GRID_WIDTH * TILE_SIZE;
+    const worldHeight = GRID_HEIGHT * TILE_SIZE;
+    const desiredCameraX = -p.x + canvas.width / 2 - p.width / 2;
+    const desiredCameraY = -p.y + canvas.height / 2 - p.height / 2;
+    gameState.camera.x = Math.min(0, Math.max(canvas.width - worldWidth, desiredCameraX));
+    gameState.camera.y = Math.min(0, Math.max(canvas.height - worldHeight, desiredCameraY));
 
-    // Portal Detection (100% path guaranteed by BSP corridors)
+    // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
-        const dist = Math.hypot(p.x - gameState.portal.x, p.y - gameState.portal.y);
+        const playerCenterX = p.x + p.width / 2;
+        const playerCenterY = p.y + p.height / 2;
+        const dist = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
         if (dist < 40) {
             alert("Уровень пройден! Вы победили!");
             location.reload();
         }
     }
 
-    hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    hpFill.style.width = ((p.hp / p.maxHp) * 100) + "%";
     goldDisplay.innerText = gameState.gold;
 }
 
-// Draw logic
+// Draw logic: render only tiles visible through the camera.
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     ctx.translate(gameState.camera.x, gameState.camera.y);
 
-    // 1. Draw Ground and Walls from Grid
-    for (let ry = 0; ry < GRID_HEIGHT; ry++) {
-        for (let rx = 0; rx < GRID_WIDTH; rx++) {
+    const startCol = Math.max(0, Math.floor(-gameState.camera.x / TILE_SIZE) - 1);
+    const endCol = Math.min(GRID_WIDTH, Math.ceil((canvas.width - gameState.camera.x) / TILE_SIZE) + 1);
+    const startRow = Math.max(0, Math.floor(-gameState.camera.y / TILE_SIZE) - 1);
+    const endRow = Math.min(GRID_HEIGHT, Math.ceil((canvas.height - gameState.camera.y) / TILE_SIZE) + 1);
+
+    for (let ry = startRow; ry < endRow; ry++) {
+        for (let rx = startCol; rx < endCol; rx++) {
+            const hash = (Math.imul(rx + 1, 374761393) ^ Math.imul(ry + 1, 668265263) ^ gameState.dungeonSeed) >>> 0;
+            const px = rx * TILE_SIZE;
+            const py = ry * TILE_SIZE;
+
             if (gameState.grid[ry][rx] === 1) {
-                ctx.fillStyle = '#222'; // Floor
+                const shade = 29 + (hash % 8);
+                ctx.fillStyle = "rgb(" + shade + ", " + (shade - 2) + ", " + (shade + 1) + ")";
+                ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+                if (hash % 19 === 0) {
+                    ctx.fillStyle = 'rgba(150, 135, 140, 0.09)';
+                    ctx.fillRect(px + 8 + (hash % 17), py + 9 + ((hash >>> 5) % 15), 7, 2);
+                }
             } else {
-                ctx.fillStyle = '#555'; // Wall
+                const shade = 54 + (hash % 11);
+                ctx.fillStyle = "rgb(" + shade + ", " + (shade - 7) + ", " + (shade - 5) + ")";
+                ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+                ctx.fillStyle = 'rgba(185, 165, 165, 0.08)';
+                ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, 2);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+                ctx.fillRect(px + 2, py + TILE_SIZE - 4, TILE_SIZE - 4, 2);
             }
-            // Use +0.5 to prevent tiny gaps between tiles due to float rounding
-            ctx.fillRect(rx * TILE_SIZE, ry * TILE_SIZE, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
         }
     }
 
-    // 2. Draw Portal (on top of floor)
+    // Portal is anchored in a separate, distant room.
     if (gameState.portal) {
         ctx.fillStyle = 'purple';
-        ctx.shadowBlur = 15; ctx.shadowColor = 'purple';
-        ctx.fillRect(gameState.portal.x - 20, gameState.portal.y - 20, 40, 40);
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = '#9b45ff';
+        ctx.beginPath();
+        ctx.arc(gameState.portal.x, gameState.portal.y, 15, 0, Math.PI * 2);
+        ctx.fill();
         ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(205, 150, 255, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(gameState.portal.x, gameState.portal.y, 22, 0, Math.PI * 2);
+        ctx.stroke();
     }
 
-    // 3. Draw Player (on top)
     SpriteManager.draw(gameState.player, Math.floor(gameState.player.x), Math.floor(gameState.player.y));
-
     ctx.restore();
 
-    // Debug Overlay (Fixed position on screen)
-    ctx.fillStyle = 'white';
-    ctx.font = '14px monospace';
-    ctx.fillText(`Cam Offset: ${Math.round(gameState.camera.x)}, ${Math.round(gameState.camera.y)}`, 20, canvas.height - 30);
+    // Seed and room count make unusual layouts reproducible during testing.
+    ctx.fillStyle = 'rgba(235, 225, 225, 0.72)';
+    ctx.font = '12px monospace';
+    ctx.fillText("SEED " + gameState.dungeonSeed + "  |  ROOMS " + gameState.rooms.length, 18, canvas.height - 18);
 }
 
 // Main Loop
@@ -388,5 +326,4 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
-// Start the loop
 requestAnimationFrame(gameLoop);
