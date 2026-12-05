@@ -75,6 +75,6 @@
 
 
 ## Shared collision and lazy audio modules
-- \`dungeon-collision.js\` is the single source of truth for floor AABB, the upper-wall 6px foot strip, unchanged lower-wall behavior and axis-separated wall sliding. It is loaded before the Three.js runtime and can also be required directly by Node tests.
-- \`music-player.js\` owns one HTMLAudioElement, created only after the Start click. It scans the numbered \`music/1.mp3\`–\`music/20.mp3\` paths sequentially, skips missing/unsupported tracks, advances on \`ended\`, and repeats discovered playable tracks. Future tracks are not preloaded.
+- `dungeon-collision.js` is the single source of truth for floor AABB, the upper-wall 6px foot strip, unchanged lower-wall behavior and axis-separated wall sliding. It is loaded before the Three.js runtime and can also be required directly by Node tests.
+- `music-player.js` owns one HTMLAudioElement, created only after the Start click. It scans the numbered `music/1.mp3`–`music/20.mp3` paths sequentially, skips missing/unsupported tracks, advances on `ended`, and repeats discovered playable tracks. Future tracks are not preloaded.
 - GitHub Pages does not expose a static directory index, so deterministic numbered-path probing replaces directory enumeration.
