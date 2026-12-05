@@ -30,6 +30,21 @@
         });
     })();
 
+    const DIVIDER_PATTERN = (() => {
+        const bricksPerTile = 3;
+        const targetScreenRatio = 2;
+        const textureWidth = Math.round(
+            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM
+        );
+        const textureHeight = Math.round(textureWidth / bricksPerTile / targetScreenRatio);
+        return Object.freeze({
+            bricksPerTile,
+            textureWidth,
+            textureHeight,
+            targetScreenRatio
+        });
+    })();
+
     function hash32(x, y, seed) {
         return (Math.imul(x + 31, 374761393) ^
             Math.imul(y + 17, 668265263) ^
@@ -82,6 +97,33 @@
         rect(data, width, height, 7, 119, 114, 2, [22, 24, 27]);
         rect(data, width, height, 7, 9, 1, 108, [39, 41, 44]);
         rect(data, width, height, 118, 9, 1, 108, [25, 27, 30]);
+        return { width, height, data };
+    }
+
+    // A single, even course of bricks for the temporary flat floor divider.
+    // Its aspect ratio matches the projected strip; no vertical wall is built.
+    function createWallDividerPixels(seed = 0) {
+        const width = DIVIDER_PATTERN.textureWidth;
+        const height = DIVIDER_PATTERN.textureHeight;
+        const columns = DIVIDER_PATTERN.bricksPerTile;
+        const brickWidth = width / columns;
+        const mortar = [43, 45, 48];
+        const data = createPixels(width, height, mortar);
+
+        for (let col = 0; col < columns; col++) {
+            const hash = hash32(col, 0, seed);
+            const shade = 108 + hash % 15;
+            const x = Math.round(col * brickWidth) + 2;
+            const right = Math.round((col + 1) * brickWidth) - 2;
+            const brickTop = 2;
+            const brickHeight = height - 4;
+            const base = [shade, shade + 1, shade + 3];
+            rect(data, width, height, x, brickTop, right - x, brickHeight, base);
+            rect(data, width, height, x, brickTop, right - x, 2,
+                [shade + 14, shade + 15, shade + 17]);
+            rect(data, width, height, x, height - 4, right - x, 2,
+                [shade - 20, shade - 19, shade - 17]);
+        }
         return { width, height, data };
     }
 
@@ -139,15 +181,17 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            wall: toTexture(THREE, createWallPixels(seed))
+            divider: toTexture(THREE, createWallDividerPixels(seed))
         };
     }
 
     const api = {
         createFloorPixels,
         createWallPixels,
+        createWallDividerPixels,
         createDungeonTextures,
-        wallPattern: WALL_PATTERN
+        wallPattern: WALL_PATTERN,
+        dividerPattern: DIVIDER_PATTERN
     };
     root.DungeonTextures = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
