@@ -1,10 +1,11 @@
 (function attachDungeonWalls(root) {
-    // Build only exposed grid boundaries. Adjacent cells on the same straight
-    // edge are merged into one run, so corners cannot create doubled blocks.
-    function getRuns(grid, tileSize = root.BlackKnightWorldScale?.TILE_SIZE ?? 64, wallDepth = tileSize / 6, upperOverlap = tileSize * 0.28) {
-        if (!Array.isArray(grid) || !grid.length) return [];
+    // Find exposed floor edges and merge adjacent cells into straight runs.
+    // Rendering decides how those boundaries look; this module has no wall
+    // height, thickness, overlap or collision rules.
+    function getRuns(grid, tileSize = root.BlackKnightWorldScale?.TILE_SIZE ?? 64) {
+        if (!Array.isArray(grid) || !grid.length || tileSize <= 0) return [];
         const width = Array.isArray(grid[0]) ? grid[0].length : 0;
-        if (!width || tileSize <= 0 || wallDepth <= 0 || upperOverlap < 0) return [];
+        if (!width) return [];
 
         const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
         const groups = new Map();
@@ -39,30 +40,14 @@
                 }
 
                 const horizontal = group.side === 'top' || group.side === 'bottom';
-                const length = (endTile - startTile) * tileSize;
-                const boundary = group.line * tileSize;
-                const outsideDepth = group.side === 'top' ? wallDepth / 2 : 0;
-                const insideDepth = group.side === 'top' ? upperOverlap : 0;
-                const depth = horizontal && group.side === 'top'
-                    ? wallDepth / 2 + upperOverlap
-                    : wallDepth;
-                const centerOffset = (insideDepth - outsideDepth) / 2;
-
                 runs.push({
                     side: group.side,
                     orientation: horizontal ? 'horizontal' : 'vertical',
                     startTile,
                     endTile,
                     line: group.line,
-                    boundary,
-                    length,
-                    depth,
-                    centerX: horizontal
-                        ? (startTile + endTile) * tileSize / 2
-                        : boundary + (group.side === 'right' ? wallDepth / 2 : -wallDepth / 2),
-                    centerZ: horizontal
-                        ? boundary + (group.side === 'top' ? centerOffset : wallDepth / 2)
-                        : (startTile + endTile) * tileSize / 2
+                    boundary: group.line * tileSize,
+                    length: (endTile - startTile) * tileSize
                 });
             }
         }
