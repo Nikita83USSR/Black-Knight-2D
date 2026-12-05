@@ -65,7 +65,7 @@
         return { width, height, data };
     }
 
-    function createBrickPixels(seed = 0, baseShade = 56, width = 120, height = 180, rows = 5, columns = 2) {
+    function createBrickPixels(seed = 0, baseShade = 72, width = 120, height = 180, rows = 5, columns = 2) {
         const data = createPixels(width, height, [19, 22, 26]);
         const courseHeight = height / rows;
         const brickWidth = width / columns;
@@ -73,7 +73,7 @@
             const rowOffset = row % 2 ? brickWidth / 2 : 0;
             for (let col = -columns - 1; col <= columns + 1; col++) {
                 const brickSeed = hash32((col % columns + columns) % columns, row, seed);
-                const shade = baseShade + brickSeed % 15;
+                const shade = baseShade + brickSeed % 25;
                 const x = col * brickWidth + rowOffset + 2;
                 const y = row * courseHeight + 2;
                 const brickColor = [shade, Math.max(0, shade - 2), Math.max(0, shade - 5)];
@@ -97,7 +97,7 @@
         return { width, height, data };
     }
 
-    function createSidePixels(seed = 0, baseShade = 62) {
+    function createSidePixels(seed = 0, baseShade = 80) {
         return createBrickPixels(seed ^ 0x13579bdf, baseShade, 30, 168, 5, 1);
     }
 
@@ -107,7 +107,7 @@
         const data = createPixels(width, height, [22, 25, 28]);
         for (let col = 0; col < 2; col++) {
             const brickSeed = hash32(col, 0, seed);
-            const shade = 72 + brickSeed % 13;
+            const shade = 92 + brickSeed % 17;
             const x = col * 60 + 2;
             rect(data, width, height, x, 2, 56, 26, [shade, shade - 2, shade - 5]);
             rect(data, width, height, x, 2, 56, 2, [shade + 10, shade + 8, shade + 5]);
@@ -137,9 +137,9 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            upperFace: toTexture(THREE, createBrickPixels(seed ^ 0x2468ace, 50)),
-            lowerFace: toTexture(THREE, createBrickPixels(seed ^ 0x1020304, 69)),
-            side: toTexture(THREE, createSidePixels(seed, 61)),
+            upperFace: toTexture(THREE, createBrickPixels(seed ^ 0x2468ace, 70)),
+            lowerFace: toTexture(THREE, createBrickPixels(seed ^ 0x1020304, 86)),
+            side: toTexture(THREE, createSidePixels(seed, 80)),
             cap: toTexture(THREE, createCapPixels(seed ^ 0x55aa55aa))
         };
     }
