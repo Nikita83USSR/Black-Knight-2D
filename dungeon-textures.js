@@ -1,4 +1,9 @@
 (function attachDungeonTextures(root) {
+    const WALL_PATTERN = Object.freeze({
+        bricksPerTile: 2,
+        courses: 4
+    });
+
     function hash32(x, y, seed) {
         return (Math.imul(x + 31, 374761393) ^
             Math.imul(y + 17, 668265263) ^
@@ -59,8 +64,8 @@
     function createWallPixels(seed = 0) {
         const width = 128;
         const height = 64;
-        const columns = 2;
-        const rows = 4;
+        const columns = WALL_PATTERN.bricksPerTile;
+        const rows = WALL_PATTERN.courses;
         const brickWidth = width / columns;
         const courseHeight = height / rows;
         const mortar = [43, 45, 48];
@@ -108,11 +113,17 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            wall: toTexture(THREE, createWallPixels(seed))
+            wall: toTexture(THREE, createWallPixels(seed)),
+            wallPattern: WALL_PATTERN
         };
     }
 
-    const api = { createFloorPixels, createWallPixels, createDungeonTextures };
+    const api = {
+        createFloorPixels,
+        createWallPixels,
+        createDungeonTextures,
+        wallPattern: WALL_PATTERN
+    };
     root.DungeonTextures = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

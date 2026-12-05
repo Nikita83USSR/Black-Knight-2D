@@ -5,8 +5,12 @@ const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
 const WALL_DEPTH = 10;
 const UPPER_WALL_OVERLAP = 18;
-// Four brick courses now render at a clear 2:1 screen ratio with the current camera pitch.
-const WALL_HEIGHT = 80;
+const CAMERA_HEIGHT = 900;
+const CAMERA_DEPTH = 520;
+const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
+const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
+const CAMERA_VERTICAL_PROJECTION = CAMERA_DEPTH / CAMERA_DISTANCE;
+const TARGET_BRICK_SCREEN_RATIO = 2;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
 // World scale is fixed in CSS pixels. The camera shows more or less of the
@@ -185,10 +189,6 @@ const camera = new THREE.OrthographicCamera(
     0.1,
     5000
 );
-const CAMERA_HEIGHT = 900;
-const CAMERA_DEPTH = 520;
-const CAMERA_COS_PITCH = CAMERA_HEIGHT / Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
-
 // Legacy sprite sheet remains as a safe fallback if the PixelLab atlas cannot load.
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
 gameState.player.animations.run.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
@@ -201,6 +201,17 @@ const wallRuns = dungeonWalls.getRuns(
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
+const wallPattern = dungeonTextures.wallPattern;
+if (!wallPattern?.bricksPerTile || !wallPattern?.courses ||
+    CAMERA_VERTICAL_PROJECTION <= 0) {
+    throw new Error('Dungeon wall pattern or camera projection is invalid.');
+}
+// A 40-unit floor tile is split into two bricks. Convert the desired 2:1
+// on-screen brick ratio back through the camera pitch to get each course height.
+const brickWorldWidth = TILE_SIZE / wallPattern.bricksPerTile;
+const brickWorldHeight = brickWorldWidth /
+    TARGET_BRICK_SCREEN_RATIO / CAMERA_VERTICAL_PROJECTION;
+const WALL_HEIGHT = brickWorldHeight * wallPattern.courses;
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -443,23 +454,19 @@ async function loadPixelLabPlayerAtlas() {
         playerMaterial.needsUpdate = true;
         gameState.player.animations = animations;
 
-        // The exported character is 64x64 inside a larger padded cell.
-        // Scale the character to the existing 48x48 gameplay footprint while
-        // retaining the full cell so weapon trails are not clipped.
-        // Preserve the pre-atlas character's 48x52 visual dimensions.
-        // The exported 112x96 cell has transparent padding around the 64x64 character,
-        // so X and Y must be scaled independently instead of forcing a square scale.
+        // The manifest defines the character artwork as 64x64. Use one scale
+        // factor on both axes: the 112x96 atlas cell adds transparent padding,
+        // not a different aspect ratio for the actual character.
         const visualWidth = gameState.player.width;
-        const visualHeight = 52;
-        const scaleX = visualWidth / character.size.width;
-        const scaleY = visualHeight / character.size.height;
-        const spriteWidth = cellWidth * scaleX;
-        const spriteHeight = cellHeight * scaleY;
+        const spriteScale = visualWidth / character.size.width;
+        const spriteWidth = cellWidth * spriteScale;
+        const spriteHeight = cellHeight * spriteScale;
         playerSprite.geometry.dispose();
         playerSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-        // Anchor the full padded cell at floor level; its visual 64x64 character
-        // remains exactly 48x52, matching the previous renderer.
-        playerSprite.userData.baseY = spriteHeight / 2;
+        // The atlas pivot is the cell center. Position the center of the
+        // declared character artwork above the floor so its feet touch the floor;
+        // do not use the larger transparent cell edge as the foot anchor.
+        playerSprite.userData.baseY = character.size.height * spriteScale / 2;
         playerSprite.userData.directionalAtlas = true;
 
         const activeAnimation = animations[gameState.player.currentAnimation] || animations.idle;
