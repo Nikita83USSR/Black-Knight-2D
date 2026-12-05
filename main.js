@@ -332,7 +332,7 @@ const WALL_BRICK_COURSE_HEIGHT = 12;
 // Wall faces extend away from the flat walkable floor perimeter.
 // The upper face remains inside the room and blocks the hero; its dark fade
 // sits above the north boundary. The lower face is outside/below the south
-// boundary and remains in the foreground pass so the hero can sink behind it.
+// boundary and remains in the foreground pass for correct depth ordering.
 function wallFaceRectForSide(tileX, tileY, side) {
     const px = tileX * TILE_SIZE;
     const py = tileY * TILE_SIZE;
