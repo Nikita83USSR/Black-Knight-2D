@@ -49,7 +49,7 @@
 
 ## Menu atmosphere and presentation update
 
-- Black ash petals are separate transparent Three.js planes with individual fall speed, sway and spin; their size is normalized for desktop and mobile screens.
-- A warm gold God Ray is rendered as a soft animated GLSL shaft aimed at the knight, with a subtle contact glow around the armor.
+- Black ash petals are separate transparent Three.js planes with individual fall speed, sway and spin; their size is normalized for desktop and mobile screens. They render in the foreground and may pass over menu labels.
+- The gold God Ray experiment was removed until its intended position and direction are defined.
 - The menu artwork is stretched to the complete visible viewport (`background-size: 100% 100%`) to avoid cropping at non-16:9 aspect ratios.
 - Menu labels are no longer hidden when WebGL initializes. The WebGL text is an enhancement layer above always-visible HTML buttons, so a shader/rendering failure cannot make the menu options disappear.
