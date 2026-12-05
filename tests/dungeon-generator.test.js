@@ -39,7 +39,21 @@ for (const [width, height] of dimensions) {
         runs++;
         assert.ok(result.rooms.length >= 6, "too few rooms at " + width + "x" + height + ", seed " + seed);
         assert.notEqual(result.startRoom.id, result.portalRoom.id, "start and portal room are identical at seed " + seed);
+        assert.ok(result.stats.portalDistanceTiles >= 24, "portal is too close to spawn at seed " + seed);
+        assert.equal(result.startRoom.role, "start", "start-room role missing at seed " + seed);
+        assert.equal(result.portalRoom.role, "portal", "portal-room role missing at seed " + seed);
+        assert.equal(result.stats.roomCount, result.rooms.length, "room count metadata mismatch at seed " + seed);
         assert.ok(result.connections.length >= result.rooms.length - 1, "room graph disconnected at seed " + seed);
+
+        for (let i = 0; i < result.rooms.length; i++) {
+            for (let j = i + 1; j < result.rooms.length; j++) {
+                const a = result.rooms[i];
+                const b = result.rooms[j];
+                const separated = a.x + a.w <= b.x || b.x + b.w <= a.x ||
+                    a.y + a.h <= b.y || b.y + b.h <= a.y;
+                assert.ok(separated, "rooms overlap at seed " + seed);
+            }
+        }
         assert.ok(result.stats.loopCount >= 1, "no alternate loop at seed " + seed);
         assert.equal(result.stats.floorTiles, result.stats.reachableTiles, "isolated floor at seed " + seed);
         assert.ok(validateConnected(result.grid, result.startTile).connected, "grid disconnected at seed " + seed);
