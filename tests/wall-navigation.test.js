@@ -51,6 +51,28 @@ function isPlayerBlocked(grid, x, y) {
     return false;
 }
 
+
+const upperWallFixture = [
+    [0, 0, 0, 0, 0, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 1, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0, 0]
+];
+assert.equal(isPlayerBlocked(upperWallFixture, 60, 80), false,
+    'the upper wall must allow the character body to overlap its inner face');
+assert.equal(isPlayerBlocked(upperWallFixture, 60, 62), false,
+    'the character must reach the upper wall until the 6px foot strip touches it');
+assert.equal(isPlayerBlocked(upperWallFixture, 60, 61.9), true,
+    'the upper wall must stop upward movement when the 6px foot strip enters');
+assert.equal(isPlayerBlocked(upperWallFixture, 60, 232), false,
+    'the lower wall must not add a collision before the outer floor boundary');
+assert.equal(isPlayerBlocked(upperWallFixture, 60, 233), true,
+    'the outer floor boundary must still block leaving the dungeon');
+
 function reachableRoomAnchors(width, height, seed) {
     const result = new DungeonGenerator(width, height, { seed, tileSize: TILE_SIZE }).generate();
     const { grid, rooms, startRoom } = result;
