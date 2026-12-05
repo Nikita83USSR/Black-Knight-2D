@@ -50,14 +50,14 @@ const horizontalWallGrid = Array.from({ length: 8 }, (_, y) =>
     Array.from({ length: 8 }, (_, x) => (y >= 1 && y <= 3 && x >= 1 && x <= 6 ? 1 : 0))
 );
 const horizontalSlide = moveWithWallSlide(
-    { x: 80, y: 112, width: 48, height: 48 },
-    { dx: 10, dy: 10 },
+    { x: 80, y: 62, width: 48, height: 48 },
+    { dx: 10, dy: -1 },
     horizontalWallGrid,
     settings
 );
 assert.deepEqual(
     { x: horizontalSlide.x, y: horizontalSlide.y, movedX: horizontalSlide.movedX, movedY: horizontalSlide.movedY },
-    { x: 90, y: 112, movedX: true, movedY: false }
+    { x: 90, y: 62, movedX: true, movedY: false }
 );
 
 console.log('PASS: upper/lower wall contact strips and X/Y wall sliding.');
