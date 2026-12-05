@@ -111,102 +111,98 @@ if (menuScreen && menuCanvas) {
 
         document.querySelectorAll('#menu-screen .menu-action').forEach(addMenuLabel);
 
-        // A broad, soft golden shaft descends from above and lands on the knight.
-        const rayMaterial = new THREE.ShaderMaterial({
-            uniforms: { uTime: { value: 0 } },
-            vertexShader: `
-                varying vec2 vUv;
-                void main() {
-                    vUv = uv;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                }
-            `,
-            fragmentShader: `
-                precision highp float;
-                uniform float uTime;
-                varying vec2 vUv;
-
-                void main() {
-                    float down = 1.0 - vUv.y;
-                    float center = mix(0.68, 0.53, down)
-                        + 0.012 * sin(uTime * 0.22 + down * 3.0);
-                    float width = 0.030 + down * 0.075;
-                    float distanceFromRay = abs(vUv.x - center);
-                    float core = exp(-pow(distanceFromRay / width, 2.0) * 2.0);
-                    float halo = exp(-pow(distanceFromRay / (width * 2.9), 2.0) * 1.5);
-                    float streak = 0.88 + 0.12 * sin(vUv.x * 74.0 + vUv.y * 8.0 - uTime * 0.32);
-                    float fadeIn = smoothstep(0.0, 0.12, down);
-                    float fadeOut = 1.0 - smoothstep(0.86, 1.0, down);
-                    float alpha = (core * 0.32 + halo * 0.105) * fadeIn * fadeOut * streak;
-                    vec3 gold = mix(vec3(1.0, 0.56, 0.19), vec3(1.0, 0.91, 0.63), core);
-                    gl_FragColor = vec4(gold, alpha);
-                }
-            `,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-        });
-        const ray = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), rayMaterial);
-        ray.renderOrder = 1;
-        scene.add(ray);
-
-        // Light bloom around the point where the ray touches the knight's armor.
-        const impactMaterial = new THREE.ShaderMaterial({
-            uniforms: { uTime: { value: 0 } },
-            vertexShader: `
-                varying vec2 vUv;
-                void main() {
-                    vUv = uv;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                }
-            `,
-            fragmentShader: `
-                precision highp float;
-                uniform float uTime;
-                varying vec2 vUv;
-                void main() {
-                    vec2 p = (vUv - 0.5) * vec2(1.05, 1.0);
-                    float glow = exp(-dot(p, p) * 8.5);
-                    float halo = exp(-dot(p, p) * 2.0);
-                    float pulse = 0.88 + 0.12 * sin(uTime * 1.4);
-                    vec3 color = vec3(1.0, 0.70, 0.34);
-                    gl_FragColor = vec4(color, (glow * 0.19 + halo * 0.045) * pulse);
-                }
-            `,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-        });
-        const impactGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), impactMaterial);
-        impactGlow.renderOrder = 2;
-        scene.add(impactGlow);
-
-        // Fine ember sparks retain the warm movement already present in the menu.
-        const emberCount = 92;
+        // Warm embers rise from the lower edge and sink from the upper edge.
+        // Each group is distributed in equal-width bands so the whole screen is covered.
+        const emberCount = 144;
+        const embersPerSide = emberCount / 2;
         const emberPositions = new Float32Array(emberCount * 3);
         const emberSpeeds = new Float32Array(emberCount);
         const emberDrift = new Float32Array(emberCount);
+        const emberDirections = new Float32Array(emberCount);
+        const emberLife = new Float32Array(emberCount);
+        const emberLifeRate = new Float32Array(emberCount);
+        const emberSizes = new Float32Array(emberCount);
+        const emberPhases = new Float32Array(emberCount);
+
         for (let i = 0; i < emberCount; i++) {
-            emberPositions[i * 3] = Math.random() * width;
-            emberPositions[i * 3 + 1] = Math.random() * height;
-            emberPositions[i * 3 + 2] = 3;
-            emberSpeeds[i] = 8 + Math.random() * 20;
+            const slot = i % embersPerSide;
+            const direction = i < embersPerSide ? 1 : -1;
+            emberDirections[i] = direction;
+
+            // In this orthographic scene, larger Y is the top of the screen.
+            emberPositions[i * 3] =
+                ((slot + 0.08 + Math.random() * 0.84) / embersPerSide) * width;
+            emberPositions[i * 3 + 1] = direction > 0
+                ? height * (0.82 + Math.random() * 0.18)
+                : height * Math.random() * 0.18;
+            emberPositions[i * 3 + 2] = 10;
+
+            emberSpeeds[i] = 11 + Math.random() * 13;
             emberDrift[i] = (Math.random() - 0.5) * 8;
+            emberLife[i] = Math.random() * 0.72;
+            emberLifeRate[i] = 0.014 + Math.random() * 0.016;
+            emberSizes[i] = 4.0 + Math.random() * 2.8;
+            emberPhases[i] = Math.random() * Math.PI * 2;
         }
 
         const emberGeometry = new THREE.BufferGeometry();
         emberGeometry.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-        const emberMaterial = new THREE.PointsMaterial({
-            color: 0xff432b,
-            size: 2.1,
-            sizeAttenuation: false,
+        emberGeometry.setAttribute('aSize', new THREE.BufferAttribute(emberSizes, 1));
+        emberGeometry.setAttribute('aPhase', new THREE.BufferAttribute(emberPhases, 1));
+        emberGeometry.setAttribute('aLife', new THREE.BufferAttribute(emberLife, 1));
+
+        const emberMaterial = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 } },
+            vertexShader: `
+                attribute float aSize;
+                attribute float aPhase;
+                attribute float aLife;
+                uniform float uTime;
+                varying float vAlpha;
+                varying vec3 vColor;
+
+                void main() {
+                    float flicker = 0.5
+                        + 0.32 * sin(uTime * (2.8 + aPhase * 0.22) + aPhase)
+                        + 0.18 * sin(uTime * (7.0 + aPhase * 0.35) + aPhase * 2.1);
+                    flicker = clamp(flicker, 0.08, 1.0);
+
+                    // Every ember slowly burns out, dims and then gets reborn.
+                    float dying = 1.0 - smoothstep(0.48, 1.0, aLife);
+                    vAlpha = dying * (0.42 + flicker * 0.58);
+                    vColor = mix(
+                        vec3(0.68, 0.045, 0.008),
+                        vec3(1.0, 0.66, 0.16),
+                        flicker * 0.82
+                    );
+
+                    gl_PointSize = aSize * (0.72 + flicker * 0.62);
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                precision highp float;
+                varying float vAlpha;
+                varying vec3 vColor;
+
+                void main() {
+                    float distanceToCenter = length(gl_PointCoord - vec2(0.5));
+                    float core = 1.0 - smoothstep(0.04, 0.25, distanceToCenter);
+                    float halo = 1.0 - smoothstep(0.10, 0.50, distanceToCenter);
+                    float alpha = (core * 0.82 + halo * 0.26) * vAlpha;
+                    if (alpha < 0.012) discard;
+
+                    vec3 color = vColor * (0.56 + core * 1.15);
+                    gl_FragColor = vec4(color, alpha);
+                }
+            `,
             transparent: true,
-            opacity: 0.48,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
         });
+
         const embers = new THREE.Points(emberGeometry, emberMaterial);
-        embers.renderOrder = 3;
+        embers.renderOrder = 10;
         scene.add(embers);
 
         // Irregular black ash petals: soft silhouettes with a faint scorched edge.
@@ -281,7 +277,7 @@ if (menuScreen && menuCanvas) {
                 mesh,
                 x: Math.random(),
                 y: 0.40 + Math.random() * 0.70,
-                speed: 0.018 + Math.random() * 0.035,
+                speed: 0.009 + Math.random() * 0.014,
                 drift: (Math.random() - 0.5) * 0.018,
                 sway: 0.006 + Math.random() * 0.014,
                 swayPhase: Math.random() * Math.PI * 2,
@@ -291,24 +287,10 @@ if (menuScreen && menuCanvas) {
                 heightFactor: 14 + Math.random() * 18
             };
             mesh.scale.set(petal.widthFactor * scale, petal.heightFactor * scale, 1);
-            mesh.position.z = 4;
-            mesh.renderOrder = 4;
+            mesh.position.z = 11;
+            mesh.renderOrder = 11;
             scene.add(mesh);
             petals.push(petal);
-        }
-
-        function placeScreenEffects() {
-            const rayLeft = width * 0.56;
-            const rayTop = height * 0.035;
-            const rayWidth = width * 0.43;
-            const rayHeight = height * 0.73;
-            ray.position.set(rayLeft + rayWidth / 2, height - (rayTop + rayHeight / 2), 1);
-            ray.scale.set(rayWidth, rayHeight, 1);
-
-            const glowWidth = width * 0.22;
-            const glowHeight = height * 0.24;
-            impactGlow.position.set(width * 0.825, height * 0.62, 1.8);
-            impactGlow.scale.set(glowWidth, glowHeight, 1);
         }
 
         function resize() {
@@ -336,7 +318,6 @@ if (menuScreen && menuCanvas) {
             for (const petal of petals) {
                 petal.mesh.scale.set(petal.widthFactor * scale, petal.heightFactor * scale, 1);
             }
-            placeScreenEffects();
         }
 
         function updateLabels(time) {
@@ -374,23 +355,32 @@ if (menuScreen && menuCanvas) {
             const delta = Math.min(clock.getDelta(), 0.05);
             const elapsed = clock.elapsedTime;
 
-            rayMaterial.uniforms.uTime.value = elapsed;
-            impactMaterial.uniforms.uTime.value = elapsed;
+            emberMaterial.uniforms.uTime.value = elapsed;
             updateLabels(elapsed);
 
             for (let i = 0; i < emberCount; i++) {
                 const index = i * 3;
-                emberPositions[index + 1] += emberSpeeds[i] * delta;
+                emberPositions[index + 1] += emberSpeeds[i] * emberDirections[i] * delta;
                 emberPositions[index] += emberDrift[i] * delta;
+                emberLife[i] += emberLifeRate[i] * delta;
 
-                if (emberPositions[index + 1] > height + 8) {
-                    emberPositions[index + 1] = -8;
-                    emberPositions[index] = Math.random() * width;
+                const crossedEdge = emberDirections[i] > 0
+                    ? emberPositions[index + 1] > height + 8
+                    : emberPositions[index + 1] < -8;
+
+                if (crossedEdge || emberLife[i] >= 1) {
+                    const slot = i % embersPerSide;
+                    emberPositions[index] =
+                        ((slot + 0.08 + Math.random() * 0.84) / embersPerSide) * width;
+                    emberPositions[index + 1] = emberDirections[i] > 0 ? -8 : height + 8;
+                    emberLife[i] = 0;
                 }
-                if (emberPositions[index] < -8) emberPositions[index] = width + 8;
-                if (emberPositions[index] > width + 8) emberPositions[index] = -8;
+
+                if (emberPositions[index] < -8) emberPositions[index] += width + 16;
+                if (emberPositions[index] > width + 8) emberPositions[index] -= width + 16;
             }
             emberGeometry.attributes.position.needsUpdate = true;
+            emberGeometry.attributes.aLife.needsUpdate = true;
 
             for (const petal of petals) {
                 petal.y += petal.speed * delta;
