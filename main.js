@@ -31,32 +31,52 @@ const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     volume: 0.42
 });
 
-// Browsers only allow audible playback after a real user gesture. The menu
-// keeps track 0 looping; pressing Start switches to the shuffled game playlist.
+// The intro screen is the only input target until the user makes a real
+// gesture. That same trusted gesture reveals the menu and unlocks audio playback.
+const introScreen = document.getElementById('intro-screen');
+let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
-function removeMenuMusicGestureListeners() {
-    document.removeEventListener('pointerdown', startMenuMusicFromGesture, true);
-    document.removeEventListener('keydown', startMenuMusicFromGesture, true);
-}
+
 function startMenuMusicFromGesture() {
     if (menuMusicStarted || gameMusicStarted) return false;
     menuMusicStarted = true;
-    removeMenuMusicGestureListeners();
     return menuMusicPlayer.start();
 }
+
+function enterMainMenuFromGesture(event) {
+    if (introDismissed) return;
+    introDismissed = true;
+
+    document.removeEventListener('pointerdown', enterMainMenuFromGesture, true);
+    document.removeEventListener('keydown', enterMainMenuFromGesture, true);
+
+    if (event.type === 'keydown') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+    if (event.type === 'pointerdown') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+
+    introScreen.classList.add('hidden');
+    menuScreen.classList.remove('hidden');
+    startMenuMusicFromGesture();
+}
+
 function startGameMusic() {
     if (gameMusicStarted) return false;
     gameMusicStarted = true;
-    removeMenuMusicGestureListeners();
     menuMusicPlayer.stop();
     return gameMusicPlayer.start();
 }
-document.addEventListener('pointerdown', startMenuMusicFromGesture, {
+
+document.addEventListener('pointerdown', enterMainMenuFromGesture, {
     capture: true,
-    passive: true
+    passive: false
 });
-document.addEventListener('keydown', startMenuMusicFromGesture, true);
+document.addEventListener('keydown', enterMainMenuFromGesture, true);
 
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
