@@ -66,6 +66,6 @@
 
 
 ## Dungeon lighting and menu text contrast
-- Static wall sconces are distributed across the dungeon with a bounded set of warm point lights (up to 10) to keep WebGL light cost predictable. A low-intensity player-follow light provides fill in dark corridors.
+- Wall sconces are placed on the inner face of selected north room walls using maximin room spacing. Up to 10 warm point lights keep WebGL light cost predictable; a low-intensity player-follow light provides fill in dark corridors.
 - Grey stone uses mid-dark linear albedo values with mortar detail; the light rig adds neutral base visibility, cool fill and warm torch pools rather than a flat unlit tint.
 - Blood menu labels have a separate black silhouette mesh sharing the exact glyph alpha texture, offset slightly down/right and rendered behind the animated red text.
