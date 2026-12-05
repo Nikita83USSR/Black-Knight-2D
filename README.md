@@ -2,4 +2,4 @@
 
 A 2D dark-fantasy RPG.
 
-**Developer:** Nikita Markin
+**Developer:** Nikita Markin 
