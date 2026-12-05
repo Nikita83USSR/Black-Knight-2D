@@ -10,6 +10,16 @@ const WALL_HEIGHT = 56;
 const WALL_FOOT_COLLISION_HEIGHT = 6;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = 2;
+const dungeonCollision = globalThis.DungeonCollision;
+if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
+
+const musicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+    audioFactory: () => new Audio(),
+    basePath: 'music/',
+    trackCount: 20,
+    volume: 0.42
+});
+
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
 const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
@@ -25,8 +35,6 @@ const startBtn = document.getElementById('start-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const backBtn = document.getElementById('back-btn');
 const hud = document.getElementById('hud');
-
-
 
 // Game State
 const gameState = {
@@ -342,45 +350,6 @@ window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
 updatePlayerSprite();
 
-// The grid and AABB remain authoritative: meshes never define collision.
-function isBlockedPosition(x, y, width, height, grid = gameState.grid) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || width <= 0 || height <= 0) return true;
-    const left = Math.floor((x + COLLISION_EPSILON) / TILE_SIZE);
-    const right = Math.floor((x + width - COLLISION_EPSILON) / TILE_SIZE);
-    const top = Math.floor((y + COLLISION_EPSILON) / TILE_SIZE);
-    const bottom = Math.floor((y + height - COLLISION_EPSILON) / TILE_SIZE);
-
-    // The full player footprint must stay on walkable floor.
-    for (let ty = top; ty <= bottom; ty++) {
-        for (let tx = left; tx <= right; tx++) {
-            if (ty < 0 || ty >= grid.length || tx < 0 || tx >= (grid[0] ? grid[0].length : 0)) return true;
-            if (!grid[ty] || grid[ty][tx] !== 1) return true;
-        }
-    }
-
-    // Preserve the upper wall's special foot strip: the sprite may overlap
-    // the wall art, but upward movement stops when the lower 6px reaches it.
-    const feetTop = y + height - Math.min(height, WALL_FOOT_COLLISION_HEIGHT);
-    const feetBottom = y + height;
-    const firstWallRow = Math.max(0, Math.floor((feetTop - WALL_FACE_VISIBLE_HEIGHT) / TILE_SIZE));
-    const lastWallRow = Math.min(grid.length - 1, Math.floor((feetBottom - COLLISION_EPSILON) / TILE_SIZE));
-    for (let wallY = firstWallRow; wallY <= lastWallRow; wallY++) {
-        const row = grid[wallY];
-        const above = wallY > 0 ? grid[wallY - 1] : null;
-        if (!row) continue;
-        const faceTop = wallY * TILE_SIZE;
-        const faceBottom = faceTop + WALL_FACE_VISIBLE_HEIGHT;
-        if (feetTop >= faceBottom || feetBottom <= faceTop) continue;
-        for (let tx = left; tx <= right; tx++) {
-            if (row[tx] !== 1 || (above && above[tx] === 1)) continue;
-            const cellLeft = tx * TILE_SIZE;
-            const cellRight = cellLeft + TILE_SIZE;
-            if (x < cellRight && x + width > cellLeft) return true;
-        }
-    }
-    return false;
-}
-
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
@@ -419,6 +388,7 @@ startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
+    musicPlayer.start();
 });
 
 // Update logic
@@ -431,11 +401,8 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Keep the original 48x48 floor boundary and upper-wall 6px foot contact.
-    // The visual north-wall layer is handled separately by the render depth rules.
-    const checkCollision = (x, y) => isBlockedPosition(x, y, p.width, p.height);
-
-    // Movement & Collision (separate X/Y resolution preserves wall sliding).
+    // Preserve the agreed wall interaction: upper face meets only the feet;
+    // lower face remains a visual foreground occluder, not a new collider.
     if (!p.isAttacking && !p.isShielding) {
         p.vx = 0;
         p.vy = 0;
@@ -449,16 +416,23 @@ function update(timestamp) {
             p.vx /= mag;
             p.vy /= mag;
 
-            const nextX = p.x + (p.vx * p.moveSpeed * dt / 1000);
-            if (!checkCollision(nextX, p.y)) {
-                p.x = nextX;
-                if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
-            }
-
-            const nextY = p.y + (p.vy * p.moveSpeed * dt / 1000);
-            if (!checkCollision(p.x, nextY)) {
-                p.y = nextY;
-            }
+            const movement = dungeonCollision.moveWithWallSlide(
+                p,
+                {
+                    dx: p.vx * p.moveSpeed * dt / 1000,
+                    dy: p.vy * p.moveSpeed * dt / 1000
+                },
+                gameState.grid,
+                {
+                    tileSize: TILE_SIZE,
+                    upperWallFaceDepth: WALL_FACE_VISIBLE_HEIGHT,
+                    upperWallFootContact: WALL_FOOT_COLLISION_HEIGHT,
+                    epsilon: COLLISION_EPSILON
+                }
+            );
+            p.x = movement.x;
+            p.y = movement.y;
+            if (movement.movedX && p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
         }
         p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'walk' : 'idle';
     }
