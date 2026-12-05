@@ -39,8 +39,8 @@
             const roomAnchors = [];
             if (selectedRuns.length === 1 && selectedRuns[0].length >= 8) {
                 const wallRun = selectedRuns[0];
-                const leftIndex = Math.round((wallRun.length - 1) / 3);
-                const rightIndex = Math.round((wallRun.length - 1) * 2 / 3);
+                const leftIndex = Math.floor((wallRun.length - 1) / 3);
+                const rightIndex = Math.floor((wallRun.length - 1) * 2 / 3);
                 roomAnchors.push(wallRun[leftIndex]);
                 if (rightIndex !== leftIndex) roomAnchors.push(wallRun[rightIndex]);
             } else {
