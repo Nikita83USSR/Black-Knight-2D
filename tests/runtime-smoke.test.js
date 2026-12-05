@@ -7,7 +7,7 @@ const canvasContext = {
     imageSmoothingEnabled: false,
     fillStyle: '', strokeStyle: '', lineWidth: 1, shadowBlur: 0, shadowColor: '', font: '',
     fillRect() {}, clearRect() {}, save() {}, restore() {}, translate() {}, scale() {},
-    drawImage() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, fillText() {}
+    drawImage() {}, beginPath() {}, rect() {}, clip() {}, arc() {}, fill() {}, stroke() {}, fillText() {}
 };
 const elements = {
     gameCanvas: { width: 0, height: 0, getContext: () => canvasContext },
@@ -53,6 +53,7 @@ const portal = vm.runInContext('gameState.portal', context);
 const player = vm.runInContext('gameState.player', context);
 
 assert.ok(startRoom && portal, 'start room or portal was not generated');
+assert.equal(vm.runInContext('gameState.camera.zoom', context), 2, 'camera zoom must be 2x');
 assert.notEqual(startRoom.id, vm.runInContext('dungeonData.portalRoom.id', context));
 assert.ok(
     Math.hypot(player.x + player.width / 2 - portal.x, player.y + player.height / 2 - portal.y) > 40,

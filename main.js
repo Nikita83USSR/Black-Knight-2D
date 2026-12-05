@@ -5,6 +5,7 @@
 
 const canvas = document.getElementById('gameCanvas');
 const TILE_SIZE = 40;
+const CAMERA_ZOOM = 2;
 // The world is deliberately larger than the viewport so exploration matters.
 const GRID_WIDTH = Math.max(64, Math.ceil(window.innerWidth / TILE_SIZE) * 2);
 const GRID_HEIGHT = Math.max(42, Math.ceil(window.innerHeight / TILE_SIZE) * 2);
@@ -54,7 +55,7 @@ const gameState = {
     portal: null,
     startRoom: null,
     dungeonSeed: 0,
-    camera: { x: 0, y: 0 }
+    camera: { x: 0, y: 0, zoom: CAMERA_ZOOM }
 };
 
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
@@ -137,6 +138,21 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+
+function updateCamera() {
+    const p = gameState.player;
+    const worldWidth = GRID_WIDTH * TILE_SIZE;
+    const worldHeight = GRID_HEIGHT * TILE_SIZE;
+    const desiredX = canvas.width / 2 - (p.x + p.width / 2) * CAMERA_ZOOM;
+    const desiredY = canvas.height / 2 - (p.y + p.height / 2) * CAMERA_ZOOM;
+    const minX = Math.min(0, canvas.width - worldWidth * CAMERA_ZOOM);
+    const minY = Math.min(0, canvas.height - worldHeight * CAMERA_ZOOM);
+    gameState.camera.x = Math.min(0, Math.max(minX, desiredX));
+    gameState.camera.y = Math.min(0, Math.max(minY, desiredY));
+    gameState.camera.zoom = CAMERA_ZOOM;
+}
+
+updateCamera();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
@@ -234,13 +250,8 @@ function update(timestamp) {
         }
     }
 
-    // Camera follows the player but never reveals space outside the dungeon.
-    const worldWidth = GRID_WIDTH * TILE_SIZE;
-    const worldHeight = GRID_HEIGHT * TILE_SIZE;
-    const desiredCameraX = -p.x + canvas.width / 2 - p.width / 2;
-    const desiredCameraY = -p.y + canvas.height / 2 - p.height / 2;
-    gameState.camera.x = Math.min(0, Math.max(canvas.width - worldWidth, desiredCameraX));
-    gameState.camera.y = Math.min(0, Math.max(canvas.height - worldHeight, desiredCameraY));
+    // Center the player at 2x zoom without exposing space outside the map.
+    updateCamera();
 
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
@@ -257,16 +268,69 @@ function update(timestamp) {
     goldDisplay.innerText = gameState.gold;
 }
 
-// Draw logic: render only tiles visible through the camera.
+// Draw rectangular masonry in a consistent running-bond pattern.
+function drawWallTile(tileX, tileY) {
+    const px = tileX * TILE_SIZE;
+    const py = tileY * TILE_SIZE;
+    const brickWidth = TILE_SIZE;
+    const brickHeight = 18;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, TILE_SIZE, TILE_SIZE);
+    ctx.clip();
+    ctx.fillStyle = '#292b2e';
+    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+    const firstRow = Math.floor(py / brickHeight);
+    const lastRow = Math.ceil((py + TILE_SIZE) / brickHeight);
+    for (let row = firstRow; row < lastRow; row++) {
+        const rowY = row * brickHeight;
+        const stagger = (row & 1) ? brickWidth / 2 : 0;
+        const firstBrick = Math.floor((px - stagger) / brickWidth);
+        const lastBrick = Math.ceil((px + TILE_SIZE - stagger) / brickWidth);
+
+        for (let column = firstBrick; column < lastBrick; column++) {
+            const brickX = column * brickWidth + stagger;
+            const hash = (
+                Math.imul(column + 31, 374761393) ^
+                Math.imul(row + 17, 668265263) ^
+                gameState.dungeonSeed
+            ) >>> 0;
+            const shade = 62 + (hash % 23);
+            ctx.fillStyle = "rgb(" + shade + ", " + Math.max(0, shade - 2) + ", " + Math.max(0, shade - 4) + ")";
+            ctx.fillRect(brickX + 1, rowY + 1, brickWidth - 2, brickHeight - 2);
+
+            ctx.fillStyle = 'rgba(220, 220, 220, 0.13)';
+            ctx.fillRect(brickX + 2, rowY + 2, brickWidth - 4, 1);
+            ctx.fillRect(brickX + 2, rowY + 2, 1, brickHeight - 4);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+            ctx.fillRect(brickX + 2, rowY + brickHeight - 3, brickWidth - 4, 1);
+
+            if (hash % 5 === 0) {
+                ctx.fillStyle = 'rgba(205, 205, 205, 0.08)';
+                ctx.fillRect(brickX + 9 + (hash % 13), rowY + 7, 8, 1);
+            }
+        }
+    }
+    ctx.restore();
+}
+
+// Render only visible tiles; the player and all world objects use the same 2x transform.
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     ctx.translate(gameState.camera.x, gameState.camera.y);
+    ctx.scale(CAMERA_ZOOM, CAMERA_ZOOM);
 
-    const startCol = Math.max(0, Math.floor(-gameState.camera.x / TILE_SIZE) - 1);
-    const endCol = Math.min(GRID_WIDTH, Math.ceil((canvas.width - gameState.camera.x) / TILE_SIZE) + 1);
-    const startRow = Math.max(0, Math.floor(-gameState.camera.y / TILE_SIZE) - 1);
-    const endRow = Math.min(GRID_HEIGHT, Math.ceil((canvas.height - gameState.camera.y) / TILE_SIZE) + 1);
+    const visibleLeft = -gameState.camera.x / CAMERA_ZOOM;
+    const visibleTop = -gameState.camera.y / CAMERA_ZOOM;
+    const visibleRight = (canvas.width - gameState.camera.x) / CAMERA_ZOOM;
+    const visibleBottom = (canvas.height - gameState.camera.y) / CAMERA_ZOOM;
+    const startCol = Math.max(0, Math.floor(visibleLeft / TILE_SIZE) - 1);
+    const endCol = Math.min(GRID_WIDTH, Math.ceil(visibleRight / TILE_SIZE) + 1);
+    const startRow = Math.max(0, Math.floor(visibleTop / TILE_SIZE) - 1);
+    const endRow = Math.min(GRID_HEIGHT, Math.ceil(visibleBottom / TILE_SIZE) + 1);
 
     for (let ry = startRow; ry < endRow; ry++) {
         for (let rx = startCol; rx < endCol; rx++) {
@@ -275,26 +339,23 @@ function draw() {
             const py = ry * TILE_SIZE;
 
             if (gameState.grid[ry][rx] === 1) {
-                const shade = 29 + (hash % 8);
-                ctx.fillStyle = "rgb(" + shade + ", " + (shade - 2) + ", " + (shade + 1) + ")";
+                const shade = 31 + (hash % 7);
+                ctx.fillStyle = "rgb(" + shade + ", " + (shade - 1) + ", " + (shade + 1) + ")";
                 ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
-                if (hash % 19 === 0) {
-                    ctx.fillStyle = 'rgba(150, 135, 140, 0.09)';
-                    ctx.fillRect(px + 8 + (hash % 17), py + 9 + ((hash >>> 5) % 15), 7, 2);
+                ctx.fillStyle = 'rgba(190, 190, 190, 0.055)';
+                ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, 1);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+                ctx.fillRect(px + 2, py + TILE_SIZE - 3, TILE_SIZE - 4, 1);
+                if (hash % 23 === 0) {
+                    ctx.fillStyle = 'rgba(170, 170, 170, 0.09)';
+                    ctx.fillRect(px + 8 + (hash % 17), py + 11 + ((hash >>> 5) % 15), 6, 1);
                 }
             } else {
-                const shade = 54 + (hash % 11);
-                ctx.fillStyle = "rgb(" + shade + ", " + (shade - 7) + ", " + (shade - 5) + ")";
-                ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
-                ctx.fillStyle = 'rgba(185, 165, 165, 0.08)';
-                ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, 2);
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-                ctx.fillRect(px + 2, py + TILE_SIZE - 4, TILE_SIZE - 4, 2);
+                drawWallTile(rx, ry);
             }
         }
     }
 
-    // Portal is anchored in a separate, distant room.
     if (gameState.portal) {
         ctx.fillStyle = 'purple';
         ctx.shadowBlur = 18;
@@ -313,7 +374,6 @@ function draw() {
     SpriteManager.draw(gameState.player, Math.floor(gameState.player.x), Math.floor(gameState.player.y));
     ctx.restore();
 
-    // Seed and room count make unusual layouts reproducible during testing.
     ctx.fillStyle = 'rgba(235, 225, 225, 0.72)';
     ctx.font = '12px monospace';
     ctx.fillText("SEED " + gameState.dungeonSeed + "  |  ROOMS " + gameState.rooms.length, 18, canvas.height - 18);
