@@ -208,7 +208,7 @@ scene.add(playerSprite);
 
 function updatePlayerSprite() {
     const player=gameState.player;
-    playerSprite.position.set(player.x+player.width/2,26,player.y+player.height/2);
+    playerSprite.position.set(player.x+player.width/2,26,player.y+player.height+1);
     playerSprite.scale.x=player.facing;
     const animation=player.animations[player.currentAnimation];
     const frame=animation&&animation.frames?animation.frames[player.currentFrame]:null;
@@ -259,9 +259,15 @@ updatePlayerSprite();
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
-    if (e.code === 'Space' && !gameState.player.isAttacking) {
+    if (e.code === 'Space' && !gameState.player.isAttacking && !gameState.player.isShielding) {
         gameState.player.isAttacking = true;
         gameState.player.currentAnimation = 'attack';
+        gameState.player.currentFrame = 0;
+        gameState.player.animTime = 0;
+    }
+    if (e.code === 'KeyE' && !gameState.player.isAttacking) {
+        gameState.player.isShielding = true;
+        gameState.player.currentAnimation = 'shield';
         gameState.player.currentFrame = 0;
         gameState.player.animTime = 0;
     }
