@@ -24,6 +24,8 @@ assert.match(main, /new THREE\.Fog\(0x08090c, 2400, 5200\)/);
 assert.doesNotMatch(main, /selectTorchRooms/);
 assert.match(main, /playerLantern\.position\.set/);
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
+assert.match(main, /dungeonWalls\.getSegments/);
+assert.doesNotMatch(main, /WALL_FACE_FADE_HEIGHT|courses|joints/);
 assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
 assert.match(main, /musicPlayer\.start\(\)/);
 assert.match(main, /function buildDungeonScene/);
@@ -32,6 +34,8 @@ assert.doesNotMatch(main, /ctx\.fillRect|ctx\.drawImage|ctx\.clearRect/);
 
 const decoration = require('../dungeon-decoration.js');
 assert.equal(typeof decoration.getNorthWallTorchAnchors, 'function');
+const walls = require('../dungeon-walls.js');
+assert.equal(typeof walls.getSegments, 'function');
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
@@ -39,9 +43,10 @@ const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
 
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /dungeon-collision\.js\?v=wall-slide-01/);
+assert.match(html, /dungeon-walls\.js\?v=legacy-wall-layout-01/);
+assert.match(html, /dungeon-collision\.js\?v=wall-slide-02/);
 assert.match(html, /music-player\.js\?v=lazy-music-01/);
-assert.match(html, /main\.js\?v=three-engine-04/);
+assert.match(html, /main\.js\?v=three-engine-05/)
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
