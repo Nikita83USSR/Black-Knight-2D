@@ -50,8 +50,10 @@
 - Рабочая ветка: feature/rectangular-brick-dungeons; после проверки изменения будут слиты в main.
 
 
-## Lighting pass
-- Base scene lighting now combines a stronger neutral/warm hemisphere fill, a soft directional key and a secondary cool fill.
-- Stone wall albedo and mortar detail values are raised from near-black so normal lighting can read their grey texture.
-- Up to 10 spatially distributed rooms receive wall-mounted warm point lights and flickering flames; a subtle moving lantern light follows the player.
-- The main menu's blood-text shader now has a separate offset black glyph silhouette using the exact same text alpha mask for stronger contrast.
+## Lighting, wall depth and torch placement correction
+- Stone has a non-black emissive floor/wall baseline plus a camera-side directional fill; the black distance fog begins beyond normal play view.
+- Upper/north wall faces and their brick details do not write depth, preserving the former 2D back-layer rule so the knight can visibly overlap the upper wall. South and side walls still depth-occlude the knight.
+- Torches are derived only from exposed north-edge segments on room rectangles. Each room gets a centered sconce or a symmetric pair when the wall is split by a doorway/long enough; no room-center or corridor placement is used.
+- Every valid anchor gets a visible emissive flame. Up to ten real point lights are distributed evenly among rooms; the player-follow lantern is stronger.
+- Collision remains the original 48x48 floor footprint plus the separate 6px upper-wall foot contact; regression fixtures now explicitly verify partial visual overlap.
+- The main menu's blood-text shader retains its offset black glyph silhouette for contrast.
