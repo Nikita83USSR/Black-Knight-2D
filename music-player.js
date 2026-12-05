@@ -26,6 +26,8 @@
         let queueIndex = 0;
         let lastTrack = null;
         let activeCleanup = null;
+        let preloadedTrack = null;
+        let audioSource = '';
         const failed = new Set();
         const playable = [];
 
@@ -157,8 +159,16 @@
             emit('loading');
             try {
                 player.loop = loopSingle;
-                player.src = basePath + track + '.mp3';
-                if (typeof player.load === 'function') player.load();
+                const source = basePath + track + '.mp3';
+                const reusesPreload = preloadedTrack === track && audioSource === source;
+                if (!reusesPreload) {
+                    // Keep ordinary playlist tracks lazy. Only an explicitly
+                    // preloaded track keeps its existing buffered media source.
+                    player.preload = 'none';
+                    player.src = source;
+                    audioSource = source;
+                    if (typeof player.load === 'function') player.load();
+                }
                 const result = player.play();
                 if (result && typeof result.then === 'function') {
                     result.then(markPlaying).catch(fail);
@@ -199,6 +209,31 @@
         }
 
         return {
+            // Begin fetching the first configured track before user interaction.
+            // This never calls play(), so browser autoplay policies remain intact.
+            preload(track = tracks[0]) {
+                const selectedTrack = Number(track);
+                if (started || !tracks.includes(selectedTrack)) return false;
+                const player = ensureAudio();
+                if (!player) return false;
+
+                const source = basePath + selectedTrack + '.mp3';
+                player.preload = 'auto';
+                if (preloadedTrack === selectedTrack && audioSource === source) return true;
+
+                try {
+                    player.src = source;
+                    audioSource = source;
+                    preloadedTrack = selectedTrack;
+                    if (typeof player.load === 'function') player.load();
+                    return true;
+                } catch (error) {
+                    preloadedTrack = null;
+                    emit('unavailable', { error });
+                    return false;
+                }
+            },
+
             start() {
                 if (started) return false;
                 if (!tracks.length) {
@@ -226,6 +261,8 @@
                     audio.pause();
                     audio.removeAttribute('src');
                     if (typeof audio.load === 'function') audio.load();
+                    audioSource = '';
+                    preloadedTrack = null;
                 }
                 currentTrack = null;
                 emit('idle');
