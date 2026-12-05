@@ -96,13 +96,17 @@ assert.deepEqual(
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'top'))", context)),
-    { x: 80, y: 120, width: 40, height: 10, view: 'inner' },
-    'upper wall must add its inner side face beside the restored boundary'
+    { x: 80, y: 120, width: 40, height: 100, visibleHeight: 64, fadeHeight: 36, view: 'inner' },
+    'upper inner wall must rise higher than the 48px character and fade into darkness'
 );
 assert.deepEqual(
     JSON.parse(vm.runInContext("JSON.stringify(wallFaceRectForSide(2, 3, 'bottom'))", context)),
-    { x: 80, y: 170, width: 40, height: 10, view: 'outer' },
-    'lower wall must add its outer side face beyond the restored boundary'
+    { x: 80, y: 170, width: 40, height: 100, visibleHeight: 64, fadeHeight: 36, view: 'outer' },
+    'lower outer wall must rise higher than the 48px character and fade into darkness'
+);
+assert.ok(
+    vm.runInContext('WALL_FACE_VISIBLE_HEIGHT > gameState.player.height', context),
+    'visible wall height must exceed the character height'
 );
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'left')", context), null);
 assert.equal(vm.runInContext("wallFaceRectForSide(2, 3, 'right')", context), null);
@@ -112,8 +116,10 @@ vm.runInContext("drawWallEdge(2, 3, 'top')", context);
 const topWallCalls = drawCalls.slice(beforeWallDraw);
 assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 110, 40, 10])),
     'upper boundary cap must be drawn in addition to the inner face');
-assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 120, 40, 10])),
-    'upper inner side face must be drawn beside the boundary cap');
+assert.ok(topWallCalls.some(call => JSON.stringify(call) === JSON.stringify([80, 120, 40, 64])),
+    'upper inner wall must draw a 64px visible stone face beside the boundary cap');
+assert.ok(topWallCalls.some(call => call[0] === 80 && call[1] >= 184 && call[1] < 220 && call[2] === 40),
+    'upper wall continuation must fade progressively into darkness');
 const beforeSideDraw = drawCalls.length;
 vm.runInContext("drawWallEdge(2, 3, 'left')", context);
 const sideWallCalls = drawCalls.slice(beforeSideDraw);
