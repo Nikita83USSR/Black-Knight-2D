@@ -272,7 +272,7 @@ if (menuScreen && menuCanvas) {
 
         const petals = [];
         const petalCount = 30;
-        const sizeScale = () => Math.min(width / 1366, height / 768);
+        const sizeScale = () => Math.max(0.72, Math.min(1.35, Math.min(width / 1366, height / 768)));
 
         for (let i = 0; i < petalCount; i++) {
             const mesh = new THREE.Mesh(petalGeometry, petalMaterial);
