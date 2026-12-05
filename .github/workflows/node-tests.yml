@@ -3,6 +3,7 @@ name: Black Knight checks
 on:
   push:
     branches:
+      - main
       - feature/directional-wall-slide-and-lazy-music
   pull_request:
     branches:
