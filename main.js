@@ -14,23 +14,41 @@ if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.
 const dungeonCollision = globalThis.DungeonCollision;
 if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
 
-const musicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
     basePath: 'music/',
-    trackCount: 20,
+    tracks: [0],
+    loopSingle: true,
+    volume: 0.42
+});
+const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+    audioFactory: () => new Audio(),
+    basePath: 'music/',
+    tracks: Array.from({ length: 20 }, (_, index) => index + 1),
+    shuffle: true,
     volume: 0.42
 });
 
-// Browsers block audible autoplay until a real user gesture. Start the
-// soundtrack on the first interaction with the menu, then keep it playing
-// when the player enters the dungeon.
+// Browsers only allow audible playback after a real user gesture. The menu
+// keeps track 0 looping; pressing Start switches to the shuffled game playlist.
 let menuMusicStarted = false;
-function startMenuMusicFromGesture() {
-    if (menuMusicStarted) return false;
-    menuMusicStarted = true;
+let gameMusicStarted = false;
+function removeMenuMusicGestureListeners() {
     document.removeEventListener('pointerdown', startMenuMusicFromGesture, true);
     document.removeEventListener('keydown', startMenuMusicFromGesture, true);
-    return musicPlayer.start();
+}
+function startMenuMusicFromGesture() {
+    if (menuMusicStarted || gameMusicStarted) return false;
+    menuMusicStarted = true;
+    removeMenuMusicGestureListeners();
+    return menuMusicPlayer.start();
+}
+function startGameMusic() {
+    if (gameMusicStarted) return false;
+    gameMusicStarted = true;
+    removeMenuMusicGestureListeners();
+    menuMusicPlayer.stop();
+    return gameMusicPlayer.start();
 }
 document.addEventListener('pointerdown', startMenuMusicFromGesture, {
     capture: true,
@@ -486,7 +504,7 @@ startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
-    startMenuMusicFromGesture();
+    startGameMusic();
 });
 
 // Update logic
