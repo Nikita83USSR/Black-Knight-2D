@@ -1,7 +1,7 @@
 (function attachDungeonWalls(root) {
     // Build only exposed grid boundaries. Adjacent cells on the same straight
     // edge are merged into one run, so corners cannot create doubled blocks.
-    function getRuns(grid, tileSize = 40, wallDepth = 10, upperOverlap = 18) {
+    function getRuns(grid, tileSize = root.BlackKnightWorldScale?.TILE_SIZE ?? 64, wallDepth = tileSize / 6, upperOverlap = tileSize * 0.28) {
         if (!Array.isArray(grid) || !grid.length) return [];
         const width = Array.isArray(grid[0]) ? grid[0].length : 0;
         if (!width || tileSize <= 0 || wallDepth <= 0 || upperOverlap < 0) return [];

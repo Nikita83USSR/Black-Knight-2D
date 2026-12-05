@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
+const WORLD_SCALE = require('../world-scale.js');
 const { getRuns } = require('../dungeon-walls.js');
 
+const { TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP } = WORLD_SCALE;
 const grid = [
     [0, 0, 0, 0],
     [0, 1, 1, 0],
@@ -8,39 +10,44 @@ const grid = [
     [0, 0, 0, 0]
 ];
 
-const runs = getRuns(grid);
+function closeTo(actual, expected, message) {
+    assert.ok(Math.abs(actual - expected) < 1e-9,
+        (message || 'values should match') + ': expected ' + expected + ', got ' + actual);
+}
+
+const runs = getRuns(grid, TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP);
 assert.equal(runs.length, 4, 'a 2x2 room has exactly four straight wall runs');
 assert.deepEqual(
     runs.map(({ side, startTile, endTile, orientation, length }) =>
         [side, startTile, endTile, orientation, length]),
     [
-        ['top', 1, 3, 'horizontal', 80],
-        ['right', 1, 3, 'vertical', 80],
-        ['bottom', 1, 3, 'horizontal', 80],
-        ['left', 1, 3, 'vertical', 80]
+        ['top', 1, 3, 'horizontal', TILE_SIZE * 2],
+        ['right', 1, 3, 'vertical', TILE_SIZE * 2],
+        ['bottom', 1, 3, 'horizontal', TILE_SIZE * 2],
+        ['left', 1, 3, 'vertical', TILE_SIZE * 2]
     ]
 );
 
 const top = runs[0];
-assert.equal(top.boundary, 40);
-assert.equal(top.depth, 23);
-assert.equal(top.centerX, 80);
-assert.equal(top.centerZ, 46.5,
-    'upper wall is a shallow straight strip: 5px outside and 18px inside the room');
+assert.equal(top.boundary, TILE_SIZE);
+closeTo(top.depth, WALL_DEPTH / 2 + UPPER_WALL_OVERLAP);
+assert.equal(top.centerX, TILE_SIZE * 2);
+closeTo(top.centerZ, TILE_SIZE + (UPPER_WALL_OVERLAP - WALL_DEPTH / 2) / 2,
+    'upper wall retains a proportional inner/outer overlap');
 
 const right = runs[1];
-assert.equal(right.centerX, 125);
-assert.equal(right.centerZ, 80);
-assert.equal(right.depth, 10);
+closeTo(right.centerX, TILE_SIZE * 2 + WALL_DEPTH / 2);
+assert.equal(right.centerZ, TILE_SIZE * 2);
+assert.equal(right.depth, WALL_DEPTH);
 
 const bottom = runs[2];
-assert.equal(bottom.centerZ, 125);
-assert.equal(bottom.depth, 10,
+closeTo(bottom.centerZ, TILE_SIZE * 3 + WALL_DEPTH / 2);
+assert.equal(bottom.depth, WALL_DEPTH,
     'lower wall stays outside the walkable floor with no overlap');
 
 const left = runs[3];
-assert.equal(left.centerX, 35);
-assert.equal(left.depth, 10);
+closeTo(left.centerX, TILE_SIZE - WALL_DEPTH / 2);
+assert.equal(left.depth, WALL_DEPTH);
 
 const brokenRunGrid = [
     [0, 0, 0, 0, 0],
@@ -48,7 +55,7 @@ const brokenRunGrid = [
     [0, 1, 0, 1, 0],
     [0, 0, 0, 0, 0]
 ];
-const brokenRuns = getRuns(brokenRunGrid);
+const brokenRuns = getRuns(brokenRunGrid, TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP);
 assert.equal(brokenRuns.filter(run => run.side === 'top' && run.line === 1).length, 2,
     'a gap in the grid must remain a gap between wall runs');
 assert.ok(brokenRuns.every(run =>
@@ -56,4 +63,4 @@ assert.ok(brokenRuns.every(run =>
     Number.isFinite(run.centerX) && Number.isFinite(run.centerZ)
 ));
 
-console.log('PASS: exposed grid edges merge into straight wall runs with a shallow upper overlap and no lower overlap.');
+console.log('PASS: character-scaled exposed grid edges form straight wall runs with proportional upper overlap.');

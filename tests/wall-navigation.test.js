@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
+const WORLD_SCALE = require('../world-scale.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 const { isBlockedPosition } = require('../dungeon-collision.js');
 
-const TILE_SIZE = 40;
-const PLAYER_SIZE = 64;
-const STEP = 4;
+const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+const PLAYER_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
+const STEP = PLAYER_SIZE / 16;
 
 const upperAndLowerBoundary = [
     [0, 0, 0, 0, 0, 0],
@@ -24,13 +25,16 @@ function blocked(grid, x, y) {
     });
 }
 
-assert.equal(blocked(upperAndLowerBoundary, 60, 40), false,
+const boundaryX = TILE_SIZE * 1.5 - PLAYER_SIZE / 2;
+const upperY = TILE_SIZE;
+const lowerY = TILE_SIZE * 7 - PLAYER_SIZE;
+assert.equal(blocked(upperAndLowerBoundary, boundaryX, upperY), false,
     'the player may stand at the upper edge and overlap its shallow visible strip');
-assert.equal(blocked(upperAndLowerBoundary, 60, 39.9), true,
+assert.equal(blocked(upperAndLowerBoundary, boundaryX, upperY - 0.1), true,
     'the player cannot leave the walkable grid beyond the upper wall');
-assert.equal(blocked(upperAndLowerBoundary, 60, 216), false,
+assert.equal(blocked(upperAndLowerBoundary, boundaryX, lowerY), false,
     'the player may reach the lower edge from inside the room');
-assert.equal(blocked(upperAndLowerBoundary, 60, 216.1), true,
+assert.equal(blocked(upperAndLowerBoundary, boundaryX, lowerY + 0.1), true,
     'the player cannot step beyond the lower wall');
 
 function reachableRoomAnchors(width, height, seed) {
@@ -106,7 +110,7 @@ for (const testCase of cases) {
 
 console.log(
     'PASS: ' + cases.reduce((sum, item) => sum + item.seeds, 0) +
-    ' dungeons; all rooms reachable using one 64x64 floor AABB and no directional wall exceptions. ' +
+    ' dungeons; all rooms reachable using one character-sized floor AABB and no directional wall exceptions. ' +
     'Rooms checked: ' + totalRooms + '; average player positions explored: ' +
     Math.round(totalVisited / cases.reduce((sum, item) => sum + item.seeds, 0)) + '.'
 );

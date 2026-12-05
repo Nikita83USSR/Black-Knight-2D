@@ -7,7 +7,7 @@
         constructor(gridWidth, gridHeight, options = {}) {
             this.gridWidth = Math.max(32, Math.floor(gridWidth));
             this.gridHeight = Math.max(24, Math.floor(gridHeight));
-            this.tileSize = options.tileSize || 40;
+            this.tileSize = options.tileSize || root.BlackKnightWorldScale?.TILE_SIZE || 64;
             this.seed = (options.seed === undefined
                 ? Math.floor(Math.random() * 0x100000000)
                 : Number(options.seed)) >>> 0;

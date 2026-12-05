@@ -1,7 +1,14 @@
 (function attachDungeonTextures(root) {
+    const WORLD_SCALE = root.BlackKnightWorldScale;
+    if (!WORLD_SCALE) throw new Error('Character-based world scale must load before dungeon textures.');
     const WALL_PATTERN = Object.freeze({
-        bricksPerTile: 2,
-        courses: 4
+        bricksPerTile: 3,
+        courses: 7,
+        textureWidth: Math.round(WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM),
+        textureHeight: Math.round(
+            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM / 3 / 2 * 7
+        ),
+        targetScreenRatio: 2
     });
 
     function hash32(x, y, seed) {
@@ -62,8 +69,8 @@
     // One obvious, repeating grey-brick pattern: dark joints, regular courses,
     // staggered blocks. No directional shading, gradients, fades or overlays.
     function createWallPixels(seed = 0) {
-        const width = 80;
-        const height = 80;
+        const width = WALL_PATTERN.textureWidth;
+        const height = WALL_PATTERN.textureHeight;
         const columns = WALL_PATTERN.bricksPerTile;
         const rows = WALL_PATTERN.courses;
         const brickWidth = width / columns;

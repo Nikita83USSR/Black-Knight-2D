@@ -2,20 +2,22 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 const canvas = document.getElementById('gameCanvas');
-const TILE_SIZE = 40;
-const WALL_DEPTH = 10;
-const UPPER_WALL_OVERLAP = 18;
-const CAMERA_HEIGHT = 900;
-const CAMERA_DEPTH = 520;
+const WORLD_SCALE = globalThis.BlackKnightWorldScale;
+if (!WORLD_SCALE) throw new Error('Character-based world scale module was not loaded.');
+const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+const WALL_DEPTH = WORLD_SCALE.WALL_DEPTH;
+const UPPER_WALL_OVERLAP = WORLD_SCALE.UPPER_WALL_OVERLAP;
+const CAMERA_HEIGHT = WORLD_SCALE.CAMERA_HEIGHT;
+const CAMERA_DEPTH = WORLD_SCALE.CAMERA_DEPTH;
 const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
 const CAMERA_VERTICAL_PROJECTION = CAMERA_COS_PITCH;
 const TARGET_BRICK_SCREEN_RATIO = 2;
 const COLLISION_EPSILON = 0.001;
-const CAMERA_ZOOM = 2;
-const PIXEL_ART_SCALE = 2;
-const PLAYER_ARTWORK_SIZE = 64;
-const PLAYER_WORLD_SIZE = PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM;
+const CAMERA_ZOOM = WORLD_SCALE.CAMERA_ZOOM;
+const PIXEL_ART_SCALE = WORLD_SCALE.PIXEL_ART_SCALE;
+const PLAYER_ARTWORK_SIZE = WORLD_SCALE.CHARACTER_ARTWORK_SIZE;
+const PLAYER_WORLD_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
 // World scale is fixed in CSS pixels. The camera shows more or less of the
 // same-size world on different screens; it never stretches the geometry.
 const GRID_WIDTH = 96;
@@ -124,7 +126,7 @@ const gameState = {
         height: PLAYER_WORLD_SIZE,
         vx: 0,
         vy: 0,
-        moveSpeed: 300,
+        moveSpeed: WORLD_SCALE.PLAYER_MOVE_SPEED,
         hp: 100,
         maxHp: 100,
         color: '#ffffff',
@@ -206,6 +208,8 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 );
 const wallPattern = globalThis.DungeonTextures.wallPattern;
 if (!wallPattern?.bricksPerTile || !wallPattern?.courses ||
+    !wallPattern?.textureWidth || !wallPattern?.textureHeight ||
+    wallPattern.targetScreenRatio !== TARGET_BRICK_SCREEN_RATIO ||
     CAMERA_VERTICAL_PROJECTION <= 0) {
     throw new Error('Dungeon wall pattern or camera projection is invalid.');
 }
@@ -266,8 +270,8 @@ function buildDungeonScene() {
         'Walkable floor tiles'
     );
 
-    // Each run is one straight solid box. The upper edge has a shallow
-    // 18px overlap into the room; the lower edge stays wholly outside it.
+    // Each run is one straight solid box. The upper edge overlaps the room
+    // by a character-relative amount; the lower edge stays wholly outside it.
     for (const run of wallRuns) {
         const texture = dungeonTextures.wall.clone();
         texture.wrapS = THREE.RepeatWrapping;
@@ -502,17 +506,27 @@ loadPixelLabPlayerAtlas();
 const portalGroup=new THREE.Group();
 if(gameState.portal) {
     const base=new THREE.Mesh(
-        new THREE.CylinderGeometry(24, 28, 3, 32),
+        new THREE.CylinderGeometry(
+            WORLD_SCALE.PORTAL_BASE_TOP_RADIUS,
+            WORLD_SCALE.PORTAL_BASE_BOTTOM_RADIUS,
+            WORLD_SCALE.PORTAL_BASE_HEIGHT,
+            32
+        ),
         new THREE.MeshBasicMaterial({ color: 0x241334 })
     );
-    base.position.y = 2;
+    base.position.y = WORLD_SCALE.PORTAL_BASE_Y;
     portalGroup.add(base);
     const ring=new THREE.Mesh(
-        new THREE.TorusGeometry(19, 3.2, 10, 48),
+        new THREE.TorusGeometry(
+            WORLD_SCALE.PORTAL_RING_RADIUS,
+            WORLD_SCALE.PORTAL_RING_TUBE,
+            10,
+            48
+        ),
         new THREE.MeshBasicMaterial({ color: 0xb66bff })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 5;
+    ring.position.y = WORLD_SCALE.PORTAL_RING_Y;
     portalGroup.add(ring);
     portalGroup.position.set(gameState.portal.x,0,gameState.portal.y);
     scene.add(portalGroup);
@@ -670,7 +684,7 @@ function update(timestamp) {
         const playerCenterX = p.x + p.width / 2;
         const playerCenterY = p.y + p.height / 2;
         const dist = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
-        if (dist < 40) {
+        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS) {
             alert("Уровень пройден! Вы победили!");
             location.reload();
         }

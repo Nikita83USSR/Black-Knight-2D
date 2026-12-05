@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
+const WORLD_SCALE = require('../world-scale.js');
 const {
     createFloorPixels,
     createWallPixels,
-    createDungeonTextures
+    createDungeonTextures,
+    wallPattern
 } = require('../dungeon-textures.js');
 
 function assertPixelBuffer(pixels) {
@@ -29,9 +31,19 @@ function luminanceAt(pixels, x, y) {
 }
 assert.ok(luminanceAt(wall, 20, 10) - luminanceAt(wall, 0, 0) > 45,
     'light grey bricks must be clearly visible against dark mortar');
-assert.equal(wall.width, 80);
-assert.equal(wall.height, 80);
-assert.deepEqual(require('../dungeon-textures.js').wallPattern, { bricksPerTile: 2, courses: 4 });
+assert.equal(floor.width, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
+assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
+assert.equal(wall.width, wallPattern.textureWidth);
+assert.equal(wall.height, wallPattern.textureHeight);
+assert.equal(wall.width, 128);
+assert.equal(wall.height, 149);
+assert.deepEqual(wallPattern, {
+    bricksPerTile: 3,
+    courses: 7,
+    textureWidth: 128,
+    textureHeight: 149,
+    targetScreenRatio: 2
+});
 
 class FakeDataTexture {
     constructor(data, width, height, format) {

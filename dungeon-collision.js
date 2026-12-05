@@ -3,7 +3,7 @@
         // The walkable grid is the only collision authority. Wall meshes never
         // add hidden hitboxes, shadow strips or separate directional rules.
         isBlockedPosition(x, y, width, height, grid, settings = {}) {
-            const tileSize = settings.tileSize ?? 40;
+            const tileSize = settings.tileSize ?? root.BlackKnightWorldScale?.TILE_SIZE ?? 64;
             const epsilon = settings.epsilon ?? 0.001;
 
             if (!Array.isArray(grid) || !grid.length ||

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
+const WORLD_SCALE = require('../world-scale.js');
 const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
@@ -11,7 +12,7 @@ assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/np
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /dungeonWalls\.getRuns/);
-assert.match(main, /UPPER_WALL_OVERLAP = 18/);
+assert.match(main, /UPPER_WALL_OVERLAP = WORLD_SCALE\.UPPER_WALL_OVERLAP/);
 assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
 assert.match(main, /renderer\.setSize\(window\.innerWidth, window\.innerHeight, false\)/);
@@ -19,8 +20,12 @@ assert.match(main, /-window\.innerWidth \/ \(2 \* CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=window\.innerWidth\/CAMERA_ZOOM/);
 assert.match(main, /const viewDepth=window\.innerHeight\/\(CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
 assert.match(main, /const CAMERA_VERTICAL_PROJECTION = CAMERA_COS_PITCH/);
-assert.match(main, /const PIXEL_ART_SCALE = 2/);
-assert.match(main, /const PLAYER_WORLD_SIZE = PLAYER_ARTWORK_SIZE \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
+assert.match(main, /const WORLD_SCALE = globalThis\.BlackKnightWorldScale/);
+assert.match(main, /const PIXEL_ART_SCALE = WORLD_SCALE\.PIXEL_ART_SCALE/);
+assert.match(main, /const PLAYER_WORLD_SIZE = WORLD_SCALE\.CHARACTER_WORLD_SIZE/);
+assert.equal(WORLD_SCALE.TILE_SIZE, WORLD_SCALE.CHARACTER_WORLD_SIZE);
+assert.equal(WORLD_SCALE.WALL_DEPTH, WORLD_SCALE.CHARACTER_WORLD_SIZE / 6);
+assert.equal(WORLD_SCALE.CAMERA_ZOOM, 2);
 assert.match(main, /width: PLAYER_WORLD_SIZE,[\s\S]*?height: PLAYER_WORLD_SIZE/);
 assert.match(main, /spriteWidth = cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /spriteHeight = cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
@@ -64,13 +69,19 @@ assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
-assert.deepEqual(textures.wallPattern, { bricksPerTile: 2, courses: 4 });
-const cameraVerticalProjection = 900 / Math.hypot(900, 520);
-const brickWorldWidth = 40 / textures.wallPattern.bricksPerTile;
-const brickWorldHeight = brickWorldWidth / 2 / cameraVerticalProjection;
-assert.ok(Math.abs(brickWorldWidth / (brickWorldHeight * cameraVerticalProjection) - 2) < 1e-12);
-assert.ok(Math.abs(brickWorldHeight * textures.wallPattern.courses -
-    (20 / (2 * cameraVerticalProjection) * 4)) < 1e-10);
+assert.equal(textures.wallPattern.bricksPerTile, 3);
+assert.equal(textures.wallPattern.courses, 7);
+const cameraVerticalProjection = WORLD_SCALE.CAMERA_HEIGHT /
+    Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
+const brickWorldWidth = WORLD_SCALE.TILE_SIZE / textures.wallPattern.bricksPerTile;
+const brickWorldHeight = brickWorldWidth / textures.wallPattern.targetScreenRatio / cameraVerticalProjection;
+const wallScreenHeight = brickWorldHeight * textures.wallPattern.courses *
+    cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM;
+assert.ok(Math.abs(brickWorldWidth * WORLD_SCALE.CAMERA_ZOOM /
+    (brickWorldHeight * cameraVerticalProjection * WORLD_SCALE.CAMERA_ZOOM) - 2) < 1e-12);
+assert.ok(wallScreenHeight > WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM,
+    'procedural wall must stand taller than a standard character');
+assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
 
@@ -78,11 +89,12 @@ assert.match(html, /<link rel="preload" href="music\/0\.mp3" as="audio" type="au
 assert.match(html, /id="intro-screen" class="intro-screen"/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /dungeon-walls\.js\?v=straight-wall-runs-01/);
-assert.match(html, /dungeon-collision\.js\?v=grid-aabb-01/);
-assert.match(html, /dungeon-textures\.js\?v=pixel-art-2x-world-01/);
+assert.match(html, /world-scale\.js\?v=character-world-scale-01/);
+assert.match(html, /dungeon-walls\.js\?v=character-world-scale-01/);
+assert.match(html, /dungeon-collision\.js\?v=character-world-scale-01/);
+assert.match(html, /dungeon-textures\.js\?v=character-world-scale-01/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=pixel-art-2x-world-01/);
+assert.match(html, /main\.js\?v=character-world-scale-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);

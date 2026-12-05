@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
+const WORLD_SCALE = require('../world-scale.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 
-const TILE_SIZE = 40;
-const PLAYER_SIZE = 64;
-const COLLISION_INSET = 4;
+const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+const PLAYER_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
+const COLLISION_INSET = PLAYER_SIZE * 0.0625;
 
 function playerCanOccupyTileCenter(grid, tileX, tileY) {
     const centerX = (tileX + 0.5) * TILE_SIZE;
