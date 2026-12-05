@@ -37,7 +37,8 @@
 - node --check main.js и node --check dungeon-generator.js — синтаксис игровых файлов.
 - node tests/runtime-smoke.test.js — проверка Three.js WebGL renderer, 3D-камеры, InstancedMesh, портала и отсутствия Canvas 2D gameplay renderer.
 - `node --check menu-renderer.js` — синтаксис модуля Three.js (без запуска WebGL-браузера).
-- node tests/wall-navigation.test.js — 40 seeded dungeons на четырёх размерах; BFS по позициям персонажа с шагом 4 px, полным AABB 48×48 для пола и нижними 6 px для контакта с верхней стеной; все комнаты должны оставаться достижимыми.
+- node tests/wall-navigation.test.js — 40 seeded dungeons на четырёх размерах; BFS по позициям персонажа с шагом 4 px, полным AABB 48×48 для пола и нижними 6 px для контакта с верхней стеной; все комнаты должны оставаться достижимыми. В том же тесте есть точные регрессии частичного захода на верхнюю грань и нижней границы.
+- node tests/dungeon-decoration.test.js — факелы только на открытых верхних рёбрах комнат, симметрия на длинной стене и отсутствие факела в проёме.
 - После публикации нужен ручной визуальный осмотр страницы; mock WebGL не заменяет реальный браузер.
 
 ## Следующий этап
@@ -47,11 +48,13 @@
 
 ## Deployment
 - GitHub Pages публикует main / (root).
-- Рабочая ветка: feature/rectangular-brick-dungeons; после проверки изменения будут слиты в main.
+- Изменения вносятся в отдельные рабочие ветки и проходят PR перед слиянием в main.
 
 
-## Lighting pass
-- Base scene lighting now combines a stronger neutral/warm hemisphere fill, a soft directional key and a secondary cool fill.
-- Stone wall albedo and mortar detail values are raised from near-black so normal lighting can read their grey texture.
-- Up to 10 spatially distributed rooms receive wall-mounted warm point lights and flickering flames; a subtle moving lantern light follows the player.
-- The main menu's blood-text shader now has a separate offset black glyph silhouette using the exact same text alpha mask for stronger contrast.
+## Lighting, wall depth and torch placement correction
+- Stone has a non-black emissive floor/wall baseline plus a camera-side directional fill; the black distance fog begins beyond normal play view.
+- Upper/north wall faces and their brick details do not write depth, preserving the former 2D back-layer rule so the knight can visibly overlap the upper wall. South and side walls still depth-occlude the knight.
+- Torches are derived only from exposed north-edge segments on room rectangles. Each room gets a centered sconce or a symmetric pair when the wall is split by a doorway/long enough; no room-center or corridor placement is used.
+- Every valid anchor gets a visible emissive flame. Up to ten real point lights are distributed evenly among rooms; the player-follow lantern is stronger.
+- Collision remains the original 48x48 floor footprint plus the separate 6px upper-wall foot contact; regression fixtures now explicitly verify partial visual overlap.
+- The main menu's blood-text shader retains its offset black glyph silhouette for contrast.

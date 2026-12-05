@@ -97,22 +97,26 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
-scene.fog = new THREE.Fog(0x08090c, 1100, 2600);
+scene.fog = new THREE.Fog(0x08090c, 2400, 5200);
 const camera = new THREE.OrthographicCamera(-window.innerWidth/4, window.innerWidth/4,
     window.innerHeight/4, -window.innerHeight/4, 0.1, 5000);
 const CAMERA_HEIGHT = 900;
 const CAMERA_DEPTH = 520;
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 
-// Dungeon base lighting: readable neutral stone with a restrained warm bias.
-scene.add(new THREE.HemisphereLight(0xc2c9d4, 0x30251f, 1.75));
-const keyLight = new THREE.DirectionalLight(0xe0d8ca, 2.0);
+// Readable stone lighting: broad neutral fill plus a camera-side light for
+// the vertical north/south masonry faces (the old key light mostly hit the floor).
+scene.add(new THREE.HemisphereLight(0xd7dce5, 0x51473f, 1.9));
+const keyLight = new THREE.DirectionalLight(0xe8e0d5, 2.4);
 keyLight.position.set(-320, 720, 260);
 scene.add(keyLight);
-const fillLight = new THREE.DirectionalLight(0x88778a, 0.72);
+const wallFaceLight = new THREE.DirectionalLight(0xd8deea, 2.6);
+wallFaceLight.position.set(0, 260, 900);
+scene.add(wallFaceLight);
+const fillLight = new THREE.DirectionalLight(0x958da5, 0.9);
 fillLight.position.set(420, 420, -500);
 scene.add(fillLight);
-scene.add(new THREE.AmbientLight(0xb8b0a5, 0.38));
+scene.add(new THREE.AmbientLight(0xc7c0b6, 0.68));
 
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
 gameState.player.animations.walk.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
@@ -181,76 +185,92 @@ function buildDungeonScene() {
     const floorGeometry=new THREE.PlaneGeometry(TILE_SIZE,TILE_SIZE);
     floorGeometry.rotateX(-Math.PI/2);
     createInstances(floorGeometry,new THREE.MeshStandardMaterial({
-        color:0xffffff,roughness:1,metalness:0,vertexColors:true
+        color:0xffffff,roughness:1,metalness:0,vertexColors:true,
+        emissive:0x171a1f,emissiveIntensity:0.8
     }),floorEntries,'3D stone floor');
-    const wallMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.02,vertexColors:true});
-    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),wallMaterial,northEntries,'North raised masonry');
-    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),wallMaterial,southEntries,'South raised masonry');
-    createInstances(new THREE.BoxGeometry(WALL_DEPTH,WALL_HEIGHT,TILE_SIZE),wallMaterial,sideEntries,'Side masonry');
-    const detailMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
+
+    // Upper/north faces are intentionally non-occluding: the legacy 2D renderer
+    // drew these walls behind the knight. South and side masonry still occlude.
+    const northWallMaterial=new THREE.MeshStandardMaterial({
+        color:0xffffff,roughness:0.94,metalness:0.02,vertexColors:true,
+        emissive:0x3b3f46,emissiveIntensity:1.35,depthWrite:false
+    });
+    const frontWallMaterial=new THREE.MeshStandardMaterial({
+        color:0xffffff,roughness:0.94,metalness:0.02,vertexColors:true,
+        emissive:0x3b3f46,emissiveIntensity:1.35
+    });
+    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),northWallMaterial,northEntries,'North raised masonry — behind knight');
+    createInstances(new THREE.BoxGeometry(TILE_SIZE,WALL_HEIGHT,WALL_FACE_VISIBLE_HEIGHT),frontWallMaterial,southEntries,'South raised masonry');
+    createInstances(new THREE.BoxGeometry(WALL_DEPTH,WALL_HEIGHT,TILE_SIZE),frontWallMaterial,sideEntries,'Side masonry');
+    const detailMaterial=new THREE.MeshStandardMaterial({
+        color:0xffffff,roughness:1,vertexColors:true,
+        emissive:0x25282e,emissiveIntensity:0.95,depthWrite:false
+    });
     createInstances(new THREE.BoxGeometry(TILE_SIZE,1.2,1.2),detailMaterial,courses,'Brick courses');
     createInstances(new THREE.BoxGeometry(1.2,12,1.2),detailMaterial,joints,'Brick joints');
 }
 buildDungeonScene();
 
-// Warm wall torches: use a small, distributed set of real point lights,
-// Keep the light count bounded on mobile GPUs.
+// Every sconce is anchored to an exposed north edge of a real room wall.
+// The geometry helper returns centered, deterministic positions—never room centers
+// or corridor coordinates. Point lights are evenly sampled and capped at ten.
+const TORCH_LIGHT_INTENSITY = 62;
+const TORCH_LIGHT_RANGE = 520;
 const torchFixtures = [];
 const torchLightMaterial = new THREE.MeshStandardMaterial({
     color: 0x8d4420,
+    emissive: 0x261006,
+    emissiveIntensity: 0.8,
     roughness: 0.82,
-    metalness: 0.12
+    metalness: 0.12,
+    depthWrite: false
 });
 const torchFlameMaterial = new THREE.MeshStandardMaterial({
     color: 0xffa044,
-    emissive: 0xff4a12,
-    emissiveIntensity: 3.0,
+    emissive: 0xff5a18,
+    emissiveIntensity: 3.2,
     roughness: 0.35,
-    metalness: 0
+    metalness: 0,
+    depthWrite: false
 });
 
-function selectTorchRooms(limit = 10) {
-    const rooms = gameState.rooms || [];
-    if (!rooms.length) return [];
-    const selected = [gameState.startRoom || rooms[0]];
-    while (selected.length < Math.min(limit, rooms.length)) {
-        let bestRoom = null;
-        let bestDistance = -1;
-        for (const room of rooms) {
-            if (selected.includes(room)) continue;
-            const nearest = Math.min(...selected.map(other =>
-                (room.cx - other.cx) ** 2 + (room.cy - other.cy) ** 2
-            ));
-            if (nearest > bestDistance) {
-                bestDistance = nearest;
-                bestRoom = room;
-            }
-        }
-        if (!bestRoom) break;
-        selected.push(bestRoom);
-    }
-    return selected;
+const torchAnchors = globalThis.DungeonDecoration.getNorthWallTorchAnchors(
+    gameState.grid, gameState.rooms, TILE_SIZE, WALL_FACE_VISIBLE_HEIGHT
+);
+const primaryTorchAnchors = torchAnchors.filter(anchor => anchor.primary);
+const torchLightCount = Math.min(10, primaryTorchAnchors.length);
+const litTorchKeys = new Set();
+for (let index = 0; index < torchLightCount; index++) {
+    const sourceIndex = torchLightCount === 1
+        ? Math.floor((primaryTorchAnchors.length - 1) / 2)
+        : Math.round(index * (primaryTorchAnchors.length - 1) / (torchLightCount - 1));
+    litTorchKeys.add(primaryTorchAnchors[sourceIndex].key);
 }
 
-for (const room of selectTorchRooms()) {
-    const x = (room.cx + 0.5) * TILE_SIZE;
-    const wallFrontZ = room.y * TILE_SIZE + WALL_FACE_VISIBLE_HEIGHT;
-    const mount = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 14), torchLightMaterial);
-    mount.position.set(x, 40, wallFrontZ + 4);
+for (const anchor of torchAnchors) {
+    const { x, wallZ, key, roomId, tileX } = anchor;
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 12), torchLightMaterial);
+    mount.position.set(x, 39, wallZ + 2);
+    mount.renderOrder = 2;
     scene.add(mount);
 
     const flame = new THREE.Mesh(new THREE.SphereGeometry(4.5, 8, 8), torchFlameMaterial);
-    flame.position.set(x, 53, wallFrontZ + 12);
+    flame.position.set(x, 50, wallZ + 8);
+    flame.renderOrder = 3;
     scene.add(flame);
 
-    const glow = new THREE.PointLight(0xffa35c, 8.5, 430, 1.8);
-    glow.position.set(x, 62, wallFrontZ + 26);
-    scene.add(glow);
-    torchFixtures.push({ flame, glow, phase: Math.random() * Math.PI * 2 });
+    let glow = null;
+    if (litTorchKeys.has(key)) {
+        glow = new THREE.PointLight(0xffa35c, TORCH_LIGHT_INTENSITY, TORCH_LIGHT_RANGE, 2);
+        glow.position.set(x, 54, wallZ + 22);
+        scene.add(glow);
+    }
+    const phase = ((roomId * 131 + tileX * 47) % 628) / 100;
+    torchFixtures.push({ flame, glow, phase });
 }
 
-// A subtle travelling pool of light keeps nearby corridors readable around the knight.
-const playerLantern = new THREE.PointLight(0xffc58a, 2.4, 235, 2);
+// A stronger travelling pool of light keeps the nearby stone readable around the knight.
+const playerLantern = new THREE.PointLight(0xffc58a, 18, 310, 2);
 scene.add(playerLantern);
 
 const playerTexture=new THREE.TextureLoader().load('assets/knight.png',texture=>{
@@ -267,6 +287,8 @@ const playerSprite=new THREE.Mesh(new THREE.PlaneGeometry(48,52),new THREE.MeshB
     map:playerTexture,transparent:true,alphaTest:0.06,side:THREE.DoubleSide,depthWrite:false
 }));
 playerSprite.name='3D knight billboard';
+// Render after the back/north wall layer; front walls still depth-test and occlude it.
+playerSprite.renderOrder = 10;
 scene.add(playerSprite);
 
 function updatePlayerSprite() {
@@ -409,8 +431,8 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Use the complete player footprint; no inset allows the sprite to clip
-    // into a wall cap or visually climb onto the wall boundary.
+    // Keep the original 48x48 floor boundary and upper-wall 6px foot contact.
+    // The visual north-wall layer is handled separately by the render depth rules.
     const checkCollision = (x, y) => isBlockedPosition(x, y, p.width, p.height);
 
     // Movement & Collision (separate X/Y resolution preserves wall sliding).
@@ -464,7 +486,7 @@ function update(timestamp) {
     for (const torch of torchFixtures) {
         const flicker = 0.88 + 0.12 * Math.sin(timestamp * 0.012 + torch.phase)
             + 0.05 * Math.sin(timestamp * 0.027 + torch.phase * 1.7);
-        torch.glow.intensity = 8.5 * flicker;
+        if (torch.glow) torch.glow.intensity = TORCH_LIGHT_INTENSITY * flicker;
         torch.flame.scale.y = 0.9 + flicker * 0.16;
     }
 
