@@ -62,6 +62,8 @@ function enterMainMenuFromGesture(event) {
 
     introScreen.classList.add('hidden');
     menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
     startMenuMusicFromGesture();
 }
 
