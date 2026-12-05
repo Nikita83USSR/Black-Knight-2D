@@ -1,17 +1,15 @@
 const assert = require('node:assert/strict');
-const {
-    isBlockedPosition,
-    moveWithWallSlide
-} = require('../dungeon-collision.js');
+const { isBlockedPosition, moveWithWallSlide } = require('../dungeon-collision.js');
 
 const settings = {
     tileSize: 40,
     upperWallFaceDepth: 64,
     upperWallFootContact: 6,
+    lowerWallFootContact: 6,
     epsilon: 0.001
 };
 
-const upperWallFixture = [
+const fixture = [
     [0, 0, 0, 0, 0, 0],
     [0, 1, 1, 1, 1, 0],
     [0, 1, 1, 1, 1, 0],
@@ -22,15 +20,15 @@ const upperWallFixture = [
     [0, 0, 0, 0, 0, 0]
 ];
 
-// The current agreed rule: only the bottom 6px of the player touches
-// the upper face; the body may overlap it until the feet reach its far edge.
-assert.equal(isBlockedPosition(60, 80, 48, 48, upperWallFixture, settings), false);
-assert.equal(isBlockedPosition(60, 62, 48, 48, upperWallFixture, settings), false);
-assert.equal(isBlockedPosition(60, 61.9, 48, 48, upperWallFixture, settings), true);
+// Upper wall: body may overlap the inner face; only the bottom 6px stop it.
+assert.equal(isBlockedPosition(60, 80, 48, 48, fixture, settings), false);
+assert.equal(isBlockedPosition(60, 62, 48, 48, fixture, settings), false);
+assert.equal(isBlockedPosition(60, 61.9, 48, 48, fixture, settings), true);
 
-// The lower wall has no extra collision: only the full floor AABB stops exit.
-assert.equal(isBlockedPosition(60, 232, 48, 48, upperWallFixture, settings), false);
-assert.equal(isBlockedPosition(60, 233, 48, 48, upperWallFixture, settings), true);
+// Lower wall: feet stop 6px before the outward wall volume.
+assert.equal(isBlockedPosition(60, 226, 48, 48, fixture, settings), false);
+assert.equal(isBlockedPosition(60, 227, 48, 48, fixture, settings), true);
+assert.equal(isBlockedPosition(60, 233, 48, 48, fixture, settings), true);
 
 // A vertical wall blocks X but leaves the parallel Y movement available.
 const verticalWallGrid = Array.from({ length: 8 }, (_, y) =>
@@ -62,4 +60,4 @@ assert.deepEqual(
     { x: 90, y: 112, movedX: true, movedY: false }
 );
 
-console.log('PASS: upper 6px feet contact, unchanged lower-wall boundary and X/Y wall sliding.');
+console.log('PASS: upper/lower wall contact strips and X/Y wall sliding.');
