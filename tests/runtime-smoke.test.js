@@ -23,16 +23,25 @@ assert.match(main, /playerSprite\.renderOrder = 10/);
 assert.match(main, /new THREE\.Fog\(0x08090c, 2400, 5200\)/);
 assert.doesNotMatch(main, /selectTorchRooms/);
 assert.match(main, /playerLantern\.position\.set/);
-const decoration = require('../dungeon-decoration.js');
-assert.equal(typeof decoration.getNorthWallTorchAnchors, 'function');
-assert.match(main, /function isBlockedPosition/);
+assert.match(main, /DungeonCollision\.moveWithWallSlide/);
+assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
+assert.match(main, /musicPlayer\.start\(\)/);
 assert.match(main, /function buildDungeonScene/);
 assert.doesNotMatch(main, /canvas\.getContext\(['"]2d['"]\)/);
 assert.doesNotMatch(main, /ctx\.fillRect|ctx\.drawImage|ctx\.clearRect/);
 
+const decoration = require('../dungeon-decoration.js');
+assert.equal(typeof decoration.getNorthWallTorchAnchors, 'function');
+const collision = require('../dungeon-collision.js');
+assert.equal(typeof collision.isBlockedPosition, 'function');
+assert.equal(typeof collision.moveWithWallSlide, 'function');
+const music = require('../music-player.js');
+assert.equal(typeof music.createMusicPlayer, 'function');
+
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /<script src="dungeon-decoration\.js\?v=wall-torches-01"><\/script>/);
-assert.match(html, /<script type="module" src="main\.js\?v=three-engine-03"><\/script>/);
+assert.match(html, /dungeon-collision\.js\?v=wall-slide-01/);
+assert.match(html, /music-player\.js\?v=lazy-music-01/);
+assert.match(html, /main\.js\?v=three-engine-04/);
 assert.match(html, /menu-renderer\.js\?v=three-menu-webgl-02/);
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
@@ -43,4 +52,4 @@ assert.match(css, /0 4px 8px rgba\(0, 0, 0, 0\.95\)/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 
-console.log('PASS: Three.js WebGL dungeon renderer, 3D floor/walls/portal/character, no 2D gameplay renderer.');
+console.log('PASS: Three.js runtime, shared wall collision, lazy music hooks and no 2D gameplay renderer.');
