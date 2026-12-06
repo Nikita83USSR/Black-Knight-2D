@@ -488,6 +488,7 @@ function buildDungeonScene() {
                     startX: centerX - joinedWallLength / 2,
                     endX: centerX + joinedWallLength / 2,
                     wallStart: run.boundary,
+                    wallFaceEnd,
                     footContactLine
                 });
             }
@@ -1059,6 +1060,12 @@ const bloodPuddleUvs = new Float32Array(
 const bloodPuddleOpacity = new Float32Array(
     MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
 );
+const bloodPuddleReflectionMask = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
+const bloodPuddleGlossMask = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
 const bloodPuddleIndices = new Uint16Array(
     MAX_BLOOD_STAINS * BLOOD_PUDDLE_INDICES_PER_CIRCLE
 );
@@ -1071,7 +1078,6 @@ for (let slot = 0; slot < MAX_BLOOD_STAINS; slot++) {
         const center = vertexBase;
         const current = vertexBase + 1 + segment;
         const next = vertexBase + 1 + (segment + 1) % BLOOD_PUDDLE_CIRCLE_SEGMENTS;
-        // The reversed fan order gives the horizontal surface an upward normal.
         bloodPuddleIndices[offset] = center;
         bloodPuddleIndices[offset + 1] = next;
         bloodPuddleIndices[offset + 2] = current;
@@ -1086,9 +1092,17 @@ const bloodPuddleUvAttribute = new THREE.BufferAttribute(bloodPuddleUvs, 2);
 const bloodPuddleOpacityAttribute = new THREE.BufferAttribute(
     bloodPuddleOpacity, 1
 ).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleReflectionAttribute = new THREE.BufferAttribute(
+    bloodPuddleReflectionMask, 1
+).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleGlossAttribute = new THREE.BufferAttribute(
+    bloodPuddleGlossMask, 1
+).setUsage(THREE.DynamicDrawUsage);
 bloodPuddleGeometry.setAttribute('position', bloodPuddlePositionAttribute);
 bloodPuddleGeometry.setAttribute('uv', bloodPuddleUvAttribute);
 bloodPuddleGeometry.setAttribute('bloodPuddleOpacity', bloodPuddleOpacityAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleReflection', bloodPuddleReflectionAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleGloss', bloodPuddleGlossAttribute);
 bloodPuddleGeometry.setIndex(new THREE.BufferAttribute(bloodPuddleIndices, 1));
 bloodPuddleGeometry.setDrawRange(0, 0);
 
@@ -1112,7 +1126,9 @@ const bloodPuddleMaterial = new THREE.MeshBasicMaterial({
     side: THREE.DoubleSide,
     toneMapped: false
 });
-bloodReflectionSystem.applyTo(bloodPuddleMaterial);
+bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
+    maskAttribute: 'bloodPuddleReflection'
+});
 const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
 bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
     bloodPuddleReflectionCompile.call(this, shader, activeRenderer);
@@ -1121,7 +1137,9 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
         [
             '#include <common>',
             'attribute float bloodPuddleOpacity;',
+            'attribute float bloodPuddleGloss;',
             'varying float vBloodPuddleOpacity;',
+            'varying float vBloodPuddleGloss;',
             'varying vec2 vBloodPuddleUv;'
         ].join('\n')
     );
@@ -1130,6 +1148,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
         [
             '#include <uv_vertex>',
             'vBloodPuddleOpacity = bloodPuddleOpacity;',
+            'vBloodPuddleGloss = bloodPuddleGloss;',
             'vBloodPuddleUv = uv;'
         ].join('\n')
     );
@@ -1138,19 +1157,20 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
         [
             '#include <common>',
             'varying float vBloodPuddleOpacity;',
+            'varying float vBloodPuddleGloss;',
             'varying vec2 vBloodPuddleUv;'
         ].join('\n')
     );
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         [
-            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.34, 0.32)) * vec2(1.35, 2.2);',
-            'float bloodGloss = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 22.0);',
-            'float bloodGlossLine = exp(-pow((vBloodPuddleUv.y - (0.16 + vBloodPuddleUv.x * 0.34)) * 28.0, 2.0))',
-            '    * smoothstep(0.12, 0.28, vBloodPuddleUv.x)',
-            '    * (1.0 - smoothstep(0.72, 0.9, vBloodPuddleUv.x));',
-            'float bloodGlossStrength = clamp(bloodGloss * 0.2 + bloodGlossLine * 0.1, 0.0, 0.28);',
-            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.42, 0.47), bloodGlossStrength);',
+            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.31, 0.29)) * vec2(1.35, 2.0);',
+            'float bloodGlossSpot = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 19.0);',
+            'float bloodGlossLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 25.0, 2.0))',
+            '    * smoothstep(0.08, 0.24, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.68, 0.88, vBloodPuddleUv.x));',
+            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.38 + bloodGlossLine * 0.34) * vBloodPuddleGloss, 0.0, 0.62);',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.58, 0.61), bloodGlossStrength);',
             'diffuseColor.a *= vBloodPuddleOpacity;',
             '#include <opaque_fragment>'
         ].join('\n')
@@ -1158,53 +1178,92 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
 };
 const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
 bloodPuddleMaterial.customProgramCacheKey = function () {
-    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-circle-gloss-v1';
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v2';
 };
 bloodPuddleMaterial.needsUpdate = true;
 
 const bloodPuddleMesh = new THREE.Mesh(bloodPuddleGeometry, bloodPuddleMaterial);
-bloodPuddleMesh.name = 'Blood puddle circle batch';
+bloodPuddleMesh.name = 'Blood puddle oval and wall-drip batch';
 bloodPuddleMesh.position.set(0, 0, 0);
 bloodPuddleMesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
 bloodPuddleMesh.frustumCulled = false;
 bloodPuddleMesh.visible = bloodStainsVisible;
 scene.add(bloodPuddleMesh);
 
+function findUpperWallBloodSurface(x, z) {
+    return upperWallSegments.find(segment =>
+        x >= segment.startX && x <= segment.endX &&
+        z >= segment.wallStart - WALL_DIVIDER_DEPTH / 2 &&
+        z <= segment.footContactLine
+    ) || null;
+}
+
 function writeBloodPuddleCircle(stain) {
     const vertexBase = stain.slot * BLOOD_PUDDLE_VERTICES_PER_CIRCLE;
     const positionOffset = vertexBase * 3;
     const uvOffset = vertexBase * 2;
     const scale = stain.currentScale ?? 0.04;
-    const radius = stain.radius * scale;
-    const rotation = stain.glossAngle;
+    const rotation = stain.angle ?? 0;
+    const cosRotation = Math.cos(rotation);
+    const sinRotation = Math.sin(rotation);
+    const opacity = stain.currentOpacity ?? stain.baseOpacity;
+    const isWall = stain.kind === 'wall';
+    const isFootprint = stain.kind === 'footprint';
+
+    let centerZ = stain.z;
+    let radiusX;
+    let radiusZ;
+    let flowProgress = 0;
+    if (isWall) {
+        flowProgress = Math.min(1, stain.ageMs / stain.flowMs);
+        const drift = stain.flowDistance * flowProgress;
+        centerZ += drift * 0.5;
+        radiusX = stain.radius * 0.62 * scale;
+        radiusZ = stain.radius * (0.62 + 1.9 * flowProgress) * scale;
+    } else {
+        radiusX = stain.radius * stain.widthRatio * scale;
+        radiusZ = stain.radius * stain.depthRatio * scale;
+    }
 
     bloodPuddlePositions[positionOffset] = stain.x;
     bloodPuddlePositions[positionOffset + 1] = BLOOD_PUDDLE_HEIGHT;
-    bloodPuddlePositions[positionOffset + 2] = stain.z;
+    bloodPuddlePositions[positionOffset + 2] = centerZ;
     bloodPuddleUvs[uvOffset] = 0.5;
     bloodPuddleUvs[uvOffset + 1] = 0.5;
-    bloodPuddleOpacity[vertexBase] = stain.currentOpacity ?? stain.baseOpacity;
+    bloodPuddleOpacity[vertexBase] = opacity;
+    bloodPuddleReflectionMask[vertexBase] = stain.reflectionMask;
+    bloodPuddleGlossMask[vertexBase] = stain.glossMask;
 
-    const cosRotation = Math.cos(rotation);
-    const sinRotation = Math.sin(rotation);
     for (let segment = 0; segment < BLOOD_PUDDLE_CIRCLE_SEGMENTS; segment++) {
         const angle = segment / BLOOD_PUDDLE_CIRCLE_SEGMENTS * Math.PI * 2;
         const cosAngle = Math.cos(angle);
         const sinAngle = Math.sin(angle);
+        const edgeNoise = 1 +
+            Math.sin(angle * 3 + stain.edgeSeed) * (isWall ? 0.09 : 0.065) +
+            Math.sin(angle * 5 - stain.edgeSeed * 1.7) * 0.035;
+        const wallTaper = isWall && sinAngle > 0
+            ? 1 - sinAngle * 0.32
+            : 1;
+        const localX = cosAngle * radiusX * edgeNoise * wallTaper;
+        const localZ = sinAngle * radiusZ * edgeNoise;
         const vertex = vertexBase + 1 + segment;
         const p = vertex * 3;
         const uv = vertex * 2;
+        const worldX = localX * cosRotation - localZ * sinRotation;
+        const worldZ = localX * sinRotation + localZ * cosRotation;
 
-        bloodPuddlePositions[p] = stain.x + cosAngle * radius;
+        bloodPuddlePositions[p] = stain.x + worldX;
         bloodPuddlePositions[p + 1] = BLOOD_PUDDLE_HEIGHT;
-        bloodPuddlePositions[p + 2] = stain.z + sinAngle * radius;
-
-        const rotatedU = cosAngle * cosRotation - sinAngle * sinRotation;
-        const rotatedV = cosAngle * sinRotation + sinAngle * cosRotation;
-        bloodPuddleUvs[uv] = 0.5 + rotatedU * 0.5;
-        bloodPuddleUvs[uv + 1] = 0.5 + rotatedV * 0.5;
-        bloodPuddleOpacity[vertex] = stain.currentOpacity ?? stain.baseOpacity;
+        bloodPuddlePositions[p + 2] = centerZ + worldZ;
+        bloodPuddleUvs[uv] = 0.5 + cosAngle * 0.5;
+        bloodPuddleUvs[uv + 1] = 0.5 + sinAngle * 0.5;
+        bloodPuddleOpacity[vertex] = opacity;
+        bloodPuddleReflectionMask[vertex] = stain.reflectionMask;
+        bloodPuddleGlossMask[vertex] = stain.glossMask;
     }
+    stain.currentCenterZ = centerZ;
+    stain.currentRadiusX = radiusX;
+    stain.currentRadiusZ = radiusZ;
 }
 
 function syncBloodPuddleBuffers(uvChanged = false) {
@@ -1214,6 +1273,8 @@ function syncBloodPuddleBuffers(uvChanged = false) {
     bloodPuddlePositionAttribute.needsUpdate = true;
     if (uvChanged) bloodPuddleUvAttribute.needsUpdate = true;
     bloodPuddleOpacityAttribute.needsUpdate = true;
+    bloodPuddleReflectionAttribute.needsUpdate = true;
+    bloodPuddleGlossAttribute.needsUpdate = true;
 }
 
 function removeBloodStainAt(index) {
@@ -1233,6 +1294,8 @@ function removeBloodStainAt(index) {
     bloodPuddlePositionAttribute.needsUpdate = true;
     bloodPuddleUvAttribute.needsUpdate = true;
     bloodPuddleOpacityAttribute.needsUpdate = true;
+    bloodPuddleReflectionAttribute.needsUpdate = true;
+    bloodPuddleGlossAttribute.needsUpdate = true;
 }
 
 function createBloodPuddles(circles, options = {}) {
@@ -1248,20 +1311,42 @@ function createBloodPuddles(circles, options = {}) {
         if (![x, z, radius].every(Number.isFinite) || radius <= 0) continue;
 
         while (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
-        const opacity = Math.max(0.95, options.opacity ?? 0.96);
+        const surface = findUpperWallBloodSurface(x, z);
+        const kind = circle.kind || options.kind || (surface ? 'wall' : 'floor');
+        const isFloorPuddle = kind === 'floor';
+        const isFootprint = kind === 'footprint';
+        const opacity = isFootprint
+            ? Math.max(0.06, Math.min(0.92, options.opacity ?? 0.78))
+            : Math.max(0.95, options.opacity ?? 0.96);
         const stain = {
             slot: bloodStains.length,
+            kind,
             x,
             z,
             radius,
+            angle: Number.isFinite(circle.angle)
+                ? circle.angle
+                : (kind === 'wall' ? 0 : Math.random() * Math.PI * 2),
+            widthRatio: Number.isFinite(circle.widthRatio)
+                ? circle.widthRatio
+                : (isFootprint ? 0.42 : 1.22),
+            depthRatio: Number.isFinite(circle.depthRatio)
+                ? circle.depthRatio
+                : (isFootprint ? 0.96 : 0.86),
             ageMs: 0,
-            growMs: options.growMs ?? 135,
-            lifeMs: options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS,
-            fadeStartMs: options.fadeStartMs ?? 58000,
+            growMs: options.growMs ?? (kind === 'wall' ? 580 : 135),
+            lifeMs: options.lifeMs ?? (isFootprint ? 2600 : BLOOD_STAIN_LIFETIME_MS),
+            fadeStartMs: options.fadeStartMs ?? (isFootprint ? 850 : 58000),
             baseOpacity: opacity,
             currentOpacity: opacity,
             currentScale: 0.04,
-            glossAngle: Math.random() * Math.PI * 2
+            edgeSeed: Math.random() * Math.PI * 2,
+            reflectionMask: isFloorPuddle ? 1 : 0,
+            glossMask: isFloorPuddle ? 1 : 0,
+            flowMs: options.flowMs ?? 1900,
+            flowDistance: surface
+                ? Math.min(TILE_SIZE * 0.66, Math.max(0, surface.wallFaceEnd - z - radius * 1.1))
+                : 0
         };
         bloodStains.push(stain);
         writeBloodPuddleCircle(stain);
@@ -1304,16 +1389,25 @@ function createDeathBloodMark(monster, perfProfile = null) {
     const centerX = monster.x + monster.width / 2;
     const centerZ = monster.y + monster.height * 0.68;
     const mainRadius = 17 + Math.random() * 7;
-    const circles = [{ x: centerX, z: centerZ, radius: mainRadius }];
+    const circles = [{
+        x: centerX,
+        z: centerZ,
+        radius: mainRadius,
+        widthRatio: 1.24,
+        depthRatio: 0.88
+    }];
 
-    // Keep the central pool and four side splashes as five simple circles.
+    // A wide center pool and four irregular side splashes retain the large death stain.
     for (let index = 0; index < 4; index++) {
         const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
         const distance = mainRadius * (0.55 + Math.random() * 0.48);
         circles.push({
             x: centerX + Math.cos(angle) * distance,
             z: centerZ + Math.sin(angle) * distance,
-            radius: 4.5 + Math.random() * 5.5
+            radius: 4.5 + Math.random() * 5.5,
+            widthRatio: 1.28,
+            depthRatio: 0.84,
+            angle
         });
     }
 
@@ -1331,6 +1425,92 @@ function createDeathBloodMark(monster, perfProfile = null) {
     });
     if (perfProfile) {
         perfProfile.deathMarkTotalMs = performance.now() - deathMarkStart;
+    }
+}
+
+const BLOOD_FOOTSTEP_INTERVAL_MS = 190;
+const BLOOD_FOOTSTEP_TRAIL_STEPS = 6;
+const bloodFootstepState = {
+    elapsedMs: 0,
+    nextSide: -1,
+    wasOnPuddle: false,
+    stepsRemaining: 0,
+    opacity: 0.82
+};
+
+function isPointInsideFloorBloodPuddle(x, z) {
+    for (const stain of bloodStains) {
+        if (stain.kind !== 'floor' || stain.currentOpacity <= 0.05) continue;
+        const dx = x - stain.x;
+        const dz = z - stain.z;
+        const cos = Math.cos(stain.angle);
+        const sin = Math.sin(stain.angle);
+        const localX = dx * cos + dz * sin;
+        const localZ = -dx * sin + dz * cos;
+        const scale = Math.max(0.12, stain.currentScale);
+        const radiusX = Math.max(1, stain.radius * stain.widthRatio * scale);
+        const radiusZ = Math.max(1, stain.radius * stain.depthRatio * scale);
+        if ((localX / radiusX) ** 2 + (localZ / radiusZ) ** 2 <= 1.18) return true;
+    }
+    return false;
+}
+
+function updateBloodFootsteps(player, dt) {
+    const moving = !player.isDead && !player.isShielding &&
+        (player.vx !== 0 || player.vy !== 0);
+    if (!moving) {
+        bloodFootstepState.elapsedMs = 0;
+        bloodFootstepState.wasOnPuddle = false;
+        bloodFootstepState.stepsRemaining = 0;
+        bloodFootstepState.opacity = 0.82;
+        return;
+    }
+
+    const anchorX = player.x + player.width / 2;
+    const anchorZ = player.y + player.height;
+    const onPuddle = isPointInsideFloorBloodPuddle(anchorX, anchorZ);
+    if (onPuddle && !bloodFootstepState.wasOnPuddle) {
+        bloodFootstepState.stepsRemaining = BLOOD_FOOTSTEP_TRAIL_STEPS;
+        bloodFootstepState.opacity = 0.82;
+    }
+    bloodFootstepState.wasOnPuddle = onPuddle;
+
+    bloodFootstepState.elapsedMs += dt;
+    let steps = 0;
+    while (bloodFootstepState.elapsedMs >= BLOOD_FOOTSTEP_INTERVAL_MS &&
+        steps < 3) {
+        bloodFootstepState.elapsedMs -= BLOOD_FOOTSTEP_INTERVAL_MS;
+        steps++;
+        if (bloodFootstepState.stepsRemaining <= 0) continue;
+
+        const side = bloodFootstepState.nextSide;
+        bloodFootstepState.nextSide *= -1;
+        const sideX = -player.vy * side;
+        const sideZ = player.vx * side;
+        const sideOffset = PLAYER_WORLD_SIZE * 0.12;
+        const lead = PLAYER_WORLD_SIZE * 0.045;
+        const stepX = anchorX - player.vx * lead + sideX * sideOffset;
+        const stepZ = anchorZ - player.vy * lead + sideZ * sideOffset;
+        const angle = Math.atan2(-player.vx, player.vy);
+
+        createBloodPuddles([{
+            x: stepX,
+            z: stepZ,
+            radius: PLAYER_WORLD_SIZE * 0.115,
+            angle,
+            kind: 'footprint',
+            widthRatio: 0.42,
+            depthRatio: 0.96
+        }], {
+            kind: 'footprint',
+            opacity: bloodFootstepState.opacity,
+            growMs: 80,
+            lifeMs: 2600,
+            fadeStartMs: 850
+        });
+
+        bloodFootstepState.stepsRemaining--;
+        bloodFootstepState.opacity *= 0.72;
     }
 }
 function spawnBloodBurst(target, source, options = {}, perfProfile = null) {
@@ -2282,6 +2462,7 @@ function update(timestamp) {
         }
         updateMonsterSprite(monster, dt);
     }
+    updateBloodFootsteps(gameState.player, dt);
     const bloodEffectsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     updateBloodEffects(dt);
     if (BLOOD_PERF_ENABLED) {
@@ -2540,7 +2721,8 @@ function draw(timestamp) {
         bloodPerfLastFrameRenderCpuMs = 0;
     } else {
     if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
-    if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
+    if (bloodStains.some(stain => stain.reflectionMask > 0 && stain.currentOpacity > 0.05) &&
+        !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
