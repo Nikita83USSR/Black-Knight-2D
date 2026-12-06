@@ -107,7 +107,8 @@ assert.doesNotMatch(main, /getCorners|upperFaceMaterial|lowerFaceMaterial|WALL_F
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /tileSize: TILE_SIZE,\s*epsilon: COLLISION_EPSILON/);
 assert.match(main, /playerSprite\.name = '3D knight billboard'/);
-assert.match(main, /playerSprite\.renderOrder = 10/);
+assert.match(main, /PLAYER_SPRITE_RENDER_ORDER = 10/);
+assert.match(main, /playerSprite\.renderOrder = PLAYER_SPRITE_RENDER_ORDER/);
 assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
 assert.match(main, /tracks:\s*\[0\]/);
 assert.match(main, /loopSingle:\s*true/);
