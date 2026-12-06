@@ -366,17 +366,42 @@
         return { width, height, data };
     }
 
-    // Roughness and wetness are independent data maps. Both follow the same
-    // brick layout as the height field; the albedo texture is never modified.
+    // Roughness and wetness remain independent data maps. Wetness is a
+    // warped, seamless noise field rather than repeated oval decals, so damp
+    // areas form irregular connected stains across the masonry.
     function createSurfaceMaterialMaps(heightMap, seed, layout) {
         const { width, height, data: heightData } = heightMap;
         const roughnessData = createPixels(width, height, [246, 246, 246]);
         const wetnessData = createPixels(width, height, [0, 0, 0]);
-        const columns = layout.columns;
-        const rows = layout.rows;
-        const brickWidth = width / columns;
-        const courseHeight = height / rows;
         const salt = layout.salt >>> 0;
+        const gridX = Math.max(2, Math.round(width / 32));
+        const gridY = Math.max(2, Math.round(height / 32));
+
+        const smoothNoise = (x, y, cellsX, cellsY, noiseSeed) => {
+            const sampleX = (x / width) * cellsX;
+            const sampleY = (y / height) * cellsY;
+            const cellX = Math.floor(sampleX);
+            const cellY = Math.floor(sampleY);
+            const fractionX = sampleX - cellX;
+            const fractionY = sampleY - cellY;
+            const blendX = fractionX * fractionX * (3 - 2 * fractionX);
+            const blendY = fractionY * fractionY * (3 - 2 * fractionY);
+            const valueAt = (xIndex, yIndex) =>
+                hash32(
+                    (xIndex % cellsX + cellsX) % cellsX,
+                    (yIndex % cellsY + cellsY) % cellsY,
+                    noiseSeed
+                ) / 0xffffffff;
+            const top = valueAt(cellX, cellY) * (1 - blendX) +
+                valueAt(cellX + 1, cellY) * blendX;
+            const bottom = valueAt(cellX, cellY + 1) * (1 - blendX) +
+                valueAt(cellX + 1, cellY + 1) * blendX;
+            return top * (1 - blendY) + bottom * blendY;
+        };
+        const smoothRange = (minimum, maximum, value) => {
+            const t = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+            return t * t * (3 - 2 * t);
+        };
 
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
@@ -389,65 +414,60 @@
                         ? 218 + (grain % 15)
                         : 190 + (grain % 35);
 
-                // A few small worn patches make dry stone less uniformly rough.
+                // Worn, dry stone is still slightly smoother than fresh rock.
                 if (surfaceHeight >= 170 && ((grain >>> 7) & 31) === 0) {
                     roughness = 142 + (grain % 24);
                 }
                 roughnessData[offset] = roughness;
                 roughnessData[offset + 1] = roughness;
                 roughnessData[offset + 2] = roughness;
-            }
-        }
 
-        const setWetness = (x, y, value) => {
-            if (x < 0 || y < 0 || x >= width || y >= height) return;
-            const offset = (y * width + x) * 4;
-            if (heightData[offset] < 125 || value <= wetnessData[offset]) return;
-            wetnessData[offset] = value;
-            wetnessData[offset + 1] = value;
-            wetnessData[offset + 2] = value;
-        };
+                // Low-frequency fields establish broad wet areas. Medium and
+                // fine noise break their edges up; domain warping avoids
+                // rounded blobs and gives the stains a natural flowing shape.
+                const warpX = (smoothNoise(
+                    x, y, gridX, gridY, seed ^ salt ^ 0x197a4d31
+                ) - 0.5) * 17;
+                const warpY = (smoothNoise(
+                    x, y, gridX, gridY, seed ^ salt ^ 0x6c8e9cf5
+                ) - 0.5) * 13;
+                const warpedX = (x + warpX + width) % width;
+                const warpedY = (y + warpY + height) % height;
+                const broad = smoothNoise(
+                    warpedX, warpedY,
+                    Math.max(2, Math.round(gridX * 0.8)),
+                    Math.max(2, Math.round(gridY * 0.8)),
+                    seed ^ salt ^ 0x2c1b3c6d
+                );
+                const medium = smoothNoise(
+                    warpedX, warpedY, gridX * 2, gridY * 2,
+                    seed ^ salt ^ 0x5bd1e995
+                );
+                const detail = smoothNoise(
+                    warpedX, warpedY, gridX * 5, gridY * 5,
+                    seed ^ salt ^ 0x27d4eb2f
+                );
+                const moistureField = broad * 0.56 + medium * 0.30 + detail * 0.14;
+                let wetness = smoothRange(0.60, 0.80, moistureField);
 
-        for (let row = 0; row < rows; row++) {
-            const stagger = layout.staggered && row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col < columns + 2; col++) {
-                const wrappedColumn = (col % columns + columns) % columns;
-                const hash = hash32(wrappedColumn, row, seed ^ salt);
-                if (hash % layout.wetChance !== 0) continue;
+                // Keep dampness on the stone and its bevel, not in deep mortar.
+                // The slight edge falloff lets neighbouring damp areas meet
+                // irregularly without drawing a hard border around each brick.
+                if (surfaceHeight < 82) wetness = 0;
+                else if (surfaceHeight < 125) wetness *= 0.72;
 
-                const brickX = col * brickWidth + stagger + 2;
-                const brickY = row * courseHeight + 2;
-                const stoneWidth = Math.max(1, brickWidth - 4);
-                const stoneHeight = Math.max(1, courseHeight - 4);
-                const insetX = Math.min(7, Math.max(2, Math.floor(stoneWidth * 0.2)));
-                const insetY = Math.min(5, Math.max(2, Math.floor(stoneHeight * 0.2)));
-                const safeWidth = Math.max(1, Math.floor(stoneWidth - insetX * 2));
-                const safeHeight = Math.max(1, Math.floor(stoneHeight - insetY * 2));
-                const centerX = Math.floor(brickX + insetX + (hash % safeWidth));
-                const centerY = Math.floor(brickY + insetY + ((hash >>> 5) % safeHeight));
-                const radiusX = Math.max(2, (layout.radiusX || 7) + ((hash >>> 10) % 3) - 1);
-                const radiusY = Math.max(2, (layout.radiusY || 4) + ((hash >>> 14) % 3) - 1);
-
-                for (let y = centerY - radiusY; y <= centerY + radiusY; y++) {
-                    for (let x = centerX - radiusX; x <= centerX + radiusX; x++) {
-                        const dx = (x - centerX) / radiusX;
-                        const dy = (y - centerY) / radiusY;
-                        const distance = dx * dx + dy * dy;
-                        if (distance > 1) continue;
-                        const intensity = distance < 0.22 ? 208
-                            : distance < 0.56 ? 164
-                                : distance < 0.84 ? 112 : 64;
-                        setWetness(x, y, intensity);
-                    }
-                }
+                const wetValue = Math.round(wetness * 232);
+                wetnessData[offset] = wetValue;
+                wetnessData[offset + 1] = wetValue;
+                wetnessData[offset + 2] = wetValue;
             }
         }
 
         for (let offset = 0; offset < roughnessData.length; offset += 4) {
             const wetness = wetnessData[offset] / 255;
-            const blend = wetness * 0.84;
+            const blend = wetness * 0.88;
             const roughness = Math.round(
-                roughnessData[offset] * (1 - blend) + 38 * blend
+                roughnessData[offset] * (1 - blend) + 34 * blend
             );
             roughnessData[offset] = roughness;
             roughnessData[offset + 1] = roughness;
@@ -462,31 +482,25 @@
 
     function createFloorMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createFloorHeightPixels(seed), seed, {
-            columns: 3, rows: 3, staggered: true, wetChance: 2,
-            radiusX: 13, radiusY: 8, salt: 0x1f123bb5
+            salt: 0x1f123bb5
         });
     }
 
     function createWallMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createWallHeightPixels(seed), seed, {
-            columns: WALL_PATTERN.bricksPerTile, rows: WALL_PATTERN.courses,
-            staggered: true, wetChance: 3, radiusX: 11, radiusY: 5,
             salt: 0x2c9277b5
         });
     }
 
     function createDividerMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createDividerHeightPixels(seed), seed, {
-            columns: DIVIDER_PATTERN.bricksPerTile, rows: 1,
-            staggered: false, wetChance: 2, radiusX: 10, radiusY: 5,
             salt: 0x3a6d2f19
         });
     }
 
     function createCornerMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createCornerHeightPixels(seed), seed, {
-            columns: 1, rows: 1, staggered: false, wetChance: 1,
-            radiusX: 4, radiusY: 4, salt: 0x4d71a3c7
+            salt: 0x4d71a3c7
         });
     }
 
