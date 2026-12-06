@@ -192,4 +192,42 @@ ai.updateMonster(overextendedGuard, nearbyPlayerForLeash, 16, world);
 assert.equal(overextendedGuard.currentAnimation, 'death',
     'a dead monster switches to its death animation state before returning early');
 
-console.log('PASS: monster preset, vision, pathfinding, neutral provocation and attack phases.');
+// A player hit must cancel an already active skeleton swing immediately,
+// lock the AI for 300 ms and push the skeleton a short distance away.
+const stunnedGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+stunnedGuard.state = 'attack';
+stunnedGuard.attackPhase = 'active';
+stunnedGuard.attackTimerMs = 90;
+stunnedGuard.attackHasHit = false;
+const stunAttacker = { x: tile, y: 3 * tile, width: tile, height: tile };
+const stunWorld = {
+    tileSize: tile, grid, combat,
+    collision: { moveWithWallSlide: (entity, delta) => ({
+        x: entity.x + delta.dx, y: entity.y + delta.dy
+    }) }
+};
+const stunnedStartX = stunnedGuard.x;
+assert.equal(ai.applyHitStun(stunnedGuard, stunAttacker), true);
+assert.equal(stunnedGuard.state, 'hitstun');
+assert.equal(stunnedGuard.attackPhase, null, 'hit-stun must cancel an active attack immediately');
+assert.equal(stunnedGuard.hitStunRemainingMs, 300);
+const stunFrameOne = ai.updateMonster(stunnedGuard, stunAttacker, 100, stunWorld);
+assert.equal(stunFrameOne.hitStunned, true);
+assert.equal(stunFrameOne.attackHitbox, null, 'stunned monsters cannot deal damage');
+assert.ok(stunnedGuard.x > stunnedStartX, 'knockback must move the monster away from its attacker');
+ai.updateMonster(stunnedGuard, stunAttacker, 100, stunWorld);
+const stunFrameThree = ai.updateMonster(stunnedGuard, stunAttacker, 100, stunWorld);
+assert.equal(stunFrameThree.attackHitbox, null);
+assert.equal(stunnedGuard.hitStunRemainingMs, 0);
+assert.equal(stunnedGuard.state, 'chase', 'monster resumes chasing after the 300 ms stun');
+
+const wallStunnedGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+const wallStartX = wallStunnedGuard.x;
+assert.equal(ai.applyHitStun(wallStunnedGuard, stunAttacker), true);
+ai.updateMonster(wallStunnedGuard, stunAttacker, 100, {
+    ...stunWorld,
+    collision: { moveWithWallSlide: entity => ({ x: entity.x, y: entity.y }) }
+});
+assert.equal(wallStunnedGuard.x, wallStartX, 'knockback must respect wall collision');
+
+console.log('PASS: monster preset, pathfinding, combat phases, 300-ms hit-stun and collision-safe knockback.');
