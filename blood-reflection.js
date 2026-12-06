@@ -5,8 +5,8 @@
 })(globalThis, function () {
     'use strict';
 
-    function create(THREE, renderer, scene, camera, options = {}) {
-        if (!THREE || !renderer || !scene || !camera) {
+    function create(THREE, renderer, sourceScene, camera, options = {}) {
+        if (!THREE || !renderer || !sourceScene || !camera) {
             throw new TypeError('Blood reflection requires Three.js, renderer, scene and camera.');
         }
 
@@ -32,12 +32,16 @@
         target.texture.colorSpace = THREE.SRGBColorSpace;
         target.texture.generateMipmaps = false;
 
+        // Render only explicit character billboards. This avoids clipping-plane
+        // sign ambiguity and prevents the floor/walls/puddle from entering the mirror.
+        const reflectionScene = new THREE.Scene();
+        const reflectedObjects = [];
         const reflectedCamera = camera.clone();
         reflectedCamera.matrixAutoUpdate = false;
         reflectedCamera.matrixWorldAutoUpdate = false;
 
-        // A 180-degree world rotation plus a flipped projection X axis produces
-        // a proper (non-negative determinant) camera looking at the mirrored world.
+        // Reflect the viewpoint across the blood surface. The reflected camera
+        // already creates the vertical inversion; the puddle shader must not flip UV.y again.
         const mirrorTransform = new THREE.Matrix4().makeRotationZ(Math.PI);
         mirrorTransform.elements[13] = mirrorY * 2;
         const reflectionTextureMatrix = new THREE.Matrix4();
@@ -48,14 +52,43 @@
             0, 0, 0, 1
         );
         const drawingBufferSize = new THREE.Vector2();
-        // Three.js clips the negative side of its view-space plane. Keep the
-        // positive world-Y half-space so sprites and enemies above the puddle survive.
-        const clipPlane = new THREE.Plane(
-            new THREE.Vector3(0, 1, 0),
-            -mirrorY - 0.001
-        );
         let targetWidth = 0;
         let targetHeight = 0;
+
+        function registerObject(source) {
+            if (!source || typeof source.clone !== 'function' ||
+                !source.position || !source.quaternion || !source.scale) {
+                throw new TypeError('Blood reflection participants must be cloneable Three.js objects.');
+            }
+            const existing = reflectedObjects.find(entry => entry.source === source);
+            if (existing) return existing.reflection;
+
+            const reflection = source.clone();
+            reflection.geometry = source.geometry;
+            reflection.material = source.material;
+            reflectionScene.add(reflection);
+            reflectedObjects.push({ source, reflection });
+            return reflection;
+        }
+
+        function syncReflectedObjects() {
+            for (const entry of reflectedObjects) {
+                const source = entry.source;
+                const reflection = entry.reflection;
+                source.updateMatrixWorld?.(true);
+                reflection.position.copy(source.position);
+                reflection.quaternion.copy(source.quaternion);
+                reflection.scale.copy(source.scale);
+                reflection.visible = source.visible;
+                reflection.renderOrder = source.renderOrder;
+                reflection.frustumCulled = source.frustumCulled;
+                reflection.geometry = source.geometry;
+                reflection.material = source.material;
+                reflection.layers.mask = source.layers.mask;
+                reflection.updateMatrix();
+                reflection.updateMatrixWorld(true);
+            }
+        }
 
         function resizeTarget() {
             renderer.getDrawingBufferSize(drawingBufferSize);
@@ -95,17 +128,13 @@
             const now = Number.isFinite(timestamp)
                 ? timestamp
                 : (globalThis.performance?.now?.() ?? Date.now());
-            if (now - lastRenderTime < updateIntervalMs) return false;
+            if (now - lastRenderTime < updateIntervalMs || reflectedObjects.length === 0) {
+                return false;
+            }
 
             resizeTarget();
             updateReflectedCamera();
-
-            const hiddenObjects = [];
-            scene.traverse(object => {
-                if (!object.visible || object.userData?.excludeFromBloodReflection !== true) return;
-                hiddenObjects.push(object);
-                object.visible = false;
-            });
+            syncReflectedObjects();
 
             const previousTarget = renderer.getRenderTarget();
             const previousClippingPlanes = renderer.clippingPlanes;
@@ -113,19 +142,19 @@
             const previousAutoClear = renderer.autoClear;
 
             try {
-                renderer.clippingPlanes = [clipPlane];
-                renderer.localClippingEnabled = true;
+                // No global clipping: only registered character meshes are present in this scene.
+                renderer.clippingPlanes = [];
+                renderer.localClippingEnabled = false;
                 renderer.autoClear = true;
                 renderer.setRenderTarget(target);
                 renderer.clear(true, true, true);
-                renderer.render(scene, reflectedCamera);
+                renderer.render(reflectionScene, reflectedCamera);
                 lastRenderTime = now;
             } finally {
                 renderer.setRenderTarget(previousTarget);
                 renderer.clippingPlanes = previousClippingPlanes;
                 renderer.localClippingEnabled = previousLocalClipping;
                 renderer.autoClear = previousAutoClear;
-                for (const object of hiddenObjects) object.visible = true;
             }
             return true;
         }
@@ -143,46 +172,35 @@
 
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\\nuniform mat4 bloodReflectionMatrix;\\nvarying vec4 vBloodReflectionCoord;'
                 );
-                // MeshBasicMaterial does not always declare worldPosition in
-                // <worldpos_vertex>. Build the puddle vertex world position directly
-                // from the universally available transformed vertex instead.
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
+                    '#include <begin_vertex>\\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
                 );
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\\nuniform sampler2D bloodReflectionMap;\\nvarying vec4 vBloodReflectionCoord;'
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <map_fragment>',
-                    `#include <map_fragment>
-                    vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);
-                    // Flip the projected vertical axis so a figure above the puddle
-                    // appears below its mirror line, as a real floor reflection should.
-                    bloodReflectionUv.y = 1.0 - bloodReflectionUv.y;
-                    float bloodReflectionInside =
-                        step(0.001, bloodReflectionUv.x) *
-                        step(0.001, bloodReflectionUv.y) *
-                        step(bloodReflectionUv.x, 0.999) *
-                        step(bloodReflectionUv.y, 0.999);
-                    vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;
-                    // Keep reflected silhouettes readable through the dark-red blood tint.
-                    vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);
-                    vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;
-                    diffuseColor.rgb = mix(
-                        diffuseColor.rgb,
-                        bloodMirrorColor,
-                        0.9 * bloodReflectionInside
-                    );`
+                    '#include <map_fragment>\\n' +
+                    'vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);\\n' +
+                    'float bloodReflectionInside =\\n' +
+                    '    step(0.001, bloodReflectionUv.x) *\\n' +
+                    '    step(0.001, bloodReflectionUv.y) *\\n' +
+                    '    step(bloodReflectionUv.x, 0.999) *\\n' +
+                    '    step(bloodReflectionUv.y, 0.999);\\n' +
+                    'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\\n' +
+                    'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\\n' +
+                    'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\\n' +
+                    'diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside);'
                 );
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v2';
+                return previous + '|black-knight-blood-mirror-v3';
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
@@ -192,11 +210,14 @@
 
         function dispose() {
             target.dispose();
+            for (const entry of reflectedObjects) reflectionScene.remove(entry.reflection);
+            reflectedObjects.length = 0;
         }
 
         return Object.freeze({
             texture: target.texture,
             textureMatrix: reflectionTextureMatrix,
+            registerObject,
             applyTo,
             render,
             resize: resizeTarget,
