@@ -9,8 +9,8 @@
         GLOW_OUTER_SCALE: 2,
         SHADOW_MAX_STRENGTH: 0.85,
         SHADOW_WIDTH_SCALE: 0.72,
-        SHADOW_LENGTH_MIN: 0.18,
-        SHADOW_LENGTH_MAX: 0.42,
+        SHADOW_LENGTH_MIN: 0.75,
+        SHADOW_LENGTH_MAX: 2.2,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -351,7 +351,10 @@
             let cached = shadowSilhouettes.get(caster);
             if (!cached || cached.image !== image) {
                 const canvas = root.document.createElement('canvas');
-                cached = { image, canvas, context: canvas.getContext('2d'), key: '' };
+                cached = {
+                    image, canvas, context: canvas.getContext('2d'),
+                    key: '', bottomPaddingRatio: 0
+                };
                 if (!cached.context) return null;
                 shadowSilhouettes.set(caster, cached);
             }
@@ -375,6 +378,30 @@
                     0, 0, frame.w, frame.h
                 );
 
+                // Atlas cells may have transparent padding below the feet.
+                // Read it once per animation frame so the visible silhouette
+                // starts exactly at the ground anchor when the shadow is drawn.
+                cached.bottomPaddingRatio = 0;
+                try {
+                    const pixels = context.getImageData(0, 0, frame.w, frame.h).data;
+                    let lastVisibleRow = -1;
+                    for (let y = frame.h - 1; y >= 0 && lastVisibleRow < 0; y--) {
+                        const rowOffset = y * frame.w * 4;
+                        for (let x = 0; x < frame.w; x++) {
+                            if (pixels[rowOffset + x * 4 + 3] > 8) {
+                                lastVisibleRow = y;
+                                break;
+                            }
+                        }
+                    }
+                    if (lastVisibleRow >= 0) {
+                        cached.bottomPaddingRatio =
+                            (frame.h - lastVisibleRow - 1) / frame.h;
+                    }
+                } catch (error) {
+                    // Retain zero offset if browser pixel readback is unavailable.
+                }
+
                 // Preserve the exact alpha silhouette of the displayed atlas
                 // frame, tint it black, then fade its far end into the floor.
                 context.globalCompositeOperation = 'source-in';
@@ -391,7 +418,7 @@
                 context.globalCompositeOperation = 'source-over';
                 cached.key = frameKey;
             }
-            return cached.canvas;
+            return cached;
         }
 
         function drawCharacterShadows(elapsedMs, viewWidth, viewHeight) {
@@ -428,9 +455,9 @@
                 const casterScaleY = Number.isFinite(caster.scale?.y)
                     ? Math.abs(caster.scale.y)
                     : 1;
-                const spriteWidth = (geometry.width || silhouette.width) *
+                const spriteWidth = (geometry.width || silhouette.canvas.width) *
                     casterScaleX * pixelsPerWorldX;
-                const spriteHeight = (geometry.height || silhouette.height) *
+                const spriteHeight = (geometry.height || silhouette.canvas.height) *
                     casterScaleY * pixelsPerWorldY;
                 if (spriteWidth <= 0 || spriteHeight <= 0) continue;
 
@@ -479,9 +506,9 @@
                     context.rotate(angle);
                     context.globalAlpha = strength;
                     context.drawImage(
-                        silhouette,
+                        silhouette.canvas,
                         -shadowWidth / 2,
-                        -shadowLength,
+                        -shadowLength + silhouette.bottomPaddingRatio * shadowLength,
                         shadowWidth,
                         shadowLength
                     );
