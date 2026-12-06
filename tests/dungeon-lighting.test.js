@@ -60,7 +60,8 @@ assert.match(source, /texture2D\(uDungeonMask, vScreenUv\)/);
 assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
 assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
-assert.match(source, /SHADOW_MAX_STRENGTH/);
+assert.match(source, /SHADOW_MAX_STRENGTH: 0\.85/);
+assert.match(source, /Math\.min\(\s*CONFIG\.SHADOW_MAX_STRENGTH/);
 assert.ok(source.includes('function getShadowSilhouette(caster)'));
 assert.ok(source.includes('caster?.userData?.shadowFrame'));
 assert.ok(source.includes('context.drawImage('));

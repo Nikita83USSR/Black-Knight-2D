@@ -7,7 +7,7 @@
         ROOM_GLOW_SIZE_WORLD: 240,
         CORRIDOR_GLOW_SIZE_WORLD: 190,
         GLOW_OUTER_SCALE: 2,
-        SHADOW_MAX_STRENGTH: 0.38,
+        SHADOW_MAX_STRENGTH: 0.85,
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
@@ -454,8 +454,11 @@
                     // A torch only casts a visible shadow while its light reaches
                     // the character. Each source contributes its own fading copy.
                     const falloff = Math.max(0, 1 - distance / radius);
-                    const strength = Math.pow(falloff, 1.65) *
-                        flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH;
+                    const strength = Math.min(
+                        CONFIG.SHADOW_MAX_STRENGTH,
+                        Math.pow(falloff, 1.65) *
+                            flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH
+                    );
                     if (strength < 0.012) continue;
 
                     const distanceScale = Math.min(
