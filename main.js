@@ -1125,7 +1125,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             'attribute float bloodPuddleOpacity;',
             'varying float vBloodPuddleOpacity;',
             'varying vec2 vBloodPuddleUv;'
-        ].join('\\n')
+        ].join('\n')
     );
     shader.vertexShader = shader.vertexShader.replace(
         '#include <uv_vertex>',
@@ -1133,7 +1133,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             '#include <uv_vertex>',
             'vBloodPuddleOpacity = bloodPuddleOpacity;',
             'vBloodPuddleUv = uv;'
-        ].join('\\n')
+        ].join('\n')
     );
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
@@ -1141,7 +1141,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             '#include <common>',
             'varying float vBloodPuddleOpacity;',
             'varying vec2 vBloodPuddleUv;'
-        ].join('\\n')
+        ].join('\n')
     );
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -1155,7 +1155,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.42, 0.47), bloodGlossStrength);',
             'diffuseColor.a *= vBloodPuddleOpacity;',
             '#include <opaque_fragment>'
-        ].join('\\n')
+        ].join('\n')
     );
 };
 const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
@@ -1209,12 +1209,12 @@ function writeBloodPuddleCircle(stain) {
     }
 }
 
-function syncBloodPuddleBuffers() {
+function syncBloodPuddleBuffers(uvChanged = false) {
     bloodPuddleGeometry.setDrawRange(
         0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
     );
     bloodPuddlePositionAttribute.needsUpdate = true;
-    bloodPuddleUvAttribute.needsUpdate = true;
+    if (uvChanged) bloodPuddleUvAttribute.needsUpdate = true;
     bloodPuddleOpacityAttribute.needsUpdate = true;
 }
 
@@ -1269,7 +1269,7 @@ function createBloodPuddles(circles, options = {}) {
         writeBloodPuddleCircle(stain);
     }
 
-    syncBloodPuddleBuffers();
+    syncBloodPuddleBuffers(true);
     const bufferWriteMs = BLOOD_PERF_ENABLED ? performance.now() - bufferWriteStart : 0;
     const totalPuddleMs = BLOOD_PERF_ENABLED ? performance.now() - totalStart : 0;
     if (perfProfile) {
