@@ -142,6 +142,72 @@ try {
         }
     }
 
+    // Unlike the lifecycle timings above, this pass keeps the real WebGL
+    // renderer enabled so the shared puddle material and its injected shader compile.
+    {
+        const context = await browser.newContext({
+            viewport: { width: 1365, height: 768 },
+            deviceScaleFactor: 1
+        });
+        const page = await context.newPage();
+        const pageErrors = [];
+        const shaderErrors = [];
+        page.on('pageerror', error => pageErrors.push(error.message));
+        page.on('console', message => {
+            if (message.type() !== 'error') return;
+            const messageText = message.text();
+            if (/shader error|webglprogram|webgl error|bloodpuddle|gl_invalid_(operation|value)/i.test(messageText)) {
+                shaderErrors.push(messageText);
+            }
+        });
+
+        try {
+            await page.goto(origin + '/?bloodPerf=1&bloodTest=1&bloodTestRender=1', {
+                waitUntil: 'load',
+                timeout: 90000
+            });
+            await page.waitForFunction(
+                () => window.__BlackKnightBloodTest?.isReady() === true,
+                null,
+                { timeout: 90000 }
+            );
+            await page.evaluate(() => window.__BlackKnightBloodTest.startGame());
+            await page.waitForFunction(
+                () => document.querySelector('#hud')?.classList.contains('hidden') === false
+            );
+            await page.waitForTimeout(500);
+
+            const setup = await page.evaluate(
+                () => window.__BlackKnightBloodTest.startScenario(1)
+            );
+            assert.equal(setup.expectedDropCount, 13);
+            assert.equal(setup.deathEvents.length, 1);
+            assert.equal(setup.deathEvents[0].puddle.createdCircleCount, 5);
+
+            await page.waitForFunction(
+                () => window.__BlackKnightBloodTest.getResult() !== null,
+                null,
+                { timeout: 12000 }
+            );
+            const result = await page.evaluate(
+                () => window.__BlackKnightBloodTest.getResult()
+            );
+            assert.equal(result.renderSkipped, false,
+                'WebGL shader smoke must render the real scene');
+            assert.equal(result.dropsCreated, 13);
+            assert.equal(result.impacts + result.expired, 13);
+            assert.equal(result.finalDrops, 0);
+            assert.equal(result.finalStains, 18,
+                'one death mark and thirteen landed drops must become eighteen circle puddles');
+            assert.deepEqual(pageErrors, [], 'WebGL smoke page must not throw JavaScript errors');
+            assert.deepEqual(shaderErrors, [], 'shared blood puddle shader must compile without WebGL errors');
+            process.stdout.write('BLOOD_RENDER_SMOKE=' +
+                JSON.stringify({ setup, result, shaderErrors }) + '\\n');
+        } finally {
+            await context.close();
+        }
+    }
+
     const median = values => {
         const sorted = values.slice().sort((a, b) => a - b);
         return sorted[Math.floor(sorted.length / 2)];
