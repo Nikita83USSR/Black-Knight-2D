@@ -1362,7 +1362,9 @@ function update(timestamp) {
     } else {
         p.vx = 0;
         p.vy = 0;
-        p.currentAnimation = p.isShielding ? 'shield' : 'attack';
+        p.currentAnimation = p.isDead
+            ? 'idle'
+            : (p.isShielding ? 'shield' : (p.isAttacking ? 'attack' : 'idle'));
     }
 
     // Animation Update — new atlas clips are stored in byDirection, not frames.
