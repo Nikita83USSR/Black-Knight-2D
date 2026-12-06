@@ -127,6 +127,8 @@ try {
             trials: runs.length,
             medianSettledMs: median(runs.map(run => run.result.settledMs)),
             medianLastPuddleBuildMs: median(runs.map(run => run.result.lastPuddleBuildMs)),
+            medianSimulatedLastPuddleBuildMs: median(runs.map(run => run.result.lastPuddleBuildSimulationMs)),
+            medianSimulatedSettledMs: median(runs.map(run => run.result.simulatedSettledMs)),
             medianP95FrameIntervalMs: median(runs.map(run => run.result.p95FrameIntervalMs)),
             medianMaxFrameIntervalMs: median(runs.map(run => run.result.maxFrameIntervalMs)),
             medianFramesOver25Ms: median(runs.map(run => run.result.framesOver25Ms)),
