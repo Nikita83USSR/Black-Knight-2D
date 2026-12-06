@@ -444,6 +444,8 @@ function createDungeonFloorMaterials() {
                     'vec3 floorWorldNormal = normalize(vec3(floorTangentNormal.x, floorTangentNormal.z, -floorTangentNormal.y));',
                     'float floorReliefDelta = 0.0;',
                     'float floorLightWeight = 0.0;',
+                    'float floorPositiveRelief = 0.0;',
+                    'float floorPositiveReliefFlicker = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uFloorLightCount) break;',
                     '    vec4 floorLight = uFloorLights[floorLightIndex];',
@@ -452,17 +454,25 @@ function createDungeonFloorMaterials() {
                     '    if (floorLight.w <= 0.0 || floorDistance >= floorLight.w) continue;',
                     '    vec3 floorLightDirection = normalize(toFloorLight);',
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
-                    '    floorAttenuation *= uFloorLightFlickers[floorLightIndex];',
                     '    float flatSurfaceResponse = max(floorLightDirection.y, 0.0);',
                     '    float reliefSurfaceResponse = max(dot(floorWorldNormal, floorLightDirection), 0.0);',
-                    '    floorReliefDelta += (reliefSurfaceResponse - flatSurfaceResponse) * floorAttenuation;',
+                    '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
+                    '    float positiveReliefWeight = max(lightReliefDelta, 0.0) * floorAttenuation;',
+                    '    floorReliefDelta += lightReliefDelta * floorAttenuation;',
                     '    floorLightWeight += floorAttenuation;',
+                    '    floorPositiveRelief += positiveReliefWeight;',
+                    '    floorPositiveReliefFlicker += positiveReliefWeight * (uFloorLightFlickers[floorLightIndex] - 1.0);',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
-                    '    float reliefResponse = clamp(normalizedRelief * 1.15, -0.28, 0.28);',
+                    '    float reliefResponse = clamp(normalizedRelief * 1.65, -0.34, 0.34);',
                     '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
                     '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
+                    '    if (floorPositiveRelief > 0.0001) {',
+                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 1.8, 0.0, 0.55);',
+                    '        float torchPulse = clamp((floorPositiveReliefFlicker / floorPositiveRelief) * 4.0, -0.18, 0.18);',
+                    '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
+                    '    }',
                     '}'
                 ].join('\n')
             );
@@ -471,7 +481,7 @@ function createDungeonFloorMaterials() {
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-floor-normal-v1';
+        return previousKey + '|black-knight-floor-normal-v2';
     };
     floorMaterial.userData.blackKnightFloorNormalMapping = true;
     return { legacy: legacyMaterial, normalMapped: floorMaterial };
