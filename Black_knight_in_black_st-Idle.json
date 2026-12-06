@@ -13,12 +13,12 @@
   "spritesheet": {
     "path": "Black_knight_in_black_st-Idle.png",
     "cell_size": {
-      "width": 112,
-      "height": 96
+      "width": 92,
+      "height": 92
     },
     "sheet_size": {
-      "width": 1008,
-      "height": 1248
+      "width": 828,
+      "height": 1196
     },
     "columns": 9,
     "pivot": "cell-center",
@@ -137,5 +137,5 @@
     ]
   },
   "export_version": "1.0",
-  "export_date": "2026-12-05T21:05:54.334442+00:00"
+  "export_date": "2026-12-06T05:45:37.863808+00:00"
 }
