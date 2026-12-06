@@ -1,17 +1,9 @@
 (function attachDungeonCollision(root) {
-    function canUseUpperWallFootContact(x, y, width, height, grid, tileSize, epsilon) {
-        if (height > tileSize + epsilon) return false;
-
+    function hasUpperWallSupport(x, width, footTileY, grid, tileSize, epsilon) {
         const gridWidth = Array.isArray(grid[0]) ? grid[0].length : 0;
+        if (footTileY < 0 || footTileY >= grid.length) return false;
         const left = Math.floor((x + epsilon) / tileSize);
         const right = Math.floor((x + width - epsilon) / tileSize);
-        const topTileY = Math.floor((y + epsilon) / tileSize);
-        const footTileY = Math.floor((y + height + epsilon) / tileSize);
-
-        // The full character body may occupy the non-floor row above, but its
-        // foot edge must remain on the first floor row directly below a top wall.
-        if (footTileY !== topTileY + 1 ||
-            footTileY < 0 || footTileY >= grid.length) return false;
 
         for (let tileX = left; tileX <= right; tileX++) {
             if (tileX < 0 || tileX >= gridWidth) return false;
@@ -19,6 +11,27 @@
             if (grid[footTileY - 1]?.[tileX] === 1) return false;
         }
         return true;
+    }
+
+    function canUseUpperWallFootContact(x, y, width, height, grid, tileSize, epsilon) {
+        if (height > tileSize + epsilon) return false;
+        const topTileY = Math.floor((y + epsilon) / tileSize);
+        const footTileY = Math.floor((y + height + epsilon) / tileSize);
+        return footTileY === topTileY + 1 &&
+            hasUpperWallSupport(x, width, footTileY, grid, tileSize, epsilon);
+    }
+
+    function findUpperWallFootLine(x, width, currentFootY, nextFootY, grid, tileSize, epsilon) {
+        if (nextFootY >= currentFootY) return null;
+        const firstRow = Math.ceil((nextFootY - epsilon) / tileSize);
+        const lastRow = Math.floor((currentFootY + epsilon) / tileSize);
+
+        for (let row = lastRow; row >= Math.max(0, firstRow); row--) {
+            const line = row * tileSize;
+            if (currentFootY + epsilon < line || nextFootY > line + epsilon) continue;
+            if (hasUpperWallSupport(x, width, row, grid, tileSize, epsilon)) return line;
+        }
+        return null;
     }
 
     const api = {
@@ -75,9 +88,23 @@
                 x + dx, y, width, height, grid, settings
             )) x += dx;
 
-            if (dy !== 0 && !api.isBlockedPosition(
-                x, y + dy, width, height, grid, settings
-            )) y += dy;
+            if (dy !== 0) {
+                const nextY = y + dy;
+                if (!api.isBlockedPosition(x, nextY, width, height, grid, settings)) {
+                    y = nextY;
+                } else if (dy < 0 && settings.allowUpperWallFootContact === true) {
+                    const line = findUpperWallFootLine(
+                        x,
+                        width,
+                        y + height,
+                        nextY + height,
+                        grid,
+                        settings.tileSize ?? root.BlackKnightWorldScale?.TILE_SIZE ?? 64,
+                        settings.epsilon ?? 0.001
+                    );
+                    if (line !== null) y = line - height;
+                }
+            }
 
             return {
                 x,
