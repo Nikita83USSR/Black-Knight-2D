@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "Extracted Pixor torch atlases for Black Knight. Original GIFs remain unchanged.",
+  "layout": "6 animation frames across columns; directions across rows.",
+  "frameDurationMs": 80,
+  "loop": true,
+  "directions": [
+    "south_front",
+    "east_right_side",
+    "west_left_side"
+  ],
+  "assets": {
+    "room_sconce": {
+      "path": "tests/room-torch-sconce-3views-6frames.png",
+      "source": "tests/pixor-library-torch-sconce-8-sides.gif",
+      "cellWidth": 96,
+      "cellHeight": 96,
+      "frameCount": 6,
+      "license": "CC0",
+      "sourcePage": "https://pixor.art/library/castle/torch-sconce/"
+    },
+    "corridor_wall_torch": {
+      "path": "tests/corridor-wall-torch-3views-6frames.png",
+      "source": "tests/pixor-library-wall-torch-8-sides.gif",
+      "cellWidth": 80,
+      "cellHeight": 80,
+      "frameCount": 6,
+      "license": "CC0",
+      "sourcePage": "https://pixor.art/library/dungeon/wall-torch/"
+    }
+  }
+}
