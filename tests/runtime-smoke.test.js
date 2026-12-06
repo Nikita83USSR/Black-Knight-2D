@@ -124,7 +124,7 @@ assert.ok(main.includes('texture.generateMipmaps = !BLOOD_NO_MIPMAPS_ENABLED'));
 assert.ok(main.includes('bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED'));
 assert.ok(main.includes("console.info('[BloodPerf] stain merge'"));
 assert.ok(!main.includes("[BloodPerf] interval"));
-assert.ok(main.includes('mergeEvent.mergeSearchMs'));
+assert.ok(main.includes('mergeSearchMs,'));
 assert.ok(main.includes('mergeEvent.disposeOldSurfacesMs'));
 assert.ok(main.includes('mergeEvent.canvasTextureBuildMs'));
 assert.ok(main.includes('mergeEvent.surfaceSetupMs'));
