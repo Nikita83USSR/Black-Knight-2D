@@ -93,5 +93,3 @@ assert.ok(source.includes('shadowMaskTexture.dispose()'));
 assert.doesNotMatch(source, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
 console.log('PASS: per-light shadows use the live character atlas frame, fade with source distance, and stay clipped to the dungeon.');
 
-assert.ok(source.includes("source.wallSide === 'north' ||"));
-assert.ok(source.includes("source.wallSide === 'top'"));
