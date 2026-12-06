@@ -136,6 +136,7 @@
         darknessMesh.name = 'Dungeon darkness with torch cutouts';
         darknessMesh.renderOrder = darknessRenderOrder;
         darknessMesh.frustumCulled = false;
+        darknessMesh.userData.excludeFromBloodReflection = true;
         scene.add(darknessMesh);
 
         const glowMaterial = new THREE.ShaderMaterial({
@@ -225,6 +226,7 @@
         shadowMesh.name = 'Per-light character silhouette shadows';
         shadowMesh.renderOrder = shadowRenderOrder;
         shadowMesh.frustumCulled = false;
+        shadowMesh.userData.excludeFromBloodReflection = true;
         scene.add(shadowMesh);
 
         const cameraForward = new THREE.Vector3();
@@ -698,6 +700,7 @@
             glowMesh.name = 'Instanced pixelated torch halos';
             glowMesh.renderOrder = glowRenderOrder;
             glowMesh.frustumCulled = false;
+            glowMesh.userData.excludeFromBloodReflection = true;
             glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             scene.add(glowMesh);
         }
