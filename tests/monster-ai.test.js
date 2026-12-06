@@ -60,7 +60,68 @@ assert.equal(attacker.state, 'attack');
 assert.equal(attacker.attackPhase, 'windup');
 for (let i = 0; i < 5; i++) ai.updateMonster(attacker, nearbyPlayer, 100, world);
 assert.equal(attacker.attackPhase, 'active');
+
 assert.ok(ai.PRESETS.ashenWarden.attackActiveMs > 0);
+
+// When diagonal proximity is inside scalar attack range but no cardinal
+// swing intersects, the skeleton must move to a reachable flank before attacking.
+const flankGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+flankGuard.direction = 'east';
+flankGuard.state = 'chase';
+const diagonalTarget = { x: 4 * tile, y: 4 * tile, width: tile, height: tile };
+const repositionWorld = {
+    tileSize: tile, grid, combat,
+    collision: {
+        moveWithWallSlide: (entity, delta) => ({
+            x: entity.x + delta.dx,
+            y: entity.y + delta.dy
+        })
+    }
+};
+assert.ok(combat.gapBetween(
+    combat.getBodyHitbox(flankGuard),
+    combat.getBodyHitbox(diagonalTarget)
+) <= flankGuard.attackRange);
+const flankPosition = ai.findAttackPosition(
+    flankGuard, diagonalTarget, repositionWorld
+);
+assert.ok(flankPosition);
+assert.equal(flankPosition.currentPosition, false);
+const flankSimulation = {
+    ...flankGuard,
+    x: flankPosition.x,
+    y: flankPosition.y,
+    direction: flankPosition.direction
+};
+assert.equal(combat.intersects(
+    combat.createDirectionalAttackHitbox(
+        flankSimulation, flankSimulation.direction, flankSimulation.hitboxes.attack
+    ),
+    combat.getBodyHitbox(diagonalTarget)
+), true);
+ai.updateMonster(flankGuard, diagonalTarget, 16, repositionWorld);
+assert.equal(flankGuard.state, 'reposition');
+assert.ok(flankGuard.repositionTarget);
+
+// After returning home, the guard scans its cardinal sight directions and
+// reacquires an aggressive target that re-enters its view.
+const returningGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+returningGuard.homeDirection = 'south';
+returningGuard.direction = 'north';
+returningGuard.idleScanIndex = 0;
+returningGuard.state = 'return';
+returningGuard.leashReturning = true;
+const reenteringPlayer = { x: 4 * tile, y: 3 * tile, width: tile, height: tile };
+ai.updateMonster(returningGuard, reenteringPlayer, 16, world);
+assert.equal(returningGuard.state, 'idle');
+assert.equal(returningGuard.leashReturning, false);
+for (let i = 0; i < 22 && returningGuard.state === 'idle'; i++) {
+    ai.updateMonster(returningGuard, reenteringPlayer, 100, world);
+}
+assert.equal(returningGuard.state, 'alert',
+    'guard must reacquire a visible player after returning to its post');
+assert.equal(returningGuard.direction, 'east');
+
 
 
 const leashGuard = ai.createMonster('ashenWarden', tile, tile, { tileSize: tile });

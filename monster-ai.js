@@ -68,6 +68,12 @@
             lastKnownTarget: null,
             targetMemoryRemainingMs: 0,
             leashReturning: false,
+            homeDirection: 'south',
+            idleScanIndex: 0,
+            idleScanRemainingMs: 650,
+            repositionTarget: null,
+            repositionTargetCellKey: '',
+            repositionRefreshMs: 0,
             path: [],
             pathIndex: 0,
             pathRefreshMs: 0,
@@ -220,6 +226,117 @@
         return combat.gapBetween(combat.getBodyHitbox(monster), combat.getBodyHitbox(player));
     }
 
+    const ATTACK_DIRECTIONS = Object.freeze([
+        { direction: 'east', dx: -1, dy: 0 },
+        { direction: 'west', dx: 1, dy: 0 },
+        { direction: 'south', dx: 0, dy: -1 },
+        { direction: 'north', dx: 0, dy: 1 }
+    ]);
+    const IDLE_SCAN_DIRECTIONS = Object.freeze(['south', 'west', 'north', 'east']);
+
+    function getCurrentAttackDirection(monster, player, combat) {
+        const attackerBody = combat.getBodyHitbox(monster);
+        const targetBody = combat.getBodyHitbox(player);
+        const dx = targetBody.x + targetBody.width / 2 -
+            (attackerBody.x + attackerBody.width / 2);
+        const dy = targetBody.y + targetBody.height / 2 -
+            (attackerBody.y + attackerBody.height / 2);
+        const horizontal = dx >= 0 ? 'east' : 'west';
+        const vertical = dy >= 0 ? 'south' : 'north';
+        const directions = Math.abs(dx) >= Math.abs(dy)
+            ? [horizontal, vertical]
+            : [vertical, horizontal];
+        for (const direction of directions) {
+            const hitbox = combat.createDirectionalAttackHitbox(
+                monster, direction, monster.hitboxes.attack
+            );
+            if (combat.intersects(hitbox, targetBody)) return direction;
+        }
+        return null;
+    }
+
+    function findAttackPosition(monster, player, world) {
+        const combat = world.combat;
+        const currentDirection = getCurrentAttackDirection(monster, player, combat);
+        if (currentDirection) {
+            return {
+                x: monster.x,
+                y: monster.y,
+                direction: currentDirection,
+                currentPosition: true,
+                pathLength: 0
+            };
+        }
+
+        const tileSize = world.tileSize;
+        const playerCellX = cellOf(player.x + player.width / 2, tileSize);
+        const playerCellY = cellOf(player.y + player.height / 2, tileSize);
+        const monsterCellX = cellOf(monster.x + monster.width / 2, tileSize);
+        const monsterCellY = cellOf(monster.y + monster.height / 2, tileSize);
+        const playerMovementBox = combat.getMovementHitbox(player);
+        const candidates = [];
+
+        for (const offset of ATTACK_DIRECTIONS) {
+            const cellX = playerCellX + offset.dx;
+            const cellY = playerCellY + offset.dy;
+            if (cellY < 0 || cellY >= world.grid.length ||
+                cellX < 0 || cellX >= world.grid[0].length ||
+                world.grid[cellY][cellX] !== 1) continue;
+
+            const candidate = {
+                ...monster,
+                x: cellX * tileSize,
+                y: cellY * tileSize,
+                direction: offset.direction
+            };
+            if (combat.intersects(
+                combat.getMovementHitbox(candidate),
+                playerMovementBox
+            )) continue;
+
+            const attackHitbox = combat.createDirectionalAttackHitbox(
+                candidate, candidate.direction, candidate.hitboxes.attack
+            );
+            if (!combat.intersects(attackHitbox, combat.getBodyHitbox(player))) continue;
+
+            const path = findPath(
+                world.grid, monsterCellX, monsterCellY, cellX, cellY
+            );
+            if (!path.length) continue;
+            candidates.push({
+                x: candidate.x,
+                y: candidate.y,
+                direction: candidate.direction,
+                currentPosition: false,
+                pathLength: path.length
+            });
+        }
+
+        candidates.sort((a, b) => a.pathLength - b.pathLength);
+        return candidates[0] || null;
+    }
+
+    function beginMonsterAttack(monster, direction) {
+        monster.direction = direction;
+        monster.state = 'attack';
+        monster.attackPhase = 'windup';
+        monster.attackTimerMs = monster.attackWindupMs;
+        monster.attackCooldownRemainingMs = monster.attackCooldownMs;
+        monster.attackHasHit = false;
+        monster.attackSerial++;
+        monster.repositionTarget = null;
+        monster.repositionTargetCellKey = '';
+    }
+
+    function scanWhileIdle(monster, dt) {
+        if (monster.aggressionMode !== 'aggressive' && !monster.provoked) return;
+        monster.idleScanRemainingMs -= dt;
+        if (monster.idleScanRemainingMs > 0) return;
+        monster.idleScanIndex = (monster.idleScanIndex + 1) % IDLE_SCAN_DIRECTIONS.length;
+        monster.direction = IDLE_SCAN_DIRECTIONS[monster.idleScanIndex];
+        monster.idleScanRemainingMs = 650;
+    }
+
     function moveTowards(monster, targetX, targetY, dt, world) {
         const tileSize = world.tileSize;
         const currentCellX = cellOf(monster.x + monster.width / 2, tileSize);
@@ -344,6 +461,8 @@
                 faceTarget(monster, playerX, playerY);
                 monster.state = 'alert';
                 monster.stateTimerMs = 0;
+            } else {
+                scanWhileIdle(monster, dt);
             }
         } else if (monster.state === 'alert') {
             if (seesPlayer) faceTarget(monster, playerX, playerY);
@@ -357,13 +476,29 @@
                 faceTarget(monster, playerX, playerY);
                 const gap = distanceToBody(monster, player, combat);
                 if (gap <= monster.attackRange) {
-                    if (monster.attackCooldownRemainingMs <= 0) {
-                        monster.state = 'attack';
-                        monster.attackPhase = 'windup';
-                        monster.attackTimerMs = monster.attackWindupMs;
-                        monster.attackCooldownRemainingMs = monster.attackCooldownMs;
-                        monster.attackHasHit = false;
-                        monster.attackSerial++;
+                    const attackPosition = findAttackPosition(monster, player, world);
+                    if (attackPosition?.currentPosition) {
+                        monster.direction = attackPosition.direction;
+                        if (monster.attackCooldownRemainingMs <= 0) {
+                            beginMonsterAttack(monster, attackPosition.direction);
+                        }
+                    } else if (attackPosition) {
+                        monster.state = 'reposition';
+                        monster.repositionTarget = attackPosition;
+                        monster.repositionTargetCellKey =
+                            cellOf(playerX, world.tileSize) + ':' +
+                            cellOf(playerY, world.tileSize);
+                        monster.repositionRefreshMs = 350;
+                        monster.pathRefreshMs = 0;
+                        moved = moveTowards(
+                            monster,
+                            attackPosition.x + monster.width / 2,
+                            attackPosition.y + monster.height / 2,
+                            dt,
+                            world
+                        );
+                    } else {
+                        moved = moveTowards(monster, playerX, playerY, dt, world);
                     }
                 } else {
                     moved = moveTowards(monster, playerX, playerY, dt, world);
@@ -374,6 +509,57 @@
             } else {
                 monster.state = 'return';
                 monster.pathRefreshMs = 0;
+            }
+        } else if (monster.state === 'reposition') {
+            if (!seesPlayer) {
+                monster.repositionTarget = null;
+                if (monster.targetMemoryRemainingMs > 0 && monster.lastKnownTarget) {
+                    monster.state = 'search';
+                } else {
+                    monster.state = 'return';
+                }
+                monster.pathRefreshMs = 0;
+            } else {
+                const currentDirection = getCurrentAttackDirection(monster, player, combat);
+                if (currentDirection) {
+                    monster.direction = currentDirection;
+                    monster.repositionTarget = null;
+                    monster.state = 'chase';
+                    if (monster.attackCooldownRemainingMs <= 0) {
+                        beginMonsterAttack(monster, currentDirection);
+                    }
+                } else {
+                    const targetCellKey = cellOf(playerX, world.tileSize) + ':' +
+                        cellOf(playerY, world.tileSize);
+                    monster.repositionRefreshMs -= dt;
+                    if (!monster.repositionTarget ||
+                        monster.repositionTargetCellKey !== targetCellKey ||
+                        monster.repositionRefreshMs <= 0) {
+                        const nextPosition = findAttackPosition(monster, player, world);
+                        monster.repositionTargetCellKey = targetCellKey;
+                        monster.repositionRefreshMs = 350;
+                        monster.repositionTarget = nextPosition && !nextPosition.currentPosition
+                            ? nextPosition
+                            : null;
+                    }
+
+                    if (monster.repositionTarget) {
+                        const target = monster.repositionTarget;
+                        const targetCenterX = target.x + monster.width / 2;
+                        const targetCenterY = target.y + monster.height / 2;
+                        const remaining = Math.hypot(
+                            targetCenterX - (monster.x + monster.width / 2),
+                            targetCenterY - (monster.y + monster.height / 2)
+                        );
+                        if (remaining <= world.tileSize * 0.18) {
+                            monster.direction = target.direction;
+                        }
+                        moved = moveTowards(monster, targetCenterX, targetCenterY, dt, world);
+                    } else {
+                        monster.state = 'chase';
+                        moved = moveTowards(monster, playerX, playerY, dt, world);
+                    }
+                }
             }
         } else if (monster.state === 'search') {
             if (seesPlayer) {
@@ -414,6 +600,11 @@
                 monster.state = 'idle';
                 monster.leashReturning = false;
                 monster.lastKnownTarget = null;
+                monster.repositionTarget = null;
+                monster.direction = monster.homeDirection || 'south';
+                const homeScanIndex = IDLE_SCAN_DIRECTIONS.indexOf(monster.direction);
+                monster.idleScanIndex = homeScanIndex >= 0 ? homeScanIndex : 0;
+                monster.idleScanRemainingMs = 650;
             } else {
                 moved = moveTowards(monster, homeX, homeY, dt, world);
             }
@@ -476,6 +667,7 @@
         hasLineOfSight,
         isPlayerVisible,
         findPath,
+        findAttackPosition,
         updateMonster,
         provoke
     });

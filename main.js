@@ -634,6 +634,8 @@ const initialMonsterDy =
 ashenWarden.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
     ? (initialMonsterDx >= 0 ? 'east' : 'west')
     : (initialMonsterDy >= 0 ? 'south' : 'north');
+ashenWarden.homeDirection = ashenWarden.direction;
+ashenWarden.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(ashenWarden.homeDirection);
 gameState.monsters.push(ashenWarden);
 
 function createMonsterPlaceholderTexture() {
