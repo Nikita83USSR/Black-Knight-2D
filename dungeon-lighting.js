@@ -159,7 +159,7 @@
                 '    float dungeonCoverage = texture2D(uDungeonMask, vScreenUv).r;',
                 '    if (dungeonCoverage < 0.01) discard;',
                 '    intensity *= dungeonCoverage;',
-                '    float heat = 1.0 - smoothstep(0.04, 0.78, innerRadius);'
+                '    float heat = 1.0 - smoothstep(0.04, 0.78, innerRadius);',
                 '    vec3 ember = vec3(1.0, 0.20, 0.035);',
                 '    vec3 gold = vec3(1.0, 0.66, 0.22);',
                 '    vec3 glowColor = mix(ember, gold, heat * 0.82);',
