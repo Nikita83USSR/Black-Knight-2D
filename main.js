@@ -954,7 +954,96 @@ let bloodPerfLastFrameBloodEffectsCpuMs = 0;
 let bloodPerfLastFrameBloodEffectsBreakdown = null;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
+let bloodPerfLastFrameRenderGpuMs = null;
+let bloodPerfLastFrameRenderGpuAgeFrames = null;
 let bloodPerfLastLongFrameLogAt = -Infinity;
+
+// Measure asynchronous GPU execution time for the main scene render. CPU time
+// around renderer.render() alone does not include queued GPU work.
+const bloodGpuTimer = (() => {
+    if (!BLOOD_PERF_ENABLED) return null;
+    const gl = renderer.getContext();
+    const extension = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!extension || typeof gl.createQuery !== 'function') {
+        console.info('[BloodPerf] GPU timer', { supported: false });
+        return Object.freeze({
+            supported: false,
+            begin: () => null,
+            end: () => {},
+            poll: () => null,
+            pendingCount: () => 0
+        });
+    }
+
+    const pending = [];
+    let activeQuery = null;
+    let latest = null;
+    console.info('[BloodPerf] GPU timer', { supported: true });
+
+    function begin() {
+        if (activeQuery || pending.length >= 8) return null;
+        const query = gl.createQuery();
+        if (!query) return null;
+        try {
+            gl.beginQuery(extension.TIME_ELAPSED_EXT, query);
+            activeQuery = query;
+            return query;
+        } catch (error) {
+            gl.deleteQuery(query);
+            return null;
+        }
+    }
+
+    function end(query) {
+        if (!query || activeQuery !== query) return;
+        try {
+            gl.endQuery(extension.TIME_ELAPSED_EXT);
+            pending.push(query);
+        } catch (error) {
+            gl.deleteQuery(query);
+        } finally {
+            activeQuery = null;
+        }
+    }
+
+    function poll() {
+        if (latest) latest.ageFrames++;
+        while (pending.length) {
+            const query = pending[0];
+            let available = false;
+            try {
+                available = gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE);
+            } catch (error) {
+                pending.shift();
+                gl.deleteQuery(query);
+                continue;
+            }
+            if (!available) break;
+            pending.shift();
+            try {
+                const disjoint = gl.getParameter(extension.GPU_DISJOINT_EXT);
+                if (!disjoint) {
+                    const nanoseconds = gl.getQueryParameter(query, gl.QUERY_RESULT);
+                    if (Number.isFinite(nanoseconds) && nanoseconds >= 0) {
+                        latest = { gpuMs: nanoseconds / 1e6, ageFrames: 0 };
+                    }
+                }
+            } finally {
+                gl.deleteQuery(query);
+            }
+        }
+        if (!latest) return null;
+        return { ...latest };
+    }
+
+    return Object.freeze({
+        supported: true,
+        begin,
+        end,
+        poll,
+        pendingCount: () => pending.length
+    });
+})();
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -2733,7 +2822,12 @@ function draw(timestamp) {
 
     if (BLOOD_PERF_ENABLED) {
         const renderStart = performance.now();
-        renderer.render(scene,camera);
+        const gpuQuery = bloodGpuTimer?.begin() ?? null;
+        try {
+            renderer.render(scene,camera);
+        } finally {
+            bloodGpuTimer?.end(gpuQuery);
+        }
         bloodPerfLastFrameRenderCpuMs = performance.now() - renderStart;
         if (mergeEvent) {
             mergeEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
@@ -2775,6 +2869,11 @@ function gameLoop(timestamp) {
             ? timestamp - bloodPerfPreviousFrameTimestamp
             : 0;
         bloodPerfCurrentFrameIntervalMs = frameIntervalMs;
+        const gpuMeasurement = bloodGpuTimer?.poll() ?? null;
+        if (gpuMeasurement) {
+            bloodPerfLastFrameRenderGpuMs = gpuMeasurement.gpuMs;
+            bloodPerfLastFrameRenderGpuAgeFrames = gpuMeasurement.ageFrames;
+        }
         const diagnosticNow = performance.now();
         if (gameState.running && frameIntervalMs >= 25 &&
             diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000) {
@@ -2785,6 +2884,10 @@ function gameLoop(timestamp) {
                 previousBloodEffectsStages: bloodPerfLastFrameBloodEffectsBreakdown,
                 previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
                 previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs,
+                previousMainRenderGpuMs: bloodPerfLastFrameRenderGpuMs,
+                mainRenderGpuSampleAgeFrames: bloodPerfLastFrameRenderGpuAgeFrames,
+                gpuTimerSupported: bloodGpuTimer?.supported ?? false,
+                gpuTimerPendingQueries: bloodGpuTimer?.pendingCount() ?? 0,
                 currentDrops: bloodDrops.length,
                 currentStains: bloodStains.length,
                 currentPendingBlobs: pendingBloodBlobs.length,
