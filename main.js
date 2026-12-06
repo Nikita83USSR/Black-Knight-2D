@@ -240,8 +240,16 @@ const TORCH_NORTH_WALL_INSET = Math.max(
     TOP_WALL_DEPTH_LIMIT / 2 -
         TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
 );
-const TORCH_SIDE_WALL_INSET = WALL_DIVIDER_DEPTH / 2 + 0.25;
+const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
+const TORCH_SIDE_WALL_OVERLAP = 1;
+const TORCH_SIDE_WALL_INSET = Math.max(
+    0,
+    WALL_DIVIDER_DEPTH / 2 - TORCH_SIDE_WALL_OVERLAP
+);
+const PLAYER_SPRITE_RENDER_ORDER = 10;
+const TORCH_ART_SCALE = 0.5;
 const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
+const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -538,7 +546,7 @@ const spriteWorldUp = new THREE.Vector3(0, 1, 0);
 const spriteScreenUp = new THREE.Vector3();
 const spriteFloorAnchor = new THREE.Vector3();
 // The knight is an intentional foreground overlay; walls still depth-test against each other.
-playerSprite.renderOrder = 10;
+playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
 
 function updatePlayerSprite() {
@@ -582,8 +590,8 @@ function getStableTorchPhase(key, cycleDuration) {
 
 function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, frameDurationMs) {
     const geometry = new THREE.PlaneGeometry(
-        asset.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM,
-        asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM
+        asset.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
+        asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE
     );
     const cycleDuration = frameCount * frameDurationMs;
 
@@ -611,7 +619,11 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
-        mesh.renderOrder = TORCH_RENDER_ORDER;
+        const isSideWallTorch = anchor.kind === 'corridor' &&
+            (anchor.wallSide === 'left' || anchor.wallSide === 'right');
+        mesh.renderOrder = isSideWallTorch
+            ? SIDE_WALL_TORCH_RENDER_ORDER
+            : TORCH_RENDER_ORDER;
         mesh.frustumCulled = false;
         mesh.position.set(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z);
         mesh.userData.wallTorch = {
@@ -626,7 +638,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             mesh,
             map,
             anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
-            height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM,
+            height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
             frameCount,
             frameDurationMs,
             phaseMs: getStableTorchPhase(anchor.key, cycleDuration),
@@ -639,7 +651,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
 
 async function loadDungeonTorchFixtures() {
     try {
-        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-01', window.location.href);
+        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-02', window.location.href);
         const response = await fetch(manifestUrl.href);
         if (!response.ok) throw new Error('Torch atlas manifest request failed: ' + response.status);
 
@@ -671,7 +683,7 @@ async function loadDungeonTorchFixtures() {
 
         const loadAtlas = async asset => {
             const imageUrl = new URL(asset.path, manifestUrl);
-            imageUrl.searchParams.set('v', 'wall-torches-01');
+            imageUrl.searchParams.set('v', 'wall-torches-02');
             const texture = await new Promise((resolve, reject) => {
                 new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
             });
@@ -692,7 +704,7 @@ async function loadDungeonTorchFixtures() {
             gameState.grid,
             gameState.rooms,
             TILE_SIZE,
-            TORCH_NORTH_WALL_INSET
+            ROOM_TORCH_NORTH_WALL_INSET
         );
         const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
             gameState.grid,
@@ -718,7 +730,9 @@ async function loadDungeonTorchFixtures() {
             corridorTorches: corridorAnchors.length,
             frameCount,
             frameDurationMs,
-            northWallInset: TORCH_NORTH_WALL_INSET
+            roomNorthWallInset: ROOM_TORCH_NORTH_WALL_INSET,
+            corridorNorthWallInset: TORCH_NORTH_WALL_INSET,
+            sideWallOverlap: TORCH_SIDE_WALL_OVERLAP
         });
     } catch (error) {
         // Missing decoration must never stop the dungeon or player from loading.
