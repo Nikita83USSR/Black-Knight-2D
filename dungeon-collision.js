@@ -1,7 +1,29 @@
 (function attachDungeonCollision(root) {
+    function canUseUpperWallFootContact(x, y, width, height, grid, tileSize, epsilon) {
+        if (height > tileSize + epsilon) return false;
+
+        const gridWidth = Array.isArray(grid[0]) ? grid[0].length : 0;
+        const left = Math.floor((x + epsilon) / tileSize);
+        const right = Math.floor((x + width - epsilon) / tileSize);
+        const topTileY = Math.floor((y + epsilon) / tileSize);
+        const footTileY = Math.floor((y + height + epsilon) / tileSize);
+
+        // The full character body may occupy the non-floor row above, but its
+        // foot edge must remain on the first floor row directly below a top wall.
+        if (footTileY !== topTileY + 1 ||
+            footTileY < 0 || footTileY >= grid.length) return false;
+
+        for (let tileX = left; tileX <= right; tileX++) {
+            if (tileX < 0 || tileX >= gridWidth) return false;
+            if (!grid[footTileY] || grid[footTileY][tileX] !== 1) return false;
+            if (grid[footTileY - 1]?.[tileX] === 1) return false;
+        }
+        return true;
+    }
+
     const api = {
-        // The walkable grid is the only collision authority. Wall meshes never
-        // add hidden hitboxes, shadow strips or separate directional rules.
+        // The grid remains the collision authority. Only at the upper contour,
+        // the sprite body may overlap the empty row above while feet stay on its line.
         isBlockedPosition(x, y, width, height, grid, settings = {}) {
             const tileSize = settings.tileSize ?? root.BlackKnightWorldScale?.TILE_SIZE ?? 64;
             const epsilon = settings.epsilon ?? 0.001;
@@ -14,6 +36,11 @@
             const gridWidth = Array.isArray(grid[0]) ? grid[0].length : 0;
             if (!gridWidth) return true;
 
+            const upperWallFootContact = settings.allowUpperWallFootContact === true &&
+                canUseUpperWallFootContact(
+                    x, y, width, height, grid, tileSize, epsilon
+                );
+
             const left = Math.floor((x + epsilon) / tileSize);
             const right = Math.floor((x + width - epsilon) / tileSize);
             const top = Math.floor((y + epsilon) / tileSize);
@@ -22,8 +49,14 @@
             for (let tileY = top; tileY <= bottom; tileY++) {
                 for (let tileX = left; tileX <= right; tileX++) {
                     if (tileY < 0 || tileY >= grid.length ||
-                        tileX < 0 || tileX >= gridWidth) return true;
-                    if (!grid[tileY] || grid[tileY][tileX] !== 1) return true;
+                        tileX < 0 || tileX >= gridWidth) {
+                        if (upperWallFootContact) continue;
+                        return true;
+                    }
+                    if (!grid[tileY] || grid[tileY][tileX] !== 1) {
+                        if (upperWallFootContact) continue;
+                        return true;
+                    }
                 }
             }
             return false;
