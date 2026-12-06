@@ -96,14 +96,14 @@ for (const [name, maps, base] of [
                     : createCornerMaterialMaps(12345)).roughness.data,
         name + ' roughness map must be deterministic for a seed');
 }
-assert.equal(sampleWorldWetness(135, 277, 12345),
-    sampleWorldWetness(135, 277, 12345),
+assert.equal(sampleWorldWetness(77, 7, 12345),
+    sampleWorldWetness(77, 7, 12345),
     'world moisture must be deterministic for a dungeon seed');
-assert.notEqual(sampleWorldWetness(135, 277, 12345),
-    sampleWorldWetness(135, 277, 54321),
+assert.notEqual(sampleWorldWetness(77, 7, 12345),
+    sampleWorldWetness(77, 7, 54321),
     'world moisture must vary with the dungeon seed');
-assert.notEqual(sampleWorldWetness(135, 277, 12345),
-    sampleWorldWetness(135 + WORLD_SCALE.CHARACTER_WORLD_SIZE, 277, 12345),
+assert.notEqual(sampleWorldWetness(77, 7, 12345),
+    sampleWorldWetness(77 + WORLD_SCALE.CHARACTER_WORLD_SIZE, 7, 12345),
     'world moisture must not repeat at the floor texture tile interval');
 
 function sampleMoistureDistribution(seed) {
