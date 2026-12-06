@@ -1341,6 +1341,7 @@ function createBloodPuddles(blobs, options = {}) {
         const elapsedMs = performance.now() - bloodTestSession.startedAt;
         bloodTestSession.puddleBuilds.push({
             elapsedMs,
+            simulationElapsedMs: bloodTestSession.simulatedElapsedMs,
             blobCount: blobs.length,
             mergeGroups: merges.length,
             mergedEntries: merges.reduce((sum, merge) => sum + merge.entries.length, 0),
@@ -1349,6 +1350,7 @@ function createBloodPuddles(blobs, options = {}) {
             totalPuddleMs: performance.now() - totalStart
         });
         bloodTestSession.lastPuddleBuildElapsedMs = elapsedMs;
+        bloodTestSession.lastPuddleBuildSimulationMs = bloodTestSession.simulatedElapsedMs;
     }
 }
 
@@ -1427,8 +1429,10 @@ function updateBloodEffects(dt) {
                 bloodTestSession.impactCount++;
                 if (bloodTestSession.firstImpactElapsedMs === null) {
                     bloodTestSession.firstImpactElapsedMs = impactElapsedMs;
+                    bloodTestSession.firstImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
                 }
                 bloodTestSession.lastImpactElapsedMs = impactElapsedMs;
+                bloodTestSession.lastImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
             }
             landedBloodBlobs.push(bloodStainShapes.createBlob(
                 particle.position.x,
@@ -2115,6 +2119,7 @@ function update(timestamp) {
     // The browser benchmark isolates the real blood simulation from unrelated
     // AI, lighting and WebGL work so virtual-GPU scheduling cannot distort it.
     if (BLOOD_TEST_SKIP_RENDER) {
+        if (bloodTestSession) bloodTestSession.simulatedElapsedMs += dt;
         const bloodEffectsStart = performance.now();
         updateBloodEffects(dt);
         bloodPerfLastFrameBloodEffectsCpuMs = performance.now() - bloodEffectsStart;
@@ -2338,7 +2343,11 @@ function startBloodTestScenario(monsterCount) {
         expiredCount: 0,
         firstImpactElapsedMs: null,
         lastImpactElapsedMs: null,
+        firstImpactSimulationMs: null,
+        lastImpactSimulationMs: null,
         lastPuddleBuildElapsedMs: 0,
+        lastPuddleBuildSimulationMs: 0,
+        simulatedElapsedMs: 0,
         puddleBuilds: [],
         flushes: [],
         frameIntervals: [],
@@ -2451,9 +2460,9 @@ function recordBloodTestFrame(timestamp) {
         !bloodMergePerfPending;
     session.stableFrames = fullySettled ? session.stableFrames + 1 : 0;
 
-    const growthFinishedAt = session.lastPuddleBuildElapsedMs + 180;
+    const growthFinishedAt = session.lastPuddleBuildSimulationMs + 180;
     const timedOut = elapsedMs >= 8000;
-    if ((session.stableFrames >= 6 && elapsedMs >= growthFinishedAt) || timedOut) {
+    if ((session.stableFrames >= 6 && session.simulatedElapsedMs >= growthFinishedAt) || timedOut) {
         const sortedIntervals = session.frameIntervals.slice().sort((a, b) => a - b);
         const p95Index = Math.max(0, Math.ceil(sortedIntervals.length * 0.95) - 1);
         const round = value => Math.round(value * 10) / 10;
@@ -2467,8 +2476,14 @@ function recordBloodTestFrame(timestamp) {
                 ? null : round(session.firstImpactElapsedMs),
             lastImpactMs: session.lastImpactElapsedMs === null
                 ? null : round(session.lastImpactElapsedMs),
+            firstImpactSimulationMs: session.firstImpactSimulationMs === null
+                ? null : round(session.firstImpactSimulationMs),
+            lastImpactSimulationMs: session.lastImpactSimulationMs === null
+                ? null : round(session.lastImpactSimulationMs),
             lastPuddleBuildMs: round(session.lastPuddleBuildElapsedMs),
+            lastPuddleBuildSimulationMs: round(session.lastPuddleBuildSimulationMs),
             settledMs: round(elapsedMs),
+            simulatedSettledMs: round(session.simulatedElapsedMs),
             timedOut,
             deathSetupMs: round(session.deathSetupMs),
             puddleBuilds: session.puddleBuilds,
@@ -2550,7 +2565,7 @@ function draw(timestamp) {
         }
         bloodDeathPerfPending = [];
     }
-    recordBloodTestFrame(timestamp);
+    if (BLOOD_TEST_ENABLED) recordBloodTestFrame(timestamp);
 }
 function gameLoop(timestamp) {
     if (BLOOD_PERF_ENABLED) {
