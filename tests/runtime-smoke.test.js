@@ -11,6 +11,7 @@ const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), '
 const torchAnimation = require('../torch-animation.js');
 const monsterAnimation = require('../monster-animation.js');
 const impactEffects = require('../impact-effects.js');
+const bloodReflection = require('../blood-reflection.js');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
@@ -24,6 +25,7 @@ assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(main, /globalThis\.BlackKnightBloodStains/);
 assert.equal(typeof impactEffects.createBurst, 'function');
 assert.equal(typeof impactEffects.updateParticle, 'function');
+assert.equal(typeof bloodReflection.create, 'function');
 assert.match(main, /updateHitFlashTimer\(p, dt\)/);
 assert.match(main, /playerMaterial\.color\.setHex\(player\.hitFlashMs > 0 \? 0xff3438 : 0xffffff\)/);
 assert.match(main, /monster\.hitFlashMs > 0 \? 0xffedb5 : 0xffffff/);
@@ -40,9 +42,14 @@ assert.match(main, /bloodStainShapes\.collectMerge\(bloodStains, blob\)/);
 assert.match(main, /new THREE\.CanvasTexture\(canvas\)/);
 assert.match(main, /context\.globalCompositeOperation = 'source-in'/);
 assert.match(main, /stain\.material\.opacity = stain\.baseOpacity/);
-assert.match(main, /context\.shadowBlur = Math\.max\(4, radius \* 0\.2\)/);
-assert.match(main, /rgba\(255, 229, 220, 0\.9\)/);
-assert.match(main, /context\.ellipse\(/);
+assert.match(main, /context\.rotate\(-Math\.PI \/ 4\)/);
+assert.match(main, /rgba\(255, 74, 112, 0\.24\)/);
+assert.match(main, /rgba\(255, 133, 155, 0\.34\)/);
+assert.doesNotMatch(main, /rgba\(255, 229, 220/);
+assert.match(main, /bloodReflectionSystem\.applyTo\(material\)/);
+assert.match(main, /bloodReflectionSystem\.render\(\)/);
+assert.match(main, /excludeFromBloodReflection = true/);
+assert.match(main, /globalThis\.BlackKnightBloodReflection/);
 assert.match(main, /player\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
 assert.match(main, /monster\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
 assert.match(main, /gameState\.player\.debugNoHpLoss = !gameState\.player\.debugNoHpLoss/);
@@ -61,7 +68,7 @@ assert.match(main, /dungeonLighting\.registerCharacter\(monsterSprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /main\.js\?v=wet-blood-reflections-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
-assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.95, crossWidth: TILE_SIZE \* 0\.72, originAtCenter: true \}/,
+assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.475, crossWidth: TILE_SIZE \* 0\.72, originAtCenter: true \}/,
     'player attack must originate at the body center like monster attacks');
 assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
 assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
