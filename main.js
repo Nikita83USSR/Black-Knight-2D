@@ -1194,7 +1194,7 @@ function findUpperWallBloodSurface(x, z) {
     return upperWallSegments.find(segment =>
         x >= segment.startX && x <= segment.endX &&
         z >= segment.wallStart - WALL_DIVIDER_DEPTH / 2 &&
-        z <= segment.footContactLine
+        z <= segment.wallFaceEnd + WALL_DIVIDER_DEPTH / 2
     ) || null;
 }
 
@@ -1468,7 +1468,12 @@ function updateBloodFootsteps(player, dt) {
 
     const anchorX = player.x + player.width / 2;
     const anchorZ = player.y + player.height;
-    const onPuddle = isPointInsideFloorBloodPuddle(anchorX, anchorZ);
+    const contactZ = player.y + player.height * 0.72;
+    const onPuddle =
+        isPointInsideFloorBloodPuddle(anchorX, contactZ) ||
+        isPointInsideFloorBloodPuddle(player.x + player.width * 0.28, contactZ) ||
+        isPointInsideFloorBloodPuddle(player.x + player.width * 0.72, contactZ) ||
+        isPointInsideFloorBloodPuddle(anchorX, anchorZ);
     if (onPuddle && !bloodFootstepState.wasOnPuddle) {
         bloodFootstepState.stepsRemaining = BLOOD_FOOTSTEP_TRAIL_STEPS;
         bloodFootstepState.opacity = 0.82;
