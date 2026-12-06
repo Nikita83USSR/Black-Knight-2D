@@ -12,6 +12,10 @@ on:
       - .github/workflows/blood-perf-browser.yml
   workflow_dispatch:
 
+concurrency:
+  group: blood-lifecycle-browser-benchmark
+  cancel-in-progress: true
+
 jobs:
   browser-benchmark:
     runs-on: ubuntu-latest
