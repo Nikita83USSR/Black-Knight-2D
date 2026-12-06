@@ -8,6 +8,7 @@ on:
       - main.js
       - index.html
       - tests/blood-perf-browser.mjs
+      - tests/runtime-smoke.test.js
       - .github/workflows/blood-perf-browser.yml
   workflow_dispatch:
 
