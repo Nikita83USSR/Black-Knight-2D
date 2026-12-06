@@ -425,13 +425,20 @@
         if (!THREE || typeof THREE.DataTexture !== 'function') {
             throw new TypeError('A compatible Three.js instance is required.');
         }
+        const wallNormal = toTexture(
+            THREE, createWallNormalPixels(seed), THREE.NoColorSpace
+        );
+        // Upper wall faces clamp vertically; their normal data must use the
+        // identical edge rule to avoid wrapping the last row back to the first.
+        wallNormal.wrapT = THREE.ClampToEdgeWrapping;
+        wallNormal.needsUpdate = true;
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
             floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
             floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
             wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
-            wallNormal: toTexture(THREE, createWallNormalPixels(seed), THREE.NoColorSpace),
+            wallNormal,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
             dividerNormal: toTexture(THREE, createDividerNormalPixels(seed), THREE.NoColorSpace),
