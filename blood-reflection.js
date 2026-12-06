@@ -166,12 +166,13 @@
                         step(bloodReflectionUv.x, 0.999) *
                         step(bloodReflectionUv.y, 0.999);
                     vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;
-                    vec3 bloodRedMirror = bloodSceneReflection * vec3(1.18, 0.22, 0.28);
-                    vec3 bloodMirrorColor = vec3(0.075, 0.004, 0.016) + bloodRedMirror * 0.92;
+                    // Keep reflected silhouettes readable through the dark-red blood tint.
+                    vec3 bloodRedMirror = bloodSceneReflection * vec3(1.22, 0.42, 0.46);
+                    vec3 bloodMirrorColor = vec3(0.075, 0.004, 0.016) + bloodRedMirror * 1.08;
                     diffuseColor.rgb = mix(
                         diffuseColor.rgb,
                         bloodMirrorColor,
-                        0.72 * bloodReflectionInside
+                        0.9 * bloodReflectionInside
                     );`
                 );
             };
