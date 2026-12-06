@@ -430,11 +430,15 @@ assert.match(html, /id="debug-floor-normal"/);
 assert.match(html, /id="floor-mode-indicator"/);
 assert.match(html, /Клавиша N включает и выключает рельеф пола, стен и контуров/);
 assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
-assert.ok(
-    main.indexOf('const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.2;') <
-    main.indexOf('const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;'),
-    'wall blood must render behind torch sprites'
+const wallBloodOrderOffset = Number(
+    main.match(/const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \\+ ([\\d.]+)/)?.[1]
 );
+const torchSpriteOrderOffset = Number(
+    main.match(/const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \\+ ([\\d.]+)/)?.[1]
+);
+assert.ok(Number.isFinite(wallBloodOrderOffset) && Number.isFinite(torchSpriteOrderOffset));
+assert.ok(wallBloodOrderOffset < torchSpriteOrderOffset,
+    'wall blood must render behind torch sprites');
 assert.match(texturesSource, /function createFloorHeightPixels/);
 assert.match(texturesSource, /function createFloorNormalPixels/);
 
