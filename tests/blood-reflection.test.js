@@ -50,7 +50,18 @@ class ReflectableObject {
         this.quaternion = new Quaternion();
         this.scale = new Vector3(1, 1, 1);
         this.geometry = { id: 'shared-geometry' };
-        this.material = { id: 'shared-material' };
+        this.material = {
+            id: 'shared-material',
+            opacity: 1,
+            transparent: false,
+            color: { r: 1, g: 1, b: 1 },
+            map: {
+                offset: { x: 0, y: 0 },
+                repeat: { x: 1, y: 1 },
+                rotation: 0,
+                matrix: { elements: Array(16).fill(0) }
+            }
+        };
         this.visible = true;
         this.renderOrder = 10;
         this.frustumCulled = false;
@@ -200,6 +211,21 @@ assert.equal(reflection.render(32), true,
     'every frame must refresh the reflected sprite transform');
 assert.equal(capturedCharacter.position.y, -48);
 assert.equal(reflectedRenderCount, 3);
+assert.equal(reflection.render(48), false,
+    'a stationary scene must reuse the existing reflection instead of rendering it again');
+assert.equal(reflectedRenderCount, 3);
+
+knight.material.map.offset.x = 0.25;
+assert.equal(reflection.render(64), true,
+    'changing the atlas UV offset must refresh the reflected animation frame');
+assert.equal(reflectedRenderCount, 4);
+
+assert.equal(reflection.render(80), false,
+    'the updated animation frame must remain cached while it is unchanged');
+camera.position.x = 5;
+assert.equal(reflection.render(96), true,
+    'moving the camera must refresh the reflection projection');
+assert.equal(reflectedRenderCount, 5);
 assert.equal(renderer.currentTarget, initialTarget);
 assert.equal(renderer.clippingPlanes, initialClippingPlanes);
 assert.equal(renderer.localClippingEnabled, true);
