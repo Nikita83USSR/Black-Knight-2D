@@ -364,6 +364,13 @@ body {
     color: #a89c91;
     font-size: 10px;
 }
+.debug-blood-heading {
+    margin-top: 7px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(174, 151, 131, 0.2);
+    color: #d1a58b !important;
+    letter-spacing: 0.08em;
+}
 .debug-panel p { margin: 3px 0 0; }
 .debug-panel button {
     align-self: flex-start;
