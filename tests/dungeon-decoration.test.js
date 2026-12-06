@@ -152,10 +152,10 @@ for (let seed = 1; seed <= 80; seed++) {
     for (const point of southRoomPoints) {
         const tileX = Math.floor(point.x / TILE_SIZE);
         const tileY = Math.floor(point.z / TILE_SIZE);
-        assert.equal(dungeon.grid[tileY]?.[tileX], 1,
-            'south sconce must sit on a real floor tile at the lower room edge');
-        assert.notEqual(dungeon.grid[tileY + 1]?.[tileX], 1,
-            'south sconce must not cover a corridor opening');
+        assert.equal(dungeon.grid[tileY - 1]?.[tileX], 1,
+            'south glow centre must sit directly after the final room floor tile');
+        assert.notEqual(dungeon.grid[tileY]?.[tileX], 1,
+            'south glow centre must be on an exposed lower contour, not a corridor opening');
         assert.equal(point.wallSide, 'south');
         assert.equal(point.direction, 'south_front');
     }
