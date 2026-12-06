@@ -1165,7 +1165,7 @@ const bloodStainUvRects = new THREE.InstancedBufferAttribute(
     new Float32Array(MAX_BLOOD_STAINS * 4), 4
 );
 bloodStainAlphas.setUsage(THREE.DynamicDrawUsage);
-bloodStainUvRects.setUsage(THREE.StaticDrawUsage);
+bloodStainUvRects.setUsage(THREE.DynamicDrawUsage);
 bloodStainGeometry.setAttribute('instanceAlpha', bloodStainAlphas);
 bloodStainGeometry.setAttribute('instanceUvRect', bloodStainUvRects);
 
