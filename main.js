@@ -1221,10 +1221,11 @@ function removeBloodStainAt(index) {
         bloodStains[index] = moved;
         updateBloodStainInstance(moved, index);
         bloodStainAlphas.array[index] = moved.currentOpacity;
+        bloodStainUvRects.array.set(moved.uvRect, index * 4);
     }
     bloodStains.pop();
     bloodStainAlphas.array[lastIndex] = 0;
-    markBloodStainBuffers(true, true, false);
+    markBloodStainBuffers(true, true, true);
 }
 
 function createBloodPuddles(blobs, options = {}) {
