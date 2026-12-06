@@ -43,6 +43,14 @@ const upperApproach = moveWithWallSlide(
 );
 assert.equal(upperApproach.y, upperFootLineY,
     'approaching the upper wall stops exactly when the feet reach its line');
+const upperCrossingApproach = moveWithWallSlide(
+    { x: insideX, y: upperFootLineY + 2, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: -5 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(upperCrossingApproach.y, upperFootLineY,
+    'a movement step crossing the wall line is clamped exactly to the foot contact line');
 const upperRetreat = moveWithWallSlide(
     { x: insideX, y: upperFootLineY, width: PLAYER_SIZE, height: PLAYER_SIZE },
     { dx: 0, dy: PLAYER_SIZE },
