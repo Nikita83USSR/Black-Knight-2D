@@ -108,7 +108,7 @@ assert.match(html, /<link rel="preload" href="music\/0\.mp3" as="audio" type="au
 assert.match(html, /id="intro-screen" class="intro-screen"/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /world-scale\.js\?v=character-world-scale-02/);
+assert.match(html, /world-scale\.js\?v=upper-contour-wall-01/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-foot-contact-01/);
 assert.match(html, /dungeon-textures\.js\?v=upper-contour-wall-01/);
