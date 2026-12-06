@@ -99,7 +99,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=blood-perf-merge-event-01/);
+assert.match(html, /main\.js\?v=long-frame-diagnostic-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -109,13 +109,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=blood-perf-merge-event-01/);
+assert.match(html, /main\.js\?v=long-frame-diagnostic-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
 assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
-assert.match(html, /main\.js\?v=blood-perf-merge-event-01/);
+assert.match(html, /main\.js\?v=long-frame-diagnostic-01/);
 assert.match(main, /BLOOD_BLOB_BATCH_DELAY_MS = 48/);
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -134,6 +134,12 @@ assert.ok(main.includes('mergeEvent.mainRenderCpuMs'));
 assert.ok(main.includes('nextFrameIntervalMs: 0'));
 assert.ok(main.includes('bloodMergePerfPending.nextFrameIntervalMs ='));
 assert.ok(main.includes('bloodMergePerfPending = mergeEvent'));
+assert.ok(main.includes("console.warn('[BloodPerf] long frame'"));
+assert.ok(main.includes('frameIntervalMs >= 25'));
+assert.ok(main.includes('previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs'));
+assert.ok(main.includes('previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs'));
+assert.ok(main.includes('previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs'));
+assert.ok(main.includes('diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000'));
 
 
 
@@ -350,7 +356,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=monster-combat-debug-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=blood-perf-merge-event-01/);
+assert.match(html, /main\.js\?v=long-frame-diagnostic-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
