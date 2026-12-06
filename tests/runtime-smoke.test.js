@@ -131,7 +131,8 @@ assert.ok(main.includes('mergeEvent.surfaceSetupMs'));
 assert.ok(main.includes('mergeEvent.sceneAttachMs'));
 assert.ok(main.includes('mergeEvent.reflectionRenderCpuMs'));
 assert.ok(main.includes('mergeEvent.mainRenderCpuMs'));
-assert.ok(main.includes('mergeEvent.nextFrameIntervalMs'));
+assert.ok(main.includes('nextFrameIntervalMs: 0'));
+assert.ok(main.includes('bloodMergePerfPending.nextFrameIntervalMs ='));
 assert.ok(main.includes('bloodMergePerfPending = mergeEvent'));
 
 
