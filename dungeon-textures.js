@@ -366,49 +366,16 @@
         return { width, height, data };
     }
 
-    // Roughness and wetness remain independent data maps. Wetness is a
-    // warped, seamless noise field rather than repeated oval decals, so damp
-    // areas form irregular connected stains across the masonry.
+    // Roughness follows the stone height layout. Moisture itself is sampled
+    // in world space by the surface shader so it cannot repeat with each tile.
     function createSurfaceMaterialMaps(heightMap, seed, layout) {
         const { width, height, data: heightData } = heightMap;
         const roughnessData = createPixels(width, height, [246, 246, 246]);
-        const wetnessData = createPixels(width, height, [0, 0, 0]);
-        const wetnessField = new Float32Array(width * height);
-        const wetnessSamples = [];
         const salt = layout.salt >>> 0;
-        const gridX = Math.max(2, Math.round(width / 32));
-        const gridY = Math.max(2, Math.round(height / 32));
-
-        const smoothNoise = (x, y, cellsX, cellsY, noiseSeed) => {
-            const sampleX = (x / width) * cellsX;
-            const sampleY = (y / height) * cellsY;
-            const cellX = Math.floor(sampleX);
-            const cellY = Math.floor(sampleY);
-            const fractionX = sampleX - cellX;
-            const fractionY = sampleY - cellY;
-            const blendX = fractionX * fractionX * (3 - 2 * fractionX);
-            const blendY = fractionY * fractionY * (3 - 2 * fractionY);
-            const valueAt = (xIndex, yIndex) =>
-                hash32(
-                    (xIndex % cellsX + cellsX) % cellsX,
-                    (yIndex % cellsY + cellsY) % cellsY,
-                    noiseSeed
-                ) / 0xffffffff;
-            const top = valueAt(cellX, cellY) * (1 - blendX) +
-                valueAt(cellX + 1, cellY) * blendX;
-            const bottom = valueAt(cellX, cellY + 1) * (1 - blendX) +
-                valueAt(cellX + 1, cellY + 1) * blendX;
-            return top * (1 - blendY) + bottom * blendY;
-        };
-        const smoothRange = (minimum, maximum, value) => {
-            const t = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
-            return t * t * (3 - 2 * t);
-        };
 
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
-                const pixelIndex = y * width + x;
-                const offset = pixelIndex * 4;
+                const offset = (y * width + x) * 4;
                 const surfaceHeight = heightData[offset];
                 const grain = hash32(x >> 2, y >> 2, seed ^ salt);
                 let roughness = surfaceHeight < 80
@@ -424,78 +391,10 @@
                 roughnessData[offset] = roughness;
                 roughnessData[offset + 1] = roughness;
                 roughnessData[offset + 2] = roughness;
-
-                // Low-frequency fields establish broad damp areas. Medium and
-                // fine noise break their edges up; domain warping avoids
-                // rounded blobs and gives stains a natural flowing shape.
-                const warpX = (smoothNoise(
-                    x, y, gridX, gridY, seed ^ salt ^ 0x197a4d31
-                ) - 0.5) * 17;
-                const warpY = (smoothNoise(
-                    x, y, gridX, gridY, seed ^ salt ^ 0x6c8e9cf5
-                ) - 0.5) * 13;
-                const warpedX = (x + warpX + width) % width;
-                const warpedY = (y + warpY + height) % height;
-                const broad = smoothNoise(
-                    warpedX, warpedY,
-                    Math.max(2, Math.round(gridX * 0.8)),
-                    Math.max(2, Math.round(gridY * 0.8)),
-                    seed ^ salt ^ 0x2c1b3c6d
-                );
-                const medium = smoothNoise(
-                    warpedX, warpedY, gridX * 2, gridY * 2,
-                    seed ^ salt ^ 0x5bd1e995
-                );
-                const detail = smoothNoise(
-                    warpedX, warpedY, gridX * 5, gridY * 5,
-                    seed ^ salt ^ 0x27d4eb2f
-                );
-                const moistureField = broad * 0.56 + medium * 0.30 + detail * 0.14;
-                wetnessField[pixelIndex] = moistureField;
-                if (surfaceHeight >= 82) wetnessSamples.push(moistureField);
             }
         }
 
-        // Calibrate each texture to its own seed and resolution. The same
-        // fixed threshold can leave an entire floor tile bone-dry for some seeds.
-        wetnessSamples.sort((a, b) => a - b);
-        const wetnessThreshold = wetnessSamples.length
-            ? wetnessSamples[Math.floor((wetnessSamples.length - 1) * 0.78)]
-            : 1;
-
-        for (let pixelIndex = 0; pixelIndex < wetnessField.length; pixelIndex++) {
-            const offset = pixelIndex * 4;
-            const surfaceHeight = heightData[offset];
-            let wetness = smoothRange(
-                wetnessThreshold - 0.075,
-                wetnessThreshold + 0.14,
-                wetnessField[pixelIndex]
-            );
-
-            // Keep dampness on the stone and its bevel, not in deep mortar.
-            // A softer edge lets the moisture meet neighbouring stones without
-            // tracing a clean outline around each brick.
-            if (surfaceHeight < 82) wetness = 0;
-            else if (surfaceHeight < 125) wetness *= 0.72;
-
-            const wetValue = Math.round(wetness * 232);
-            wetnessData[offset] = wetValue;
-            wetnessData[offset + 1] = wetValue;
-            wetnessData[offset + 2] = wetValue;
-
-            const blend = wetness * 0.88;
-            const roughness = Math.round(
-                roughnessData[offset] * (1 - blend) + 34 * blend
-            );
-            roughnessData[offset] = roughness;
-            roughnessData[offset + 1] = roughness;
-            roughnessData[offset + 2] = roughness;
-        }
-
-        return {
-            roughness: { width, height, data: roughnessData },
-            wetness: { width, height, data: wetnessData }
-        };
+        return { roughness: { width, height, data: roughnessData } };
     }
 
     function createFloorMaterialMaps(seed = 0) {
@@ -520,6 +419,53 @@
         return createSurfaceMaterialMaps(createCornerHeightPixels(seed), seed, {
             salt: 0x4d71a3c7
         });
+    }
+
+    // CPU reference for the shader's world-space moisture field. Tests use it
+    // to guard against tile repetition and directional bias in the distribution.
+    function sampleWorldWetness(worldX, worldZ, seed = 0) {
+        const safeSeed = (Number(seed) || 0) >>> 0;
+        const noiseHash = (x, y) => {
+            const value = Math.sin(x * 127.1 + y * 311.7 + safeSeed * 0.017) * 43758.5453;
+            return value - Math.floor(value);
+        };
+        const noise = (x, y) => {
+            const cellX = Math.floor(x);
+            const cellY = Math.floor(y);
+            const fractionX = x - cellX;
+            const fractionY = y - cellY;
+            const blendX = fractionX * fractionX * (3 - 2 * fractionX);
+            const blendY = fractionY * fractionY * (3 - 2 * fractionY);
+            const top = noiseHash(cellX, cellY) * (1 - blendX) +
+                noiseHash(cellX + 1, cellY) * blendX;
+            const bottom = noiseHash(cellX, cellY + 1) * (1 - blendX) +
+                noiseHash(cellX + 1, cellY + 1) * blendX;
+            return top * (1 - blendY) + bottom * blendY;
+        };
+        const smooth = (minimum, maximum, value) => {
+            const t = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+            return t * t * (3 - 2 * t);
+        };
+
+        // A slight rotation prevents the noise lattice from lining up with the
+        // rectangular room grid. Coordinates stay absolute across every mesh.
+        const px = worldX * 0.009 + worldZ * 0.003;
+        const py = -worldX * 0.002 + worldZ * 0.0085;
+        const warpX = noise(px * 0.58 + 11.7, py * 0.58 + 4.1);
+        const warpY = noise(px * 0.58 - 7.3, py * 0.58 + 19.2);
+        const qx = px + (warpX - 0.5) * 1.8;
+        const qy = py + (warpY - 0.5) * 1.8;
+
+        const broad = noise(
+            qx * 0.75 + safeSeed * 0.0007,
+            qy * 0.75 - safeSeed * 0.0003
+        );
+        const medium = noise(qx * 1.8 + 17.1, qy * 1.8 - 6.3);
+        const fine = noise(qx * 4.2 - 3.7, qy * 4.2 + 22.4);
+        const edge = noise(qx * 6.8 + 3.2, qy * 6.8 - 13.8);
+        const field = broad * 0.62 + medium * 0.27 + fine * 0.11 +
+            (edge - 0.5) * 0.045;
+        return smooth(0.55, 0.68, field);
     }
 
     function createNormalPixels(heightMap, heightScale = 1.65) {
@@ -591,12 +537,9 @@
         const wallRoughness = toTexture(
             THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
         );
-        const wallWetness = toTexture(
-            THREE, wallMaterialMaps.wetness, THREE.NoColorSpace
-        );
-        // Upper wall faces clamp vertically; every data map must use the same
-        // edge rule as the albedo texture to avoid sampling the opposite course.
-        for (const texture of [wallNormal, wallRoughness, wallWetness]) {
+        // Upper wall faces clamp vertically; their normal and roughness data
+        // use the same edge rule as the albedo texture.
+        for (const texture of [wallNormal, wallRoughness]) {
             texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.needsUpdate = true;
         }
@@ -605,20 +548,15 @@
             floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
             floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
             floorRoughness: toTexture(THREE, floorMaterialMaps.roughness, THREE.NoColorSpace),
-            floorWetness: toTexture(THREE, floorMaterialMaps.wetness, THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
             wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
             wallNormal,
             wallRoughness,
-            wallWetness,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
             dividerNormal: toTexture(THREE, createDividerNormalPixels(seed), THREE.NoColorSpace),
             dividerRoughness: toTexture(
                 THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
-            ),
-            dividerWetness: toTexture(
-                THREE, dividerMaterialMaps.wetness, THREE.NoColorSpace
             ),
             corner: toTexture(THREE, createWallCornerPixels(seed)),
             cornerHeight: toTexture(THREE, createCornerHeightPixels(seed), THREE.NoColorSpace),
@@ -626,9 +564,6 @@
             cornerRoughness: toTexture(
                 THREE, cornerMaterialMaps.roughness, THREE.NoColorSpace
             ),
-            cornerWetness: toTexture(
-                THREE, cornerMaterialMaps.wetness, THREE.NoColorSpace
-            )
         };
     }
 
@@ -649,6 +584,7 @@
         createWallMaterialMaps,
         createDividerMaterialMaps,
         createCornerMaterialMaps,
+        sampleWorldWetness,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
