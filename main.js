@@ -941,6 +941,7 @@ let bloodMergePerfPending = null;
 let bloodDeathPerfPending = [];
 let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
+let bloodPerfCurrentFrameIntervalMs = 0;
 let bloodPerfLastFrameUpdateCpuMs = 0;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
@@ -2290,6 +2291,7 @@ function draw(timestamp) {
 
     if (deathEvents.length > 0) {
         for (const deathEvent of deathEvents) {
+            deathEvent.frameIntervalMs = bloodPerfCurrentFrameIntervalMs;
             deathEvent.updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
             deathEvent.reflectionRenderCpuMs = bloodPerfLastFrameReflectionCpuMs;
             deathEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
@@ -2317,6 +2319,7 @@ function gameLoop(timestamp) {
         const frameIntervalMs = bloodPerfPreviousFrameTimestamp > 0
             ? timestamp - bloodPerfPreviousFrameTimestamp
             : 0;
+        bloodPerfCurrentFrameIntervalMs = frameIntervalMs;
         const diagnosticNow = performance.now();
         if (gameState.running && frameIntervalMs >= 25 &&
             diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000) {
