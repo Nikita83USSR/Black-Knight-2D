@@ -173,7 +173,7 @@ assert.match(main, /const directionalFrames = anim\?\.byDirection\?\.\[p\.direct
 assert.match(main, /const frameCount = frameList\?\.length \|\| 0/);
 assert.match(main, /if \(anim && frameCount > 0\)/);
 assert.match(main, /Never leave movement locked if an animation clip is missing/);
-assert.match(main, /!e\.repeat && !gameState\.player\.isAttacking/);
+assert.match(main, /e\.code === 'Space' && !e\.repeat && !player\.isShielding/);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
