@@ -1121,6 +1121,20 @@ function createBloodStainSurface(blobs) {
 
 function createBloodPuddles(blobs, options = {}) {
     const merges = bloodStainShapes.collectMergeBatch(bloodStains, blobs);
+
+    // Remove every old surface consumed by this batch before applying the
+    // global stain cap. Otherwise an unrelated new group could evict a stain
+    // that a later group in the same batch still needs to merge.
+    for (const merge of merges) {
+        for (const stain of merge.entries) {
+            const index = bloodStains.indexOf(stain);
+            if (index >= 0) {
+                bloodStains.splice(index, 1);
+                disposeBloodStain(stain);
+            }
+        }
+    }
+
     for (const merge of merges) {
         let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
         let fadeStartMs = options.fadeStartMs ?? 58000;
@@ -1130,9 +1144,6 @@ function createBloodPuddles(blobs, options = {}) {
             lifeMs = Math.max(lifeMs, stain.lifeMs);
             fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
             baseOpacity = Math.max(baseOpacity, stain.baseOpacity);
-            const index = bloodStains.indexOf(stain);
-            if (index >= 0) bloodStains.splice(index, 1);
-            disposeBloodStain(stain);
         }
 
         if (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
