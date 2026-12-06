@@ -19,7 +19,7 @@
             patrolRadiusTiles: 0,
             moveSpeedFactor: 0.75,
             maxHp: 40,
-            attackRangeTiles: 0.95,
+            attackRangeTiles: 0.475,
             attackDamage: 10,
             attackCooldownMs: 1500,
             attackWindupMs: 450,
