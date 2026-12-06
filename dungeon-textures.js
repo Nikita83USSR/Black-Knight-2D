@@ -366,6 +366,130 @@
         return { width, height, data };
     }
 
+    // Roughness and wetness are independent data maps. Both follow the same
+    // brick layout as the height field; the albedo texture is never modified.
+    function createSurfaceMaterialMaps(heightMap, seed, layout) {
+        const { width, height, data: heightData } = heightMap;
+        const roughnessData = createPixels(width, height, [246, 246, 246]);
+        const wetnessData = createPixels(width, height, [0, 0, 0]);
+        const columns = layout.columns;
+        const rows = layout.rows;
+        const brickWidth = width / columns;
+        const courseHeight = height / rows;
+        const salt = layout.salt >>> 0;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const offset = (y * width + x) * 4;
+                const surfaceHeight = heightData[offset];
+                const grain = hash32(x >> 2, y >> 2, seed ^ salt);
+                let roughness = surfaceHeight < 80
+                    ? 246
+                    : surfaceHeight < 145
+                        ? 218 + (grain % 15)
+                        : 190 + (grain % 35);
+
+                // A few small worn patches make dry stone less uniformly rough.
+                if (surfaceHeight >= 170 && ((grain >>> 7) & 31) === 0) {
+                    roughness = 142 + (grain % 24);
+                }
+                roughnessData[offset] = roughness;
+                roughnessData[offset + 1] = roughness;
+                roughnessData[offset + 2] = roughness;
+            }
+        }
+
+        const setWetness = (x, y, value) => {
+            if (x < 0 || y < 0 || x >= width || y >= height) return;
+            const offset = (y * width + x) * 4;
+            if (heightData[offset] < 125 || value <= wetnessData[offset]) return;
+            wetnessData[offset] = value;
+            wetnessData[offset + 1] = value;
+            wetnessData[offset + 2] = value;
+        };
+
+        for (let row = 0; row < rows; row++) {
+            const stagger = layout.staggered && row % 2 ? brickWidth / 2 : 0;
+            for (let col = -2; col < columns + 2; col++) {
+                const wrappedColumn = (col % columns + columns) % columns;
+                const hash = hash32(wrappedColumn, row, seed ^ salt);
+                if (hash % layout.wetChance !== 0) continue;
+
+                const brickX = col * brickWidth + stagger + 2;
+                const brickY = row * courseHeight + 2;
+                const stoneWidth = Math.max(1, brickWidth - 4);
+                const stoneHeight = Math.max(1, courseHeight - 4);
+                const insetX = Math.min(7, Math.max(2, Math.floor(stoneWidth * 0.2)));
+                const insetY = Math.min(5, Math.max(2, Math.floor(stoneHeight * 0.2)));
+                const safeWidth = Math.max(1, Math.floor(stoneWidth - insetX * 2));
+                const safeHeight = Math.max(1, Math.floor(stoneHeight - insetY * 2));
+                const centerX = Math.floor(brickX + insetX + (hash % safeWidth));
+                const centerY = Math.floor(brickY + insetY + ((hash >>> 5) % safeHeight));
+                const radiusX = Math.max(2, (layout.radiusX || 7) + ((hash >>> 10) % 3) - 1);
+                const radiusY = Math.max(2, (layout.radiusY || 4) + ((hash >>> 14) % 3) - 1);
+
+                for (let y = centerY - radiusY; y <= centerY + radiusY; y++) {
+                    for (let x = centerX - radiusX; x <= centerX + radiusX; x++) {
+                        const dx = (x - centerX) / radiusX;
+                        const dy = (y - centerY) / radiusY;
+                        const distance = dx * dx + dy * dy;
+                        if (distance > 1) continue;
+                        const intensity = distance < 0.22 ? 208
+                            : distance < 0.56 ? 164
+                                : distance < 0.84 ? 112 : 64;
+                        setWetness(x, y, intensity);
+                    }
+                }
+            }
+        }
+
+        for (let offset = 0; offset < roughnessData.length; offset += 4) {
+            const wetness = wetnessData[offset] / 255;
+            const blend = wetness * 0.84;
+            const roughness = Math.round(
+                roughnessData[offset] * (1 - blend) + 38 * blend
+            );
+            roughnessData[offset] = roughness;
+            roughnessData[offset + 1] = roughness;
+            roughnessData[offset + 2] = roughness;
+        }
+
+        return {
+            roughness: { width, height, data: roughnessData },
+            wetness: { width, height, data: wetnessData }
+        };
+    }
+
+    function createFloorMaterialMaps(seed = 0) {
+        return createSurfaceMaterialMaps(createFloorHeightPixels(seed), seed, {
+            columns: 3, rows: 3, staggered: true, wetChance: 4,
+            radiusX: 7, radiusY: 5, salt: 0x1f123bb5
+        });
+    }
+
+    function createWallMaterialMaps(seed = 0) {
+        return createSurfaceMaterialMaps(createWallHeightPixels(seed), seed, {
+            columns: WALL_PATTERN.bricksPerTile, rows: WALL_PATTERN.courses,
+            staggered: true, wetChance: 5, radiusX: 7, radiusY: 3,
+            salt: 0x2c9277b5
+        });
+    }
+
+    function createDividerMaterialMaps(seed = 0) {
+        return createSurfaceMaterialMaps(createDividerHeightPixels(seed), seed, {
+            columns: DIVIDER_PATTERN.bricksPerTile, rows: 1,
+            staggered: false, wetChance: 3, radiusX: 7, radiusY: 3,
+            salt: 0x3a6d2f19
+        });
+    }
+
+    function createCornerMaterialMaps(seed = 0) {
+        return createSurfaceMaterialMaps(createCornerHeightPixels(seed), seed, {
+            columns: 1, rows: 1, staggered: false, wetChance: 1,
+            radiusX: 3, radiusY: 3, salt: 0x4d71a3c7
+        });
+    }
+
     function createNormalPixels(heightMap, heightScale = 1.65) {
         const { width, height, data: source } = heightMap;
         const output = createPixels(width, height, [128, 128, 255]);
@@ -425,26 +549,54 @@
         if (!THREE || typeof THREE.DataTexture !== 'function') {
             throw new TypeError('A compatible Three.js instance is required.');
         }
+        const floorMaterialMaps = createFloorMaterialMaps(seed);
+        const wallMaterialMaps = createWallMaterialMaps(seed);
+        const dividerMaterialMaps = createDividerMaterialMaps(seed);
+        const cornerMaterialMaps = createCornerMaterialMaps(seed);
         const wallNormal = toTexture(
             THREE, createWallNormalPixels(seed), THREE.NoColorSpace
         );
-        // Upper wall faces clamp vertically; their normal data must use the
-        // identical edge rule to avoid wrapping the last row back to the first.
-        wallNormal.wrapT = THREE.ClampToEdgeWrapping;
-        wallNormal.needsUpdate = true;
+        const wallRoughness = toTexture(
+            THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
+        );
+        const wallWetness = toTexture(
+            THREE, wallMaterialMaps.wetness, THREE.NoColorSpace
+        );
+        // Upper wall faces clamp vertically; every data map must use the same
+        // edge rule as the albedo texture to avoid sampling the opposite course.
+        for (const texture of [wallNormal, wallRoughness, wallWetness]) {
+            texture.wrapT = THREE.ClampToEdgeWrapping;
+            texture.needsUpdate = true;
+        }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
             floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
             floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
+            floorRoughness: toTexture(THREE, floorMaterialMaps.roughness, THREE.NoColorSpace),
+            floorWetness: toTexture(THREE, floorMaterialMaps.wetness, THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
             wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
             wallNormal,
+            wallRoughness,
+            wallWetness,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
             dividerNormal: toTexture(THREE, createDividerNormalPixels(seed), THREE.NoColorSpace),
+            dividerRoughness: toTexture(
+                THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
+            ),
+            dividerWetness: toTexture(
+                THREE, dividerMaterialMaps.wetness, THREE.NoColorSpace
+            ),
             corner: toTexture(THREE, createWallCornerPixels(seed)),
             cornerHeight: toTexture(THREE, createCornerHeightPixels(seed), THREE.NoColorSpace),
-            cornerNormal: toTexture(THREE, createCornerNormalPixels(seed), THREE.NoColorSpace)
+            cornerNormal: toTexture(THREE, createCornerNormalPixels(seed), THREE.NoColorSpace),
+            cornerRoughness: toTexture(
+                THREE, cornerMaterialMaps.roughness, THREE.NoColorSpace
+            ),
+            cornerWetness: toTexture(
+                THREE, cornerMaterialMaps.wetness, THREE.NoColorSpace
+            )
         };
     }
 
@@ -461,6 +613,10 @@
         createWallCornerPixels,
         createCornerHeightPixels,
         createCornerNormalPixels,
+        createFloorMaterialMaps,
+        createWallMaterialMaps,
+        createDividerMaterialMaps,
+        createCornerMaterialMaps,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
