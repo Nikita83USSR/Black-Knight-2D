@@ -930,6 +930,92 @@ const pendingBloodBlobs = [];
 const BLOOD_BLOB_BATCH_DELAY_MS = 48;
 const BLOOD_BLOB_BATCH_MAX = 6;
 let bloodBlobFlushRemainingMs = 0;
+
+const BLOOD_PERF_ENABLED =
+    new URLSearchParams(window.location.search).get('bloodPerf') === '1';
+const bloodPerfStats = {
+    lastReportAt: 0,
+    frames: 0,
+    updateTotalMs: 0,
+    updateMaxMs: 0,
+    stainBuildTotalMs: 0,
+    stainBuildMaxMs: 0,
+    stainBuildCalls: 0,
+    stainMergeGroups: 0,
+    stainBlobs: 0,
+    reflectionTotalMs: 0,
+    reflectionMaxMs: 0,
+    reflectionCalls: 0,
+    reflectionRefreshes: 0,
+    sceneRenderTotalMs: 0,
+    sceneRenderMaxMs: 0
+};
+
+function recordBloodPerfTime(phase, elapsedMs) {
+    if (!BLOOD_PERF_ENABLED) return;
+    const totalKey = phase + 'TotalMs';
+    const maxKey = phase + 'MaxMs';
+    bloodPerfStats[totalKey] += elapsedMs;
+    bloodPerfStats[maxKey] = Math.max(bloodPerfStats[maxKey], elapsedMs);
+}
+
+function reportBloodPerf(timestamp) {
+    if (!BLOOD_PERF_ENABLED) return;
+    bloodPerfStats.frames++;
+    if (!bloodPerfStats.lastReportAt) {
+        bloodPerfStats.lastReportAt = timestamp;
+        return;
+    }
+
+    const intervalMs = timestamp - bloodPerfStats.lastReportAt;
+    if (intervalMs < 2000) return;
+
+    const average = (total, count) => count > 0 ? total / count : 0;
+    console.info('[BloodPerf] interval', {
+        intervalMs: Math.round(intervalMs),
+        approxFps: Number((bloodPerfStats.frames * 1000 / intervalMs).toFixed(1)),
+        drops: bloodDrops.length,
+        stains: bloodStains.length,
+        pendingBlobs: pendingBloodBlobs.length,
+        updateEffectsAvgMs: Number(average(
+            bloodPerfStats.updateTotalMs, bloodPerfStats.frames
+        ).toFixed(3)),
+        updateEffectsMaxMs: Number(bloodPerfStats.updateMaxMs.toFixed(3)),
+        stainBuildCalls: bloodPerfStats.stainBuildCalls,
+        stainMergeGroups: bloodPerfStats.stainMergeGroups,
+        stainBlobs: bloodPerfStats.stainBlobs,
+        stainBuildAvgMs: Number(average(
+            bloodPerfStats.stainBuildTotalMs, bloodPerfStats.stainBuildCalls
+        ).toFixed(3)),
+        stainBuildMaxMs: Number(bloodPerfStats.stainBuildMaxMs.toFixed(3)),
+        reflectionCalls: bloodPerfStats.reflectionCalls,
+        reflectionRefreshes: bloodPerfStats.reflectionRefreshes,
+        reflectionAvgMs: Number(average(
+            bloodPerfStats.reflectionTotalMs, bloodPerfStats.reflectionCalls
+        ).toFixed(3)),
+        reflectionMaxMs: Number(bloodPerfStats.reflectionMaxMs.toFixed(3)),
+        sceneRenderCpuAvgMs: Number(average(
+            bloodPerfStats.sceneRenderTotalMs, bloodPerfStats.frames
+        ).toFixed(3)),
+        sceneRenderCpuMaxMs: Number(bloodPerfStats.sceneRenderMaxMs.toFixed(3))
+    });
+
+    bloodPerfStats.lastReportAt = timestamp;
+    bloodPerfStats.frames = 0;
+    bloodPerfStats.updateTotalMs = 0;
+    bloodPerfStats.updateMaxMs = 0;
+    bloodPerfStats.stainBuildTotalMs = 0;
+    bloodPerfStats.stainBuildMaxMs = 0;
+    bloodPerfStats.stainBuildCalls = 0;
+    bloodPerfStats.stainMergeGroups = 0;
+    bloodPerfStats.stainBlobs = 0;
+    bloodPerfStats.reflectionTotalMs = 0;
+    bloodPerfStats.reflectionMaxMs = 0;
+    bloodPerfStats.reflectionCalls = 0;
+    bloodPerfStats.reflectionRefreshes = 0;
+    bloodPerfStats.sceneRenderTotalMs = 0;
+    bloodPerfStats.sceneRenderMaxMs = 0;
+}
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -1120,7 +1206,13 @@ function createBloodStainSurface(blobs) {
 }
 
 function createBloodPuddles(blobs, options = {}) {
+    const bloodPerfStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const merges = bloodStainShapes.collectMergeBatch(bloodStains, blobs);
+    if (BLOOD_PERF_ENABLED) {
+        bloodPerfStats.stainBuildCalls++;
+        bloodPerfStats.stainMergeGroups += merges.length;
+        bloodPerfStats.stainBlobs += blobs.length;
+    }
 
     // Remove every old surface consumed by this batch before applying the
     // global stain cap. Otherwise an unrelated new group could evict a stain
@@ -1178,6 +1270,11 @@ function createBloodPuddles(blobs, options = {}) {
             baseOpacity
         });
     }
+    if (BLOOD_PERF_ENABLED) {
+        const elapsedMs = performance.now() - bloodPerfStart;
+        bloodPerfStats.stainBuildTotalMs += elapsedMs;
+        bloodPerfStats.stainBuildMaxMs = Math.max(bloodPerfStats.stainBuildMaxMs, elapsedMs);
+    }
 }
 function createDeathBloodMark(monster) {
     const centerX = monster.x + monster.width / 2;
@@ -1225,6 +1322,7 @@ function spawnBloodBurst(target, source, options = {}) {
 }
 
 function updateBloodEffects(dt) {
+    const bloodPerfStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const landedBloodBlobs = [];
     for (let index = bloodDrops.length - 1; index >= 0; index--) {
         const entry = bloodDrops[index];
@@ -1288,6 +1386,9 @@ function updateBloodEffects(dt) {
                 Math.max(1, stain.lifeMs - stain.fadeStartMs));
         stain.material.opacity = stain.baseOpacity * (1 - fadeProgress);
         if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
+    }
+    if (BLOOD_PERF_ENABLED) {
+        recordBloodPerfTime('update', performance.now() - bloodPerfStart);
     }
 }
 function updateHitFlashTimer(entity, dt) {
@@ -2087,8 +2188,26 @@ function update(timestamp) {
 
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
-    if (bloodStains.length > 0) bloodReflectionSystem.render(timestamp);
-    renderer.render(scene,camera);
+    if (bloodStains.length > 0) {
+        if (BLOOD_PERF_ENABLED) {
+            const reflectionStart = performance.now();
+            const refreshed = bloodReflectionSystem.render(timestamp);
+            bloodPerfStats.reflectionTotalMs += performance.now() - reflectionStart;
+            bloodPerfStats.reflectionCalls++;
+            if (refreshed) bloodPerfStats.reflectionRefreshes++;
+        } else {
+            bloodReflectionSystem.render(timestamp);
+        }
+    }
+
+    if (BLOOD_PERF_ENABLED) {
+        const renderStart = performance.now();
+        renderer.render(scene,camera);
+        recordBloodPerfTime('sceneRender', performance.now() - renderStart);
+        reportBloodPerf(timestamp);
+    } else {
+        renderer.render(scene,camera);
+    }
 }
 function gameLoop(timestamp) {
     if (gameState.running) {
