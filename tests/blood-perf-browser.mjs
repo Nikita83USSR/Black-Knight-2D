@@ -202,7 +202,7 @@ try {
             assert.deepEqual(pageErrors, [], 'WebGL smoke page must not throw JavaScript errors');
             assert.deepEqual(shaderErrors, [], 'shared blood puddle shader must compile without WebGL errors');
             process.stdout.write('BLOOD_RENDER_SMOKE=' +
-                JSON.stringify({ setup, result, shaderErrors }) + '\\n');
+                JSON.stringify({ setup, result, shaderErrors }) + '\n');
         } finally {
             await context.close();
         }
