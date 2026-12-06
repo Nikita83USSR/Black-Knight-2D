@@ -1429,7 +1429,7 @@ function update(timestamp) {
             const damage = combatSystem.applyDamage(monster, p.attackDamage);
             if (damage.applied) {
                 p.attackHitTargets.add(monster.id);
-                monsterAI.provoke(monster);
+                monsterAI.provoke(monster, p);
             }
         }
 

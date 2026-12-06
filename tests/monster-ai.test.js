@@ -124,6 +124,35 @@ assert.equal(returningGuard.direction, 'east');
 
 
 
+// A hit from outside the current sight cone must wake the guard after it has
+// returned to its post, face the attacker and retain the attacker's position.
+const postHitGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+postHitGuard.homeDirection = 'south';
+postHitGuard.direction = 'south';
+postHitGuard.state = 'idle';
+const attackerBehindGuard = { x: 3 * tile, y: tile, width: tile, height: tile };
+assert.equal(ai.provoke(postHitGuard, attackerBehindGuard), true);
+assert.equal(postHitGuard.state, 'alert');
+assert.equal(postHitGuard.direction, 'north',
+    'a hit must turn the guard toward the attacker, even from behind');
+assert.deepEqual(postHitGuard.lastKnownTarget, {
+    x: attackerBehindGuard.x + attackerBehindGuard.width / 2,
+    y: attackerBehindGuard.y + attackerBehindGuard.height / 2
+});
+assert.equal(postHitGuard.targetMemoryRemainingMs, postHitGuard.targetMemoryMs);
+for (let i = 0; i < 3; i++) ai.updateMonster(postHitGuard, attackerBehindGuard, 100, world);
+assert.equal(postHitGuard.state, 'chase',
+    'a guard hit at its post must start pursuing the attacker');
+
+const returningHitGuard = ai.createMonster('ashenWarden', 3 * tile, 3 * tile, { tileSize: tile });
+returningHitGuard.state = 'return';
+returningHitGuard.leashReturning = true;
+assert.equal(ai.provoke(returningHitGuard, attackerBehindGuard), true);
+assert.equal(returningHitGuard.state, 'alert',
+    'a hit close to home must interrupt the return state');
+assert.equal(returningHitGuard.leashReturning, false,
+    'a hit close to home must clear the leash-return lock');
+
 const leashGuard = ai.createMonster('ashenWarden', tile, tile, { tileSize: tile });
 leashGuard.x = 6 * tile;
 leashGuard.y = tile;

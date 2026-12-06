@@ -651,10 +651,35 @@
         return { seesPlayer, attackHitbox, moved };
     }
 
-    function provoke(monster) {
+    function provoke(monster, attacker) {
         if (!monster || monster.isDead) return false;
         monster.provoked = true;
-        if (monster.state === 'idle' || monster.state === 'return') {
+
+        // A successful hit tells the monster exactly where its attacker is,
+        // even when the attack came from outside its current view cone.
+        if (attacker && Number.isFinite(attacker.x) && Number.isFinite(attacker.y)) {
+            const attackerX = attacker.x + (Number(attacker.width) || 0) / 2;
+            const attackerY = attacker.y + (Number(attacker.height) || 0) / 2;
+            monster.lastKnownTarget = { x: attackerX, y: attackerY };
+            monster.targetMemoryRemainingMs = monster.targetMemoryMs;
+            faceTarget(monster, attackerX, attackerY);
+            monster.pathRefreshMs = 0;
+            monster.repositionTarget = null;
+            monster.repositionTargetCellKey = '';
+
+            const homeDistance = Math.hypot(
+                (monster.x + monster.width / 2) - (monster.spawnX + monster.width / 2),
+                (monster.y + monster.height / 2) - (monster.spawnY + monster.height / 2)
+            );
+            // A hit near the post interrupts an ordinary return. The leash
+            // still applies when the monster is genuinely far from its home.
+            if (homeDistance <= monster.leashRadius) {
+                monster.leashReturning = false;
+            }
+        }
+
+        if (monster.state === 'idle' || monster.state === 'return' ||
+            monster.state === 'search') {
             monster.state = 'alert';
             monster.stateTimerMs = 0;
         }
