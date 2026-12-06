@@ -125,7 +125,7 @@ assert.match(html, /main\.js\?v=blood-death-stage-profile-02/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
-assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
+assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
 assert.match(html, /main\.js\?v=blood-death-stage-profile-02/);
 assert.match(main, /BLOOD_BLOB_BATCH_DELAY_MS = 48/);
