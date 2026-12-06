@@ -1,0 +1,186 @@
+(function (root, factory) {
+    const api = factory();
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    else root.BlackKnightBloodReflection = api;
+})(globalThis, function () {
+    'use strict';
+
+    function create(THREE, renderer, scene, camera, options = {}) {
+        if (!THREE || !renderer || !scene || !camera) {
+            throw new TypeError('Blood reflection requires Three.js, renderer, scene and camera.');
+        }
+
+        const mirrorY = Number.isFinite(options.mirrorY) ? options.mirrorY : 0.02;
+        const resolutionScale = Number.isFinite(options.resolutionScale)
+            ? Math.max(0.2, Math.min(1, options.resolutionScale))
+            : 0.5;
+        const maxWidth = Number.isFinite(options.maxWidth) ? options.maxWidth : 1024;
+        const maxHeight = Number.isFinite(options.maxHeight) ? options.maxHeight : 768;
+        const minSize = Number.isFinite(options.minSize) ? options.minSize : 256;
+
+        const target = new THREE.WebGLRenderTarget(512, 512, {
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
+            format: THREE.RGBAFormat,
+            depthBuffer: true,
+            stencilBuffer: false
+        });
+        target.texture.colorSpace = THREE.SRGBColorSpace;
+        target.texture.generateMipmaps = false;
+
+        const reflectedCamera = camera.clone();
+        reflectedCamera.matrixAutoUpdate = false;
+        reflectedCamera.matrixWorldAutoUpdate = false;
+
+        // A 180-degree world rotation plus a flipped projection X axis produces
+        // a proper (non-negative determinant) camera looking at the mirrored world.
+        const mirrorTransform = new THREE.Matrix4().makeRotationZ(Math.PI);
+        mirrorTransform.elements[13] = mirrorY * 2;
+        const reflectionTextureMatrix = new THREE.Matrix4();
+        const biasMatrix = new THREE.Matrix4().set(
+            0.5, 0, 0, 0.5,
+            0, 0.5, 0, 0.5,
+            0, 0, 0.5, 0.5,
+            0, 0, 0, 1
+        );
+        const drawingBufferSize = new THREE.Vector2();
+        const clipPlane = new THREE.Plane(
+            new THREE.Vector3(0, 1, 0),
+            -mirrorY + 0.001
+        );
+        let targetWidth = 0;
+        let targetHeight = 0;
+
+        function resizeTarget() {
+            renderer.getDrawingBufferSize(drawingBufferSize);
+            const width = Math.max(
+                minSize,
+                Math.min(maxWidth, Math.ceil(drawingBufferSize.x * resolutionScale))
+            );
+            const height = Math.max(
+                minSize,
+                Math.min(maxHeight, Math.ceil(drawingBufferSize.y * resolutionScale))
+            );
+            if (width === targetWidth && height === targetHeight) return;
+            targetWidth = width;
+            targetHeight = height;
+            target.setSize(width, height);
+        }
+
+        function updateReflectedCamera() {
+            camera.updateMatrixWorld(true);
+            reflectedCamera.matrixWorld.copy(camera.matrixWorld).premultiply(mirrorTransform);
+            reflectedCamera.matrixWorldInverse.copy(reflectedCamera.matrixWorld).invert();
+            reflectedCamera.projectionMatrix.copy(camera.projectionMatrix);
+            reflectedCamera.projectionMatrix.elements[0] *= -1;
+            reflectedCamera.projectionMatrixInverse.copy(
+                reflectedCamera.projectionMatrix
+            ).invert();
+
+            reflectionTextureMatrix
+                .copy(biasMatrix)
+                .multiply(reflectedCamera.projectionMatrix)
+                .multiply(reflectedCamera.matrixWorldInverse);
+        }
+
+        function render() {
+            resizeTarget();
+            updateReflectedCamera();
+
+            const hiddenObjects = [];
+            scene.traverse(object => {
+                if (!object.visible || object.userData?.excludeFromBloodReflection !== true) return;
+                hiddenObjects.push(object);
+                object.visible = false;
+            });
+
+            const previousTarget = renderer.getRenderTarget();
+            const previousClippingPlanes = renderer.clippingPlanes;
+            const previousLocalClipping = renderer.localClippingEnabled;
+            const previousAutoClear = renderer.autoClear;
+
+            try {
+                renderer.clippingPlanes = [clipPlane];
+                renderer.localClippingEnabled = true;
+                renderer.autoClear = true;
+                renderer.setRenderTarget(target);
+                renderer.clear(true, true, true);
+                renderer.render(scene, reflectedCamera);
+            } finally {
+                renderer.setRenderTarget(previousTarget);
+                renderer.clippingPlanes = previousClippingPlanes;
+                renderer.localClippingEnabled = previousLocalClipping;
+                renderer.autoClear = previousAutoClear;
+                for (const object of hiddenObjects) object.visible = true;
+            }
+        }
+
+        function applyTo(material) {
+            if (!material || material.userData?.bloodReflectionApplied) return material;
+
+            const previousCompile = material.onBeforeCompile;
+            const previousCacheKey = material.customProgramCacheKey;
+            material.onBeforeCompile = function (shader, activeRenderer) {
+                if (previousCompile) previousCompile.call(this, shader, activeRenderer);
+
+                shader.uniforms.bloodReflectionMap = { value: target.texture };
+                shader.uniforms.bloodReflectionMatrix = { value: reflectionTextureMatrix };
+
+                shader.vertexShader = shader.vertexShader.replace(
+                    '#include <common>',
+                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;'
+                );
+                shader.vertexShader = shader.vertexShader.replace(
+                    '#include <worldpos_vertex>',
+                    '#include <worldpos_vertex>\nvBloodReflectionCoord = bloodReflectionMatrix * worldPosition;'
+                );
+
+                shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <common>',
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;'
+                );
+                shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <map_fragment>',
+                    `#include <map_fragment>
+                    vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);
+                    float bloodReflectionInside =
+                        step(0.001, bloodReflectionUv.x) *
+                        step(0.001, bloodReflectionUv.y) *
+                        step(bloodReflectionUv.x, 0.999) *
+                        step(bloodReflectionUv.y, 0.999);
+                    vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;
+                    vec3 bloodRedMirror = bloodSceneReflection * vec3(1.18, 0.22, 0.28);
+                    vec3 bloodMirrorColor = vec3(0.075, 0.004, 0.016) + bloodRedMirror * 0.92;
+                    diffuseColor.rgb = mix(
+                        diffuseColor.rgb,
+                        bloodMirrorColor,
+                        0.72 * bloodReflectionInside
+                    );`
+                );
+            };
+            material.customProgramCacheKey = function () {
+                const previous = previousCacheKey ? previousCacheKey.call(this) : '';
+                return previous + '|black-knight-blood-mirror-v1';
+            };
+            material.userData = material.userData || {};
+            material.userData.bloodReflectionApplied = true;
+            material.needsUpdate = true;
+            return material;
+        }
+
+        function dispose() {
+            target.dispose();
+        }
+
+        return Object.freeze({
+            texture: target.texture,
+            textureMatrix: reflectionTextureMatrix,
+            applyTo,
+            render,
+            resize: resizeTarget,
+            dispose
+        });
+    }
+
+    return Object.freeze({ create });
+});
