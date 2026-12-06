@@ -62,7 +62,7 @@ assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
 assert.match(source, /SHADOW_MAX_STRENGTH: 0\.85/);
 assert.match(source, /SHADOW_FOOT_OVERLAP_PX: 1\.5/);
-assert.match(source, /SHADOW_ORIGIN_LIFT_PX: 2/);
+assert.match(source, /SHADOW_ORIGIN_LIFT_PX: 4/);
 assert.ok(source.includes('context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX)'));
 assert.match(source, /SHADOW_LENGTH_MIN: 0\.75/);
 assert.match(source, /SHADOW_LENGTH_MAX: 2\.2/);
