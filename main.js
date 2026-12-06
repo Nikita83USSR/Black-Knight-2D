@@ -274,6 +274,12 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 const FLOOR_NORMAL_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('floorNormal') !== '0';
 let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
+const SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED =
+    new URLSearchParams(window.location.search).get('surfaceMaps') !== '0';
+let surfaceMaterialMapsEnabled = SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED;
+const surfaceMaterialMapsEnabledUniform = {
+    value: surfaceMaterialMapsEnabled ? 1 : 0
+};
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -382,7 +388,9 @@ function createInstances(geometry, material, entries, name) {
 }
 
 
-function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation = 'horizontal') {
+function createDungeonReliefMaterialPair(
+    legacyMaterial, normalMap, roughnessMap, wetnessMap, orientation = 'horizontal'
+) {
     const reliefMaterial = legacyMaterial.clone();
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
     const previousProgramCacheKey = reliefMaterial.customProgramCacheKey;
@@ -392,6 +400,9 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
         }
 
         shader.uniforms.uReliefNormalMap = { value: normalMap };
+        shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
+        shader.uniforms.uReliefWetnessMap = { value: wetnessMap };
+        shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
         shader.uniforms.uReliefLightCount = floorNormalLightCount;
@@ -423,6 +434,9 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                 [
                     '#include <common>',
                     'uniform sampler2D uReliefNormalMap;',
+                    'uniform sampler2D uReliefRoughnessMap;',
+                    'uniform sampler2D uReliefWetnessMap;',
+                    'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uReliefLightCount;',
@@ -442,6 +456,12 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     'float floorLightWeight = 0.0;',
                     'float floorPositiveRelief = 0.0;',
                     'float floorPositiveReliefFlicker = 0.0;',
+                    'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
+                    'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
+                    'float surfaceWetness = texture2D(uReliefWetnessMap, vMapUv).r * surfaceMaterialMapBlend;',
+                    'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
+                    'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
+                    'float floorMaterialSpecular = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -458,6 +478,13 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     '    floorLightWeight += floorAttenuation;',
                     '    floorPositiveRelief += positiveReliefWeight;',
                     '    floorPositiveReliefFlicker += positiveReliefWeight * (uReliefLightFlickers[floorLightIndex] - 1.0);',
+                    '    vec3 reliefHalfDirection = normalize(floorLightDirection + reliefViewDirection);',
+                    '    float reliefHalfCosine = max(dot(reliefWorldNormal, reliefHalfDirection), 0.0);',
+                    '    float specularExponent = mix(52.0, 9.0, effectiveRoughness);',
+                    '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
+                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.34;',
+                    '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
+                    '    floorMaterialSpecular += (wetSpecular + dryPolishSpecular) * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -469,6 +496,10 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     '        float torchPulse = clamp((floorPositiveReliefFlicker / floorPositiveRelief) * 4.0, -0.18, 0.18);',
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
+                    '    if (floorMaterialSpecular > 0.0001) {',
+                    '        diffuseColor.rgb *= 1.0 - surfaceWetness * 0.045;',
+                    '        diffuseColor.rgb += vec3(1.0, 0.78, 0.58) * min(floorMaterialSpecular, 0.18);',
+                    '    }',
                     '}'
                 ].join('\n')
             );
@@ -477,7 +508,7 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v2';
+        return previousKey + '|black-knight-surface-relief-v3';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -493,7 +524,11 @@ function createDungeonFloorMaterials() {
         vertexColors: false
     });
     return createDungeonReliefMaterialPair(
-        legacyMaterial, dungeonTextures.floorNormal, 'horizontal'
+        legacyMaterial,
+        dungeonTextures.floorNormal,
+        dungeonTextures.floorRoughness,
+        dungeonTextures.floorWetness,
+        'horizontal'
     );
 }
 
@@ -596,7 +631,11 @@ function buildDungeonScene() {
                     side: THREE.DoubleSide
                 });
                 const wallMaterials = createDungeonReliefMaterialPair(
-                    wallBaseMaterial, dungeonTextures.wallNormal, 'horizontal'
+                    wallBaseMaterial,
+                    dungeonTextures.wallNormal,
+                    dungeonTextures.wallRoughness,
+                    dungeonTextures.wallWetness,
+                    'horizontal'
                 );
                 const wall = new THREE.Mesh(
                     geometry,
@@ -659,7 +698,11 @@ function buildDungeonScene() {
                 polygonOffsetUnits: -2
             });
             const contourMaterials = createDungeonReliefMaterialPair(
-                contourBaseMaterial, dungeonTextures.dividerNormal, 'horizontal'
+                contourBaseMaterial,
+                dungeonTextures.dividerNormal,
+                dungeonTextures.dividerRoughness,
+                dungeonTextures.dividerWetness,
+                'horizontal'
             );
             const contour = new THREE.Mesh(
                 contourGeometry,
@@ -703,6 +746,8 @@ function buildDungeonScene() {
         const dividerMaterials = createDungeonReliefMaterialPair(
             dividerBaseMaterial,
             dungeonTextures.dividerNormal,
+            dungeonTextures.dividerRoughness,
+            dungeonTextures.dividerWetness,
             horizontal ? 'horizontal' : 'vertical'
         );
         const wall = new THREE.Mesh(
@@ -742,7 +787,11 @@ function buildDungeonScene() {
         polygonOffsetUnits: -2
     });
     const cornerMaterials = createDungeonReliefMaterialPair(
-        cornerBaseMaterial, dungeonTextures.cornerNormal, 'horizontal'
+        cornerBaseMaterial,
+        dungeonTextures.cornerNormal,
+        dungeonTextures.cornerRoughness,
+        dungeonTextures.cornerWetness,
+        'horizontal'
     );
     for (const point of cornerPoints.values()) {
         const corner = new THREE.Mesh(
@@ -1876,6 +1925,7 @@ const debugMonsterVulnerability = document.getElementById('debug-monster-vulnera
 const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
+const debugSurfaceMaps = document.getElementById('debug-surface-maps');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -1921,18 +1971,37 @@ function updateFloorNormalControls() {
     }
 }
 
-function showFloorModeNotice() {
+function updateSurfaceMaterialControls() {
+    const enabled = surfaceMaterialMapsEnabled;
+    if (debugSurfaceMaps) {
+        debugSurfaceMaps.textContent = 'Влажность / шероховатость: ' +
+            (enabled ? 'ВКЛ' : 'ВЫКЛ');
+        debugSurfaceMaps.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+}
+
+function showSurfaceModeNotice(message) {
     const notice = document.getElementById('floor-mode-indicator');
     if (!notice) return;
-    notice.textContent = floorNormalMappingEnabled
-        ? 'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
-        : 'СТАРЫЕ ПОВЕРХНОСТИ · РЕЛЬЕФ ВЫКЛ';
+    notice.textContent = message;
     notice.classList.remove('hidden');
     if (floorModeNoticeTimer !== null) window.clearTimeout(floorModeNoticeTimer);
     floorModeNoticeTimer = window.setTimeout(() => {
         notice.classList.add('hidden');
         floorModeNoticeTimer = null;
     }, 1400);
+}
+
+function showFloorModeNotice() {
+    showSurfaceModeNotice(floorNormalMappingEnabled
+        ? 'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
+        : 'СТАРЫЕ ПОВЕРХНОСТИ · РЕЛЬЕФ ВЫКЛ');
+}
+
+function showSurfaceMaterialNotice() {
+    showSurfaceModeNotice(surfaceMaterialMapsEnabled
+        ? 'ROUGHNESS / WETNESS · ВКЛ'
+        : 'ROUGHNESS / WETNESS · ВЫКЛ');
 }
 
 function setFloorNormalMappingEnabled(enabled, showNotice = true) {
@@ -1951,6 +2020,15 @@ function setFloorNormalMappingEnabled(enabled, showNotice = true) {
     if (showNotice) showFloorModeNotice();
 }
 
+function setSurfaceMaterialMapsEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === surfaceMaterialMapsEnabled) return;
+    surfaceMaterialMapsEnabled = nextEnabled;
+    surfaceMaterialMapsEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateSurfaceMaterialControls();
+    if (showNotice) showSurfaceMaterialNotice();
+}
+
 function refreshDebugPanel() {
     if (!debugVisible) return;
     const player = gameState.player;
@@ -1965,6 +2043,7 @@ function refreshDebugPanel() {
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     updateFloorNormalControls();
+    updateSurfaceMaterialControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2038,7 +2117,13 @@ debugBloodStains.addEventListener('click', () => {
 debugFloorNormal.addEventListener('click', () => {
     setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
 });
+if (debugSurfaceMaps) {
+    debugSurfaceMaps.addEventListener('click', () => {
+        setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
+    });
+}
 updateFloorNormalControls();
+updateSurfaceMaterialControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
@@ -2497,6 +2582,11 @@ updateCharacterDepthOrder();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM') {
+        e.preventDefault();
+        if (!e.repeat) setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
+        return;
+    }
     if (e.code === 'KeyN') {
         e.preventDefault();
         if (!e.repeat) setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
