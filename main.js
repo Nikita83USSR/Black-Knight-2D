@@ -304,6 +304,9 @@ function buildDungeonScene() {
                 texture.wrapS = THREE.RepeatWrapping;
                 texture.wrapT = THREE.ClampToEdgeWrapping;
                 const textureDepthRatio = wallDepth / TOP_WALL_DEPTH_LIMIT;
+                // Extend each end by half the divider thickness. This
+                // reaches the square corner joint without leaving a hairline gap.
+                const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
                 texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);
                 // Keep the original tile phase aligned to the grid boundary
                 // after extending the geometry equally at both ends.
@@ -315,9 +318,6 @@ function buildDungeonScene() {
 
                 // Lay the masonry face onto the floor so it extends down
                 // from the upper contour into the playable room.
-                // Extend each end by half the divider thickness. This
-                // reaches the square corner joint without leaving a hairline gap.
-                const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
                 const geometry = new THREE.PlaneGeometry(joinedWallLength, wallDepth);
                 geometry.rotateX(-Math.PI / 2);
                 const wall = new THREE.Mesh(

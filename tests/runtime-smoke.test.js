@@ -22,6 +22,10 @@ assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
 assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.match(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE, textureDepthRatio\)/);
+const joinedLengthDeclaration = main.indexOf('const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;');
+const joinedLengthUse = main.indexOf('texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);');
+assert.ok(joinedLengthDeclaration >= 0 && joinedLengthUse >= 0 && joinedLengthDeclaration < joinedLengthUse,
+    'joinedWallLength must be initialized before its first use');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /upperWallSegments\.push\([\s\S]*?footContactLine/);
 assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFootContact/);
@@ -110,7 +114,8 @@ assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_S
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
 
-assert.match(html, /<link rel="preload" href="music\/0\.mp3" as="audio" type="audio\/mpeg">/);
+assert.doesNotMatch(html, /<link rel="preload"[^>]*music\/0\.mp3/,
+    'the JS audio player owns preload; avoid the redundant unsupported browser hint');
 assert.match(html, /id="intro-screen" class="intro-screen"/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
@@ -119,7 +124,7 @@ assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-join-foot-03/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=upper-wall-join-foot-03/);
+assert.match(html, /main\.js\?v=upper-wall-join-foot-04/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
