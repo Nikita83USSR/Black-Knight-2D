@@ -177,6 +177,18 @@ try {
             );
             await page.waitForTimeout(500);
 
+            // Compare both floor materials live in the real WebGL scene.
+            await page.keyboard.press('n');
+            await page.waitForFunction(
+                () => document.getElementById('floor-mode-indicator')?.textContent ===
+                    'СТАРЫЙ ПОЛ · NORMAL MAPPING ВЫКЛ'
+            );
+            await page.keyboard.press('n');
+            await page.waitForFunction(
+                () => document.getElementById('floor-mode-indicator')?.textContent ===
+                    'NORMAL MAPPING · ВКЛ'
+            );
+
             const setup = await page.evaluate(
                 () => window.__BlackKnightBloodTest.startScenario(1)
             );
