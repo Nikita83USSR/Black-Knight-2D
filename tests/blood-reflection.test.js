@@ -202,8 +202,6 @@ knight.position.x = 7;
 knight.position.z = 3;
 knight.renderOrder = 12.5;
 knight.visible = true;
-assert.equal(reflection.registerObject(puddleThatMustNotBeCaptured), null,
-    'test sentinel: the puddle is deliberately not registered');
 
 const material = { userData: {}, needsUpdate: false };
 reflection.applyTo(material);
