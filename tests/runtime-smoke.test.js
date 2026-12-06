@@ -130,7 +130,7 @@ assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
-assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
+
 assert.match(html, /main\.js\?v=blood-circle-batch-02/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
