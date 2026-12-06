@@ -271,8 +271,12 @@ const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
-const FLOOR_NORMAL_MAPPING_ENABLED =
+const FLOOR_NORMAL_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('floorNormal') !== '0';
+let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
+let floorMesh = null;
+let floorMaterials = null;
+let floorModeNoticeTimer = null;
 const FLOOR_NORMAL_MAX_LIGHTS = 16;
 const floorNormalLightVectors = Array.from(
     { length: FLOOR_NORMAL_MAX_LIGHTS },
@@ -377,8 +381,8 @@ function createInstances(geometry, material, entries, name) {
 }
 
 
-function createDungeonFloorMaterial() {
-    const floorMaterial = new THREE.MeshBasicMaterial({
+function createDungeonFloorMaterials() {
+    const legacyMaterial = new THREE.MeshBasicMaterial({
         map: dungeonTextures.floor,
         color: 0xffffff,
         // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
@@ -386,7 +390,7 @@ function createDungeonFloorMaterial() {
         vertexColors: false
     });
 
-    if (!FLOOR_NORMAL_MAPPING_ENABLED) return floorMaterial;
+    const floorMaterial = legacyMaterial.clone();
 
     const previousOnBeforeCompile = floorMaterial.onBeforeCompile;
     const previousProgramCacheKey = floorMaterial.customProgramCacheKey;
@@ -470,7 +474,7 @@ function createDungeonFloorMaterial() {
         return previousKey + '|black-knight-floor-normal-v1';
     };
     floorMaterial.userData.blackKnightFloorNormalMapping = true;
-    return floorMaterial;
+    return { legacy: legacyMaterial, normalMapped: floorMaterial };
 }
 
 function buildDungeonScene() {
@@ -494,15 +498,15 @@ function buildDungeonScene() {
 
     const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
     floorGeometry.rotateX(-Math.PI / 2);
-    const floorMaterial = createDungeonFloorMaterial();
-    const floorMesh = createInstances(
+    floorMaterials = createDungeonFloorMaterials();
+    floorMesh = createInstances(
         floorGeometry,
-        floorMaterial,
+        floorNormalMappingEnabled ? floorMaterials.normalMapped : floorMaterials.legacy,
         floorEntries,
         'Walkable floor tiles'
     );
     if (floorMesh) {
-        floorMesh.userData.normalMappingEnabled = FLOOR_NORMAL_MAPPING_ENABLED;
+        floorMesh.userData.normalMappingEnabled = floorNormalMappingEnabled;
         floorMesh.userData.legacyFloorMaterialAvailable = true;
     }
 
@@ -1819,6 +1823,7 @@ const debugPlayerVulnerability = document.getElementById('debug-player-vulnerabi
 const debugMonsterVulnerability = document.getElementById('debug-monster-vulnerability');
 const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
+const debugFloorNormal = document.getElementById('debug-floor-normal');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -1856,6 +1861,39 @@ function updateDebugRectangle(line, rect, opacity) {
     line.visible = true;
 }
 
+function updateFloorNormalControls() {
+    const enabled = floorNormalMappingEnabled;
+    if (debugFloorNormal) {
+        debugFloorNormal.textContent = 'Normal Mapping: ' + (enabled ? 'ВКЛ' : 'ВЫКЛ');
+        debugFloorNormal.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+}
+
+function showFloorModeNotice() {
+    const notice = document.getElementById('floor-mode-indicator');
+    if (!notice) return;
+    notice.textContent = floorNormalMappingEnabled
+        ? 'NORMAL MAPPING · ВКЛ'
+        : 'СТАРЫЙ ПОЛ · NORMAL MAPPING ВЫКЛ';
+    notice.classList.remove('hidden');
+    if (floorModeNoticeTimer !== null) window.clearTimeout(floorModeNoticeTimer);
+    floorModeNoticeTimer = window.setTimeout(() => {
+        notice.classList.add('hidden');
+        floorModeNoticeTimer = null;
+    }, 1400);
+}
+
+function setFloorNormalMappingEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (!floorMesh || !floorMaterials || nextEnabled === floorNormalMappingEnabled) return;
+    floorNormalMappingEnabled = nextEnabled;
+    floorMesh.material = nextEnabled ? floorMaterials.normalMapped : floorMaterials.legacy;
+    floorMesh.userData.normalMappingEnabled = nextEnabled;
+    updateFloorNormalControls();
+    refreshDebugPanel();
+    if (showNotice) showFloorModeNotice();
+}
+
 function refreshDebugPanel() {
     if (!debugVisible) return;
     const player = gameState.player;
@@ -1869,6 +1907,7 @@ function refreshDebugPanel() {
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+    updateFloorNormalControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -1939,6 +1978,10 @@ debugBloodStains.addEventListener('click', () => {
     bloodPuddleMesh.visible = bloodStainsVisible;
     refreshDebugPanel();
 });
+debugFloorNormal.addEventListener('click', () => {
+    setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
+});
+updateFloorNormalControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
@@ -2133,7 +2176,7 @@ async function loadDungeonTorchFixtures() {
 
 
 function updateFloorNormalLights() {
-    if (!FLOOR_NORMAL_MAPPING_ENABLED) return;
+    if (!floorNormalMappingEnabled) return;
 
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
@@ -2397,6 +2440,11 @@ updateCharacterDepthOrder();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
+    if (e.code === 'F6') {
+        e.preventDefault();
+        if (!e.repeat) setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
+        return;
+    }
     if (e.code === 'F3') {
         e.preventDefault();
         debugVisible = !debugVisible;
