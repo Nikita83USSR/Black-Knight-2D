@@ -20,6 +20,7 @@
             ? Math.max(0, options.updateIntervalMs)
             : 100;
         let lastRenderTime = -Infinity;
+        let lastCameraState = null;
 
         const target = new THREE.WebGLRenderTarget(512, 512, {
             minFilter: THREE.LinearFilter,
@@ -63,37 +64,121 @@
             reflection.material = source.material;
             reflection.userData = { ...reflection.userData, isBloodReflection: true };
             reflectionScene.add(reflection);
-            reflectedObjects.push({ source, reflection, anchor });
+            reflectedObjects.push({ source, reflection, anchor, lastState: null });
             return reflection;
         }
 
+        function appendVectorState(values, vector, componentNames) {
+            for (const name of componentNames) {
+                const value = vector?.[name];
+                values.push(Number.isFinite(value) ? value : 0);
+            }
+        }
+
+        function captureObjectState(source, anchor) {
+            const values = [];
+            appendVectorState(values, source.position, ['x', 'y', 'z']);
+            appendVectorState(values, source.quaternion, ['x', 'y', 'z', 'w']);
+            appendVectorState(values, source.scale, ['x', 'y', 'z']);
+            appendVectorState(values, anchor, ['x', 'y', 'z']);
+            values.push(
+                source.visible === false ? 0 : 1,
+                Number.isFinite(source.renderOrder) ? source.renderOrder : 0,
+                source.frustumCulled === false ? 0 : 1,
+                Number.isFinite(source.layers?.mask) ? source.layers.mask : 0
+            );
+
+            const materials = Array.isArray(source.material)
+                ? source.material
+                : [source.material];
+            const references = [];
+            for (const material of materials) {
+                const map = material?.map;
+                references.push(material || null, map || null, source.geometry || null);
+                values.push(
+                    Number.isFinite(material?.opacity) ? material.opacity : 1,
+                    material?.transparent ? 1 : 0,
+                    Number.isFinite(material?.alphaTest) ? material.alphaTest : 0,
+                    material?.depthTest === false ? 0 : 1,
+                    material?.depthWrite === false ? 0 : 1,
+                    material?.toneMapped === false ? 0 : 1
+                );
+                appendVectorState(values, material?.color, ['r', 'g', 'b']);
+                appendVectorState(values, map?.offset, ['x', 'y']);
+                appendVectorState(values, map?.repeat, ['x', 'y']);
+                values.push(Number.isFinite(map?.rotation) ? map.rotation : 0);
+                if (Array.isArray(map?.matrix?.elements)) {
+                    values.push(...map.matrix.elements);
+                } else {
+                    values.push(...Array(16).fill(0));
+                }
+            }
+            return { values, references };
+        }
+
+        function sameState(previous, next) {
+            if (!previous || previous.values.length !== next.values.length ||
+                previous.references.length !== next.references.length) return false;
+            for (let index = 0; index < next.values.length; index++) {
+                if (previous.values[index] !== next.values[index]) return false;
+            }
+            for (let index = 0; index < next.references.length; index++) {
+                if (previous.references[index] !== next.references[index]) return false;
+            }
+            return true;
+        }
+
         function syncReflectedObjects() {
+            let changed = false;
+            const snapshots = [];
             for (const entry of reflectedObjects) {
                 const { source, reflection, anchor } = entry;
                 source.updateMatrixWorld?.(true);
+                const state = captureObjectState(source, anchor);
+                if (!sameState(entry.lastState, state)) {
+                    changed = true;
 
-                // The source billboard centre sits one half-height above its
-                // feet. Move its mirrored centre the same distance below them.
-                const offsetX = source.position.x - anchor.x;
-                const offsetY = source.position.y - anchor.y;
-                const offsetZ = source.position.z - anchor.z;
-                reflection.position.set(
-                    anchor.x - offsetX,
-                    anchor.y - offsetY,
-                    anchor.z - offsetZ
-                );
-                reflection.quaternion.copy(source.quaternion);
-                reflection.scale.copy(source.scale);
-                reflection.scale.y *= -1;
-                reflection.visible = source.visible;
-                reflection.renderOrder = source.renderOrder;
-                reflection.frustumCulled = source.frustumCulled;
-                reflection.geometry = source.geometry;
-                reflection.material = source.material;
-                reflection.layers.mask = source.layers.mask;
-                reflection.updateMatrix();
-                reflection.updateMatrixWorld(true);
+                    // The source billboard centre sits one half-height above its
+                    // feet. Move its mirrored centre the same distance below them.
+                    const offsetX = source.position.x - anchor.x;
+                    const offsetY = source.position.y - anchor.y;
+                    const offsetZ = source.position.z - anchor.z;
+                    reflection.position.set(
+                        anchor.x - offsetX,
+                        anchor.y - offsetY,
+                        anchor.z - offsetZ
+                    );
+                    reflection.quaternion.copy(source.quaternion);
+                    reflection.scale.copy(source.scale);
+                    reflection.scale.y *= -1;
+                    reflection.visible = source.visible;
+                    reflection.renderOrder = source.renderOrder;
+                    reflection.frustumCulled = source.frustumCulled;
+                    reflection.geometry = source.geometry;
+                    reflection.material = source.material;
+                    reflection.layers.mask = source.layers.mask;
+                    reflection.updateMatrix();
+                    reflection.updateMatrixWorld(true);
+                }
+                snapshots.push({ entry, state });
             }
+            return { changed, snapshots };
+        }
+
+        function captureCameraState() {
+            const values = [];
+            appendVectorState(values, camera.position, ['x', 'y', 'z']);
+            values.push(...camera.matrixWorld.elements);
+            values.push(...camera.projectionMatrix.elements);
+            return values;
+        }
+
+        function sameCameraState(first, second) {
+            if (!first || first.length !== second.length) return false;
+            for (let index = 0; index < second.length; index++) {
+                if (first[index] !== second[index]) return false;
+            }
+            return true;
         }
 
         function resizeTarget() {
@@ -106,10 +191,11 @@
                 minSize,
                 Math.min(maxHeight, Math.ceil(drawingBufferSize.y * resolutionScale))
             );
-            if (width === targetWidth && height === targetHeight) return;
+            if (width === targetWidth && height === targetHeight) return false;
             targetWidth = width;
             targetHeight = height;
             target.setSize(width, height);
+            return true;
         }
 
         function updateReflectionCamera() {
@@ -128,9 +214,16 @@
                 return false;
             }
 
-            resizeTarget();
+            const targetResized = resizeTarget();
+            camera.updateMatrixWorld(true);
+            const cameraState = captureCameraState();
+            const objects = syncReflectedObjects();
+            const cameraChanged = !sameCameraState(lastCameraState, cameraState);
+            if (!targetResized && !cameraChanged && !objects.changed) {
+                return false;
+            }
+
             updateReflectionCamera();
-            syncReflectedObjects();
 
             const previousTarget = renderer.getRenderTarget();
             const previousClippingPlanes = renderer.clippingPlanes;
@@ -145,6 +238,10 @@
                 renderer.clear(true, true, true);
                 renderer.render(reflectionScene, camera);
                 lastRenderTime = now;
+                lastCameraState = cameraState;
+                for (const snapshot of objects.snapshots) {
+                    snapshot.entry.lastState = snapshot.state;
+                }
             } finally {
                 renderer.setRenderTarget(previousTarget);
                 renderer.clippingPlanes = previousClippingPlanes;
