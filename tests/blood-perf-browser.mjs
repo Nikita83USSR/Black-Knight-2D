@@ -97,6 +97,9 @@ try {
                 const result = await page.evaluate(
                     () => window.__BlackKnightBloodTest.getResult()
                 );
+                process.stdout.write('BLOOD_BENCH_RESULT=' +
+                    JSON.stringify({ monsterCount, trial, setup, result }) + '\n');
+
                 assert.equal(result.timedOut, false, 'blood lifecycle must settle before timeout');
                 assert.equal(result.dropsCreated, monsterCount * 13);
                 assert.equal(result.impacts + result.expired, monsterCount * 13);
@@ -104,9 +107,6 @@ try {
                     'death mark and at least one landed-drop puddle build must be measured');
 
                 results.push({ monsterCount, trial, assets, setup, result });
-                process.stdout.write('BLOOD_BENCH_RESULT=' +
-                    JSON.stringify({ monsterCount, trial, setup, result }) + '\n');
-
                 assert.deepEqual(pageErrors, [], 'browser page must not throw JavaScript errors');
             } finally {
                 await context.close();
