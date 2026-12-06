@@ -553,6 +553,7 @@ const playerMaterial = new THREE.MeshBasicMaterial({
     depthWrite: false,
     depthTest: false
 });
+dungeonLighting.applyCharacterLightingMaterial(playerMaterial);
 const playerSprite = new THREE.Mesh(
     new THREE.PlaneGeometry(
         PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM,

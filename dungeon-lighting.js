@@ -574,6 +574,58 @@
             lightMaskTexture.needsUpdate = true;
         }
 
+        function applyCharacterLightingMaterial(material) {
+            if (!material || typeof material !== 'object') {
+                throw new TypeError('Character lighting requires a Three.js material.');
+            }
+
+            material.userData = material.userData || {};
+            if (material.userData.blackKnightCharacterLighting) return material;
+
+            const previousOnBeforeCompile = material.onBeforeCompile;
+            const previousProgramCacheKey = material.customProgramCacheKey;
+            material.onBeforeCompile = function (shader, renderer) {
+                if (typeof previousOnBeforeCompile === 'function') {
+                    previousOnBeforeCompile.call(this, shader, renderer);
+                }
+
+                shader.uniforms.uDungeonLightMask = { value: lightMaskTexture };
+                shader.uniforms.uDungeonDarknessOpacity = {
+                    value: CONFIG.DARKNESS_OPACITY
+                };
+
+                shader.vertexShader = shader.vertexShader
+                    .replace(
+                        '#include <common>',
+                        '#include <common>\\nvarying vec2 vDungeonLightUv;'
+                    )
+                    .replace(
+                        '#include <project_vertex>',
+                        '#include <project_vertex>\\nvDungeonLightUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
+                    );
+
+                shader.fragmentShader = shader.fragmentShader
+                    .replace(
+                        '#include <common>',
+                        '#include <common>\\nuniform sampler2D uDungeonLightMask;\\nuniform float uDungeonDarknessOpacity;\\nvarying vec2 vDungeonLightUv;'
+                    )
+                    .replace(
+                        '#include <color_fragment>',
+                        '#include <color_fragment>\\nfloat characterLightCoverage = texture2D(uDungeonLightMask, vDungeonLightUv).r;\\nfloat characterLightFactor = 1.0 - uDungeonDarknessOpacity * (1.0 - characterLightCoverage);\\ndiffuseColor.rgb *= characterLightFactor;'
+                    );
+            };
+
+            material.customProgramCacheKey = function () {
+                const previousKey = typeof previousProgramCacheKey === 'function'
+                    ? previousProgramCacheKey.call(this)
+                    : '';
+                return previousKey + '|black-knight-character-light-v1';
+            };
+            material.userData.blackKnightCharacterLighting = true;
+            material.needsUpdate = true;
+            return material;
+        }
+
         function setSources(nextSources) {
             sources = Array.isArray(nextSources) ? nextSources.slice() : [];
 
@@ -685,7 +737,13 @@
             shadowCasters = [];
         }
 
-        return Object.freeze({ setSources, setShadowCasters, update, dispose });
+        return Object.freeze({
+            setSources,
+            setShadowCasters,
+            applyCharacterLightingMaterial,
+            update,
+            dispose
+        });
     }
 
     const api = Object.freeze({ CONFIG, create });

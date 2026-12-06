@@ -23,6 +23,7 @@ assert.match(main, /wallThickness: WALL_DIVIDER_DEPTH/);
 assert.match(main, /dungeonLighting\.setSources\(torchFixtures\)/);
 assert.match(main, /wallSide: anchor\.wallSide/);
 assert.match(main, /dungeonLighting\.setShadowCasters\(\[playerSprite\]\)/);
+assert.match(main, /dungeonLighting\.applyCharacterLightingMaterial\(playerMaterial\)/);
 assert.match(main, /playerSprite\.userData\.shadowAnchor = spriteFloorAnchor/);
 assert.match(main, /playerSprite\.userData\.shadowFrame = frame \|\| null/);
 assert.match(main, /fixture\.glowPosition\.copy\(fixture\.mesh\.position\)/);
@@ -64,6 +65,7 @@ assert.match(lightingSource, /elapsedMs \* speedA \+ phaseA/);
 assert.match(lightingSource, /elapsedMs \* speedB \+ phaseB/);
 assert.match(lightingSource, /shadowSourceFloor\.set\(light\.x, anchor\.y, light\.z\)/);
 assert.match(lightingSource, /SHADOW_FULL_STRENGTH_RANGE: 0\.68/);
+assert.match(lightingSource, /characterLightCoverage = texture2D\(uDungeonLightMask, vDungeonLightUv\)\.r/);
 assert.doesNotMatch(lightingSource, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
 assert.match(lightingSource, /fade\.addColorStop\(1, 'rgba\(255,255,255,1\.0\)'\)/);
 

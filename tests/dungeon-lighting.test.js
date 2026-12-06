@@ -12,6 +12,13 @@ assert.equal(lighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD, 190);
 assert.equal(lighting.CONFIG.GLOW_OUTER_SCALE, 2);
 assert.equal(lighting.CONFIG.MASK_MAX_DIMENSION, 640);
 assert.equal(typeof lighting.create, 'function');
+assert.match(source, /function applyCharacterLightingMaterial\(material\)/);
+assert.match(source, /uDungeonLightMask = \{ value: lightMaskTexture \}/);
+assert.match(source, /uDungeonDarknessOpacity = \{/);
+assert.match(source, /vDungeonLightUv = gl_Position\.xy \/ gl_Position\.w \* 0\.5 \+ 0\.5/);
+assert.match(source, /characterLightFactor = 1\.0 - uDungeonDarknessOpacity \* \(1\.0 - characterLightCoverage\)/);
+assert.match(source, /diffuseColor\.rgb \*= characterLightFactor/);
+assert.match(source, /black-knight-character-light-v1/);
 
 assert.match(source, /new THREE\.CanvasTexture\(lightMaskCanvas\)/);
 assert.match(source, /new THREE\.ShaderMaterial\([\s\S]*?uLightMask/);
