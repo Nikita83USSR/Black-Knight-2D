@@ -16,6 +16,10 @@ assert.equal(monster.detectionRadius, 5 * tile);
 assert.equal(monster.leashRadius, 8 * tile);
 assert.equal(monster.hitboxes.attack.originAtCenter, true,
     'monster attack zones begin at the center of the monster body');
+assert.equal(monster.attackRange, tile * 0.475,
+    'monster attack hitbox length must be half the original 0.95-tile range');
+assert.equal(monster.attackApproachRange, tile * 0.95,
+    'monster approach and reposition distance stays unchanged');
 const centeredMonsterAttack = combat.createDirectionalAttackHitbox(
     monster, 'east', monster.hitboxes.attack
 );
@@ -55,7 +59,7 @@ assert.equal(neutral.provoked, true);
 assert.equal(neutral.state, 'alert');
 
 const attacker = ai.createMonster('ashenWarden', tile, tile, { tileSize: tile });
-const nearbyPlayer = { x: tile * 2.3, y: tile, width: tile, height: tile };
+const nearbyPlayer = { x: tile * 1.8, y: tile, width: tile, height: tile };
 attacker.direction = 'east';
 attacker.state = 'chase';
 const world = {
@@ -88,7 +92,7 @@ const repositionWorld = {
 assert.ok(combat.gapBetween(
     combat.getBodyHitbox(flankGuard),
     combat.getBodyHitbox(diagonalTarget)
-) <= flankGuard.attackRange);
+) <= flankGuard.attackApproachRange);
 const flankPosition = ai.findAttackPosition(
     flankGuard, diagonalTarget, repositionWorld
 );
