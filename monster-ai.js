@@ -20,6 +20,7 @@
             moveSpeedFactor: 0.75,
             maxHp: 40,
             attackRangeTiles: 0.475,
+            attackApproachRangeTiles: 0.95,
             attackDamage: 10,
             attackCooldownMs: 1500,
             attackWindupMs: 450,
@@ -82,6 +83,7 @@
             detectionRadius: preset.detectionRadiusTiles * tileSize,
             leashRadius: preset.leashRadiusTiles * tileSize,
             attackRange: preset.attackRangeTiles * tileSize,
+            attackApproachRange: (preset.attackApproachRangeTiles ?? preset.attackRangeTiles) * tileSize,
             reactionDelayMs: preset.reactionDelayMs,
             targetMemoryMs: preset.targetMemoryMs,
             attackDamage: preset.attackDamage,
@@ -476,7 +478,7 @@
             if (seesPlayer) {
                 faceTarget(monster, playerX, playerY);
                 const gap = distanceToBody(monster, player, combat);
-                if (gap <= monster.attackRange) {
+                if (gap <= monster.attackApproachRange) {
                     const attackPosition = findAttackPosition(monster, player, world);
                     if (attackPosition?.currentPosition) {
                         monster.direction = attackPosition.direction;
