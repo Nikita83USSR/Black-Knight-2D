@@ -968,99 +968,38 @@ function createBloodStainTexture(blobs, bounds) {
     context.fillStyle = bloodGradient;
     context.fillRect(0, 0, width, height);
 
-    // Layer unmistakable reflected light onto the shared puddle surface:
-    // a broad wet bloom, a warm torch reflection and two curved specular arcs.
-    // The arcs are clipped to the single union mask, so merged drops keep no seams.
+    // Static diagonal glass streaks, like reflections on a phone screen.
+    // They are deliberately pink/red rather than white and never animate.
     context.globalCompositeOperation = 'source-atop';
-    for (const blob of blobs) {
-        const radius = Math.max(3, blob.radius * Math.min(scaleX, scaleZ));
-        const shineX = (blob.x - bounds.minX) * scaleX - radius * 0.18;
-        const shineY = (bounds.maxZ - blob.z) * scaleZ - radius * 0.2;
-        const angle = Number.isFinite(blob.reflectionAngle) ? blob.reflectionAngle : -0.35;
+    context.save();
+    context.translate(width / 2, height / 2);
+    context.rotate(-Math.PI / 4);
+    const diagonalSpan = Math.hypot(width, height);
+    const stripeSpacing = Math.max(20, Math.min(54, diagonalSpan * 0.19));
+    const stripeWidth = Math.max(3, diagonalSpan * 0.018);
 
-        context.save();
-        context.translate(shineX, shineY);
-        context.rotate(angle);
-
-        const wetBloom = context.createRadialGradient(
-            -radius * 0.16, -radius * 0.22, 1,
-            0, 0, radius * 0.88
-        );
-        wetBloom.addColorStop(0, 'rgba(255, 220, 222, 0.68)');
-        wetBloom.addColorStop(0.2, 'rgba(255, 150, 164, 0.52)');
-        wetBloom.addColorStop(0.58, 'rgba(242, 83, 112, 0.2)');
-        wetBloom.addColorStop(1, 'rgba(210, 45, 67, 0)');
-        context.fillStyle = wetBloom;
+    for (let offset = -diagonalSpan * 1.5;
+        offset <= diagonalSpan * 1.5;
+        offset += stripeSpacing) {
         context.beginPath();
-        context.ellipse(
-            -radius * 0.12, -radius * 0.2,
-            radius * 0.68, radius * 0.48,
-            -0.18, 0, Math.PI * 2
-        );
-        context.fill();
-
-        // Warm amber patch reads as a small torch/flame reflected in the wet blood.
-        const torchReflection = context.createRadialGradient(
-            radius * 0.16, -radius * 0.02, 0,
-            radius * 0.16, -radius * 0.02,
-            Math.max(2, radius * 0.38)
-        );
-        torchReflection.addColorStop(0, 'rgba(255, 220, 165, 0.62)');
-        torchReflection.addColorStop(0.32, 'rgba(255, 143, 105, 0.3)');
-        torchReflection.addColorStop(1, 'rgba(255, 89, 80, 0)');
-        context.fillStyle = torchReflection;
-        context.beginPath();
-        context.ellipse(
-            radius * 0.16, -radius * 0.02,
-            radius * 0.24, radius * 0.38,
-            0.24, 0, Math.PI * 2
-        );
-        context.fill();
-
-        // First a blurred red-pink reflection, then its narrow glossy core.
+        context.moveTo(offset, -diagonalSpan * 1.5);
+        context.lineTo(offset, diagonalSpan * 1.5);
         context.lineCap = 'round';
-        context.lineJoin = 'round';
-        context.beginPath();
-        context.moveTo(-radius * 0.54, radius * 0.08);
-        context.bezierCurveTo(
-            -radius * 0.32, -radius * 0.16,
-            radius * 0.04, -radius * 0.12,
-            radius * 0.4, -radius * 0.29
-        );
-        context.strokeStyle = 'rgba(255, 117, 143, 0.76)';
-        context.lineWidth = Math.max(2.4, radius * 0.17);
-        context.shadowColor = 'rgba(255, 104, 135, 0.82)';
-        context.shadowBlur = Math.max(4, radius * 0.2);
+        context.strokeStyle = 'rgba(255, 74, 112, 0.24)';
+        context.lineWidth = stripeWidth * 2.2;
+        context.shadowColor = 'rgba(255, 60, 102, 0.34)';
+        context.shadowBlur = Math.max(2, stripeWidth * 1.5);
         context.stroke();
 
         context.beginPath();
-        context.moveTo(-radius * 0.46, radius * 0.055);
-        context.bezierCurveTo(
-            -radius * 0.25, -radius * 0.13,
-            radius * 0.06, -radius * 0.1,
-            radius * 0.34, -radius * 0.25
-        );
-        context.strokeStyle = 'rgba(255, 229, 220, 0.9)';
-        context.lineWidth = Math.max(1.1, radius * 0.052);
-        context.shadowColor = 'rgba(255, 203, 194, 0.95)';
-        context.shadowBlur = Math.max(2, radius * 0.09);
+        context.moveTo(offset, -diagonalSpan * 1.5);
+        context.lineTo(offset, diagonalSpan * 1.5);
+        context.strokeStyle = 'rgba(255, 133, 155, 0.34)';
+        context.lineWidth = Math.max(1.1, stripeWidth * 0.42);
+        context.shadowBlur = Math.max(1, stripeWidth * 0.45);
         context.stroke();
-
-        // A shorter secondary glint breaks the highlight into a natural reflection.
-        context.beginPath();
-        context.moveTo(-radius * 0.12, radius * 0.31);
-        context.bezierCurveTo(
-            radius * 0.02, radius * 0.23,
-            radius * 0.2, radius * 0.21,
-            radius * 0.31, radius * 0.13
-        );
-        context.strokeStyle = 'rgba(255, 176, 174, 0.62)';
-        context.lineWidth = Math.max(1, radius * 0.065);
-        context.shadowBlur = Math.max(1, radius * 0.07);
-        context.stroke();
-
-        context.restore();
     }
+    context.restore();
     context.globalCompositeOperation = 'source-over';
 
     const texture = new THREE.CanvasTexture(canvas);
