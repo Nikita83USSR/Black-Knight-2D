@@ -202,9 +202,11 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 );
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
-if (!dungeonTextures.divider ||
-    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile) {
-    throw new Error('Flat brick divider texture is unavailable.');
+const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
+if (!dungeonTextures.divider || !dungeonTextures.corner ||
+    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.cornerPattern?.textureWidth) {
+    throw new Error('Flat brick divider or corner texture is unavailable.');
 }
 
 function createInstances(geometry, material, entries, name) {
@@ -234,7 +236,7 @@ function buildDungeonScene() {
             const pz = tileY * TILE_SIZE;
             const hash = (Math.imul(tileX + 11, 374761393) ^
                 Math.imul(tileY + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
-            const tone = 0.88 + (hash % 9) / 100;
+            const tone = 0.96 + (hash % 13) / 100;
             floorEntries.push({
                 x: px + TILE_SIZE / 2,
                 y: 0,
@@ -257,9 +259,13 @@ function buildDungeonScene() {
         'Walkable floor tiles'
     );
 
-    // Temporary wall treatment: a single flat brick strip on the floor.
-    // No vertical wall volume is rendered; the walkable grid remains the only
-    // authority for movement and collision.
+    // Temporary wall treatment: flat brick strips with matching square corner
+    // stones. Every strip shares one elevation; caps close the 90-degree joins
+    // and sit a fraction above the strips to prevent coplanar z-fighting.
+    // The walkable grid remains the only authority for movement and collision.
+    const cornerPoints = new Map();
+    const registerCorner = (x, z) => cornerPoints.set(x + ':' + z, { x, z });
+
     for (const run of wallRuns) {
         const texture = dungeonTextures.divider.clone();
         texture.wrapS = THREE.RepeatWrapping;
@@ -283,17 +289,38 @@ function buildDungeonScene() {
         const centerZ = horizontal
             ? run.boundary
             : (run.startTile + run.endTile) * TILE_SIZE / 2;
-        wall.position.set(
-            centerX,
-            WALL_DIVIDER_LIFT + (horizontal ? 0 : 0.05),
-            centerZ
-        );
+        wall.position.set(centerX, WALL_DIVIDER_LIFT, centerZ);
+
+        if (horizontal) {
+            registerCorner(run.startTile * TILE_SIZE, run.boundary);
+            registerCorner(run.endTile * TILE_SIZE, run.boundary);
+        } else {
+            registerCorner(run.boundary, run.startTile * TILE_SIZE);
+            registerCorner(run.boundary, run.endTile * TILE_SIZE);
+        }
         wall.userData.wallRun = {
             side: run.side,
             startTile: run.startTile,
             endTile: run.endTile
         };
         scene.add(wall);
+    }
+
+    const cornerGeometry = new THREE.PlaneGeometry(
+        WALL_DIVIDER_DEPTH,
+        WALL_DIVIDER_DEPTH
+    );
+    cornerGeometry.rotateX(-Math.PI / 2);
+    const cornerMaterial = new THREE.MeshBasicMaterial({
+        map: dungeonTextures.corner,
+        color: 0xffffff
+    });
+    for (const point of cornerPoints.values()) {
+        const corner = new THREE.Mesh(cornerGeometry, cornerMaterial);
+        corner.name = 'Flat brick corner joint';
+        corner.position.set(point.x, WALL_CORNER_LIFT, point.z);
+        corner.userData.wallCorner = true;
+        scene.add(corner);
     }
 }
 buildDungeonScene();
