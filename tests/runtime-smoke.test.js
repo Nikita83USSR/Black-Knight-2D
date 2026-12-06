@@ -27,6 +27,18 @@ assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(main, /globalThis\.BlackKnightBloodStains/);
 assert.equal(typeof impactEffects.createBurst, 'function');
 assert.equal(typeof impactEffects.updateParticle, 'function');
+const impactBurstProfile = {};
+const profiledImpactBurst = impactEffects.createBurst(
+    { x: 0, y: 0, width: 16, height: 16 },
+    null,
+    { count: 2 },
+    () => 0.5,
+    impactBurstProfile
+);
+assert.equal(profiledImpactBurst.length, 2);
+assert.ok(Number.isFinite(impactBurstProfile.precomputeMs));
+assert.ok(Number.isFinite(impactBurstProfile.particleArrayBuildMs));
+assert.ok(Number.isFinite(impactBurstProfile.internalTotalMs));
 assert.equal(typeof bloodReflection.create, 'function');
 assert.equal(typeof characterRenderOrder.fromProjectedY, 'function');
 assert.ok(characterRenderOrder.fromProjectedY(0.8) <
@@ -169,6 +181,12 @@ assert.match(main, /gradientColorMs/);
 assert.match(main, /reflectionStreaksMs/);
 assert.match(main, /canvasTextureObjectMs/);
 assert.match(main, /previousBloodEffectsStages/);
+assert.match(main, /geometryCreateMs/);
+assert.match(main, /geometryRotateMs/);
+assert.match(main, /materialCreateMs/);
+assert.match(main, /reflectionMaterialApplyMs/);
+assert.match(main, /meshCreateMs/);
+assert.match(main, /maxBlobShapeCallMs/);
 assert.match(main, /profileBloodStages\.puddleCreationMs/);
 
 assert.match(main, /window\.__BlackKnightBloodTest/);
