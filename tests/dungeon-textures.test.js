@@ -89,6 +89,12 @@ for (const [name, maps, base] of [
         assert.equal(propertyMap.width, base.width, name + ' material map width must match albedo');
         assert.equal(propertyMap.height, base.height, name + ' material map height must match albedo');
     }
+    const wetnessTones = new Set();
+    for (let offset = 0; offset < maps.wetness.data.length; offset += 4) {
+        wetnessTones.add(maps.wetness.data[offset]);
+    }
+    assert.ok(wetnessTones.size > 32,
+        name + ' wetness must use a continuous organic gradient, not a few stamped rings');
     assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value > 0),
         name + ' wetness map must contain localized damp stone');
     assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value === 0),
@@ -111,10 +117,10 @@ function wetCoverage(map) {
     }
     return wetPixels / (map.width * map.height);
 }
-assert.ok(wetCoverage(floorMaterialMaps.wetness) >= 0.05,
-    'wet patches must cover at least 5% of floor stone so they are visible in gameplay');
-assert.ok(wetCoverage(wallMaterialMaps.wetness) >= 0.05,
-    'wet patches must cover at least 5% of wall stone so they are visible in gameplay');
+assert.ok(wetCoverage(floorMaterialMaps.wetness) >= 0.10,
+    'wet patches must cover at least 10% of floor texture so they are visible in gameplay');
+assert.ok(wetCoverage(wallMaterialMaps.wetness) >= 0.10,
+    'wet patches must cover at least 10% of wall texture so they are visible in gameplay');
 function averageChannel(pixels, predicate) {
     let total = 0;
     let count = 0;
