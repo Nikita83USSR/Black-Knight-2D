@@ -13,6 +13,14 @@ assert.equal(lighting.CONFIG.GLOW_OUTER_SCALE, 2);
 assert.equal(lighting.CONFIG.MASK_MAX_DIMENSION, 640);
 assert.equal(typeof lighting.create, 'function');
 assert.match(source, /function applyCharacterLightingMaterial\(material\)/);
+assert.match(source, /function registerCharacter\(character\)/);
+assert.match(source, /function unregisterCharacter\(character\)/);
+assert.match(source, /function registerSource\(source\)/);
+assert.match(source, /function unregisterSource\(source\)/);
+assert.match(source, /registeredCharacters\.set\(character, meshes\)/);
+assert.match(source, /applyCharacterLightingMaterial\(material\)/);
+assert.match(source, /setSources\(\[\.\.\.sources, source\]\)/);
+assert.match(source, /refreshShadowCasters\(\)/);
 assert.match(source, /uDungeonLightMask = \{ value: lightMaskTexture \}/);
 assert.match(source, /uDungeonDarknessOpacity = \{/);
 assert.match(source, /vDungeonLightUv = gl_Position\.xy \/ gl_Position\.w \* 0\.5 \+ 0\.5/);
@@ -94,9 +102,10 @@ assert.ok(source.includes('shadowMaskTexture.needsUpdate = true'));
 assert.ok(source.includes('uShadowMask: { value: shadowMaskTexture }'));
 assert.ok(source.includes('float coverage = shadow * dungeon;'));
 assert.ok(source.includes('shadowMesh.renderOrder = shadowRenderOrder'));
-assert.ok(source.includes('function setShadowCasters(nextCasters)'));
+assert.ok(source.includes('function registerCharacter(character)'));
+assert.ok(source.includes('function unregisterCharacter(character)'));
 assert.ok(source.includes('shadowMaskTexture.dispose()'));
 
 assert.doesNotMatch(source, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
-console.log('PASS: per-light shadows use the live character atlas frame, fade with source distance, and stay clipped to the dungeon.');
+console.log('PASS: registered character meshes share global 85% darkness, torch lighting and per-light silhouette shadows.');
 

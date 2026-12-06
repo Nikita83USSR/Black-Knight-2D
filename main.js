@@ -553,7 +553,6 @@ const playerMaterial = new THREE.MeshBasicMaterial({
     depthWrite: false,
     depthTest: false
 });
-dungeonLighting.applyCharacterLightingMaterial(playerMaterial);
 const playerSprite = new THREE.Mesh(
     new THREE.PlaneGeometry(
         PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM,
@@ -574,7 +573,7 @@ playerSprite.userData.shadowAnchor = spriteFloorAnchor;
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
 // Every character billboard can join the shared per-light silhouette shadow pass.
-dungeonLighting.setShadowCasters([playerSprite]);
+dungeonLighting.registerCharacter(playerSprite);
 
 function updatePlayerSprite() {
     const player = gameState.player;

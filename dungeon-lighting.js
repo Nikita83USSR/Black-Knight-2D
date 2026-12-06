@@ -243,6 +243,7 @@
         let glowMesh = null;
         let sources = [];
         let shadowCasters = [];
+        const registeredCharacters = new Map();
         const shadowSilhouettes = new WeakMap();
 
         function resizeLightMask(viewWidth, viewHeight) {
@@ -626,6 +627,59 @@
             return material;
         }
 
+        function refreshShadowCasters() {
+            const nextCasters = [];
+            for (const meshes of registeredCharacters.values()) {
+                for (const mesh of meshes) {
+                    if (!nextCasters.includes(mesh)) nextCasters.push(mesh);
+                }
+            }
+            shadowCasters = nextCasters;
+        }
+
+        function registerCharacter(character) {
+            if (!character || typeof character !== 'object') {
+                throw new TypeError('DungeonLighting.registerCharacter requires a Three.js object.');
+            }
+            if (registeredCharacters.has(character)) {
+                return () => unregisterCharacter(character);
+            }
+
+            const meshes = [];
+            const visit = object => {
+                if (!object?.isMesh || !object.material) return;
+                const materials = Array.isArray(object.material)
+                    ? object.material
+                    : [object.material];
+                for (const material of materials) {
+                    if (material) applyCharacterLightingMaterial(material);
+                }
+                meshes.push(object);
+            };
+
+            if (character.isMesh) {
+                visit(character);
+            } else if (typeof character.traverse === 'function') {
+                character.traverse(visit);
+            } else {
+                throw new TypeError('Registered characters must be a Mesh or a Group containing meshes.');
+            }
+
+            if (!meshes.length) {
+                throw new Error('Registered character contains no meshes with materials.');
+            }
+
+            registeredCharacters.set(character, meshes);
+            refreshShadowCasters();
+            return () => unregisterCharacter(character);
+        }
+
+        function unregisterCharacter(character) {
+            if (!registeredCharacters.delete(character)) return false;
+            refreshShadowCasters();
+            return true;
+        }
+
         function setSources(nextSources) {
             sources = Array.isArray(nextSources) ? nextSources.slice() : [];
 
@@ -646,11 +700,21 @@
             glowMesh.frustumCulled = false;
             glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             scene.add(glowMesh);
-
         }
 
-        function setShadowCasters(nextCasters) {
-            shadowCasters = Array.isArray(nextCasters) ? nextCasters.slice() : [];
+        function registerSource(source) {
+            if (!source || typeof source !== 'object') {
+                throw new TypeError('DungeonLighting.registerSource requires a light source object.');
+            }
+            if (sources.includes(source)) return () => unregisterSource(source);
+            setSources([...sources, source]);
+            return () => unregisterSource(source);
+        }
+
+        function unregisterSource(source) {
+            if (!sources.includes(source)) return false;
+            setSources(sources.filter(candidate => candidate !== source));
+            return true;
         }
 
         function update(elapsedMs, viewWidth, viewHeight) {
@@ -727,6 +791,8 @@
             shadowMesh.geometry.dispose();
             shadowMaterial.dispose();
             shadowMaskTexture.dispose();
+            registeredCharacters.clear();
+            shadowCasters = [];
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();
@@ -739,8 +805,10 @@
 
         return Object.freeze({
             setSources,
-            setShadowCasters,
-            applyCharacterLightingMaterial,
+            registerSource,
+            unregisterSource,
+            registerCharacter,
+            unregisterCharacter,
             update,
             dispose
         });
