@@ -59,7 +59,7 @@ assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
 assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
 assert.match(main, /bloodReflectionSystem\.registerObject\(sprite\)/);
 assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0\.25/);
-assert.match(main, /mesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
+assert.match(main, /bloodStainMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
