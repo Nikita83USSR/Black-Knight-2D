@@ -99,6 +99,8 @@ assert.match(source, /const rayMaskCanvas = root\.document\.createElement\('canv
 assert.match(source, /new THREE\.CanvasTexture\(rayMaskCanvas\)/);
 assert.match(source, /Candle volumetric shafts with character occlusion/);
 assert.match(source, /function drawGodRayMask\(elapsedMs, viewWidth, viewHeight\)/);
+assert.match(source, /function drawLightMask\(elapsedMs, viewWidth, viewHeight\)/);
+assert.doesNotMatch(source, /function drawLightMask\s+function drawLightMask/);
 assert.match(source, /context\.globalCompositeOperation = 'destination-out'/);
 assert.match(source, /silhouette\.occlusionCanvas/);
 assert.match(source, /context\.drawImage\(\s*silhouette\.occlusionCanvas/);

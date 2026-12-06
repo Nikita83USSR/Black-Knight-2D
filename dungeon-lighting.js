@@ -813,7 +813,7 @@
             rayMaskTexture.needsUpdate = true;
         }
 
-        function drawLightMask        function drawLightMask(elapsedMs, viewWidth, viewHeight) {
+        function drawLightMask(elapsedMs, viewWidth, viewHeight) {
             resizeLightMask(viewWidth, viewHeight);
             drawDungeonMask(viewWidth, viewHeight);
 
