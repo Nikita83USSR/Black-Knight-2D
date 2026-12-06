@@ -28,6 +28,7 @@ jobs:
           node --check blood-reflection.js
           node --check character-render-order.js
           node --check monster-ai.js
+          node --check monster-spawning.js
           node --check monster-animation.js
           node --check menu-renderer.js
           node --check dungeon-generator.js
@@ -57,5 +58,6 @@ jobs:
           node tests/blood-reflection.test.js
           node tests/character-render-order.test.js
           node tests/monster-ai.test.js
+          node tests/monster-spawning.test.js
           node tests/monster-animation.test.js
           node tests/runtime-smoke.test.js
