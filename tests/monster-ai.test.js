@@ -62,4 +62,29 @@ for (let i = 0; i < 5; i++) ai.updateMonster(attacker, nearbyPlayer, 100, world)
 assert.equal(attacker.attackPhase, 'active');
 assert.ok(ai.PRESETS.ashenWarden.attackActiveMs > 0);
 
+
+const leashGuard = ai.createMonster('ashenWarden', tile, tile, { tileSize: tile });
+leashGuard.x = 6 * tile;
+leashGuard.y = tile;
+leashGuard.direction = 'east';
+leashGuard.state = 'chase';
+const playerBeyondHome = { x: 9 * tile, y: tile, width: tile, height: tile };
+ai.updateMonster(leashGuard, playerBeyondHome, 16, world);
+assert.equal(leashGuard.state, 'chase',
+    'leash uses monster distance from its spawn, not player distance from spawn');
+
+const overextendedGuard = ai.createMonster('ashenWarden', tile, tile, { tileSize: tile });
+overextendedGuard.x = 10 * tile;
+overextendedGuard.y = tile;
+overextendedGuard.direction = 'east';
+overextendedGuard.state = 'chase';
+const nearbyPlayerForLeash = { x: 11 * tile, y: tile, width: tile, height: tile };
+ai.updateMonster(overextendedGuard, nearbyPlayerForLeash, 16, world);
+assert.equal(overextendedGuard.state, 'return');
+assert.equal(overextendedGuard.leashReturning, true);
+overextendedGuard.isDead = true;
+ai.updateMonster(overextendedGuard, nearbyPlayerForLeash, 16, world);
+assert.equal(overextendedGuard.currentAnimation, 'death',
+    'a dead monster switches to its death animation state before returning early');
+
 console.log('PASS: monster preset, vision, pathfinding, neutral provocation and attack phases.');
