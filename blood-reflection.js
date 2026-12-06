@@ -17,6 +17,10 @@
         const maxWidth = Number.isFinite(options.maxWidth) ? options.maxWidth : 1024;
         const maxHeight = Number.isFinite(options.maxHeight) ? options.maxHeight : 768;
         const minSize = Number.isFinite(options.minSize) ? options.minSize : 256;
+        const updateIntervalMs = Number.isFinite(options.updateIntervalMs)
+            ? Math.max(0, options.updateIntervalMs)
+            : 120;
+        let lastRenderTime = -Infinity;
 
         const target = new THREE.WebGLRenderTarget(512, 512, {
             minFilter: THREE.LinearFilter,
@@ -44,9 +48,10 @@
             0, 0, 0, 1
         );
         const drawingBufferSize = new THREE.Vector2();
+        // Keep geometry above the mirror plane; the mirrored camera sits below it.
         const clipPlane = new THREE.Plane(
-            new THREE.Vector3(0, 1, 0),
-            -mirrorY + 0.001
+            new THREE.Vector3(0, -1, 0),
+            mirrorY + 0.001
         );
         let targetWidth = 0;
         let targetHeight = 0;
@@ -85,7 +90,12 @@
                 .multiply(reflectedCamera.matrixWorldInverse);
         }
 
-        function render() {
+        function render(timestamp) {
+            const now = Number.isFinite(timestamp)
+                ? timestamp
+                : (globalThis.performance?.now?.() ?? Date.now());
+            if (now - lastRenderTime < updateIntervalMs) return false;
+
             resizeTarget();
             updateReflectedCamera();
 
@@ -108,6 +118,7 @@
                 renderer.setRenderTarget(target);
                 renderer.clear(true, true, true);
                 renderer.render(scene, reflectedCamera);
+                lastRenderTime = now;
             } finally {
                 renderer.setRenderTarget(previousTarget);
                 renderer.clippingPlanes = previousClippingPlanes;
@@ -115,6 +126,7 @@
                 renderer.autoClear = previousAutoClear;
                 for (const object of hiddenObjects) object.visible = true;
             }
+            return true;
         }
 
         function applyTo(material) {
@@ -132,9 +144,12 @@
                     '#include <common>',
                     '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;'
                 );
+                // MeshBasicMaterial does not always declare worldPosition in
+                // <worldpos_vertex>. Build the puddle vertex world position directly
+                // from the universally available transformed vertex instead.
                 shader.vertexShader = shader.vertexShader.replace(
-                    '#include <worldpos_vertex>',
-                    '#include <worldpos_vertex>\nvBloodReflectionCoord = bloodReflectionMatrix * worldPosition;'
+                    '#include <begin_vertex>',
+                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
                 );
 
                 shader.fragmentShader = shader.fragmentShader.replace(
