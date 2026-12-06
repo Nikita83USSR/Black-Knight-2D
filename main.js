@@ -949,6 +949,7 @@ let bloodPerfPreviousFrameTimestamp = 0;
 let bloodPerfCurrentFrameIntervalMs = 0;
 let bloodPerfLastFrameUpdateCpuMs = 0;
 let bloodPerfLastFrameBloodEffectsCpuMs = 0;
+let bloodPerfLastFrameBloodEffectsBreakdown = null;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
 let bloodPerfLastLongFrameLogAt = -Infinity;
@@ -1471,6 +1472,14 @@ function spawnBloodBurst(target, source, options = {}, perfProfile = null) {
 }
 
 function updateBloodEffects(dt) {
+    const profileBloodStages = BLOOD_PERF_ENABLED ? {
+        dropLoopMs: 0,
+        blobShapeCreationMs: 0,
+        batchHandlingMs: 0,
+        puddleCreationMs: 0,
+        stainAnimationMs: 0
+    } : null;
+    const dropLoopStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const landedBloodBlobs = [];
     for (let index = bloodDrops.length - 1; index >= 0; index--) {
         const entry = bloodDrops[index];
@@ -1504,11 +1513,15 @@ function updateBloodEffects(dt) {
                 bloodTestSession.lastImpactElapsedMs = impactElapsedMs;
                 bloodTestSession.lastImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
             }
+            const blobStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
             landedBloodBlobs.push(bloodStainShapes.createBlob(
                 particle.position.x,
                 particle.position.z,
                 particle.radius * (1.65 + Math.random() * 0.7)
             ));
+            if (profileBloodStages) {
+                profileBloodStages.blobShapeCreationMs += performance.now() - blobStart;
+            }
             removeBloodDropAt(index);
         } else if (state === 'expired') {
             if (BLOOD_TEST_ENABLED && bloodTestSession) bloodTestSession.expiredCount++;
@@ -1516,8 +1529,13 @@ function updateBloodEffects(dt) {
         }
     }
 
+    if (profileBloodStages) {
+        profileBloodStages.dropLoopMs = performance.now() - dropLoopStart;
+    }
+
     // Several droplets can land during one update. Resolve all of them as a
     // single merge batch so connected puddles require only one texture rebuild.
+    const batchHandlingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     if (landedBloodBlobs.length) {
         pendingBloodBlobs.push(...landedBloodBlobs);
         bloodBlobFlushRemainingMs = BLOOD_BLOB_BATCH_DELAY_MS;
@@ -1527,8 +1545,11 @@ function updateBloodEffects(dt) {
         if (pendingBloodBlobs.length >= BLOOD_BLOB_BATCH_MAX ||
             bloodBlobFlushRemainingMs <= 0) {
             const batchBlobs = pendingBloodBlobs.splice(0);
-            const batchStartedAt = BLOOD_TEST_ENABLED && bloodTestSession ? performance.now() : 0;
+            const batchStartedAt = BLOOD_PERF_ENABLED ? performance.now() : 0;
             createBloodPuddles(batchBlobs, { growMs: 125, opacity: 0.95 });
+            if (profileBloodStages) {
+                profileBloodStages.puddleCreationMs += performance.now() - batchStartedAt;
+            }
             if (BLOOD_TEST_ENABLED && bloodTestSession) {
                 bloodTestSession.flushes.push({
                     elapsedMs: performance.now() - bloodTestSession.startedAt,
@@ -1541,6 +1562,12 @@ function updateBloodEffects(dt) {
         }
     }
 
+    if (profileBloodStages) {
+        profileBloodStages.batchHandlingMs = performance.now() - batchHandlingStart -
+            profileBloodStages.puddleCreationMs;
+    }
+
+    const stainAnimationStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     for (let index = bloodStains.length - 1; index >= 0; index--) {
         const stain = bloodStains[index];
         stain.ageMs += dt;
@@ -1555,6 +1582,10 @@ function updateBloodEffects(dt) {
                 Math.max(1, stain.lifeMs - stain.fadeStartMs));
         stain.material.opacity = stain.baseOpacity * (1 - fadeProgress);
         if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
+    }
+    if (profileBloodStages) {
+        profileBloodStages.stainAnimationMs = performance.now() - stainAnimationStart;
+        bloodPerfLastFrameBloodEffectsBreakdown = profileBloodStages;
     }
 }
 function updateHitFlashTimer(entity, dt) {
@@ -2679,6 +2710,8 @@ function gameLoop(timestamp) {
             console.warn('[BloodPerf] long frame', {
                 frameIntervalMs,
                 previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+                previousBloodEffectsCpuMs: bloodPerfLastFrameBloodEffectsCpuMs,
+                previousBloodEffectsStages: bloodPerfLastFrameBloodEffectsBreakdown,
                 previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
                 previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs,
                 currentDrops: bloodDrops.length,
