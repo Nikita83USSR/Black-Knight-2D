@@ -5,7 +5,9 @@
 })(globalThis, function () {
     'use strict';
 
-    const DIRECTIONS = Object.freeze({
+    const HIT_FLASH_DURATION_MS = 100;
+
+    const DIRECTIONS = Object.freeze({)
         north: { x: 0, y: -1 },
         south: { x: 0, y: 1 },
         west: { x: -1, y: 0 },
@@ -91,7 +93,7 @@
         if (!damage) return { applied: false, killed: false, hp: target.hp };
         const before = Math.max(0, Number(target.hp) || 0);
         target.hp = Math.max(0, before - damage);
-        target.hitFlashMs = Math.max(target.hitFlashMs || 0, 120);
+        target.hitFlashMs = Math.max(target.hitFlashMs || 0, HIT_FLASH_DURATION_MS);
         const killed = target.hp <= 0;
         if (killed) {
             target.isDead = true;
@@ -102,6 +104,7 @@
     }
 
     return Object.freeze({
+        HIT_FLASH_DURATION_MS,
         DIRECTIONS,
         getBodyHitbox,
         getMovementHitbox,

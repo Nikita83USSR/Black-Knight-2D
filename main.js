@@ -32,6 +32,10 @@ const playerAnimation = globalThis.BlackKnightAnimation;
 if (!playerAnimation) throw new Error('Player animation timing module was not loaded.');
 const combatSystem = globalThis.BlackKnightCombat;
 if (!combatSystem) throw new Error('Combat system module was not loaded.');
+const impactEffects = globalThis.BlackKnightImpactEffects;
+if (!impactEffects?.createBurst || !impactEffects?.updateParticle) {
+    throw new Error('Impact effect physics module was not loaded.');
+}
 const monsterAI = globalThis.BlackKnightMonsterAI;
 if (!monsterAI) throw new Error('Monster AI module was not loaded.');
 
@@ -699,14 +703,172 @@ function updateMonsterSprite(monster) {
     monsterSprite.position.copy(monsterFloorAnchor)
         .addScaledVector(spriteScreenUp, TILE_SIZE / 2);
     monsterSprite.scale.x = monster.direction === 'west' ? -1 : 1;
-    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffffff : 0xc9b99a);
+    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xc9b99a);
     monsterSprite.visible = true;
 }
 
 updateMonsterSprite(ashenWarden);
 
+
+const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
+const bloodDropGeometry = new THREE.SphereGeometry(1, 8, 6);
+const bloodDropMaterials = [
+    new THREE.MeshBasicMaterial({
+        color: 0x8b101b, toneMapped: false, depthTest: false, depthWrite: false
+    }),
+    new THREE.MeshBasicMaterial({
+        color: 0x64101a, toneMapped: false, depthTest: false, depthWrite: false
+    }),
+    new THREE.MeshBasicMaterial({
+        color: 0xa21c2a, toneMapped: false, depthTest: false, depthWrite: false
+    })
+];
+const bloodSplatMaterial = new THREE.MeshBasicMaterial({
+    color: 0x510810,
+    transparent: true,
+    opacity: 0.72,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false
+});
+const bloodDropAxis = new THREE.Vector3(0, 1, 0);
+const bloodDropDirection = new THREE.Vector3();
+const bloodDrops = [];
+const bloodSplats = [];
+const MAX_BLOOD_DROPS = 64;
+const MAX_BLOOD_SPLATS = 36;
+
+function removeBloodDropAt(index) {
+    const [entry] = bloodDrops.splice(index, 1);
+    if (entry) scene.remove(entry.mesh);
+}
+
+function removeBloodSplatAt(index) {
+    const [entry] = bloodSplats.splice(index, 1);
+    if (!entry) return;
+    scene.remove(entry.mesh);
+    entry.mesh.geometry.dispose();
+    entry.mesh.material.dispose();
+}
+
+function createBloodSplat(x, z, radius) {
+    while (bloodSplats.length >= MAX_BLOOD_SPLATS) removeBloodSplatAt(0);
+
+    const geometry = new THREE.CircleGeometry(1, 8);
+    const vertices = geometry.getAttribute('position');
+    for (let index = 1; index < vertices.count; index++) {
+        const irregularity = 0.62 + Math.random() * 0.58;
+        vertices.setX(index, vertices.getX(index) * irregularity);
+        vertices.setY(index, vertices.getY(index) * irregularity);
+    }
+    vertices.needsUpdate = true;
+    geometry.rotateX(-Math.PI / 2);
+
+    const material = bloodSplatMaterial.clone();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, 0.12, z);
+    mesh.scale.set(
+        radius * (0.85 + Math.random() * 0.35),
+        radius * (0.5 + Math.random() * 0.4),
+        1
+    );
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    mesh.renderOrder = 1;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    bloodSplats.push({ mesh, ageMs: 0, lifeMs: 1150, baseOpacity: 0.72 });
+}
+
+function spawnBloodBurst(target, source) {
+    const particles = impactEffects.createBurst(target, source);
+    if (!particles.length) return;
+
+    const burst = { splats: 0 };
+    for (const particle of particles) {
+        while (bloodDrops.length >= MAX_BLOOD_DROPS) removeBloodDropAt(0);
+
+        const materialIndex = Math.floor(Math.random() * bloodDropMaterials.length);
+        const mesh = new THREE.Mesh(bloodDropGeometry, bloodDropMaterials[materialIndex]);
+        mesh.position.set(
+            particle.position.x,
+            particle.position.y,
+            particle.position.z
+        );
+        mesh.scale.set(
+            particle.radius * 0.72,
+            particle.radius * 1.5,
+            particle.radius * 0.72
+        );
+        mesh.renderOrder = BLOOD_DROP_RENDER_ORDER;
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        bloodDrops.push({ mesh, particle, burst });
+    }
+}
+
+function updateBloodEffects(dt) {
+    for (let index = bloodDrops.length - 1; index >= 0; index--) {
+        const entry = bloodDrops[index];
+        const particle = entry.particle;
+        const state = impactEffects.updateParticle(particle, dt);
+
+        entry.mesh.position.set(
+            particle.position.x,
+            particle.position.y,
+            particle.position.z
+        );
+        bloodDropDirection.set(
+            particle.velocity.x,
+            particle.velocity.y,
+            particle.velocity.z
+        );
+        const speed = bloodDropDirection.length();
+        if (speed > 0.001) {
+            bloodDropDirection.multiplyScalar(1 / speed);
+            entry.mesh.quaternion.setFromUnitVectors(bloodDropAxis, bloodDropDirection);
+        }
+        const stretch = 1.15 + Math.min(speed / 115, 0.8);
+        entry.mesh.scale.set(
+            particle.radius * 0.72,
+            particle.radius * stretch,
+            particle.radius * 0.72
+        );
+
+        if (state === 'impact') {
+            if (entry.burst.splats < 2) {
+                createBloodSplat(
+                    particle.position.x,
+                    particle.position.z,
+                    particle.radius * (1.25 + Math.random() * 0.55)
+                );
+                entry.burst.splats++;
+            }
+            removeBloodDropAt(index);
+        } else if (state === 'expired') {
+            removeBloodDropAt(index);
+        }
+    }
+
+    for (let index = bloodSplats.length - 1; index >= 0; index--) {
+        const entry = bloodSplats[index];
+        entry.ageMs += dt;
+        const progress = Math.min(1, entry.ageMs / entry.lifeMs);
+        entry.mesh.material.opacity = entry.baseOpacity * (1 - progress) *
+            Math.min(1, entry.ageMs / 90);
+        if (progress >= 1) removeBloodSplatAt(index);
+    }
+}
+
+function updateHitFlashTimer(entity, dt) {
+    if (entity && entity.hitFlashMs > 0) {
+        entity.hitFlashMs = Math.max(0, entity.hitFlashMs - dt);
+    }
+}
+
 function updatePlayerSprite() {
     const player = gameState.player;
+    playerMaterial.color.setHex(player.hitFlashMs > 0 ? 0xff3438 : 0xffffff);
     // Face the camera and lift the full padded atlas cell along screen-up.
     // This keeps the feet anchored to the same floor point without squashing height.
     playerSprite.quaternion.copy(camera.quaternion);
@@ -1311,6 +1473,8 @@ function update(timestamp) {
     dt = Math.min(dt, 100);
 
     const p = gameState.player;
+    updateHitFlashTimer(p, dt);
+    for (const monster of gameState.monsters) updateHitFlashTimer(monster, dt);
 
     // The attack moves through its opening and recovery frames, with a
     // short planted pause across the central impact frames.
@@ -1430,16 +1594,19 @@ function update(timestamp) {
             if (damage.applied) {
                 p.attackHitTargets.add(monster.id);
                 monsterAI.provoke(monster, p);
+                spawnBloodBurst(monster, p);
             }
         }
 
         if (aiResult.attackHitbox && !monster.attackHasHit &&
             combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
-            combatSystem.applyDamage(p, monster.attackDamage);
+            const damage = combatSystem.applyDamage(p, monster.attackDamage);
+            if (damage.applied) spawnBloodBurst(p, monster);
             monster.attackHasHit = true;
         }
         updateMonsterSprite(monster);
     }
+    updateBloodEffects(dt);
 
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();

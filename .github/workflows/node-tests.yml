@@ -23,6 +23,7 @@ jobs:
         run: |
           node --check main.js
           node --check combat-system.js
+          node --check impact-effects.js
           node --check monster-ai.js
           node --check menu-renderer.js
           node --check dungeon-generator.js
@@ -47,5 +48,6 @@ jobs:
           node tests/music-player.test.js
           node tests/player-animation.test.js
           node tests/combat-system.test.js
+          node tests/impact-effects.test.js
           node tests/monster-ai.test.js
           node tests/runtime-smoke.test.js

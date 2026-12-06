@@ -43,9 +43,12 @@ assert.deepEqual(
 );
 assert.equal(combat.isAttackFrameActive(2, 5), true);
 
+assert.equal(combat.HIT_FLASH_DURATION_MS, 100);
+
 const target = { hp: 30, maxHp: 30, canReceiveDamage: true };
 assert.deepEqual(combat.applyDamage(target, 12),
     { applied: true, killed: false, hp: 18, damage: 12 });
+assert.equal(target.hitFlashMs, combat.HIT_FLASH_DURATION_MS);
 target.canReceiveDamage = false;
 assert.deepEqual(combat.applyDamage(target, 12),
     { applied: false, killed: false, hp: 18 });
