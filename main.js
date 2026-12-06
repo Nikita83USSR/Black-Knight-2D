@@ -1222,9 +1222,6 @@ function writeBloodPuddleCircle(stain) {
     let centerZ = stain.z;
     let radiusX;
     let radiusZ;
-    const flowProgress = isWall
-        ? Math.min(1, stain.ageMs / stain.flowMs)
-        : 0;
     if (isWall) {
         // The top edge is anchored at the impact point. The stain grows only
         // toward positive Z (down the visible upper-wall face), never upward.
