@@ -175,6 +175,10 @@ assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix
 assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* worldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
+assert.match(shader.fragmentShader, /bloodReflectionUv\.y = 1\.0 - bloodReflectionUv\.y/,
+    'the reflection must flip vertically so the image extends down from the mirror line');
+assert.match(shader.fragmentShader, /vec3\(0\.9, 0\.11, 0\.16\)/,
+    'reflected silhouettes must be tinted saturated dark red rather than pale pink');
 assert.match(shader.fragmentShader, /0\.9 \* bloodReflectionInside/);
 
 assert.equal(reflection.render(0), true);
