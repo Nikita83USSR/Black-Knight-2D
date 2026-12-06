@@ -480,9 +480,10 @@ function createDungeonReliefMaterialPair(
                     '    floorPositiveReliefFlicker += positiveReliefWeight * (uReliefLightFlickers[floorLightIndex] - 1.0);',
                     '    vec3 reliefHalfDirection = normalize(floorLightDirection + reliefViewDirection);',
                     '    float reliefHalfCosine = max(dot(reliefWorldNormal, reliefHalfDirection), 0.0);',
-                    '    float specularExponent = mix(52.0, 9.0, effectiveRoughness);',
+                    '    float polishedSurface = max(surfaceWetness, (1.0 - surfaceRoughness) * 0.6);',
+                    '    float specularExponent = mix(28.0, 5.0, clamp(polishedSurface, 0.0, 1.0));',
                     '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
-                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.34;',
+                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.72;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
                     '    floorMaterialSpecular += (wetSpecular + dryPolishSpecular) * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
@@ -497,9 +498,13 @@ function createDungeonReliefMaterialPair(
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
                     '    if (floorMaterialSpecular > 0.0001) {',
-                    '        diffuseColor.rgb *= 1.0 - surfaceWetness * 0.045;',
-                    '        diffuseColor.rgb += vec3(1.0, 0.78, 0.58) * min(floorMaterialSpecular, 0.18);',
+                    '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
                     '    }',
+                    '}',
+                    // Damp stone remains visible as a slightly darker patch even',
+                    // when the torch/view angle does not produce a specular glint.
+                    'if (surfaceWetness > 0.015) {',
+                    '    diffuseColor.rgb *= 1.0 - surfaceWetness * 0.18;',
                     '}'
                 ].join('\n')
             );
@@ -508,7 +513,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v3';
+        return previousKey + '|black-knight-surface-relief-v4';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
