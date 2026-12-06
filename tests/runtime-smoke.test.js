@@ -99,7 +99,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=hit-stun-01/);
+assert.match(html, /main\.js\?v=batch-blood-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -114,8 +114,13 @@ assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
-assert.match(html, /blood-stains\.js\?v=red-mirror-stripes-03/);
-assert.match(html, /blood-reflection\.js\?v=blood-reflection-feet-03/);
+assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
+assert.match(main, /bloodStainShapes\.collectMergeBatch\(bloodStains, blobs\)/);
+assert.match(main, /createBloodPuddles\(landedBloodBlobs, \{ growMs: 125, opacity: 0\.95 \}\)/);
+assert.match(main, /Preserve the four irregular side splashes/);
+assert.match(html, /blood-reflection\.js\?v=dirty-capture-01/);
+assert.match(reflectionSource, /function captureObjectState\(/);
+assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
 assert.match(html, /id="debug-panel"/);
 assert.match(html, /id="debug-player-vulnerability"/);
