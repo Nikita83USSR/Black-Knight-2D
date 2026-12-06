@@ -245,7 +245,6 @@
         let glowMesh = null;
         let sources = [];
         let shadowCasters = [];
-        let hasLoggedLightingDiagnostics = false;
         const registeredCharacters = new Map();
         const shadowSilhouettes = new WeakMap();
 
@@ -738,53 +737,6 @@
             shadowMesh.scale.set(width, height, 1);
             drawLightMask(elapsedMs, width, height);
             drawCharacterShadows(elapsedMs, width, height);
-
-            // Sample the generated masks once after the first live update. This
-            // separates a missing source/mask from a GPU overlay/render-order issue.
-            if (!hasLoggedLightingDiagnostics) {
-                hasLoggedLightingDiagnostics = true;
-                try {
-                    const lightPixels = lightMaskContext.getImageData(
-                        0, 0, lightMaskCanvas.width, lightMaskCanvas.height
-                    ).data;
-                    const dungeonPixels = dungeonMaskContext.getImageData(
-                        0, 0, dungeonMaskCanvas.width, dungeonMaskCanvas.height
-                    ).data;
-                    let litPixelCount = 0;
-                    let maxLightValue = 0;
-                    let dungeonPixelCount = 0;
-                    for (let index = 0; index < lightPixels.length; index += 4) {
-                        const lightValue = lightPixels[index];
-                        const dungeonValue = dungeonPixels[index];
-                        if (lightValue > 12) litPixelCount++;
-                        if (lightValue > maxLightValue) maxLightValue = lightValue;
-                        if (dungeonValue > 127) dungeonPixelCount++;
-                    }
-                    let visibleSourceCount = 0;
-                    for (const source of sources) {
-                        if (!source.glowPosition) continue;
-                        projectedPosition.copy(source.glowPosition).project(camera);
-                        if (projectedPosition.z >= -1 && projectedPosition.z <= 1 &&
-                            Math.abs(projectedPosition.x) <= 1 &&
-                            Math.abs(projectedPosition.y) <= 1) {
-                            visibleSourceCount++;
-                        }
-                    }
-                    console.info('[DungeonLighting] first-frame mask check:', {
-                        registeredSources: sources.length,
-                        visibleSources: visibleSourceCount,
-                        glowMeshCreated: Boolean(glowMesh),
-                        floorTiles: floorTiles.length,
-                        lightMaskLitPixels: litPixelCount,
-                        lightMaskMax: maxLightValue,
-                        dungeonMaskLitPixels: dungeonPixelCount,
-                        maskWidth: lightMaskCanvas.width,
-                        maskHeight: lightMaskCanvas.height
-                    });
-                } catch (error) {
-                    console.warn('[DungeonLighting] Could not inspect the generated light masks.', error);
-                }
-            }
 
             if (!glowMesh) return;
 
