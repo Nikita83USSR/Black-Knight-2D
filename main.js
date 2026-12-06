@@ -796,7 +796,7 @@ async function loadAshenWardenAtlas() {
         dungeonLighting.registerCharacter(monsterSprite);
         if (previousTexture && previousTexture !== atlasTexture) previousTexture.dispose();
 
-        monster.visualAnimationKey = '';
+        ashenWarden.visualAnimationKey = '';
         updateMonsterSprite(ashenWarden, 0);
         console.info('Loaded Ashen Warden PixelLab atlas:', {
             idleRotations: 4,
@@ -1020,7 +1020,7 @@ function createBloodStainSurface(blobs) {
         map: texture,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.72,
         depthTest: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -1041,7 +1041,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
 
     let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
     let fadeStartMs = options.fadeStartMs ?? 58000;
-    let baseOpacity = options.opacity ?? 0.95;
+    let baseOpacity = options.opacity ?? 0.72;
     for (const stain of previous) {
         lifeMs = Math.max(lifeMs, stain.lifeMs);
         fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
@@ -1088,7 +1088,7 @@ function createDeathBloodMark(monster) {
         lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
         fadeStartMs: 93000,
         growMs: 210,
-        opacity: 0.96
+        opacity: 0.78
     };
     createBloodPuddle(centerX, centerZ, mainRadius, options);
 
@@ -1099,7 +1099,7 @@ function createDeathBloodMark(monster) {
             centerX + Math.cos(angle) * distance,
             centerZ + Math.sin(angle) * distance,
             4.5 + Math.random() * 5.5,
-            { ...options, growMs: 170, opacity: 0.9 }
+            { ...options, growMs: 170, opacity: 0.7 }
         );
     }
 }
@@ -1149,7 +1149,7 @@ function updateBloodEffects(dt) {
                 particle.position.x,
                 particle.position.z,
                 particle.radius * (1.65 + Math.random() * 0.7),
-                { growMs: 125, opacity: 0.94 }
+                { growMs: 125, opacity: 0.72 }
             );
             removeBloodDropAt(index);
         } else if (state === 'expired') {
