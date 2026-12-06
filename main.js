@@ -892,7 +892,7 @@ async function loadAshenWardenAtlas() {
     }
 }
 
-loadAshenWardenAtlas();
+const ashenWardenAtlasLoad = loadAshenWardenAtlas();
 for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 // Ground blood stains stay behind every character, regardless of screen depth.
@@ -937,6 +937,9 @@ const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 const BLOOD_NO_MIPMAPS_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
+const BLOOD_TEST_ENABLED =
+    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
+let bloodTestSession = null;
 let bloodMergePerfPending = null;
 let bloodDeathPerfPending = [];
 let bloodPerfCurrentFrameTimestamp = 0;
@@ -1330,6 +1333,20 @@ function createBloodPuddles(blobs, options = {}) {
             bloodMergePerfPending = mergeEvent;
         }
     }
+
+    if (BLOOD_TEST_ENABLED && bloodTestSession) {
+        const elapsedMs = performance.now() - bloodTestSession.startedAt;
+        bloodTestSession.puddleBuilds.push({
+            elapsedMs,
+            blobCount: blobs.length,
+            mergeGroups: merges.length,
+            mergedEntries: merges.reduce((sum, merge) => sum + merge.entries.length, 0),
+            surfacesCreated: merges.length,
+            stainsAfter: bloodStains.length,
+            totalPuddleMs: performance.now() - totalStart
+        });
+        bloodTestSession.lastPuddleBuildElapsedMs = elapsedMs;
+    }
 }
 
 function createDeathBloodMark(monster, perfProfile = null) {
@@ -1402,6 +1419,14 @@ function updateBloodEffects(dt) {
         );
 
         if (state === 'impact') {
+            if (BLOOD_TEST_ENABLED && bloodTestSession) {
+                const impactElapsedMs = performance.now() - bloodTestSession.startedAt;
+                bloodTestSession.impactCount++;
+                if (bloodTestSession.firstImpactElapsedMs === null) {
+                    bloodTestSession.firstImpactElapsedMs = impactElapsedMs;
+                }
+                bloodTestSession.lastImpactElapsedMs = impactElapsedMs;
+            }
             landedBloodBlobs.push(bloodStainShapes.createBlob(
                 particle.position.x,
                 particle.position.z,
@@ -1409,6 +1434,7 @@ function updateBloodEffects(dt) {
             ));
             removeBloodDropAt(index);
         } else if (state === 'expired') {
+            if (BLOOD_TEST_ENABLED && bloodTestSession) bloodTestSession.expiredCount++;
             removeBloodDropAt(index);
         }
     }
@@ -1423,7 +1449,17 @@ function updateBloodEffects(dt) {
         bloodBlobFlushRemainingMs -= dt;
         if (pendingBloodBlobs.length >= BLOOD_BLOB_BATCH_MAX ||
             bloodBlobFlushRemainingMs <= 0) {
-            createBloodPuddles(pendingBloodBlobs.splice(0), { growMs: 125, opacity: 0.95 });
+            const batchBlobs = pendingBloodBlobs.splice(0);
+            const batchStartedAt = BLOOD_TEST_ENABLED && bloodTestSession ? performance.now() : 0;
+            createBloodPuddles(batchBlobs, { growMs: 125, opacity: 0.95 });
+            if (BLOOD_TEST_ENABLED && bloodTestSession) {
+                bloodTestSession.flushes.push({
+                    elapsedMs: performance.now() - bloodTestSession.startedAt,
+                    blobCount: batchBlobs.length,
+                    createPuddleMs: performance.now() - batchStartedAt,
+                    stainsAfter: bloodStains.length
+                });
+            }
             bloodBlobFlushRemainingMs = 0;
         }
     }
@@ -1814,7 +1850,7 @@ function updateTorchFixtures(dt) {
     }
 }
 
-loadDungeonTorchFixtures();
+const dungeonTorchFixturesLoad = loadDungeonTorchFixtures();
 
 async function loadPixelLabPlayerAtlas() {
     try {
@@ -1943,7 +1979,7 @@ async function loadPixelLabPlayerAtlas() {
     }
 }
 
-loadPixelLabPlayerAtlas();
+const playerAtlasLoad = loadPixelLabPlayerAtlas();
 
 const portalGroup=new THREE.Group();
 if(gameState.portal) {
@@ -2260,6 +2296,182 @@ function update(timestamp) {
     goldDisplay.innerText = gameState.gold;
 }
 
+
+function startBloodTestScenario(monsterCount) {
+    if (!BLOOD_TEST_ENABLED) throw new Error('Blood test mode is not enabled.');
+    if (!gameState.running) throw new Error('Start the test game before killing monsters.');
+    if (bloodTestSession) throw new Error('Only one blood test scenario is allowed per page.');
+    if (![1, 2].includes(monsterCount)) throw new Error('Scenario must contain one or two monsters.');
+    if (bloodDrops.length || bloodStains.length || pendingBloodBlobs.length) {
+        throw new Error('A fresh page is required for each blood test scenario.');
+    }
+
+    const targets = gameState.monsters.filter(monster => !monster.isDead).slice(0, monsterCount);
+    if (targets.length !== monsterCount) {
+        throw new Error('Not enough living monsters in the generated dungeon.');
+    }
+
+    const player = gameState.player;
+    const session = {
+        monsterCount,
+        expectedDropCount: monsterCount * 13,
+        startedAt: performance.now(),
+        dropsBefore: bloodDrops.length,
+        stainsBefore: bloodStains.length,
+        impactCount: 0,
+        expiredCount: 0,
+        firstImpactElapsedMs: null,
+        lastImpactElapsedMs: null,
+        lastPuddleBuildElapsedMs: 0,
+        puddleBuilds: [],
+        flushes: [],
+        frameIntervals: [],
+        worstFrames: [],
+        frameCount: 0,
+        framesOver25Ms: 0,
+        framesOver33Ms: 0,
+        framesOver50Ms: 0,
+        maxUpdateCpuMs: 0,
+        maxReflectionCpuMs: 0,
+        maxMainRenderCpuMs: 0,
+        maxUnaccountedMs: 0,
+        maxDrops: 0,
+        maxStains: 0,
+        maxPendingBlobs: 0,
+        stableFrames: 0,
+        result: null
+    };
+    bloodTestSession = session;
+
+    const separation = TILE_SIZE * 0.72;
+    for (let index = 0; index < targets.length; index++) {
+        const monster = targets[index];
+        monster.x = player.x + TILE_SIZE * 1.05 +
+            (index - (targets.length - 1) / 2) * separation;
+        monster.y = player.y + TILE_SIZE * 0.9;
+        monster.vx = 0;
+        monster.vy = 0;
+        monster.attackPhase = null;
+        monster.attackHasHit = false;
+        monster.hitStunRemainingMs = 0;
+        monster.direction = 'south';
+        updateMonsterSprite(monster, 0);
+
+        const damage = combatSystem.applyDamage(monster, Math.max(1, monster.hp));
+        if (!damage.killed) throw new Error('Could not kill test monster: ' + monster.id);
+    }
+
+    updateCharacterDepthOrder();
+    const deathSetupStart = performance.now();
+    for (const monster of targets) {
+        spawnBloodBurst(monster, player);
+        spawnBloodBurst(monster, player, { count: 8, intensity: 1.28 });
+        createDeathBloodMark(monster);
+    }
+    session.deathSetupMs = performance.now() - deathSetupStart;
+    session.dropsAfterSetup = bloodDrops.length;
+    session.stainsAfterSetup = bloodStains.length;
+
+    return {
+        monsterCount,
+        monsterIds: targets.map(monster => monster.id),
+        expectedDropCount: session.expectedDropCount,
+        dropsAfterSetup: session.dropsAfterSetup,
+        stainsAfterSetup: session.stainsAfterSetup,
+        deathSetupMs: session.deathSetupMs
+    };
+}
+
+function recordBloodTestFrame(timestamp) {
+    const session = bloodTestSession;
+    if (!BLOOD_TEST_ENABLED || !session || session.result) return;
+
+    const elapsedMs = performance.now() - session.startedAt;
+    const frameIntervalMs = bloodPerfCurrentFrameIntervalMs;
+    const updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
+    const reflectionCpuMs = bloodPerfLastFrameReflectionCpuMs;
+    const mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
+    const measuredCpuMs = updateCpuMs + reflectionCpuMs + mainRenderCpuMs;
+    const unaccountedMs = Math.max(0, frameIntervalMs - measuredCpuMs);
+
+    session.frameCount++;
+    if (frameIntervalMs > 0) session.frameIntervals.push(frameIntervalMs);
+    if (frameIntervalMs >= 25) session.framesOver25Ms++;
+    if (frameIntervalMs >= 33) session.framesOver33Ms++;
+    if (frameIntervalMs >= 50) session.framesOver50Ms++;
+    session.maxUpdateCpuMs = Math.max(session.maxUpdateCpuMs, updateCpuMs);
+    session.maxReflectionCpuMs = Math.max(session.maxReflectionCpuMs, reflectionCpuMs);
+    session.maxMainRenderCpuMs = Math.max(session.maxMainRenderCpuMs, mainRenderCpuMs);
+    session.maxUnaccountedMs = Math.max(session.maxUnaccountedMs, unaccountedMs);
+    session.maxDrops = Math.max(session.maxDrops, bloodDrops.length);
+    session.maxStains = Math.max(session.maxStains, bloodStains.length);
+    session.maxPendingBlobs = Math.max(session.maxPendingBlobs, pendingBloodBlobs.length);
+
+    const frame = {
+        elapsedMs: Math.round(elapsedMs * 10) / 10,
+        frameIntervalMs: Math.round(frameIntervalMs * 10) / 10,
+        updateCpuMs: Math.round(updateCpuMs * 10) / 10,
+        reflectionCpuMs: Math.round(reflectionCpuMs * 10) / 10,
+        mainRenderCpuMs: Math.round(mainRenderCpuMs * 10) / 10,
+        unaccountedMs: Math.round(unaccountedMs * 10) / 10,
+        drops: bloodDrops.length,
+        stains: bloodStains.length,
+        pendingBlobs: pendingBloodBlobs.length,
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles
+    };
+    session.worstFrames.push(frame);
+    session.worstFrames.sort((a, b) => b.frameIntervalMs - a.frameIntervalMs);
+    if (session.worstFrames.length > 8) session.worstFrames.length = 8;
+
+    const fullySettled = bloodDrops.length === 0 &&
+        pendingBloodBlobs.length === 0 &&
+        bloodBlobFlushRemainingMs <= 0 &&
+        !bloodMergePerfPending;
+    session.stableFrames = fullySettled ? session.stableFrames + 1 : 0;
+
+    const growthFinishedAt = session.lastPuddleBuildElapsedMs + 180;
+    const timedOut = elapsedMs >= 8000;
+    if ((session.stableFrames >= 6 && elapsedMs >= growthFinishedAt) || timedOut) {
+        const sortedIntervals = session.frameIntervals.slice().sort((a, b) => a - b);
+        const p95Index = Math.max(0, Math.ceil(sortedIntervals.length * 0.95) - 1);
+        const round = value => Math.round(value * 10) / 10;
+        session.result = {
+            monsterCount: session.monsterCount,
+            expectedDropCount: session.expectedDropCount,
+            dropsCreated: session.dropsAfterSetup - session.dropsBefore,
+            impacts: session.impactCount,
+            expired: session.expiredCount,
+            firstImpactMs: session.firstImpactElapsedMs === null
+                ? null : round(session.firstImpactElapsedMs),
+            lastImpactMs: session.lastImpactElapsedMs === null
+                ? null : round(session.lastImpactElapsedMs),
+            lastPuddleBuildMs: round(session.lastPuddleBuildElapsedMs),
+            settledMs: round(elapsedMs),
+            timedOut,
+            deathSetupMs: round(session.deathSetupMs),
+            puddleBuilds: session.puddleBuilds,
+            flushes: session.flushes,
+            frames: session.frameCount,
+            p95FrameIntervalMs: sortedIntervals.length ? round(sortedIntervals[p95Index]) : 0,
+            maxFrameIntervalMs: sortedIntervals.length ? round(sortedIntervals[sortedIntervals.length - 1]) : 0,
+            framesOver25Ms: session.framesOver25Ms,
+            framesOver33Ms: session.framesOver33Ms,
+            framesOver50Ms: session.framesOver50Ms,
+            maxUpdateCpuMs: round(session.maxUpdateCpuMs),
+            maxReflectionCpuMs: round(session.maxReflectionCpuMs),
+            maxMainRenderCpuMs: round(session.maxMainRenderCpuMs),
+            maxUnaccountedMs: round(session.maxUnaccountedMs),
+            peakDrops: session.maxDrops,
+            peakStains: session.maxStains,
+            peakPendingBlobs: session.maxPendingBlobs,
+            finalStains: bloodStains.length,
+            worstFrames: session.worstFrames
+        };
+        console.info('[BloodPerf] lifecycle result', session.result);
+    }
+}
+
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
     const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
@@ -2304,6 +2516,7 @@ function draw(timestamp) {
         }
         bloodDeathPerfPending = [];
     }
+    recordBloodTestFrame(timestamp);
 }
 function gameLoop(timestamp) {
     if (BLOOD_PERF_ENABLED) {
@@ -2359,3 +2572,39 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 requestAnimationFrame(gameLoop);
+
+let bloodTestAssetsReady = false;
+if (BLOOD_TEST_ENABLED) {
+    Promise.all([
+        ashenWardenAtlasLoad,
+        dungeonTorchFixturesLoad,
+        playerAtlasLoad
+    ]).then(() => {
+        bloodTestAssetsReady = true;
+    }).catch(error => {
+        console.error('Blood test assets did not finish loading:', error);
+        bloodTestAssetsReady = true;
+    });
+
+    window.__BlackKnightBloodTest = Object.freeze({
+        isReady: () => bloodTestAssetsReady,
+        getAssetStatus: () => ({
+            playerAtlasLoaded: Boolean(playerTexture.image?.width),
+            monsterAtlasLoaded: Boolean(monsterAtlasTexture),
+            torchFixtureCount: torchFixtures.length,
+            monsterCount: gameState.monsters.length
+        }),
+        startGame: () => {
+            introScreen.classList.add('hidden');
+            menuScreen.classList.add('hidden');
+            menuScreen.inert = true;
+            menuScreen.setAttribute('aria-hidden', 'true');
+            hud.classList.remove('hidden');
+            gameState.running = true;
+            gameState.lastTime = performance.now();
+            return true;
+        },
+        startScenario: startBloodTestScenario,
+        getResult: () => bloodTestSession?.result ?? null
+    });
+}
