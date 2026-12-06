@@ -37,16 +37,17 @@ assert.deepEqual(longAnchors.map(anchor => anchor.tileX), [5, 9]);
 assert.equal(longAnchors[1].x - longAnchors[0].x, 160);
 
 // South-wall sconces mirror the north-wall layout.
-const splitSouthAnchors = getSouthWallTorchAnchors(splitGrid, [splitRoom], 40, 9);
+const splitSouthAnchors = getSouthWallTorchAnchors(splitGrid, [splitRoom], 40);
 assert.equal(splitSouthAnchors.length, 2);
 assert.deepEqual(splitSouthAnchors.map(anchor => anchor.tileX), [5, 9]);
-assert.ok(splitSouthAnchors.every(anchor => anchor.z === 351));
+assert.ok(splitSouthAnchors.every(anchor => anchor.z === 360));
 assert.ok(splitSouthAnchors.every(anchor => anchor.wallSide === 'south'));
+assert.ok(splitSouthAnchors.every(anchor => anchor.glowOnly === true));
 assert.ok(splitSouthAnchors.every(anchor => anchor.direction === 'south_front'));
 assert.ok(splitSouthAnchors.every(anchor => anchor.key.startsWith('room:south:')));
 assert.equal(splitSouthAnchors.filter(anchor => anchor.primary).length, 1);
 
-const longSouthAnchors = getSouthWallTorchAnchors(longGrid, [longRoom], 40, 6);
+const longSouthAnchors = getSouthWallTorchAnchors(longGrid, [longRoom], 40);
 assert.equal(longSouthAnchors.length, 2);
 assert.deepEqual(longSouthAnchors.map(anchor => anchor.tileX), [5, 9]);
 
@@ -65,7 +66,7 @@ for (let y = 2; y < 8; y++) {
 }
 for (let x = 2; x < 14; x++) openSouthGrid[8][x] = 1;
 const openSouthRoom = { id: 10, x: 2, y: 2, w: 12, h: 6 };
-assert.deepEqual(getSouthWallTorchAnchors(openSouthGrid, [openSouthRoom], 40, 6), []);
+assert.deepEqual(getSouthWallTorchAnchors(openSouthGrid, [openSouthRoom], 40), []);
 
 // Horizontal corridor between two rooms: only the camera-visible north side
 // receives front-facing fixtures, evenly spaced, with room cells excluded.
@@ -133,7 +134,7 @@ for (let seed = 1; seed <= 80; seed++) {
         dungeon.grid, dungeon.rooms, TILE_SIZE, 43
     );
     const southRoomPoints = getSouthWallTorchAnchors(
-        dungeon.grid, dungeon.rooms, TILE_SIZE, TILE_SIZE / 12 + 4
+        dungeon.grid, dungeon.rooms, TILE_SIZE
     );
     const corridorPoints = getCorridorWallTorchAnchors(
         dungeon.grid, dungeon.rooms, TILE_SIZE,

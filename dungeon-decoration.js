@@ -68,7 +68,7 @@
     }
 
 
-    function getSouthWallTorchAnchors(grid, rooms, tileSize = 64, faceInset = tileSize / 12) {
+    function getSouthWallTorchAnchors(grid, rooms, tileSize = 64) {
         if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) || tileSize <= 0) return [];
         const anchors = [];
 
@@ -127,9 +127,10 @@
                     roomId: room.id,
                     tileX,
                     x: (tileX + 0.5) * tileSize,
-                    z: (room.y + room.h) * tileSize - faceInset,
+                    z: (room.y + room.h) * tileSize,
                     direction: 'south_front',
                     wallSide: 'south',
+                    glowOnly: true,
                     primary: index === 0
                 });
             });
