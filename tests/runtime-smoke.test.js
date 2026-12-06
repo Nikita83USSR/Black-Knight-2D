@@ -62,7 +62,7 @@ assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER
 assert.match(main, /mesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
-assert.doesNotMatch(main, /monster\.visualAnimationKey = ''/);
+assert.match(main, /monster\.visualAnimationKey = ''/);
 assert.match(main, /transparent: true,[\s\S]*?opacity: 0\.95/);
 assert.match(main, /let baseOpacity = Math\.max\(0\.95, options\.opacity \?\? 0\.95\)/);
 assert.match(main, /opacity: 0\.96/);
