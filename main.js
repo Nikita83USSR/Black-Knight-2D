@@ -926,6 +926,10 @@ const bloodDropAxis = new THREE.Vector3(0, 1, 0);
 const bloodDropDirection = new THREE.Vector3();
 const bloodDrops = [];
 const bloodStains = [];
+const pendingBloodBlobs = [];
+const BLOOD_BLOB_BATCH_DELAY_MS = 48;
+const BLOOD_BLOB_BATCH_MAX = 6;
+let bloodBlobFlushRemainingMs = 0;
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -1247,7 +1251,16 @@ function updateBloodEffects(dt) {
     // Several droplets can land during one update. Resolve all of them as a
     // single merge batch so connected puddles require only one texture rebuild.
     if (landedBloodBlobs.length) {
-        createBloodPuddles(landedBloodBlobs, { growMs: 125, opacity: 0.95 });
+        pendingBloodBlobs.push(...landedBloodBlobs);
+        bloodBlobFlushRemainingMs = BLOOD_BLOB_BATCH_DELAY_MS;
+    }
+    if (pendingBloodBlobs.length) {
+        bloodBlobFlushRemainingMs -= dt;
+        if (pendingBloodBlobs.length >= BLOOD_BLOB_BATCH_MAX ||
+            bloodBlobFlushRemainingMs <= 0) {
+            createBloodPuddles(pendingBloodBlobs.splice(0), { growMs: 125, opacity: 0.95 });
+            bloodBlobFlushRemainingMs = 0;
+        }
     }
 
     for (let index = bloodStains.length - 1; index >= 0; index--) {
