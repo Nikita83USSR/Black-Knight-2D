@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#090305">
     <title>Black Knight</title>
-    <link rel="stylesheet" href="style.css?v=blood-render-debug-01">
+    <link rel="stylesheet" href="style.css?v=floor-normal-live-01">
 </head>
 <body class="game-body">
     <div id="game-container">
         <canvas id="gameCanvas" aria-label="Игровое поле"></canvas>
         <div id="ui-layer">
+            <div id="floor-mode-indicator" class="floor-mode-indicator hidden" role="status" aria-live="polite"></div>
             <aside id="debug-panel" class="debug-panel hidden" aria-label="Отладка боевых зон">
                 <div class="debug-panel-heading">
                     <strong>ОТЛАДКА · F3</strong>
@@ -20,6 +21,9 @@
                 <button id="debug-player-vulnerability" type="button">Игрок теряет HP: ДА</button>
                 <p id="debug-monster-status">Пепельный страж</p>
                 <button id="debug-monster-vulnerability" type="button">Монстр теряет HP: ДА</button>
+                <small class="debug-blood-heading">МАТЕРИАЛ ПОЛА · СРАВНЕНИЕ</small>
+                <button id="debug-floor-normal" type="button" aria-pressed="true">Normal Mapping: ВКЛ</button>
+                <small>Клавиша N переключает рельеф без перезагрузки.</small>
                 <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
                 <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
                 <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
@@ -79,7 +83,7 @@
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="blood-reflection.js?v=surface-mask-01"></script>
-    <script type="module" src="main.js?v=floor-normal-map-01"></script>
+    <script type="module" src="main.js?v=floor-normal-live-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
