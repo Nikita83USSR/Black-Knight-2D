@@ -200,7 +200,7 @@
                 '    vShadowUv = uv;',
                 '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
                 '}'
-            ].join('\\n'),
+            ].join('\n'),
             fragmentShader: [
                 'uniform sampler2D uShadowMask;',
                 'uniform sampler2D uDungeonMask;',
@@ -212,7 +212,7 @@
                 '    if (coverage < 0.002) discard;',
                 '    gl_FragColor = vec4(vec3(0.012, 0.009, 0.008), coverage);',
                 '}'
-            ].join('\\n')
+            ].join('\n')
         });
 
         const shadowMesh = new THREE.Mesh(
