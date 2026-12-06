@@ -80,7 +80,7 @@ assert.match(main, /flowDistance: surface/);
 assert.match(main, /const BLOOD_FOOTSTEP_TRAIL_STEPS = 6/);
 assert.match(main, /function updateBloodFootsteps\(player, dt\)/);
 assert.match(main, /kind: 'footprint'/);
-assert.match(main, /Math\.pow\(0\.72/);
+assert.match(main, /opacity \*= 0\.72/);
 assert.match(main, /const angle = Math\.atan2\(-player\.vx, player\.vy\)/);
 assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
 assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
