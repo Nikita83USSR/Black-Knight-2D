@@ -1934,6 +1934,9 @@ window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
 updatePlayerSprite();
 updateCharacterDepthOrder();
+// Allocate and warm the reflection target while the title screen is active.
+bloodReflectionSystem.resize();
+bloodReflectionSystem.render(0);
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
