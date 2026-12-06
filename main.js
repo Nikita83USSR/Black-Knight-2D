@@ -1253,7 +1253,34 @@ function createBloodPuddles(blobs, options = {}) {
 
     if (mergeEvent) {
         mergeEvent.totalMergeWorkMs = performance.now() - totalStart;
-        bloodMergePerfPending = mergeEvent;
+        const pendingEvent = bloodMergePerfPending;
+        if (pendingEvent && pendingEvent.frameTimestamp === mergeEvent.frameTimestamp) {
+            for (const key of [
+                'mergeGroups',
+                'mergedEntries',
+                'mergedBlobs',
+                'mergeSearchMs',
+                'disposeOldSurfacesMs',
+                'boundsMs',
+                'canvasTextureBuildMs',
+                'surfaceSetupMs',
+                'sceneAttachMs',
+                'totalMergeWorkMs'
+            ]) {
+                pendingEvent[key] += mergeEvent[key];
+            }
+            pendingEvent.largestGroupBlobs = Math.max(
+                pendingEvent.largestGroupBlobs, mergeEvent.largestGroupBlobs
+            );
+            if (mergeEvent.maxTexturePixels > pendingEvent.maxTexturePixels) {
+                pendingEvent.maxTexturePixels = mergeEvent.maxTexturePixels;
+                pendingEvent.maxTextureWidth = mergeEvent.maxTextureWidth;
+                pendingEvent.maxTextureHeight = mergeEvent.maxTextureHeight;
+            }
+            pendingEvent.mipmapsEnabled = pendingEvent.mipmapsEnabled || mergeEvent.mipmapsEnabled;
+        } else {
+            bloodMergePerfPending = mergeEvent;
+        }
     }
 }
 
