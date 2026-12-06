@@ -37,7 +37,7 @@ if (!impactEffects?.createBurst || !impactEffects?.updateParticle) {
     throw new Error('Impact effect physics module was not loaded.');
 }
 const bloodStainShapes = globalThis.BlackKnightBloodStains;
-if (!bloodStainShapes?.createBlob || !bloodStainShapes?.collectMerge) {
+if (!bloodStainShapes?.createBlob || !bloodStainShapes?.collectMergeBatch) {
     throw new Error('Blood stain merging module was not loaded.');
 }
 const bloodReflection = globalThis.BlackKnightBloodReflection;
@@ -1115,77 +1115,82 @@ function createBloodStainSurface(blobs) {
     return { bounds, geometry, material, mesh };
 }
 
-function createBloodPuddle(x, z, radius, options = {}) {
-    const blob = bloodStainShapes.createBlob(x, z, Math.max(2.5, radius));
-    const merge = bloodStainShapes.collectMerge(bloodStains, blob);
-    const previous = merge.entries;
+function createBloodPuddles(blobs, options = {}) {
+    const merges = bloodStainShapes.collectMergeBatch(bloodStains, blobs);
+    for (const merge of merges) {
+        let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
+        let fadeStartMs = options.fadeStartMs ?? 58000;
+        let baseOpacity = Math.max(0.95, options.opacity ?? 0.95);
 
-    let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
-    let fadeStartMs = options.fadeStartMs ?? 58000;
-    let baseOpacity = Math.max(0.95, options.opacity ?? 0.95);
-    for (const stain of previous) {
-        lifeMs = Math.max(lifeMs, stain.lifeMs);
-        fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
-        baseOpacity = Math.max(baseOpacity, stain.baseOpacity);
-        const index = bloodStains.indexOf(stain);
-        if (index >= 0) bloodStains.splice(index, 1);
-        disposeBloodStain(stain);
+        for (const stain of merge.entries) {
+            lifeMs = Math.max(lifeMs, stain.lifeMs);
+            fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
+            baseOpacity = Math.max(baseOpacity, stain.baseOpacity);
+            const index = bloodStains.indexOf(stain);
+            if (index >= 0) bloodStains.splice(index, 1);
+            disposeBloodStain(stain);
+        }
+
+        if (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
+
+        // Build one union texture and one surface for this entire connected
+        // group. A death burst or several same-frame impacts never rebuilds
+        // the same growing puddle once per individual drop.
+        const surface = createBloodStainSurface(merge.blobs);
+        surface.material.opacity = baseOpacity;
+
+        const group = new THREE.Group();
+        group.userData.excludeFromBloodReflection = true;
+        group.position.set(
+            (surface.bounds.minX + surface.bounds.maxX) / 2,
+            0.16,
+            (surface.bounds.minZ + surface.bounds.maxZ) / 2
+        );
+        group.scale.set(0.035, 1, 0.035);
+        group.add(surface.mesh);
+        scene.add(group);
+
+        bloodStains.push({
+            group,
+            mesh: surface.mesh,
+            blobs: merge.blobs,
+            geometry: surface.geometry,
+            material: surface.material,
+            ageMs: 0,
+            growMs: options.growMs ?? 135,
+            lifeMs,
+            fadeStartMs,
+            baseOpacity
+        });
     }
-
-    if (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
-
-    const surface = createBloodStainSurface(merge.blobs);
-    surface.material.opacity = baseOpacity;
-
-    const group = new THREE.Group();
-    group.userData.excludeFromBloodReflection = true;
-    group.position.set(
-        (surface.bounds.minX + surface.bounds.maxX) / 2,
-        0.16,
-        (surface.bounds.minZ + surface.bounds.maxZ) / 2
-    );
-    group.scale.set(0.035, 1, 0.035);
-    group.add(surface.mesh);
-    scene.add(group);
-
-    bloodStains.push({
-        group,
-        mesh: surface.mesh,
-        blobs: merge.blobs,
-        geometry: surface.geometry,
-        material: surface.material,
-        ageMs: 0,
-        growMs: options.growMs ?? 135,
-        lifeMs,
-        fadeStartMs,
-        baseOpacity
-    });
 }
-
 function createDeathBloodMark(monster) {
     const centerX = monster.x + monster.width / 2;
     const centerZ = monster.y + monster.height * 0.68;
     const mainRadius = 17 + Math.random() * 7;
-    const options = {
-        lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
-        fadeStartMs: 93000,
-        growMs: 210,
-        opacity: 0.96
-    };
-    createBloodPuddle(centerX, centerZ, mainRadius, options);
+    const blobs = [
+        bloodStainShapes.createBlob(centerX, centerZ, mainRadius)
+    ];
 
+    // Preserve the four irregular side splashes, but merge all five shapes
+    // before rasterizing the final high-quality CanvasTexture.
     for (let index = 0; index < 4; index++) {
         const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
         const distance = mainRadius * (0.55 + Math.random() * 0.48);
-        createBloodPuddle(
+        blobs.push(bloodStainShapes.createBlob(
             centerX + Math.cos(angle) * distance,
             centerZ + Math.sin(angle) * distance,
-            4.5 + Math.random() * 5.5,
-            { ...options, growMs: 170, opacity: 0.95 }
-        );
+            4.5 + Math.random() * 5.5
+        ));
     }
-}
 
+    createBloodPuddles(blobs, {
+        lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
+        fadeStartMs: 93000,
+        growMs: 170,
+        opacity: 0.96
+    });
+}
 function spawnBloodBurst(target, source, options = {}) {
     const particles = impactEffects.createBurst(target, source, options);
     for (const particle of particles) {
@@ -1205,6 +1210,7 @@ function spawnBloodBurst(target, source, options = {}) {
 }
 
 function updateBloodEffects(dt) {
+    const landedBloodBlobs = [];
     for (let index = bloodDrops.length - 1; index >= 0; index--) {
         const entry = bloodDrops[index];
         const particle = entry.particle;
@@ -1227,16 +1233,21 @@ function updateBloodEffects(dt) {
         );
 
         if (state === 'impact') {
-            createBloodPuddle(
+            landedBloodBlobs.push(bloodStainShapes.createBlob(
                 particle.position.x,
                 particle.position.z,
-                particle.radius * (1.65 + Math.random() * 0.7),
-                { growMs: 125, opacity: 0.95 }
-            );
+                particle.radius * (1.65 + Math.random() * 0.7)
+            ));
             removeBloodDropAt(index);
         } else if (state === 'expired') {
             removeBloodDropAt(index);
         }
+    }
+
+    // Several droplets can land during one update. Resolve all of them as a
+    // single merge batch so connected puddles require only one texture rebuild.
+    if (landedBloodBlobs.length) {
+        createBloodPuddles(landedBloodBlobs, { growMs: 125, opacity: 0.95 });
     }
 
     for (let index = bloodStains.length - 1; index >= 0; index--) {
@@ -1255,7 +1266,6 @@ function updateBloodEffects(dt) {
         if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
     }
 }
-
 function updateHitFlashTimer(entity, dt) {
     if (entity && entity.hitFlashMs > 0) {
         entity.hitFlashMs = Math.max(0, entity.hitFlashMs - dt);
