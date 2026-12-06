@@ -8,14 +8,15 @@
         CORRIDOR_GLOW_SIZE_WORLD: 190,
         GLOW_OUTER_SCALE: 2,
         SHADOW_MAX_STRENGTH: 0.85,
+        SHADOW_FULL_STRENGTH_RANGE: 0.68,
         SHADOW_FOOT_OVERLAP_PX: 1.5,
         SHADOW_ORIGIN_LIFT_PX: 4,
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
         RAY_LENGTH_WORLD: 320,
-        RAY_STRENGTH: 0.32,
-        RAY_BASE_WIDTH_TILES: 0.58,
+        RAY_STRENGTH: 0.95,
+        RAY_BASE_WIDTH_TILES: 0.78,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -227,9 +228,9 @@
                 'void main() {',
                 '    float beam = texture2D(uRayMask, vRayUv).a;',
                 '    float dungeon = texture2D(uDungeonMask, vRayUv).r;',
-                '    float intensity = beam * dungeon * uRayStrength;',
+                '    float intensity = min(1.0, beam * dungeon * uRayStrength);',
                 '    if (intensity < 0.001) discard;',
-                '    gl_FragColor = vec4(vec3(1.0, 0.58, 0.31), intensity);',
+                '    gl_FragColor = vec4(vec3(1.0, 0.68, 0.40), intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\n')
@@ -270,7 +271,7 @@
                 '    float dungeon = texture2D(uDungeonMask, vShadowUv).r;',
                 '    float coverage = shadow * dungeon;',
                 '    if (coverage < 0.002) discard;',
-                '    gl_FragColor = vec4(vec3(0.012, 0.009, 0.008), coverage);',
+                '    gl_FragColor = vec4(vec3(0.0), coverage);',
                 '}'
             ].join('\n')
         });
@@ -487,10 +488,12 @@
                 context.fillRect(0, 0, frame.w, frame.h);
                 context.globalCompositeOperation = 'destination-in';
                 const fade = context.createLinearGradient(0, 0, 0, frame.h);
-                fade.addColorStop(0, 'rgba(255,255,255,0.015)');
-                fade.addColorStop(0.18, 'rgba(255,255,255,0.12)');
-                fade.addColorStop(0.58, 'rgba(255,255,255,0.62)');
-                fade.addColorStop(1, 'rgba(255,255,255,0.96)');
+                fade.addColorStop(0, 'rgba(255,255,255,0.02)');
+                fade.addColorStop(0.14, 'rgba(255,255,255,0.12)');
+                fade.addColorStop(0.38, 'rgba(255,255,255,0.40)');
+                fade.addColorStop(0.65, 'rgba(255,255,255,0.72)');
+                fade.addColorStop(0.88, 'rgba(255,255,255,0.92)');
+                fade.addColorStop(1, 'rgba(255,255,255,1.0)');
                 context.fillStyle = fade;
                 context.fillRect(0, 0, frame.w, frame.h);
                 context.globalCompositeOperation = 'source-over';
@@ -563,15 +566,18 @@
 
                     // A torch only casts a visible shadow while its light reaches
                     // the character. Each source contributes its own fading copy.
-                    const falloff = Math.max(0, 1 - distance / radius);
+                    const distanceProgress = Math.min(1, distance / radius);
+                    const fadeProgress = Math.min(1, Math.max(0,
+                        (distanceProgress - CONFIG.SHADOW_FULL_STRENGTH_RANGE) /
+                        (1 - CONFIG.SHADOW_FULL_STRENGTH_RANGE)
+                    ));
+                    const fadeCurve = 1 - fadeProgress * fadeProgress * (3 - 2 * fadeProgress);
                     const strength = Math.min(
                         CONFIG.SHADOW_MAX_STRENGTH,
-                        Math.pow(falloff, 1.65) *
-                            flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH
+                        fadeCurve * flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH
                     );
                     if (strength < 0.012) continue;
 
-                    const distanceProgress = Math.min(1, distance / radius);
                     const distanceScale = CONFIG.SHADOW_LENGTH_MIN +
                         (CONFIG.SHADOW_LENGTH_MAX - CONFIG.SHADOW_LENGTH_MIN) *
                         distanceProgress;
@@ -696,10 +702,10 @@
                     const gradient = context.createLinearGradient(
                         startX, startY, beamEndX, beamEndY
                     );
-                    gradient.addColorStop(0.00, 'rgba(255,255,255,0.42)');
-                    gradient.addColorStop(0.12, 'rgba(255,255,255,0.30)');
-                    gradient.addColorStop(0.46, 'rgba(255,255,255,0.14)');
-                    gradient.addColorStop(0.82, 'rgba(255,255,255,0.055)');
+                    gradient.addColorStop(0.00, 'rgba(255,255,255,0.62)');
+                    gradient.addColorStop(0.12, 'rgba(255,255,255,0.46)');
+                    gradient.addColorStop(0.46, 'rgba(255,255,255,0.24)');
+                    gradient.addColorStop(0.82, 'rgba(255,255,255,0.075)');
                     gradient.addColorStop(1.00, 'rgba(255,255,255,0.0)');
                     context.globalAlpha = Math.min(1, flicker * alphaScale);
                     context.fillStyle = gradient;
@@ -707,9 +713,9 @@
                 }
 
                 context.globalCompositeOperation = 'lighter';
-                paintBeam(0.000, 1.00, 0.55, 0.0);
-                paintBeam(-0.012, 0.54, 0.23, 1.7);
-                paintBeam(0.010, 0.38, 0.19, 3.1);
+                paintBeam(0.000, 1.00, 0.78, 0.0);
+                paintBeam(-0.012, 0.54, 0.31, 1.7);
+                paintBeam(0.010, 0.38, 0.22, 3.1);
             }
 
             // Erase the moving character's real alpha silhouette from the beam
