@@ -160,17 +160,16 @@ function averageChannel(pixels, predicate) {
     }
     return count ? total / count : 0;
 }
-const averageWetStoneRoughness = averageChannel(
+const averageMortarRoughness = averageChannel(
     floorMaterialMaps.roughness,
-    offset => floorMaterialMaps.wetness.data[offset] >= 100
+    offset => floorHeight.data[offset] < 80
 );
-const averageDryStoneRoughness = averageChannel(
+const averageStoneRoughness = averageChannel(
     floorMaterialMaps.roughness,
-    offset => floorMaterialMaps.wetness.data[offset] === 0 &&
-        floorHeight.data[offset] >= 170
+    offset => floorHeight.data[offset] >= 170
 );
-assert.ok(averageWetStoneRoughness < averageDryStoneRoughness,
-    'wet patches must be smoother than dry stone');
+assert.ok(averageMortarRoughness > averageStoneRoughness,
+    'recessed mortar must remain rougher than worn stone faces');
 assert.equal(wallHeight.width, wall.width);
 assert.equal(wallHeight.height, wall.height);
 assert.equal(wallNormal.width, wall.width);
