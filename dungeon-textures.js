@@ -373,6 +373,8 @@
         const { width, height, data: heightData } = heightMap;
         const roughnessData = createPixels(width, height, [246, 246, 246]);
         const wetnessData = createPixels(width, height, [0, 0, 0]);
+        const wetnessField = new Float32Array(width * height);
+        const wetnessSamples = [];
         const salt = layout.salt >>> 0;
         const gridX = Math.max(2, Math.round(width / 32));
         const gridY = Math.max(2, Math.round(height / 32));
@@ -405,7 +407,8 @@
 
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
-                const offset = (y * width + x) * 4;
+                const pixelIndex = y * width + x;
+                const offset = pixelIndex * 4;
                 const surfaceHeight = heightData[offset];
                 const grain = hash32(x >> 2, y >> 2, seed ^ salt);
                 let roughness = surfaceHeight < 80
@@ -422,9 +425,9 @@
                 roughnessData[offset + 1] = roughness;
                 roughnessData[offset + 2] = roughness;
 
-                // Low-frequency fields establish broad wet areas. Medium and
+                // Low-frequency fields establish broad damp areas. Medium and
                 // fine noise break their edges up; domain warping avoids
-                // rounded blobs and gives the stains a natural flowing shape.
+                // rounded blobs and gives stains a natural flowing shape.
                 const warpX = (smoothNoise(
                     x, y, gridX, gridY, seed ^ salt ^ 0x197a4d31
                 ) - 0.5) * 17;
@@ -448,23 +451,38 @@
                     seed ^ salt ^ 0x27d4eb2f
                 );
                 const moistureField = broad * 0.56 + medium * 0.30 + detail * 0.14;
-                let wetness = smoothRange(0.60, 0.80, moistureField);
-
-                // Keep dampness on the stone and its bevel, not in deep mortar.
-                // The slight edge falloff lets neighbouring damp areas meet
-                // irregularly without drawing a hard border around each brick.
-                if (surfaceHeight < 82) wetness = 0;
-                else if (surfaceHeight < 125) wetness *= 0.72;
-
-                const wetValue = Math.round(wetness * 232);
-                wetnessData[offset] = wetValue;
-                wetnessData[offset + 1] = wetValue;
-                wetnessData[offset + 2] = wetValue;
+                wetnessField[pixelIndex] = moistureField;
+                if (surfaceHeight >= 82) wetnessSamples.push(moistureField);
             }
         }
 
-        for (let offset = 0; offset < roughnessData.length; offset += 4) {
-            const wetness = wetnessData[offset] / 255;
+        // Calibrate each texture to its own seed and resolution. The same
+        // fixed threshold can leave an entire floor tile bone-dry for some seeds.
+        wetnessSamples.sort((a, b) => a - b);
+        const wetnessThreshold = wetnessSamples.length
+            ? wetnessSamples[Math.floor((wetnessSamples.length - 1) * 0.78)]
+            : 1;
+
+        for (let pixelIndex = 0; pixelIndex < wetnessField.length; pixelIndex++) {
+            const offset = pixelIndex * 4;
+            const surfaceHeight = heightData[offset];
+            let wetness = smoothRange(
+                wetnessThreshold - 0.075,
+                wetnessThreshold + 0.14,
+                wetnessField[pixelIndex]
+            );
+
+            // Keep dampness on the stone and its bevel, not in deep mortar.
+            // A softer edge lets the moisture meet neighbouring stones without
+            // tracing a clean outline around each brick.
+            if (surfaceHeight < 82) wetness = 0;
+            else if (surfaceHeight < 125) wetness *= 0.72;
+
+            const wetValue = Math.round(wetness * 232);
+            wetnessData[offset] = wetValue;
+            wetnessData[offset + 1] = wetValue;
+            wetnessData[offset + 2] = wetValue;
+
             const blend = wetness * 0.88;
             const roughness = Math.round(
                 roughnessData[offset] * (1 - blend) + 34 * blend
