@@ -89,3 +89,17 @@ assert.ok(source.includes('function setShadowCasters(nextCasters)'));
 assert.ok(source.includes('shadowMaskTexture.dispose()'));
 
 console.log('PASS: per-light shadows use the live character atlas frame, fade with source distance, and stay clipped to the dungeon.');
+
+assert.match(source, /RAY_LENGTH_WORLD: 210/);
+assert.match(source, /RAY_STRENGTH: 0\.075/);
+assert.match(source, /RAY_VARIANTS: Object\.freeze/);
+assert.match(source, /rayMesh\.name = 'Instanced candle god rays'/);
+assert.match(source, /varying vec2 vRayUv/);
+assert.match(source, /float dustBands =/);
+assert.match(source, /smoothstep\(0\.04, 0\.82, dungeon\)/);
+assert.match(source, /source\.wallSide === 'north'/);
+assert.match(source, /source\.wallSide === 'south'/);
+assert.match(source, /source\.wallSide === 'left'/);
+assert.match(source, /source\.wallSide === 'right'/);
+assert.match(source, /rayMesh\.instanceMatrix\.needsUpdate = true/);
+assert.match(source, /rayMaterial\.dispose\(\)/);

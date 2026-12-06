@@ -672,6 +672,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             mesh,
             map,
             glowOnly,
+            wallSide: anchor.wallSide,
             anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
             glowPosition: new THREE.Vector3(),
             glowSizeWorld: anchor.kind === 'room'

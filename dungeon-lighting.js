@@ -13,6 +13,13 @@
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
+        RAY_LENGTH_WORLD: 210,
+        RAY_STRENGTH: 0.075,
+        RAY_VARIANTS: Object.freeze([
+            Object.freeze({ spread: -0.105, length: 0.82, width: 5.5 }),
+            Object.freeze({ spread: 0.000, length: 1.00, width: 13.0 }),
+            Object.freeze({ spread: 0.090, length: 0.76, width: 6.5 })
+        ]),
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -43,6 +50,9 @@
         const glowRenderOrder = Number.isFinite(options.glowRenderOrder)
             ? options.glowRenderOrder
             : 9.1;
+        const rayRenderOrder = Number.isFinite(options.rayRenderOrder)
+            ? options.rayRenderOrder
+            : glowRenderOrder + 0.04;
         const shadowRenderOrder = Number.isFinite(options.shadowRenderOrder)
             ? options.shadowRenderOrder
             : Math.max(darknessRenderOrder + 0.2, glowRenderOrder + 0.1);
@@ -186,6 +196,53 @@
             ].join('\n')
         });
 
+        const rayMaterial = new THREE.ShaderMaterial({
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            uniforms: {
+                uDungeonMask: { value: dungeonMaskTexture },
+                uTime: { value: 0 },
+                uRayStrength: { value: CONFIG.RAY_STRENGTH }
+            },
+            vertexShader: [
+                'varying vec2 vRayUv;',
+                'varying vec2 vScreenUv;',
+                'void main() {',
+                '    vRayUv = uv;',
+                '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
+                '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
+                '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
+                '}'
+            ].join('\n'),
+            fragmentShader: [
+                'uniform sampler2D uDungeonMask;',
+                'uniform float uTime;',
+                'uniform float uRayStrength;',
+                'varying vec2 vRayUv;',
+                'varying vec2 vScreenUv;',
+                'void main() {',
+                '    float along = vRayUv.y;',
+                '    float across = abs(vRayUv.x * 2.0 - 1.0);',
+                '    float spread = mix(0.16, 0.78, pow(along, 0.82));',
+                '    float softEdge = 1.0 - smoothstep(spread * 0.48, spread, across);',
+                '    float startFade = smoothstep(0.0, 0.055, along);',
+                '    float endFade = 1.0 - smoothstep(0.68, 1.0, along);',
+                '    float shimmer = 0.78 + 0.22 * sin(along * 39.0 + sin(across * 12.0 + uTime * 0.7) * 1.7);',
+                '    float dustBands = 0.82 + 0.18 * sin(along * 17.0 - across * 5.0 + uTime * 0.31);',
+                '    float dungeon = texture2D(uDungeonMask, vScreenUv).r;',
+                '    float intensity = softEdge * startFade * endFade * shimmer * dustBands;',
+                '    intensity *= smoothstep(0.04, 0.82, dungeon) * uRayStrength;',
+                '    if (intensity < 0.001) discard;',
+                '    gl_FragColor = vec4(vec3(1.0, 0.53, 0.22), intensity);',
+                '    #include <colorspace_fragment>',
+                '}'
+            ].join('\n')
+        });
+
         const shadowMaterial = new THREE.ShaderMaterial({
             transparent: true,
             depthTest: false,
@@ -232,6 +289,10 @@
         const shadowCasterProjected = new THREE.Vector3();
         const shadowSourceProjected = new THREE.Vector3();
         const shadowSourceFloor = new THREE.Vector3();
+        const raySourceProjected = new THREE.Vector3();
+        const rayEndpointWorld = new THREE.Vector3();
+        const rayEndpointProjected = new THREE.Vector3();
+        const rayTransform = new THREE.Object3D();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -240,6 +301,7 @@
         const floorZProjected = new THREE.Vector3();
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
+        let rayMesh = null;
         let sources = [];
         let shadowCasters = [];
         const shadowSilhouettes = new WeakMap();
@@ -576,6 +638,11 @@
                 glowMesh.geometry.dispose();
                 glowMesh = null;
             }
+            if (rayMesh) {
+                scene.remove(rayMesh);
+                rayMesh.geometry.dispose();
+                rayMesh = null;
+            }
             if (!sources.length) return;
 
             glowMesh = new THREE.InstancedMesh(
@@ -588,6 +655,17 @@
             glowMesh.frustumCulled = false;
             glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             scene.add(glowMesh);
+
+            rayMesh = new THREE.InstancedMesh(
+                new THREE.PlaneGeometry(1, 1),
+                rayMaterial,
+                sources.length * CONFIG.RAY_VARIANTS.length
+            );
+            rayMesh.name = 'Instanced candle god rays';
+            rayMesh.renderOrder = rayRenderOrder;
+            rayMesh.frustumCulled = false;
+            rayMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            scene.add(rayMesh);
         }
 
         function setShadowCasters(nextCasters) {
@@ -654,6 +732,92 @@
             }
 
             glowMesh.instanceMatrix.needsUpdate = true;
+
+            if (rayMesh) {
+                rayMesh.position.copy(overlayPosition);
+                rayMesh.quaternion.copy(camera.quaternion);
+                rayMaterial.uniforms.uTime.value = elapsedMs * 0.001;
+
+                let rayIndex = 0;
+                for (const source of sources) {
+                    const direction = source.wallSide === 'north'
+                        ? { x: 0, z: 1 }
+                        : source.wallSide === 'south'
+                            ? { x: 0, z: -1 }
+                            : source.wallSide === 'left'
+                                ? { x: 1, z: 0 }
+                                : source.wallSide === 'right'
+                                    ? { x: -1, z: 0 }
+                                    : null;
+                    const origin = source.glowPosition;
+                    if (!direction || !origin) {
+                        for (let variant = 0; variant < CONFIG.RAY_VARIANTS.length; variant++) {
+                            rayTransform.position.set(0, 0, 0);
+                            rayTransform.scale.set(0.001, 0.001, 1);
+                            rayTransform.updateMatrix();
+                            rayMesh.setMatrixAt(rayIndex++, rayTransform.matrix);
+                        }
+                        continue;
+                    }
+
+                    raySourceProjected.copy(origin).project(camera);
+                    const rayLengthWorld = Math.min(
+                        CONFIG.RAY_LENGTH_WORLD,
+                        (source.glowSizeWorld || CONFIG.RAY_LENGTH_WORLD) * 0.92
+                    );
+                    rayEndpointWorld.set(
+                        origin.x + direction.x * rayLengthWorld,
+                        origin.y,
+                        origin.z + direction.z * rayLengthWorld
+                    );
+                    rayEndpointProjected.copy(rayEndpointWorld).project(camera);
+
+                    if (raySourceProjected.z < -1 || raySourceProjected.z > 1 ||
+                        rayEndpointProjected.z < -1 || rayEndpointProjected.z > 1) {
+                        for (let variant = 0; variant < CONFIG.RAY_VARIANTS.length; variant++) {
+                            rayTransform.position.set(0, 0, 0);
+                            rayTransform.scale.set(0.001, 0.001, 1);
+                            rayTransform.updateMatrix();
+                            rayMesh.setMatrixAt(rayIndex++, rayTransform.matrix);
+                        }
+                        continue;
+                    }
+
+                    const startX = raySourceProjected.x * width / 2;
+                    const startY = raySourceProjected.y * height / 2;
+                    const baseDeltaX = (rayEndpointProjected.x - raySourceProjected.x) * width / 2;
+                    const baseDeltaY = (rayEndpointProjected.y - raySourceProjected.y) * height / 2;
+                    const sourceFlicker = flickerFor(source, elapsedMs);
+                    for (const variant of CONFIG.RAY_VARIANTS) {
+                        const spreadCos = Math.cos(variant.spread);
+                        const spreadSin = Math.sin(variant.spread);
+                        const deltaX = (baseDeltaX * spreadCos - baseDeltaY * spreadSin) *
+                            variant.length;
+                        const deltaY = (baseDeltaX * spreadSin + baseDeltaY * spreadCos) *
+                            variant.length;
+                        const projectedLength = Math.hypot(deltaX, deltaY);
+                        if (projectedLength < 1) {
+                            rayTransform.position.set(0, 0, 0);
+                            rayTransform.scale.set(0.001, 0.001, 1);
+                        } else {
+                            rayTransform.position.set(
+                                startX + deltaX / 2,
+                                startY + deltaY / 2,
+                                0
+                            );
+                            rayTransform.rotation.set(0, 0, Math.atan2(-deltaX, deltaY));
+                            rayTransform.scale.set(
+                                variant.width * sourceFlicker,
+                                projectedLength,
+                                1
+                            );
+                        }
+                        rayTransform.updateMatrix();
+                        rayMesh.setMatrixAt(rayIndex++, rayTransform.matrix);
+                    }
+                }
+                rayMesh.instanceMatrix.needsUpdate = true;
+            }
         }
 
         function dispose() {
@@ -672,6 +836,12 @@
                 glowMesh = null;
             }
             glowMaterial.dispose();
+            if (rayMesh) {
+                scene.remove(rayMesh);
+                rayMesh.geometry.dispose();
+                rayMesh = null;
+            }
+            rayMaterial.dispose();
             sources = [];
             shadowCasters = [];
         }
