@@ -949,6 +949,9 @@ const BLOOD_STAIN_ATLAS_CONTENT_SIZE =
 const BLOOD_STAIN_ATLAS_SIZE =
     BLOOD_STAIN_ATLAS_COLUMNS * BLOOD_STAIN_ATLAS_CELL_SIZE;
 const BLOOD_STAIN_TEXTURE_PIXELS_PER_UNIT = 4;
+const bloodStainAtlasUvRects = new Array(
+    BLOOD_STAIN_ATLAS_COLUMNS * BLOOD_STAIN_ATLAS_ROWS
+);
 
 function getBloodStainBounds(blobs) {
     let minX = Infinity;
@@ -1071,6 +1074,14 @@ function drawBloodAtlasVariant(context, blob, tileX, tileY) {
     }
     context.restore();
     context.restore();
+
+    // Return the tight painted rectangle, excluding unused atlas padding.
+    return [
+        left / BLOOD_STAIN_ATLAS_SIZE,
+        1 - (top + height) / BLOOD_STAIN_ATLAS_SIZE,
+        width / BLOOD_STAIN_ATLAS_SIZE,
+        height / BLOOD_STAIN_ATLAS_SIZE
+    ];
 }
 
 function createBloodStainAtlasTexture() {
@@ -1089,7 +1100,7 @@ function createBloodStainAtlasTexture() {
         const row = Math.floor(index / BLOOD_STAIN_ATLAS_COLUMNS);
         const radius = 19 + Math.random() * 4;
         const blob = bloodStainShapes.createBlob(0, 0, radius);
-        drawBloodAtlasVariant(
+        bloodStainAtlasUvRects[index] = drawBloodAtlasVariant(
             context,
             blob,
             column * BLOOD_STAIN_ATLAS_CELL_SIZE,
@@ -1179,17 +1190,9 @@ bloodStainMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 const bloodStainTransform = new THREE.Object3D();
 
 function getBloodAtlasUvRect(index) {
-    const column = index % BLOOD_STAIN_ATLAS_COLUMNS;
-    const row = Math.floor(index / BLOOD_STAIN_ATLAS_COLUMNS);
-    const cell = BLOOD_STAIN_ATLAS_CELL_SIZE;
-    const gutter = BLOOD_STAIN_ATLAS_GUTTER;
-    const content = BLOOD_STAIN_ATLAS_CONTENT_SIZE;
-    return [
-        (column * cell + gutter) / BLOOD_STAIN_ATLAS_SIZE,
-        1 - (row * cell + gutter + content) / BLOOD_STAIN_ATLAS_SIZE,
-        content / BLOOD_STAIN_ATLAS_SIZE,
-        content / BLOOD_STAIN_ATLAS_SIZE
-    ];
+    const uvRect = bloodStainAtlasUvRects[index];
+    if (!uvRect) throw new RangeError('Blood atlas variant has no packed UV rectangle.');
+    return uvRect;
 }
 
 function updateBloodStainInstance(stain, index) {
