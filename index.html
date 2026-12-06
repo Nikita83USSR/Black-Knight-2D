@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#090305">
     <title>Black Knight</title>
-    <link rel="stylesheet" href="style.css?v=monster-combat-debug-01">
+    <link rel="stylesheet" href="style.css?v=blood-render-debug-01">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -20,6 +20,9 @@
                 <button id="debug-player-vulnerability" type="button">Игрок теряет HP: ДА</button>
                 <p id="debug-monster-status">Пепельный страж</p>
                 <button id="debug-monster-vulnerability" type="button">Монстр теряет HP: ДА</button>
+                <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
+                <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
+                <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
                 <div class="debug-legend">
                     <span><i class="debug-swatch movement"></i> Физический габарит</span>
                     <span><i class="debug-swatch body"></i> Тело / получение урона</span>
@@ -76,7 +79,7 @@
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="blood-stains.js?v=batch-merge-01"></script>
     <script src="blood-reflection.js?v=dirty-capture-01"></script>
-    <script type="module" src="main.js?v=blood-death-stage-profile-02"></script>
+    <script type="module" src="main.js?v=blood-render-debug-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
