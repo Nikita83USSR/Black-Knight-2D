@@ -257,7 +257,6 @@ const camera = new THREE.OrthographicCamera(
     5000
 );
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
-    mirrorY: 0.172,
     resolutionScale: 0.5,
     maxWidth: 1024,
     maxHeight: 768
