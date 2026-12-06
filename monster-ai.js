@@ -57,6 +57,9 @@
             canReceiveDamage: true,
             isDead: false,
             hitFlashMs: 0,
+            hitStunRemainingMs: 0,
+            hitKnockbackX: 0,
+            hitKnockbackY: 0,
             direction: 'south',
             currentAnimation: 'idle',
             state: 'idle',
@@ -429,6 +432,90 @@
         return moved;
     }
 
+    const HIT_STUN_DURATION_MS = 300;
+    const HIT_KNOCKBACK_SPEED = 155;
+    const HIT_KNOCKBACK_DRAG = 5;
+
+    function applyHitStun(monster, attacker) {
+        if (!monster || monster.isDead) return false;
+
+        // Preserve the normal aggro / target-memory response, then interrupt
+        // every active attack phase before the next combat frame is resolved.
+        provoke(monster, attacker);
+        const monsterCenterX = monster.x + monster.width / 2;
+        const monsterCenterY = monster.y + monster.height / 2;
+        const attackerCenterX = attacker
+            ? attacker.x + (Number(attacker.width) || 0) / 2
+            : monsterCenterX;
+        const attackerCenterY = attacker
+            ? attacker.y + (Number(attacker.height) || 0) / 2
+            : monsterCenterY;
+        let awayX = monsterCenterX - attackerCenterX;
+        let awayY = monsterCenterY - attackerCenterY;
+        let length = Math.hypot(awayX, awayY);
+
+        if (length < 0.001) {
+            const fallback = {
+                north: { x: 0, y: 1 },
+                south: { x: 0, y: -1 },
+                east: { x: -1, y: 0 },
+                west: { x: 1, y: 0 }
+            }[monster.direction] || { x: 0, y: 1 };
+            awayX = fallback.x;
+            awayY = fallback.y;
+            length = 1;
+        }
+
+        monster.hitKnockbackX = awayX / length * HIT_KNOCKBACK_SPEED;
+        monster.hitKnockbackY = awayY / length * HIT_KNOCKBACK_SPEED;
+        monster.hitStunRemainingMs = HIT_STUN_DURATION_MS;
+        monster.attackPhase = null;
+        monster.attackTimerMs = 0;
+        monster.attackHasHit = false;
+        monster.repositionTarget = null;
+        monster.repositionTargetCellKey = '';
+        monster.pathRefreshMs = 0;
+        monster.state = 'hitstun';
+        monster.currentAnimation = 'idle';
+        return true;
+    }
+
+    function moveDuringHitStun(monster, deltaMs, world) {
+        const elapsedMs = Math.min(deltaMs, monster.hitStunRemainingMs);
+        const seconds = elapsedMs / 1000;
+        const damping = Math.exp(-HIT_KNOCKBACK_DRAG * seconds);
+        const scale = (1 - damping) / HIT_KNOCKBACK_DRAG;
+        const dx = monster.hitKnockbackX * scale;
+        const dy = monster.hitKnockbackY * scale;
+        let movement = { x: monster.x + dx, y: monster.y + dy };
+
+        if (world.collision && typeof world.collision.moveWithWallSlide === 'function') {
+            movement = world.collision.moveWithWallSlide(
+                monster, { dx, dy }, world.grid, {
+                    tileSize: world.tileSize,
+                    epsilon: world.epsilon || 0.001,
+                    upperWallSegments: world.upperWallSegments || []
+                }
+            );
+        }
+
+        const moved = Math.hypot(movement.x - monster.x, movement.y - monster.y) > 0.001;
+        monster.x = movement.x;
+        monster.y = movement.y;
+        monster.hitKnockbackX *= damping;
+        monster.hitKnockbackY *= damping;
+        monster.hitStunRemainingMs = Math.max(0, monster.hitStunRemainingMs - deltaMs);
+
+        if (monster.hitStunRemainingMs <= 0) {
+            monster.hitKnockbackX = 0;
+            monster.hitKnockbackY = 0;
+            monster.state = 'chase';
+            monster.pathRefreshMs = 0;
+            monster.currentAnimation = 'idle';
+        }
+        return moved;
+    }
+
     function updateMonster(monster, player, deltaMs, world) {
         if (!monster) {
             return { seesPlayer: false, attackHitbox: null, moved: false };
@@ -444,6 +531,12 @@
             0, monster.attackCooldownRemainingMs - dt
         );
         if (monster.hitFlashMs > 0) monster.hitFlashMs = Math.max(0, monster.hitFlashMs - dt);
+
+        // Hit-stun suppresses AI decisions and active hitboxes for the full 300 ms.
+        if (monster.hitStunRemainingMs > 0) {
+            const moved = moveDuringHitStun(monster, dt, world);
+            return { seesPlayer: false, attackHitbox: null, moved, hitStunned: true };
+        }
 
         const playerX = player.x + player.width / 2;
         const playerY = player.y + player.height / 2;
@@ -713,6 +806,8 @@
         findPath,
         findAttackPosition,
         updateMonster,
-        provoke
+        provoke,
+        applyHitStun,
+        HIT_STUN_DURATION_MS
     });
 });
