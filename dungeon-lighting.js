@@ -58,6 +58,7 @@
                 '}'
             ].join('\n'),
             fragmentShader: [
+                '#include <colorspace_pars_fragment>',
                 'uniform float uPixelGrid;',
                 'varying vec2 vGlowUv;',
                 'void main() {',
@@ -74,7 +75,6 @@
                 '    vec3 gold = vec3(1.0, 0.66, 0.22);',
                 '    vec3 glowColor = mix(ember, gold, heat * 0.82);',
                 '    gl_FragColor = vec4(glowColor, intensity);',
-                '    #include <tonemapping_fragment>',
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\n')

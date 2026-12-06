@@ -13,6 +13,8 @@ assert.equal(typeof lighting.create, 'function');
 
 assert.match(source, /transparent: true,[\s\S]*?opacity: CONFIG\.DARKNESS_OPACITY/);
 assert.match(source, /THREE\.AdditiveBlending/);
+assert.match(source, /#include <colorspace_pars_fragment>/);
+assert.doesNotMatch(source, /#include <tonemapping_fragment>/);
 assert.match(source, /new THREE\.InstancedMesh/);
 assert.match(source, /instanceMatrix\.setUsage\(THREE\.DynamicDrawUsage\)/);
 assert.match(source, /floor\(vGlowUv \* uPixelGrid\)/);
