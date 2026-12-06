@@ -64,7 +64,9 @@ assert.match(lightingSource, /elapsedMs \* speedA \+ phaseA/);
 assert.match(lightingSource, /elapsedMs \* speedB \+ phaseB/);
 assert.match(lightingSource, /shadowSourceFloor\.set\(light\.x, anchor\.y, light\.z\)/);
 assert.match(lightingSource, /SHADOW_FULL_STRENGTH_RANGE: 0\.68/);
-assert.match(lightingSource, /RAY_STRENGTH: 0\.95/);
+assert.match(lightingSource, /RAY_STRENGTH: 0\.58/);
+assert.match(lightingSource, /RAY_BASE_WIDTH_TILES: 0\.62/);
+assert.match(lightingSource, /caster\.updateWorldMatrix\(true, false\)/);
 assert.match(lightingSource, /fade\.addColorStop\(1, 'rgba\(255,255,255,1\.0\)'\)/);
 assert.match(lightingSource, /float intensity = min\(1\.0, beam \* dungeon \* uRayStrength\)/);
 
