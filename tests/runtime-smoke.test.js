@@ -38,7 +38,7 @@ assert.match(main, /const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT \+ 0\.01/);
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, centerZ\)/);
 assert.match(main, /const cornerPoints = new Map\(\)/);
 assert.match(main, /registerCorner\(run\.startTile \* TILE_SIZE, run\.boundary\)/);
-assert.match(main, /new THREE\.PlaneGeometry\(WALL_DIVIDER_DEPTH, WALL_DIVIDER_DEPTH\)/);
+assert.match(main, /new THREE\.PlaneGeometry\(\s*WALL_DIVIDER_DEPTH,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /dungeonTextures\.corner/);
 assert.match(main, /dungeonTextures\.divider\.clone\(\)/);
 assert.doesNotMatch(main, /WALL_DIVIDER_LIFT \+ \(horizontal \? 0 : 0\.05\)/);
