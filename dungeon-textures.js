@@ -209,7 +209,7 @@
                 ]);
             }
         }
-        return output;
+        return { width, height, data: output };
     }
 
     // A single, even course of bricks for the temporary flat floor divider.
