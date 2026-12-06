@@ -403,7 +403,7 @@ function createDungeonFloorMaterial() {
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\\nvarying vec3 vFloorWorldPosition;'
+                '#include <common>\nvarying vec3 vFloorWorldPosition;'
             )
             .replace(
                 '#include <project_vertex>',
@@ -415,7 +415,7 @@ function createDungeonFloorMaterial() {
                     '#endif',
                     'floorWorldPosition = modelMatrix * floorWorldPosition;',
                     'vFloorWorldPosition = floorWorldPosition.xyz;'
-                ].join('\\n')
+                ].join('\n')
             );
 
         shader.fragmentShader = shader.fragmentShader
@@ -428,7 +428,7 @@ function createDungeonFloorMaterial() {
                     'uniform float uFloorLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uFloorLightCount;',
                     'varying vec3 vFloorWorldPosition;'
-                ].join('\\n')
+                ].join('\n')
             )
             .replace(
                 '#include <color_fragment>',
@@ -460,7 +460,7 @@ function createDungeonFloorMaterial() {
                     '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
                     '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
                     '}'
-                ].join('\\n')
+                ].join('\n')
             );
     };
     floorMaterial.customProgramCacheKey = function () {
