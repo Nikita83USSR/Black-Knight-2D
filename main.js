@@ -940,7 +940,7 @@ const BLOOD_NO_MIPMAPS_ENABLED =
 let bloodMergePerfPending = null;
 let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
-const MAX_BLOOD_DROPS =const MAX_BLOOD_DROPS = 56;
+const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
 const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
@@ -2212,8 +2212,5 @@ function gameLoop(timestamp) {
         draw(timestamp);
     }
     requestAnimationFrame(gameLoop);
-}
-requestAnimationFrame(gameLoop);
-requestAnimationFrame(gameLoop);
 }
 requestAnimationFrame(gameLoop);
