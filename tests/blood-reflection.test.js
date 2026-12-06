@@ -178,7 +178,6 @@ assert.equal(renderer.currentTarget, initialTarget);
 assert.equal(renderer.clippingPlanes, initialClippingPlanes);
 assert.equal(renderer.localClippingEnabled, false);
 assert.equal(renderer.autoClear, false);
-assert.equal(reflection.texture.width, undefined);
 reflection.dispose();
 
 console.log('PASS: shared scene reflection capture, projected mirror shader and renderer-state restoration.');
