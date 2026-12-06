@@ -21,7 +21,7 @@ assert.match(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
 assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
 assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.match(main, /texture\.repeat\.set\(run\.length \/ TILE_SIZE, textureDepthRatio\)/);
+assert.match(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE, textureDepthRatio\)/);
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /upperWallSegments\.push\([\s\S]*?footContactLine/);
 assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFootContact/);
