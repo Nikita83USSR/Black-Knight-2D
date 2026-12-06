@@ -94,6 +94,9 @@ try {
                     assert.equal(death.puddle.createdBlobCount, 5);
                     for (const field of [
                         'particleGenerationMs',
+                        'precomputeMs',
+                        'particleArrayBuildMs',
+                        'internalTotalMs',
                         'dropObjectCreationMs'
                     ]) {
                         assert.ok(Number.isFinite(death.hitBurst[field]));
@@ -108,9 +111,15 @@ try {
                         'reflectionStreaksMs',
                         'canvasTextureObjectMs',
                         'canvasTextureBuildMs',
+                        'geometryCreateMs',
+                        'geometryRotateMs',
+                        'materialCreateMs',
+                        'reflectionMaterialApplyMs',
+                        'meshCreateMs',
                         'surfaceSetupMs',
                         'sceneAttachMs',
-                        'totalPuddleMs'
+                        'totalPuddleMs',
+                        'maxBlobShapeCallMs'
                     ]) {
                         assert.ok(Number.isFinite(death.puddle[field]),
                             'missing death puddle substage: ' + field);
@@ -162,12 +171,19 @@ try {
                 medianTotalDeathSetupMs: median(runs.map(run => run.setup.deathSetupMs)),
                 medianHitBurstCallMs: deathMetric(event => event.hitBurstCallMs),
                 medianHitBurstParticleGenerationMs: nestedMetric('hitBurst', 'particleGenerationMs'),
+                medianHitBurstPrecomputeMs: nestedMetric('hitBurst', 'precomputeMs'),
+                medianHitBurstArrayBuildMs: nestedMetric('hitBurst', 'particleArrayBuildMs'),
                 medianHitBurstObjectCreationMs: nestedMetric('hitBurst', 'dropObjectCreationMs'),
                 medianDeathBurstCallMs: deathMetric(event => event.deathBurstCallMs),
                 medianDeathBurstParticleGenerationMs: nestedMetric('deathBurst', 'particleGenerationMs'),
+                medianDeathBurstPrecomputeMs: nestedMetric('deathBurst', 'precomputeMs'),
+                medianDeathBurstArrayBuildMs: nestedMetric('deathBurst', 'particleArrayBuildMs'),
+                maxDeathBurstArrayBuildMs: Math.max(...deaths.map(event =>
+                    Number(event.deathBurst?.particleArrayBuildMs ?? 0))),
                 medianDeathBurstObjectCreationMs: nestedMetric('deathBurst', 'dropObjectCreationMs'),
                 medianDeathMarkCallMs: deathMetric(event => event.deathMarkCallMs),
                 medianBlobShapeCreationMs: puddleMetric('blobCreationMs'),
+                medianMaxSingleBlobCreateMs: puddleMetric('maxBlobShapeCallMs'),
                 medianMergeSearchMs: puddleMetric('mergeSearchMs'),
                 medianOldSurfaceDisposalMs: puddleMetric('disposeOldSurfacesMs'),
                 medianBoundsCalculationMs: puddleMetric('boundsMs'),
@@ -177,6 +193,11 @@ try {
                 medianReflectionStreaksMs: puddleMetric('reflectionStreaksMs'),
                 medianCanvasTextureObjectMs: puddleMetric('canvasTextureObjectMs'),
                 medianCanvasTextureBuildMs: puddleMetric('canvasTextureBuildMs'),
+                medianGeometryCreateMs: puddleMetric('geometryCreateMs'),
+                medianGeometryRotateMs: puddleMetric('geometryRotateMs'),
+                medianMaterialCreateMs: puddleMetric('materialCreateMs'),
+                medianReflectionMaterialApplyMs: puddleMetric('reflectionMaterialApplyMs'),
+                medianMeshCreateMs: puddleMetric('meshCreateMs'),
                 medianSurfaceSetupMs: puddleMetric('surfaceSetupMs'),
                 medianSceneAttachMs: puddleMetric('sceneAttachMs'),
                 medianTotalPuddleMs: puddleMetric('totalPuddleMs'),
