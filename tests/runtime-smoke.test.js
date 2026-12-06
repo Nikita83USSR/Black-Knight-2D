@@ -313,7 +313,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=monster-combat-debug-01/);
 assert.match(html, /dungeon-lighting\.js\?v=blood-reflection-overlays-01/);
-assert.match(html, /main\.js\?v=procedural-skeletons-01/);
+assert.match(html, /main\.js\?v=hit-stun-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
