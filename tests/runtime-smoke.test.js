@@ -12,6 +12,7 @@ const torchAnimation = require('../torch-animation.js');
 const monsterAnimation = require('../monster-animation.js');
 const impactEffects = require('../impact-effects.js');
 const bloodReflection = require('../blood-reflection.js');
+const characterRenderOrder = require('../character-render-order.js');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
@@ -26,6 +27,10 @@ assert.match(main, /globalThis\.BlackKnightBloodStains/);
 assert.equal(typeof impactEffects.createBurst, 'function');
 assert.equal(typeof impactEffects.updateParticle, 'function');
 assert.equal(typeof bloodReflection.create, 'function');
+assert.equal(typeof characterRenderOrder.fromProjectedY, 'function');
+assert.ok(characterRenderOrder.fromProjectedY(0.8) <
+    characterRenderOrder.fromProjectedY(-0.8),
+    'characters lower on screen must have a higher draw order');
 assert.match(main, /updateHitFlashTimer\(p, dt\)/);
 assert.match(main, /playerMaterial\.color\.setHex\(player\.hitFlashMs > 0 \? 0xff3438 : 0xffffff\)/);
 assert.match(main, /monster\.hitFlashMs > 0 \? 0xffedb5 : 0xffffff/);
@@ -74,9 +79,10 @@ assert.match(main, /loadAshenWardenAtlas\(\)/);
 assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet, dt\)/);
 assert.match(main, /dungeonLighting\.registerCharacter\(monsterSprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
-assert.match(html, /main\.js\?v=blood-visibility-05/);
+assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
+assert.match(html, /main\.js\?v=character-depth-attack-06/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
-assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.475, crossWidth: TILE_SIZE \* 0\.72, originAtCenter: true \}/,
+assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
     'player attack must originate at the body center like monster attacks');
 assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
 assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
@@ -97,6 +103,11 @@ assert.match(main, /wallThickness: WALL_DIVIDER_DEPTH/);
 assert.match(main, /dungeonLighting\.setSources\(torchFixtures\)/);
 assert.match(main, /wallSide: anchor\.wallSide/);
 assert.match(main, /dungeonLighting\.registerCharacter\(playerSprite\)/);
+assert.match(main, /registerCharacterDepthEntry\(playerSprite, spriteFloorAnchor\)/);
+assert.match(main, /registerCharacterDepthEntry\(monsterSprite, monsterFloorAnchor\)/);
+assert.match(main, /updateCharacterDepthOrder\(\)/);
+assert.match(main, /characterRenderOrder\.fromProjectedY\(/);
+assert.match(main, /characterDepthProjection\.copy\(entry\.floorAnchor\)\.project\(camera\)/);
 assert.match(lightingSource, /registerCharacter\(character\)/);
 assert.match(lightingSource, /darknessMesh\.userData\.excludeFromBloodReflection = true/);
 assert.match(lightingSource, /shadowMesh\.userData\.excludeFromBloodReflection = true/);
@@ -278,7 +289,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=monster-combat-debug-01/);
 assert.match(html, /dungeon-lighting\.js\?v=blood-reflection-overlays-01/);
-assert.match(html, /main\.js\?v=blood-visibility-05/);
+assert.match(html, /main\.js\?v=character-depth-attack-06/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
