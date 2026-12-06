@@ -2440,7 +2440,7 @@ updateCharacterDepthOrder();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
-    if (e.code === 'F6') {
+    if (e.code === 'KeyN') {
         e.preventDefault();
         if (!e.repeat) setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
         return;
