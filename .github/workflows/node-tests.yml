@@ -24,6 +24,7 @@ jobs:
           node --check main.js
           node --check combat-system.js
           node --check impact-effects.js
+          node --check blood-stains.js
           node --check monster-ai.js
           node --check monster-animation.js
           node --check menu-renderer.js
@@ -50,6 +51,7 @@ jobs:
           node tests/player-animation.test.js
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
+          node tests/blood-stains.test.js
           node tests/monster-ai.test.js
           node tests/monster-animation.test.js
           node tests/runtime-smoke.test.js
