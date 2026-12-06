@@ -20,6 +20,37 @@ const insideX = TILE_SIZE * 1.5 - PLAYER_SIZE / 2;
 const upperY = TILE_SIZE;
 assert.equal(isBlockedPosition(insideX, upperY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
 assert.equal(isBlockedPosition(insideX, upperY - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), true);
+const upperWallSettings = {
+    ...settings,
+    allowUpperWallFootContact: true
+};
+const upperFootLineY = upperY - PLAYER_SIZE;
+assert.equal(
+    isBlockedPosition(insideX, upperFootLineY, PLAYER_SIZE, PLAYER_SIZE, fixture, upperWallSettings),
+    false,
+    'the body may overlap above the upper contour when the feet touch its line'
+);
+assert.equal(
+    isBlockedPosition(insideX, upperFootLineY - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, upperWallSettings),
+    true,
+    'the feet cannot cross beyond the upper wall line'
+);
+const upperApproach = moveWithWallSlide(
+    { x: insideX, y: upperY, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: -PLAYER_SIZE },
+    fixture,
+    upperWallSettings
+);
+assert.equal(upperApproach.y, upperFootLineY,
+    'approaching the upper wall stops exactly when the feet reach its line');
+const upperRetreat = moveWithWallSlide(
+    { x: insideX, y: upperFootLineY, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: PLAYER_SIZE },
+    fixture,
+    upperWallSettings
+);
+assert.equal(upperRetreat.y, upperY,
+    'the player can step back away from the upper wall');
 
 const lowerY = TILE_SIZE * 7 - PLAYER_SIZE;
 assert.equal(isBlockedPosition(insideX, lowerY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
