@@ -710,8 +710,20 @@ function updateMonsterSprite(monster) {
 updateMonsterSprite(ashenWarden);
 
 
+
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
-const bloodDropGeometry = new THREE.SphereGeometry(1, 8, 6);
+const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
+{
+    const vertices = bloodDropGeometry.getAttribute('position');
+    for (let index = 0; index < vertices.count; index++) {
+        const y = vertices.getY(index);
+        const taper = 1 - Math.max(0, y) * 0.48;
+        vertices.setX(index, vertices.getX(index) * taper);
+        vertices.setZ(index, vertices.getZ(index) * taper);
+    }
+    vertices.needsUpdate = true;
+    bloodDropGeometry.computeVertexNormals();
+}
 const bloodDropMaterials = [
     new THREE.MeshBasicMaterial({
         color: 0x8b101b, toneMapped: false, depthTest: false, depthWrite: false
@@ -723,87 +735,206 @@ const bloodDropMaterials = [
         color: 0xa21c2a, toneMapped: false, depthTest: false, depthWrite: false
     })
 ];
-const bloodSplatMaterial = new THREE.MeshBasicMaterial({
-    color: 0x510810,
-    transparent: true,
-    opacity: 0.72,
-    depthTest: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false
+const bloodDropGlintGeometry = new THREE.SphereGeometry(1, 7, 5);
+const bloodDropGlintMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffa0a6, transparent: true, opacity: 0.82,
+    blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false
+});
+const bloodPuddleGlintMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffb6ba, transparent: true, opacity: 0.46,
+    blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false,
+    side: THREE.DoubleSide, toneMapped: false
 });
 const bloodDropAxis = new THREE.Vector3(0, 1, 0);
 const bloodDropDirection = new THREE.Vector3();
 const bloodDrops = [];
-const bloodSplats = [];
-const MAX_BLOOD_DROPS = 64;
-const MAX_BLOOD_SPLATS = 36;
+const bloodStains = [];
+const MAX_BLOOD_DROPS = 56;
+const MAX_BLOOD_STAINS = 140;
+const BLOOD_STAIN_LIFETIME_MS = 90000;
+const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
 
 function removeBloodDropAt(index) {
     const [entry] = bloodDrops.splice(index, 1);
-    if (entry) scene.remove(entry.mesh);
+    if (entry) scene.remove(entry.group);
 }
 
-function removeBloodSplatAt(index) {
-    const [entry] = bloodSplats.splice(index, 1);
+function removeBloodStainAt(index) {
+    const [entry] = bloodStains.splice(index, 1);
     if (!entry) return;
-    scene.remove(entry.mesh);
-    entry.mesh.geometry.dispose();
-    entry.mesh.material.dispose();
-}
-
-function createBloodSplat(x, z, radius) {
-    while (bloodSplats.length >= MAX_BLOOD_SPLATS) removeBloodSplatAt(0);
-
-    const geometry = new THREE.CircleGeometry(1, 8);
-    const vertices = geometry.getAttribute('position');
-    for (let index = 1; index < vertices.count; index++) {
-        const irregularity = 0.62 + Math.random() * 0.58;
-        vertices.setX(index, vertices.getX(index) * irregularity);
-        vertices.setY(index, vertices.getY(index) * irregularity);
+    scene.remove(entry.group);
+    const puddle = entry.group.children[0];
+    const glint = entry.group.children[1];
+    if (puddle) {
+        puddle.geometry.dispose();
+        puddle.material.dispose();
     }
-    vertices.needsUpdate = true;
-    geometry.rotateX(-Math.PI / 2);
-
-    const material = bloodSplatMaterial.clone();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, 0.12, z);
-    mesh.scale.set(
-        radius * (0.85 + Math.random() * 0.35),
-        radius * (0.5 + Math.random() * 0.4),
-        1
-    );
-    mesh.rotation.y = Math.random() * Math.PI * 2;
-    mesh.renderOrder = 1;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    bloodSplats.push({ mesh, ageMs: 0, lifeMs: 1150, baseOpacity: 0.72 });
+    if (glint) glint.material.dispose();
 }
 
-function spawnBloodBurst(target, source) {
-    const particles = impactEffects.createBurst(target, source);
-    if (!particles.length) return;
+function createOrganicBloodGeometry() {
+    const segments = 16;
+    const positions = [0, 0.025, 0];
+    const colors = [];
+    const indices = [];
+    const centerColor = new THREE.Color(0x74101b);
+    const innerColor = new THREE.Color(0xa51d2c);
+    const edgeColor = new THREE.Color(0x520810);
+    colors.push(centerColor.r, centerColor.g, centerColor.b);
 
-    const burst = { splats: 0 };
+    const innerStart = 1;
+    const outerStart = innerStart + segments;
+    const shapeSeed = Math.random() * Math.PI * 2;
+    const elongationX = 0.82 + Math.random() * 0.38;
+    const elongationZ = 0.82 + Math.random() * 0.42;
+
+    for (let ring = 0; ring < 2; ring++) {
+        for (let index = 0; index < segments; index++) {
+            const angle = index / segments * Math.PI * 2;
+            const wave = Math.sin(angle * 3 + shapeSeed) * 0.11 +
+                Math.sin(angle * 5 - shapeSeed * 0.7) * 0.07 +
+                Math.sin(angle * 7 + shapeSeed * 1.4) * 0.035;
+            const jitter = 0.88 + Math.random() * 0.22;
+            const baseRadius = ring === 0 ? 0.58 : 1;
+            const radius = baseRadius * (1 + wave) * jitter;
+            const x = Math.cos(angle) * radius * elongationX;
+            const z = Math.sin(angle) * radius * elongationZ;
+            const y = ring === 0 ? 0.035 + Math.random() * 0.012 : 0.015 + Math.random() * 0.022;
+            positions.push(x, y, z);
+
+            const color = ring === 0 ? innerColor : edgeColor;
+            const shade = ring === 0 ? 0.88 + Math.random() * 0.24 : 0.82 + Math.random() * 0.28;
+            colors.push(color.r * shade, color.g * shade, color.b * shade);
+        }
+    }
+
+    for (let index = 0; index < segments; index++) {
+        const next = (index + 1) % segments;
+        const inner = innerStart + index;
+        const innerNext = innerStart + next;
+        const outer = outerStart + index;
+        const outerNext = outerStart + next;
+        indices.push(0, innerNext, inner);
+        indices.push(inner, innerNext, outerNext);
+        indices.push(inner, outerNext, outer);
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+function createBloodGlintGeometry() {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.55, -0.025);
+    shape.quadraticCurveTo(-0.2, -0.15, 0.32, -0.055);
+    shape.quadraticCurveTo(0.48, -0.005, 0.29, 0.035);
+    shape.quadraticCurveTo(-0.08, 0.09, -0.55, 0.025);
+    shape.closePath();
+    const geometry = new THREE.ShapeGeometry(shape, 8);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+const bloodPuddleGlintGeometry = createBloodGlintGeometry();
+
+function createBloodPuddle(x, z, radius, options = {}) {
+    while (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
+
+    const group = new THREE.Group();
+    group.position.set(x, 0.16, z);
+    const baseRadius = Math.max(2.5, radius);
+    group.scale.set(baseRadius * 0.035, 1, baseRadius * 0.035);
+
+    const puddleMaterial = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: options.opacity ?? 0.88,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false
+    });
+    const puddle = new THREE.Mesh(createOrganicBloodGeometry(), puddleMaterial);
+    puddle.position.y = 0.012;
+    puddle.renderOrder = 1.08;
+    puddle.frustumCulled = false;
+    group.add(puddle);
+
+    const glintMaterial = bloodPuddleGlintMaterial.clone();
+    const glint = new THREE.Mesh(bloodPuddleGlintGeometry, glintMaterial);
+    glint.scale.set(0.82, 1, 0.56);
+    glint.position.set(
+        (Math.random() - 0.5) * 0.22,
+        0.065,
+        (Math.random() - 0.5) * 0.18
+    );
+    glint.rotation.y = Math.random() * Math.PI * 2;
+    glint.renderOrder = 1.12;
+    glint.frustumCulled = false;
+    group.add(glint);
+
+    scene.add(group);
+    bloodStains.push({
+        group,
+        ageMs: 0,
+        growMs: options.growMs ?? 135,
+        lifeMs: options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS,
+        fadeStartMs: options.fadeStartMs ?? 58000,
+        targetRadius: baseRadius,
+        baseOpacity: options.opacity ?? 0.88,
+        glintOpacity: 0.46
+    });
+}
+
+function createDeathBloodMark(monster) {
+    const centerX = monster.x + monster.width / 2;
+    const centerZ = monster.y + monster.height * 0.68;
+    const mainRadius = 17 + Math.random() * 7;
+    const options = {
+        lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
+        fadeStartMs: 93000,
+        growMs: 210,
+        opacity: 0.96
+    };
+    createBloodPuddle(centerX, centerZ, mainRadius, options);
+
+    for (let index = 0; index < 4; index++) {
+        const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
+        const distance = mainRadius * (0.55 + Math.random() * 0.48);
+        createBloodPuddle(
+            centerX + Math.cos(angle) * distance,
+            centerZ + Math.sin(angle) * distance,
+            4.5 + Math.random() * 5.5,
+            { ...options, growMs: 170, opacity: 0.9 }
+        );
+    }
+}
+
+function spawnBloodBurst(target, source, options = {}) {
+    const particles = impactEffects.createBurst(target, source, options);
     for (const particle of particles) {
         while (bloodDrops.length >= MAX_BLOOD_DROPS) removeBloodDropAt(0);
 
+        const group = new THREE.Group();
         const materialIndex = Math.floor(Math.random() * bloodDropMaterials.length);
-        const mesh = new THREE.Mesh(bloodDropGeometry, bloodDropMaterials[materialIndex]);
-        mesh.position.set(
-            particle.position.x,
-            particle.position.y,
-            particle.position.z
-        );
-        mesh.scale.set(
-            particle.radius * 0.72,
-            particle.radius * 1.5,
-            particle.radius * 0.72
-        );
-        mesh.renderOrder = BLOOD_DROP_RENDER_ORDER;
-        mesh.frustumCulled = false;
-        scene.add(mesh);
-        bloodDrops.push({ mesh, particle, burst });
+        const body = new THREE.Mesh(bloodDropGeometry, bloodDropMaterials[materialIndex]);
+        body.renderOrder = BLOOD_DROP_RENDER_ORDER;
+        body.frustumCulled = false;
+        group.add(body);
+
+        const glint = new THREE.Mesh(bloodDropGlintGeometry, bloodDropGlintMaterial);
+        glint.scale.set(0.34, 0.45, 0.13);
+        glint.position.set(0.22, 0.18, 0.7);
+        glint.renderOrder = BLOOD_DROP_RENDER_ORDER + 0.01;
+        group.add(glint);
+
+        group.position.set(particle.position.x, particle.position.y, particle.position.z);
+        scene.add(group);
+        bloodDrops.push({ group, body, particle });
     }
 }
 
@@ -813,50 +944,51 @@ function updateBloodEffects(dt) {
         const particle = entry.particle;
         const state = impactEffects.updateParticle(particle, dt);
 
-        entry.mesh.position.set(
-            particle.position.x,
-            particle.position.y,
-            particle.position.z
-        );
-        bloodDropDirection.set(
-            particle.velocity.x,
-            particle.velocity.y,
-            particle.velocity.z
-        );
+        entry.group.position.set(particle.position.x, particle.position.y, particle.position.z);
+        bloodDropDirection.set(particle.velocity.x, particle.velocity.y, particle.velocity.z);
         const speed = bloodDropDirection.length();
         if (speed > 0.001) {
             bloodDropDirection.multiplyScalar(1 / speed);
-            entry.mesh.quaternion.setFromUnitVectors(bloodDropAxis, bloodDropDirection);
+            entry.group.quaternion.setFromUnitVectors(bloodDropAxis, bloodDropDirection);
         }
-        const stretch = 1.15 + Math.min(speed / 115, 0.8);
-        entry.mesh.scale.set(
-            particle.radius * 0.72,
+
+        const stretch = 1.25 + Math.min(speed / 74, 1.25);
+        const pulse = 0.9 + Math.sin(particle.ageMs * 0.026) * 0.08;
+        entry.body.scale.set(
+            particle.radius * 0.78 * pulse,
             particle.radius * stretch,
-            particle.radius * 0.72
+            particle.radius * 0.74 * (1.05 - pulse * 0.08)
         );
 
         if (state === 'impact') {
-            if (entry.burst.splats < 2) {
-                createBloodSplat(
-                    particle.position.x,
-                    particle.position.z,
-                    particle.radius * (1.25 + Math.random() * 0.55)
-                );
-                entry.burst.splats++;
-            }
+            createBloodPuddle(
+                particle.position.x,
+                particle.position.z,
+                particle.radius * (1.65 + Math.random() * 0.7),
+                { growMs: 125, opacity: 0.84 }
+            );
             removeBloodDropAt(index);
         } else if (state === 'expired') {
             removeBloodDropAt(index);
         }
     }
 
-    for (let index = bloodSplats.length - 1; index >= 0; index--) {
-        const entry = bloodSplats[index];
-        entry.ageMs += dt;
-        const progress = Math.min(1, entry.ageMs / entry.lifeMs);
-        entry.mesh.material.opacity = entry.baseOpacity * (1 - progress) *
-            Math.min(1, entry.ageMs / 90);
-        if (progress >= 1) removeBloodSplatAt(index);
+    for (let index = bloodStains.length - 1; index >= 0; index--) {
+        const stain = bloodStains[index];
+        stain.ageMs += dt;
+        const growth = Math.min(1, stain.ageMs / stain.growMs);
+        const ease = 1 - Math.pow(1 - growth, 3);
+        const radius = stain.targetRadius * (0.035 + 0.965 * ease);
+        stain.group.scale.set(radius, 1, radius);
+
+        const fadeProgress = stain.ageMs <= stain.fadeStartMs
+            ? 0
+            : Math.min(1, (stain.ageMs - stain.fadeStartMs) /
+                Math.max(1, stain.lifeMs - stain.fadeStartMs));
+        const opacity = stain.baseOpacity * (1 - fadeProgress);
+        stain.group.children[0].material.opacity = opacity;
+        stain.group.children[1].material.opacity = stain.glintOpacity * (1 - fadeProgress);
+        if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
     }
 }
 
@@ -1595,6 +1727,10 @@ function update(timestamp) {
                 p.attackHitTargets.add(monster.id);
                 monsterAI.provoke(monster, p);
                 spawnBloodBurst(monster, p);
+                if (damage.killed) {
+                    spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 });
+                    createDeathBloodMark(monster);
+                }
             }
         }
 

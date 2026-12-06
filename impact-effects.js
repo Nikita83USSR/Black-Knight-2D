@@ -6,14 +6,15 @@
     'use strict';
 
     const CONFIG = Object.freeze({
-        PARTICLES_PER_HIT: 8,
-        GRAVITY: 235,
-        AIR_DRAG: 0.2,
-        HORIZONTAL_BOUNCE: 0.55,
-        VERTICAL_BOUNCE: 0.17,
-        MIN_BOUNCE_SPEED: 10,
+        PARTICLES_PER_HIT: 5,
+        MAX_PARTICLES_PER_BURST: 12,
+        GRAVITY: 248,
+        AIR_DRAG: 0.16,
+        HORIZONTAL_BOUNCE: 0.5,
+        VERTICAL_BOUNCE: 0.16,
+        MIN_BOUNCE_SPEED: 12,
         GROUND_Y: 0.12,
-        MAX_AGE_MS: 1000
+        MAX_AGE_MS: 1450
     });
 
     function numberOr(value, fallback) {
@@ -21,12 +22,27 @@
         return Number.isFinite(number) ? number : fallback;
     }
 
-    function createBurst(target, source, random = Math.random) {
+    function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    function createBurst(target, source, options = {}, random = Math.random) {
+        if (typeof options === 'function') {
+            random = options;
+            options = {};
+        }
         if (!target) return [];
-        const targetWidth = Math.max(0, numberOr(target.width, 0));
-        const targetHeight = Math.max(0, numberOr(target.height, 0));
-        const centerX = numberOr(target.x, 0) + targetWidth / 2;
-        const centerZ = numberOr(target.y, 0) + targetHeight / 2;
+
+        const count = clamp(
+            Math.floor(numberOr(options.count, CONFIG.PARTICLES_PER_HIT)),
+            1,
+            CONFIG.MAX_PARTICLES_PER_BURST
+        );
+        const intensity = clamp(numberOr(options.intensity, 1), 0.55, 2.2);
+        const width = Math.max(0, numberOr(target.width, 0));
+        const height = Math.max(0, numberOr(target.height, 0));
+        const centerX = numberOr(target.x, 0) + width / 2;
+        const centerZ = numberOr(target.y, 0) + height / 2;
         const sourceX = source
             ? numberOr(source.x, 0) + Math.max(0, numberOr(source.width, 0)) / 2
             : centerX;
@@ -39,30 +55,29 @@
         const directionLength = Math.hypot(directionX, directionZ) || 1;
         directionX /= directionLength;
         directionZ /= directionLength;
-
         const sideX = -directionZ;
         const sideZ = directionX;
-        const startHeight = Math.max(12, targetHeight * 0.35);
+        const startHeight = Math.max(18, height * numberOr(options.startHeightFactor, 0.38));
 
-        return Array.from({ length: CONFIG.PARTICLES_PER_HIT }, () => {
-            const angle = (random() - 0.5) * 1.45;
+        return Array.from({ length: count }, () => {
+            const angle = (random() - 0.5) * 1.65;
             const spreadX = directionX * Math.cos(angle) + sideX * Math.sin(angle);
             const spreadZ = directionZ * Math.cos(angle) + sideZ * Math.sin(angle);
-            const speed = 24 + random() * 36;
-            const lateralSpeed = (random() - 0.5) * 12;
+            const speed = (28 + random() * 34) * intensity;
+            const lateralSpeed = (random() - 0.5) * 14 * intensity;
 
             return {
                 position: {
-                    x: centerX,
+                    x: centerX + (random() - 0.5) * width * 0.24,
                     y: startHeight,
-                    z: centerZ
+                    z: centerZ + (random() - 0.5) * height * 0.24
                 },
                 velocity: {
                     x: spreadX * speed + sideX * lateralSpeed,
-                    y: 42 + random() * 52,
+                    y: (40 + random() * 48) * intensity,
                     z: spreadZ * speed + sideZ * lateralSpeed
                 },
-                radius: 2 + random() * 1.5,
+                radius: 2.1 + random() * 1.6,
                 groundY: CONFIG.GROUND_Y,
                 ageMs: 0,
                 maxAgeMs: CONFIG.MAX_AGE_MS,
@@ -83,7 +98,6 @@
             const step = Math.min(remainingSeconds, 1 / 120);
             const velocity = particle.velocity;
             const position = particle.position;
-
             velocity.y -= CONFIG.GRAVITY * step;
             const drag = Math.exp(-CONFIG.AIR_DRAG * step);
             velocity.x *= drag;
@@ -92,7 +106,7 @@
             position.y += velocity.y * step;
             position.z += velocity.z * step;
 
-            const floorHeight = particle.groundY + particle.radius;
+            const floorHeight = particle.groundY + particle.radius * 0.62;
             if (position.y <= floorHeight && velocity.y < 0) {
                 position.y = floorHeight;
                 if (!particle.bounced && -velocity.y > CONFIG.MIN_BOUNCE_SPEED) {
