@@ -87,6 +87,35 @@ try {
                 );
                 assert.equal(setup.expectedDropCount, monsterCount * 13);
                 assert.equal(setup.dropsAfterSetup, monsterCount * 13);
+                assert.equal(setup.deathEvents.length, monsterCount);
+                for (const death of setup.deathEvents) {
+                    assert.equal(death.hitBurst.particleCount, 5);
+                    assert.equal(death.deathBurst.particleCount, 8);
+                    assert.equal(death.puddle.createdBlobCount, 5);
+                    for (const field of [
+                        'particleGenerationMs',
+                        'dropObjectCreationMs'
+                    ]) {
+                        assert.ok(Number.isFinite(death.hitBurst[field]));
+                        assert.ok(Number.isFinite(death.deathBurst[field]));
+                    }
+                    for (const field of [
+                        'blobCreationMs',
+                        'mergeSearchMs',
+                        'canvasAllocationMs',
+                        'maskRasterMs',
+                        'gradientColorMs',
+                        'reflectionStreaksMs',
+                        'canvasTextureObjectMs',
+                        'canvasTextureBuildMs',
+                        'surfaceSetupMs',
+                        'sceneAttachMs',
+                        'totalPuddleMs'
+                    ]) {
+                        assert.ok(Number.isFinite(death.puddle[field]),
+                            'missing death puddle substage: ' + field);
+                    }
+                }
 
                 await page.waitForFunction(
                     () => window.__BlackKnightBloodTest.getResult() !== null,
