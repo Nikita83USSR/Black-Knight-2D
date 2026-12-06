@@ -57,7 +57,6 @@
                 '}'
             ].join('\n'),
             fragmentShader: [
-                '#include <colorspace_pars_fragment>',
                 'uniform float uPixelGrid;',
                 'varying vec2 vGlowUv;',
                 'void main() {',

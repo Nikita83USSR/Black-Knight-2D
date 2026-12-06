@@ -13,7 +13,10 @@ assert.equal(typeof lighting.create, 'function');
 
 assert.match(source, /transparent: true,[\s\S]*?opacity: CONFIG\.DARKNESS_OPACITY/);
 assert.match(source, /THREE\.AdditiveBlending/);
-assert.match(source, /#include <colorspace_pars_fragment>/);
+assert.doesNotMatch(source, /#include <colorspace_pars_fragment>/,
+    'Three.js ShaderMaterial injects color-space parser declarations automatically');
+assert.match(source, /#include <colorspace_fragment>/,
+    'the custom glow shader must still convert its output to the renderer color space');
 assert.doesNotMatch(source, /#include <tonemapping_fragment>/);
 assert.match(source, /new THREE\.InstancedMesh/);
 assert.doesNotMatch(source, /'attribute mat4 instanceMatrix;'/);
