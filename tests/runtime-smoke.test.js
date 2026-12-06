@@ -24,7 +24,7 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=shared-hitboxes-01/);
-assert.match(html, /monster-ai\.js\?v=ashen-warden-ai-01/);
+assert.match(html, /monster-ai\\.js\\?v=ashen-warden-ai-02/);
 assert.match(html, /id="debug-panel"/);
 assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
