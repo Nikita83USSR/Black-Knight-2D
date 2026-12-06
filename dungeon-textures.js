@@ -421,8 +421,9 @@
         });
     }
 
-    // CPU reference for the shader's world-space moisture field. Tests use it
-    // to guard against tile repetition and directional bias in the distribution.
+    // CPU reference for the shader's non-repeating world-space moisture field.
+    // Rotated, warped noise layers reduce grid alignment and keep moisture
+    // distributed across both axes instead of repeating with each stone tile.
     function sampleWorldWetness(worldX, worldZ, seed = 0) {
         const safeSeed = (Number(seed) || 0) >>> 0;
         const noiseHash = (x, y) => {
@@ -442,30 +443,51 @@
                 noiseHash(cellX + 1, cellY + 1) * blendX;
             return top * (1 - blendY) + bottom * blendY;
         };
-        const smooth = (minimum, maximum, value) => {
+        const rotate = (x, y, angle) => ({
+            x: x * Math.cos(angle) - y * Math.sin(angle),
+            y: x * Math.sin(angle) + y * Math.cos(angle)
+        });
+        const smoothRange = (minimum, maximum, value) => {
             const t = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
             return t * t * (3 - 2 * t);
         };
 
-        // A slight rotation prevents the noise lattice from lining up with the
-        // rectangular room grid. Coordinates stay absolute across every mesh.
-        const px = worldX * 0.009 + worldZ * 0.003;
-        const py = -worldX * 0.002 + worldZ * 0.0085;
-        const warpX = noise(px * 0.58 + 11.7, py * 0.58 + 4.1);
-        const warpY = noise(px * 0.58 - 7.3, py * 0.58 + 19.2);
-        const qx = px + (warpX - 0.5) * 1.8;
-        const qy = py + (warpY - 0.5) * 1.8;
+        const point = {
+            x: worldX * 0.009 + worldZ * 0.0021,
+            y: -worldX * 0.0048 + worldZ * 0.0085
+        };
+        const warpA = rotate(point.x, point.y, 0.47);
+        const warpB = rotate(point.x, point.y, -0.71);
+        const warpX = noise(warpA.x * 0.43 + 11.7, warpA.y * 0.43 + 4.1);
+        const warpY = noise(warpB.x * 0.49 - 7.3, warpB.y * 0.49 + 19.2);
+        const warped = {
+            x: point.x + (warpX - 0.5) * 1.45,
+            y: point.y + (warpY - 0.5) * 1.45
+        };
 
+        const broadPoint = rotate(warped.x, warped.y, -0.31);
+        const mediumPoint = rotate(warped.x, warped.y, 0.83);
+        const finePoint = rotate(warped.x, warped.y, -1.13);
+        const detailPoint = rotate(warped.x, warped.y, 1.37);
         const broad = noise(
-            qx * 0.75 + safeSeed * 0.0007,
-            qy * 0.75 - safeSeed * 0.0003
+            broadPoint.x * 0.62 + safeSeed * 0.0007,
+            broadPoint.y * 0.62 - safeSeed * 0.0003
         );
-        const medium = noise(qx * 1.8 + 17.1, qy * 1.8 - 6.3);
-        const fine = noise(qx * 4.2 - 3.7, qy * 4.2 + 22.4);
-        const edge = noise(qx * 6.8 + 3.2, qy * 6.8 - 13.8);
-        const field = broad * 0.62 + medium * 0.27 + fine * 0.11 +
-            (edge - 0.5) * 0.045;
-        return smooth(0.55, 0.68, field);
+        const medium = noise(
+            mediumPoint.x * 1.47 + 17.1,
+            mediumPoint.y * 1.47 - 6.3
+        );
+        const fine = noise(
+            finePoint.x * 3.35 - 3.7,
+            finePoint.y * 3.35 + 22.4
+        );
+        const detail = noise(
+            detailPoint.x * 6.1 + 3.2,
+            detailPoint.y * 6.1 - 13.8
+        );
+        const field = broad * 0.32 + medium * 0.38 + fine * 0.23 +
+            (detail - 0.5) * 0.07;
+        return smoothRange(0.52, 0.65, field);
     }
 
     function createNormalPixels(heightMap, heightScale = 1.65) {
