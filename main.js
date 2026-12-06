@@ -50,6 +50,10 @@ const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
 if (!monsterAnimation?.createAnimationSet || !monsterAnimation?.advance) {
     throw new Error('Monster animation module was not loaded.');
 }
+const characterRenderOrder = globalThis.BlackKnightCharacterRenderOrder;
+if (!characterRenderOrder?.fromProjectedY) {
+    throw new Error('Character depth-sorting module was not loaded.');
+}
 
 const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
@@ -159,7 +163,7 @@ const gameState = {
         hitFlashMs: 0,
         hitboxes: {
             body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
-            attack: { range: TILE_SIZE * 0.475, crossWidth: TILE_SIZE * 0.72, originAtCenter: true }
+            attack: { range: TILE_SIZE * 0.6175, crossWidth: TILE_SIZE * 0.828, originAtCenter: true }
         },
         attackSerial: 0,
         attackHitTargets: new Set(),
@@ -310,6 +314,32 @@ const TORCH_SIDE_WALL_INSET =
 const PLAYER_SPRITE_RENDER_ORDER = 10;
 const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
 const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
+const characterDepthEntries = [];
+const characterDepthProjection = new THREE.Vector3();
+
+function registerCharacterDepthEntry(sprite, floorAnchor) {
+    if (!sprite || !floorAnchor) {
+        throw new TypeError('Character depth sorting requires a sprite and its floor anchor.');
+    }
+    if (characterDepthEntries.some(entry => entry.sprite === sprite)) return;
+    characterDepthEntries.push({
+        sprite,
+        floorAnchor,
+        tieBreak: characterDepthEntries.length
+    });
+}
+
+function updateCharacterDepthOrder() {
+    camera.updateMatrixWorld(true);
+    for (const entry of characterDepthEntries) {
+        characterDepthProjection.copy(entry.floorAnchor).project(camera);
+        entry.sprite.renderOrder = characterRenderOrder.fromProjectedY(
+            characterDepthProjection.y,
+            PLAYER_SPRITE_RENDER_ORDER,
+            entry.tieBreak
+        );
+    }
+}
 if (!globalThis.DungeonLighting?.create) {
     throw new Error('Dungeon lighting module is unavailable.');
 }
@@ -616,9 +646,10 @@ const spriteWorldUp = new THREE.Vector3(0, 1, 0);
 const spriteScreenUp = new THREE.Vector3();
 const spriteFloorAnchor = new THREE.Vector3();
 playerSprite.userData.shadowAnchor = spriteFloorAnchor;
-// The knight is an intentional foreground overlay; walls still depth-test against each other.
+// All billboards share screen-space foot sorting: the lower character draws last.
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
+registerCharacterDepthEntry(playerSprite, spriteFloorAnchor);
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
@@ -714,11 +745,12 @@ const monsterSprite = new THREE.Mesh(
     monsterMaterial
 );
 monsterSprite.name = 'Ashen Warden PixelLab billboard';
-monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 0.2;
+monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 monsterSprite.userData.baseY = TILE_SIZE / 2;
 const monsterFloorAnchor = new THREE.Vector3();
 monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
 scene.add(monsterSprite);
+registerCharacterDepthEntry(monsterSprite, monsterFloorAnchor);
 
 let ashenWardenAnimationSet = null;
 
@@ -1715,6 +1747,7 @@ function resizeGame() {
 window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
 updatePlayerSprite();
+updateCharacterDepthOrder();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
@@ -1931,6 +1964,7 @@ function update(timestamp) {
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
     updatePlayerSprite();
+    updateCharacterDepthOrder();
     updateTorchFixtures(dt);
     dungeonLighting.update(
         torchAnimationClock,
