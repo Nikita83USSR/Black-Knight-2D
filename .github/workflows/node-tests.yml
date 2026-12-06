@@ -25,6 +25,7 @@ jobs:
           node --check combat-system.js
           node --check impact-effects.js
           node --check blood-stains.js
+          node --check blood-reflection.js
           node --check monster-ai.js
           node --check monster-animation.js
           node --check menu-renderer.js
