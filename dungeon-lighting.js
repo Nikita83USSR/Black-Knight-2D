@@ -14,9 +14,6 @@
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
-        RAY_LENGTH_WORLD: 320,
-        RAY_STRENGTH: 0.58,
-        RAY_BASE_WIDTH_TILES: 0.62,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -47,9 +44,6 @@
         const glowRenderOrder = Number.isFinite(options.glowRenderOrder)
             ? options.glowRenderOrder
             : 9.1;
-        const rayRenderOrder = Number.isFinite(options.rayRenderOrder)
-            ? options.rayRenderOrder
-            : glowRenderOrder + 0.04;
         const shadowRenderOrder = Number.isFinite(options.shadowRenderOrder)
             ? options.shadowRenderOrder
             : Math.max(darknessRenderOrder + 0.2, glowRenderOrder + 0.1);
@@ -80,9 +74,7 @@
         const dungeonMaskContext = dungeonMaskCanvas.getContext('2d', { alpha: false });
         const shadowMaskCanvas = root.document.createElement('canvas');
         const shadowMaskContext = shadowMaskCanvas.getContext('2d', { alpha: true });
-        const rayMaskCanvas = root.document.createElement('canvas');
-        const rayMaskContext = rayMaskCanvas.getContext('2d', { alpha: true });
-        if (!lightMaskContext || !dungeonMaskContext || !shadowMaskContext || !rayMaskContext) {
+        if (!lightMaskContext || !dungeonMaskContext || !shadowMaskContext) {
             throw new Error('DungeonLighting could not create its mask canvases.');
         }
 
@@ -103,12 +95,6 @@
         shadowMaskTexture.minFilter = THREE.LinearFilter;
         shadowMaskTexture.generateMipmaps = false;
         shadowMaskTexture.colorSpace = THREE.NoColorSpace;
-
-        const rayMaskTexture = new THREE.CanvasTexture(rayMaskCanvas);
-        rayMaskTexture.magFilter = THREE.LinearFilter;
-        rayMaskTexture.minFilter = THREE.LinearFilter;
-        rayMaskTexture.generateMipmaps = false;
-        rayMaskTexture.colorSpace = THREE.NoColorSpace;
 
         const darknessMaterial = new THREE.ShaderMaterial({
             transparent: true,
@@ -201,50 +187,6 @@
             ].join('\n')
         });
 
-        const rayMaterial = new THREE.ShaderMaterial({
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthTest: false,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            toneMapped: false,
-            uniforms: {
-                uRayMask: { value: rayMaskTexture },
-                uDungeonMask: { value: dungeonMaskTexture },
-                uRayStrength: { value: CONFIG.RAY_STRENGTH }
-            },
-            vertexShader: [
-                'varying vec2 vRayUv;',
-                'void main() {',
-                '    vRayUv = uv;',
-                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-                '}'
-            ].join('\n'),
-            fragmentShader: [
-                'uniform sampler2D uRayMask;',
-                'uniform sampler2D uDungeonMask;',
-                'uniform float uRayStrength;',
-                'varying vec2 vRayUv;',
-                'void main() {',
-                '    float beam = texture2D(uRayMask, vRayUv).a;',
-                '    float dungeon = texture2D(uDungeonMask, vRayUv).r;',
-                '    float intensity = min(1.0, beam * dungeon * uRayStrength);',
-                '    if (intensity < 0.001) discard;',
-                '    gl_FragColor = vec4(vec3(1.0, 0.61, 0.33), intensity);',
-                '    #include <colorspace_fragment>',
-                '}'
-            ].join('\n')
-        });
-
-        const rayMesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(1, 1),
-            rayMaterial
-        );
-        rayMesh.name = 'Candle volumetric shafts with character occlusion';
-        rayMesh.renderOrder = rayRenderOrder;
-        rayMesh.frustumCulled = false;
-        scene.add(rayMesh);
-
         const shadowMaterial = new THREE.ShaderMaterial({
             transparent: true,
             depthTest: false,
@@ -291,13 +233,6 @@
         const shadowCasterProjected = new THREE.Vector3();
         const shadowSourceProjected = new THREE.Vector3();
         const shadowSourceFloor = new THREE.Vector3();
-        const raySourceProjected = new THREE.Vector3();
-        const rayEndpointWorld = new THREE.Vector3();
-        const rayEndpointProjected = new THREE.Vector3();
-        const rayOcclusionTopLeft = new THREE.Vector3();
-        const rayOcclusionTopRight = new THREE.Vector3();
-        const rayOcclusionBottomLeft = new THREE.Vector3();
-        const rayOcclusionBottomRight = new THREE.Vector3();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -327,12 +262,9 @@
                 dungeonMaskCanvas.height = height;
                 shadowMaskCanvas.width = width;
                 shadowMaskCanvas.height = height;
-                rayMaskCanvas.width = width;
-                rayMaskCanvas.height = height;
                 lightMaskTexture.needsUpdate = true;
                 dungeonMaskTexture.needsUpdate = true;
                 shadowMaskTexture.needsUpdate = true;
-                rayMaskTexture.needsUpdate = true;
             }
         }
 
@@ -422,24 +354,18 @@
             let cached = shadowSilhouettes.get(caster);
             if (!cached || cached.image !== image) {
                 const canvas = root.document.createElement('canvas');
-                const occlusionCanvas = root.document.createElement('canvas');
                 cached = {
                     image, canvas, context: canvas.getContext('2d'),
-                    occlusionCanvas,
-                    occlusionContext: occlusionCanvas.getContext('2d'),
                     key: '', bottomPaddingRatio: 0
                 };
-                if (!cached.context || !cached.occlusionContext) return null;
+                if (!cached.context) return null;
                 shadowSilhouettes.set(caster, cached);
             }
             if (cached.canvas.width !== frame.w || cached.canvas.height !== frame.h) {
                 cached.canvas.width = frame.w;
                 cached.canvas.height = frame.h;
                 cached.context = cached.canvas.getContext('2d');
-                cached.occlusionCanvas.width = frame.w;
-                cached.occlusionCanvas.height = frame.h;
-                cached.occlusionContext = cached.occlusionCanvas.getContext('2d');
-                if (!cached.context || !cached.occlusionContext) return null;
+                if (!cached.context) return null;
                 cached.key = '';
             }
 
@@ -449,12 +375,6 @@
                 context.clearRect(0, 0, frame.w, frame.h);
                 context.globalCompositeOperation = 'source-over';
                 context.globalAlpha = 1;
-                cached.occlusionContext.clearRect(0, 0, frame.w, frame.h);
-                cached.occlusionContext.drawImage(
-                    image,
-                    frame.x, frame.y, frame.w, frame.h,
-                    0, 0, frame.w, frame.h
-                );
                 context.drawImage(
                     image,
                     frame.x, frame.y, frame.w, frame.h,
@@ -610,209 +530,6 @@
             shadowMaskTexture.needsUpdate = true;
         }
 
-        function drawGodRayMask(elapsedMs, viewWidth, viewHeight) {
-            const width = rayMaskCanvas.width;
-            const height = rayMaskCanvas.height;
-            const context = rayMaskContext;
-            context.setTransform(1, 0, 0, 1, 0, 0);
-            context.globalCompositeOperation = 'source-over';
-            context.globalAlpha = 1;
-            context.clearRect(0, 0, width, height);
-            context.imageSmoothingEnabled = true;
-
-            const pixelsPerWorldX = width / viewWidth;
-            for (const source of sources) {
-                const origin = source.glowPosition;
-                const direction = source.wallSide === 'north' ||
-                    source.wallSide === 'top'
-                    ? { x: 0, z: 1 }
-                    : source.wallSide === 'south'
-                        ? { x: 0, z: -1 }
-                        : source.wallSide === 'left'
-                            ? { x: 1, z: 0 }
-                            : source.wallSide === 'right'
-                                ? { x: -1, z: 0 }
-                                : null;
-                if (!origin || !direction) continue;
-
-                raySourceProjected.copy(origin).project(camera);
-                const rayLengthWorld = Math.min(
-                    CONFIG.RAY_LENGTH_WORLD,
-                    (source.glowSizeWorld || CONFIG.RAY_LENGTH_WORLD) * 1.25
-                );
-                rayEndpointWorld.set(
-                    origin.x + direction.x * rayLengthWorld,
-                    origin.y,
-                    origin.z + direction.z * rayLengthWorld
-                );
-                rayEndpointProjected.copy(rayEndpointWorld).project(camera);
-                if (raySourceProjected.z < -1 || raySourceProjected.z > 1 ||
-                    rayEndpointProjected.z < -1 || rayEndpointProjected.z > 1) continue;
-
-                const startX = (raySourceProjected.x * 0.5 + 0.5) * width;
-                const startY = (0.5 - raySourceProjected.y * 0.5) * height;
-                const endX = (rayEndpointProjected.x * 0.5 + 0.5) * width;
-                const endY = (0.5 - rayEndpointProjected.y * 0.5) * height;
-                const deltaX = endX - startX;
-                const deltaY = endY - startY;
-                const length = Math.hypot(deltaX, deltaY);
-                if (length < 2) continue;
-
-                const normalX = -deltaY / length;
-                const normalY = deltaX / length;
-                const baseHalfWidth = tileSize * CONFIG.RAY_BASE_WIDTH_TILES *
-                    pixelsPerWorldX;
-                const phase = Number.isFinite(source.flickerPhaseA)
-                    ? source.flickerPhaseA
-                    : (source.phaseMs || 0) * 0.001;
-                const flicker = flickerFor(source, elapsedMs);
-                const pulse = 0.94 + Math.sin(elapsedMs * 0.00072 + phase) * 0.06;
-                const halfWidth = baseHalfWidth * pulse;
-
-                // Build a soft volumetric shaft from short tapered slices. Each
-                // slice fades across its width as well as along the beam, avoiding
-                // the hard-edged bright ribbon produced by a single filled polygon.
-                function paintBeam(spread, widthScale, alphaScale, phaseShift) {
-                    const beamHalfWidth = halfWidth * widthScale;
-                    const startHalfWidth = Math.max(0.8, beamHalfWidth * 0.035);
-                    const segments = 18;
-                    const drift = Math.sin(elapsedMs * 0.00031 + phase + phaseShift) *
-                        baseHalfWidth * 0.035;
-
-                    function centerAt(t) {
-                        const ripple = Math.sin(
-                            elapsedMs * 0.00043 + phase + phaseShift + t * 3.1
-                        ) * baseHalfWidth * 0.025 * t;
-                        const sideShift = drift * t + ripple;
-                        return {
-                            x: startX + deltaX * (t + spread) + normalX * sideShift,
-                            y: startY + deltaY * (t + spread) + normalY * sideShift
-                        };
-                    }
-
-                    for (let segment = 0; segment < segments; segment++) {
-                        const t0 = segment / segments;
-                        const t1 = (segment + 1) / segments;
-                        const tm = (t0 + t1) * 0.5;
-                        const c0 = centerAt(t0);
-                        const c1 = centerAt(t1);
-                        const width0 = startHalfWidth +
-                            (beamHalfWidth - startHalfWidth) * Math.pow(t0, 0.82);
-                        const width1 = startHalfWidth +
-                            (beamHalfWidth - startHalfWidth) * Math.pow(t1, 0.82);
-                        const center = centerAt(tm);
-                        const acrossWidth = (width0 + width1) * 0.5;
-
-                        context.beginPath();
-                        context.moveTo(c0.x + normalX * width0, c0.y + normalY * width0);
-                        context.lineTo(c1.x + normalX * width1, c1.y + normalY * width1);
-                        context.lineTo(c1.x - normalX * width1, c1.y - normalY * width1);
-                        context.lineTo(c0.x - normalX * width0, c0.y - normalY * width0);
-                        context.closePath();
-
-                        const edgeX = center.x + normalX * acrossWidth;
-                        const edgeY = center.y + normalY * acrossWidth;
-                        const otherEdgeX = center.x - normalX * acrossWidth;
-                        const otherEdgeY = center.y - normalY * acrossWidth;
-                        const across = context.createLinearGradient(
-                            edgeX, edgeY, otherEdgeX, otherEdgeY
-                        );
-                        across.addColorStop(0.00, 'rgba(255,255,255,0.0)');
-                        across.addColorStop(0.20, 'rgba(255,255,255,0.035)');
-                        across.addColorStop(0.50, 'rgba(255,255,255,0.30)');
-                        across.addColorStop(0.80, 'rgba(255,255,255,0.035)');
-                        across.addColorStop(1.00, 'rgba(255,255,255,0.0)');
-
-                        const lengthFade = Math.pow(1 - tm, 0.72);
-                        const shimmer = 0.94 + Math.sin(
-                            elapsedMs * 0.0011 + phase + tm * 7 + phaseShift
-                        ) * 0.06;
-                        context.globalAlpha = Math.min(
-                            1, flicker * alphaScale * lengthFade * shimmer
-                        );
-                        context.fillStyle = across;
-                        context.fill();
-                    }
-                }
-
-                context.globalCompositeOperation = 'lighter';
-                paintBeam(0.000, 1.00, 0.48, 0.0);
-                paintBeam(-0.010, 0.58, 0.20, 1.7);
-                paintBeam(0.009, 0.42, 0.14, 3.1);
-            }
-
-            // Cut the light with the exact transformed billboard quad. Projecting
-            // its four real 3D corners accounts for camera pitch, sprite scale and
-            // mirroring; the previous estimated screen rectangle could drift away
-            // from the visible atlas frame.
-            context.globalCompositeOperation = 'destination-out';
-            context.globalAlpha = 1;
-            context.imageSmoothingEnabled = false;
-            for (const caster of shadowCasters) {
-                const silhouette = getShadowSilhouette(caster);
-                const frame = caster?.userData?.shadowFrame;
-                const geometry = caster?.geometry?.parameters || {};
-                if (!silhouette?.occlusionCanvas || !frame || !caster?.position ||
-                    !geometry.width || !geometry.height) continue;
-
-                caster.updateWorldMatrix(true, false);
-                const halfWidth = geometry.width / 2;
-                const halfHeight = geometry.height / 2;
-                rayOcclusionTopLeft.set(-halfWidth, halfHeight, 0)
-                    .applyMatrix4(caster.matrixWorld).project(camera);
-                rayOcclusionTopRight.set(halfWidth, halfHeight, 0)
-                    .applyMatrix4(caster.matrixWorld).project(camera);
-                rayOcclusionBottomLeft.set(-halfWidth, -halfHeight, 0)
-                    .applyMatrix4(caster.matrixWorld).project(camera);
-                rayOcclusionBottomRight.set(halfWidth, -halfHeight, 0)
-                    .applyMatrix4(caster.matrixWorld).project(camera);
-
-                if (rayOcclusionTopLeft.z < -1 || rayOcclusionTopLeft.z > 1 ||
-                    rayOcclusionTopRight.z < -1 || rayOcclusionTopRight.z > 1 ||
-                    rayOcclusionBottomLeft.z < -1 || rayOcclusionBottomLeft.z > 1 ||
-                    rayOcclusionBottomRight.z < -1 || rayOcclusionBottomRight.z > 1) continue;
-
-                const toMaskX = point => (point.x * 0.5 + 0.5) * width;
-                const toMaskY = point => (0.5 - point.y * 0.5) * height;
-                let imageTopLeft = rayOcclusionTopLeft;
-                let imageTopRight = rayOcclusionTopRight;
-                let imageBottomLeft = rayOcclusionBottomLeft;
-                if (caster.scale?.x < 0) {
-                    imageTopLeft = rayOcclusionTopRight;
-                    imageTopRight = rayOcclusionTopLeft;
-                    imageBottomLeft = rayOcclusionBottomRight;
-                }
-
-                const x0 = toMaskX(imageTopLeft);
-                const y0 = toMaskY(imageTopLeft);
-                const x1 = toMaskX(imageTopRight);
-                const y1 = toMaskY(imageTopRight);
-                const x2 = toMaskX(imageBottomLeft);
-                const y2 = toMaskY(imageBottomLeft);
-                const frameWidth = frame.w;
-                const frameHeight = frame.h;
-                const transformA = (x1 - x0) / frameWidth;
-                const transformB = (y1 - y0) / frameWidth;
-                const transformC = (x2 - x0) / frameHeight;
-                const transformD = (y2 - y0) / frameHeight;
-
-                context.save();
-                context.setTransform(
-                    transformA, transformB, transformC, transformD, x0, y0
-                );
-                context.drawImage(
-                    silhouette.occlusionCanvas,
-                    0, 0, frameWidth, frameHeight
-                );
-                context.restore();
-            }
-
-            context.setTransform(1, 0, 0, 1, 0, 0);
-            context.globalCompositeOperation = 'source-over';
-            context.globalAlpha = 1;
-            rayMaskTexture.needsUpdate = true;
-        }
-
         function drawLightMask(elapsedMs, viewWidth, viewHeight) {
             resizeLightMask(viewWidth, viewHeight);
             drawDungeonMask(viewWidth, viewHeight);
@@ -899,12 +616,8 @@
             shadowMesh.position.copy(overlayPosition);
             shadowMesh.quaternion.copy(camera.quaternion);
             shadowMesh.scale.set(width, height, 1);
-            rayMesh.position.copy(overlayPosition);
-            rayMesh.quaternion.copy(camera.quaternion);
-            rayMesh.scale.set(width, height, 1);
             drawLightMask(elapsedMs, width, height);
             drawCharacterShadows(elapsedMs, width, height);
-            drawGodRayMask(elapsedMs, width, height);
 
             if (!glowMesh) return;
 
@@ -962,10 +675,6 @@
             shadowMesh.geometry.dispose();
             shadowMaterial.dispose();
             shadowMaskTexture.dispose();
-            scene.remove(rayMesh);
-            rayMesh.geometry.dispose();
-            rayMaterial.dispose();
-            rayMaskTexture.dispose();
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();
