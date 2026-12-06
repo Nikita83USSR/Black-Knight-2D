@@ -21,6 +21,12 @@ assert.match(main, /ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET \+ 4/);
 assert.match(main, /TORCH_SIDE_CONTENT_WIDTH_PX = 30/);
 assert.match(main, /TORCH_SIDE_WALL_OVERLAP_PX = 1/);
 assert.match(main, /TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =/);
+const torchScaleDeclarationIndex = main.indexOf('const TORCH_ART_SCALE = 0.5;');
+const torchScaleFormulaIndex = main.indexOf('const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =');
+assert.ok(
+    torchScaleDeclarationIndex !== -1 && torchScaleDeclarationIndex < torchScaleFormulaIndex,
+    'Torch art scale must be initialized before the side-wall placement formula.'
+);
 assert.match(main, /WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
 assert.match(main, /TORCH_ART_SCALE = 0\.5/);
 assert.match(main, /asset\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);

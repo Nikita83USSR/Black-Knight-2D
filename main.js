@@ -241,6 +241,8 @@ const TORCH_NORTH_WALL_INSET = Math.max(
         TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
 );
 const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
+// Declare the art scale before calculating the billboard's world-space inset.
+const TORCH_ART_SCALE = 0.5;
 // Side sprites are centered billboards. Place their visible rear edge at
 // the divider face, with exactly one screen pixel overlapping the masonry.
 const TORCH_SIDE_CONTENT_WIDTH_PX = 30;
@@ -254,7 +256,6 @@ const TORCH_SIDE_WALL_INSET =
     TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD -
     TORCH_SIDE_WALL_OVERLAP_WORLD;
 const PLAYER_SPRITE_RENDER_ORDER = 10;
-const TORCH_ART_SCALE = 0.5;
 const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
 const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
 
