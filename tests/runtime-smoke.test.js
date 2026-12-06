@@ -96,7 +96,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(monsterSprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=blood-render-sync-04/);
+assert.match(html, /main\.js\?v=blood-stain-background-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
     'player attack must originate at the body center like monster attacks');
@@ -305,7 +305,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=monster-combat-debug-01/);
 assert.match(html, /dungeon-lighting\.js\?v=blood-reflection-overlays-01/);
-assert.match(html, /main\.js\?v=blood-render-sync-04/);
+assert.match(html, /main\.js\?v=blood-stain-background-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
