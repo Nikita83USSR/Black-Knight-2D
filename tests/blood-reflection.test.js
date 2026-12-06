@@ -140,7 +140,7 @@ const reflection = bloodReflection.create(THREE, renderer, sourceScene, camera, 
     resolutionScale: 0.5,
     maxWidth: 1024,
     maxHeight: 768,
-    updateIntervalMs: 100
+    updateIntervalMs: 0
 });
 assert.equal(typeof reflection.render, 'function');
 assert.equal(typeof reflection.applyTo, 'function');
@@ -190,12 +190,16 @@ assert.equal(capturedScene.children.includes(puddleThatMustNotBeCaptured), false
 assert.equal(sourceScene.children.includes(puddleThatMustNotBeCaptured), true);
 
 knight.position.set(7, 40, 3);
-assert.equal(reflection.render(50), false,
-    'reflection work must be throttled between capture intervals');
-assert.equal(reflection.render(100), true);
+assert.equal(reflection.render(16), true,
+    'the reflection must update on the very next rendered frame');
 assert.equal(capturedCharacter.position.y, -40,
-    'the reflected copy must follow the animated/current billboard position');
+    'the reflected copy must follow the animated/current billboard position without a 100 ms delay');
 assert.equal(reflectedRenderCount, 2);
+knight.position.set(7, 48, 3);
+assert.equal(reflection.render(32), true,
+    'every frame must refresh the reflected sprite transform');
+assert.equal(capturedCharacter.position.y, -48);
+assert.equal(reflectedRenderCount, 3);
 assert.equal(renderer.currentTarget, initialTarget);
 assert.equal(renderer.clippingPlanes, initialClippingPlanes);
 assert.equal(renderer.localClippingEnabled, true);
