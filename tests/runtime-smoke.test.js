@@ -42,7 +42,7 @@ assert.match(main, /WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WID
 assert.match(main, /TORCH_ART_SCALE = 0\.5/);
 assert.match(main, /asset\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
 assert.match(main, /asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
-assert.match(main, /height: asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
+assert.match(main, /height: glowOnly\s*\?\s*0\s*:\s*asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
 assert.match(main, /TORCH_SIDE_WALL_INSET =\s*WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
 assert.match(main, /SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER \+ 1/);
 assert.match(main, /const isSideWallTorch = anchor\.kind === 'corridor'[\s\S]*?SIDE_WALL_TORCH_RENDER_ORDER[\s\S]*?TORCH_RENDER_ORDER/);
