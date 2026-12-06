@@ -1036,7 +1036,7 @@ const bloodGpuTimer = (() => {
     });
 })();
 const MAX_BLOOD_DROPS = 56;
-const MAX_BLOOD_STAINS = 140;
+const MAX_BLOOD_STAINS = 1024;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
 const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
 
@@ -1085,6 +1085,7 @@ for (let slot = 0; slot < MAX_BLOOD_STAINS; slot++) {
 }
 
 const bloodPuddleGeometry = new THREE.BufferGeometry();
+let bloodPuddleBuffersDirty = false;
 const bloodPuddlePositionAttribute = new THREE.BufferAttribute(
     bloodPuddlePositions, 3
 ).setUsage(THREE.DynamicDrawUsage);
@@ -1209,17 +1210,27 @@ function writeBloodPuddleCircle(stain) {
     const opacity = stain.currentOpacity ?? stain.baseOpacity;
     const isWall = stain.kind === 'wall';
     const isFootprint = stain.kind === 'footprint';
+    const flowProgress = isWall
+        ? Math.min(1, stain.ageMs / stain.flowMs)
+        : 0;
+    if (stain.lastWrittenScale === scale &&
+        stain.lastWrittenOpacity === opacity &&
+        stain.lastWrittenFlowProgress === flowProgress) {
+        return;
+    }
 
     let centerZ = stain.z;
     let radiusX;
     let radiusZ;
-    let flowProgress = 0;
+    const flowProgress = isWall
+        ? Math.min(1, stain.ageMs / stain.flowMs)
+        : 0;
     if (isWall) {
-        flowProgress = Math.min(1, stain.ageMs / stain.flowMs);
-        const drift = stain.flowDistance * flowProgress;
-        centerZ += drift * 0.5;
+        // The top edge is anchored at the impact point. The stain grows only
+        // toward positive Z (down the visible upper-wall face), never upward.
         radiusX = stain.radius * 0.62 * scale;
-        radiusZ = stain.radius * (0.62 + 1.9 * flowProgress) * scale;
+        radiusZ = stain.radius * 0.62 * scale + stain.flowDistance * flowProgress;
+        centerZ = stain.z + radiusZ;
     } else {
         radiusX = stain.radius * stain.widthRatio * scale;
         radiusZ = stain.radius * stain.depthRatio * scale;
@@ -1254,7 +1265,9 @@ function writeBloodPuddleCircle(stain) {
 
         bloodPuddlePositions[p] = stain.x + worldX;
         bloodPuddlePositions[p + 1] = BLOOD_PUDDLE_HEIGHT;
-        bloodPuddlePositions[p + 2] = centerZ + worldZ;
+        bloodPuddlePositions[p + 2] = isWall
+            ? Math.max(stain.z, centerZ + worldZ)
+            : centerZ + worldZ;
         bloodPuddleUvs[uv] = 0.5 + cosAngle * 0.5;
         bloodPuddleUvs[uv + 1] = 0.5 + sinAngle * 0.5;
         bloodPuddleOpacity[vertex] = opacity;
@@ -1264,17 +1277,23 @@ function writeBloodPuddleCircle(stain) {
     stain.currentCenterZ = centerZ;
     stain.currentRadiusX = radiusX;
     stain.currentRadiusZ = radiusZ;
+    stain.lastWrittenScale = scale;
+    stain.lastWrittenOpacity = opacity;
+    stain.lastWrittenFlowProgress = flowProgress;
+    bloodPuddleBuffersDirty = true;
 }
 
 function syncBloodPuddleBuffers(uvChanged = false) {
     bloodPuddleGeometry.setDrawRange(
         0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
     );
+    if (!bloodPuddleBuffersDirty && !uvChanged) return;
     bloodPuddlePositionAttribute.needsUpdate = true;
     if (uvChanged) bloodPuddleUvAttribute.needsUpdate = true;
     bloodPuddleOpacityAttribute.needsUpdate = true;
     bloodPuddleReflectionAttribute.needsUpdate = true;
     bloodPuddleGlossAttribute.needsUpdate = true;
+    bloodPuddleBuffersDirty = false;
 }
 
 function removeBloodStainAt(index) {
@@ -1284,18 +1303,12 @@ function removeBloodStainAt(index) {
     if (index !== lastIndex) {
         const moved = bloodStains[lastIndex];
         moved.slot = removed.slot;
+        moved.lastWrittenScale = undefined;
         bloodStains[index] = moved;
         writeBloodPuddleCircle(moved);
     }
     bloodStains.pop();
-    bloodPuddleGeometry.setDrawRange(
-        0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
-    );
-    bloodPuddlePositionAttribute.needsUpdate = true;
-    bloodPuddleUvAttribute.needsUpdate = true;
-    bloodPuddleOpacityAttribute.needsUpdate = true;
-    bloodPuddleReflectionAttribute.needsUpdate = true;
-    bloodPuddleGlossAttribute.needsUpdate = true;
+    syncBloodPuddleBuffers();
 }
 
 function createBloodPuddles(circles, options = {}) {
@@ -1345,7 +1358,10 @@ function createBloodPuddles(circles, options = {}) {
             glossMask: isFloorPuddle ? 1 : 0,
             flowMs: options.flowMs ?? 1900,
             flowDistance: surface
-                ? Math.min(TILE_SIZE * 0.66, Math.max(0, surface.wallFaceEnd - z - radius * 1.1))
+                ? Math.min(
+                    TILE_SIZE * 0.66,
+                    Math.max(0, (surface.wallFaceEnd - z) * 0.5 - radius * 0.62)
+                )
                 : 0
         };
         bloodStains.push(stain);
@@ -1510,8 +1526,8 @@ function updateBloodFootsteps(player, dt) {
             kind: 'footprint',
             opacity: bloodFootstepState.opacity,
             growMs: 80,
-            lifeMs: 2600,
-            fadeStartMs: 850
+            lifeMs: 45000,
+            fadeStartMs: 15000
         });
 
         bloodFootstepState.stepsRemaining--;
