@@ -944,8 +944,6 @@ let bloodPerfLastFrameUpdateCpuMs = 0;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
 let bloodPerfLastLongFrameLogAt = -Infinity;
-let bloodPerfGameStartedAt = 0;
-let bloodPerfFirstGameplayRenderLogged = false;
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -2018,10 +2016,6 @@ backBtn.addEventListener('click', () => {
 startBtn.addEventListener('click', () => {
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
-    if (BLOOD_PERF_ENABLED) {
-        bloodPerfGameStartedAt = performance.now();
-        bloodPerfFirstGameplayRenderLogged = false;
-    }
     gameState.running = true;
     startGameMusic();
 });
@@ -2224,23 +2218,6 @@ function draw(timestamp) {
         if (mergeEvent) {
             mergeEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
         }
-        if (!bloodPerfFirstGameplayRenderLogged) {
-            bloodPerfFirstGameplayRenderLogged = true;
-            console.info('[BloodPerf] first gameplay render', {
-                startupToFirstRenderDoneMs: bloodPerfGameStartedAt > 0
-                    ? performance.now() - bloodPerfGameStartedAt
-                    : null,
-                firstUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs,
-                firstReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
-                firstMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs,
-                sceneChildren: scene.children.length,
-                drawCalls: renderer.info.render.calls,
-                triangles: renderer.info.render.triangles,
-                shaderPrograms: renderer.info.programs?.length ?? 0,
-                geometries: renderer.info.memory.geometries,
-                textures: renderer.info.memory.textures
-            });
-        }
     } else {
         renderer.render(scene,camera);
     }
@@ -2270,7 +2247,12 @@ function gameLoop(timestamp) {
                 currentDrops: bloodDrops.length,
                 currentStains: bloodStains.length,
                 currentPendingBlobs: pendingBloodBlobs.length,
-                mergedEventPending: Boolean(bloodMergePerfPending)
+                mergedEventPending: Boolean(bloodMergePerfPending),
+                drawCalls: renderer.info.render.calls,
+                triangles: renderer.info.render.triangles,
+                shaderPrograms: renderer.info.programs?.length ?? 0,
+                geometries: renderer.info.memory.geometries,
+                textures: renderer.info.memory.textures
             });
             bloodPerfLastLongFrameLogAt = diagnosticNow;
         }
