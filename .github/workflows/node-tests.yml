@@ -29,6 +29,7 @@ jobs:
           node --check dungeon-walls.js
           node --check dungeon-textures.js
           node --check music-player.js
+          node --check player-animation.js
       - name: Run regression tests
         run: |
           node tests/dungeon-generator.test.js
@@ -38,4 +39,5 @@ jobs:
           node tests/dungeon-walls.test.js
           node tests/dungeon-textures.test.js
           node tests/music-player.test.js
+          node tests/player-animation.test.js
           node tests/runtime-smoke.test.js

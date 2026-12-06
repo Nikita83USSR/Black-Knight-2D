@@ -22,6 +22,8 @@ const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonCollision = globalThis.DungeonCollision;
 if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
+const playerAnimation = globalThis.BlackKnightAnimation;
+if (!playerAnimation) throw new Error('Player animation timing module was not loaded.');
 
 const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
@@ -722,9 +724,17 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Attacking no longer freezes locomotion. The attack clip keeps playing
-    // while movement and direction continue to update underneath it.
-    if (!p.isShielding) {
+    // The attack moves through its opening and recovery frames, with a
+    // short planted pause across the central impact frames.
+    const attackFrameCount =
+        p.animations.attack.byDirection?.[p.direction]?.length ||
+        p.animations.attack.length ||
+        p.animations.attack.frames?.length ||
+        0;
+    const attackMovementAllowed = !p.isAttacking ||
+        playerAnimation.canMoveDuringAttack(p.currentFrame, attackFrameCount);
+
+    if (!p.isShielding && attackMovementAllowed) {
         p.vx = 0;
         p.vy = 0;
         if (gameState.keys['KeyW']) p.vy -= 1;
@@ -765,7 +775,7 @@ function update(timestamp) {
     } else {
         p.vx = 0;
         p.vy = 0;
-        p.currentAnimation = 'shield';
+        p.currentAnimation = p.isShielding ? 'shield' : 'attack';
     }
 
     // Animation Update — new atlas clips are stored in byDirection, not frames.
