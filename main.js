@@ -1955,7 +1955,7 @@ function update(timestamp) {
 
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw() {
-    bloodReflectionSystem.render();
+    if (bloodStains.length > 0) bloodReflectionSystem.render();
     renderer.render(scene,camera);
 }
 function gameLoop(timestamp) {
