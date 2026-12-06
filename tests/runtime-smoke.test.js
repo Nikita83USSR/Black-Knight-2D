@@ -62,16 +62,16 @@ assert.match(main, /bloodPuddleMesh\.name = 'Blood puddle circle batch'/);
 assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.match(main, /bloodPuddleOpacityAttribute/);
 assert.match(main, /bloodGlossStrength/);
-assert.match(main, /bloodReflectionSystem\\.applyTo\\(bloodPuddleMaterial\\)/);
+assert.match(main, /bloodReflectionSystem\.applyTo\(bloodPuddleMaterial\)/);
 assert.match(main, /baseOpacity: opacity/);
-assert.match(main, /opacity: 0\\.96/);
-assert.doesNotMatch(main, /opacity: 0\\.92|opacity: 0\\.94/,
+assert.match(main, /opacity: 0\.96/);
+assert.doesNotMatch(main, /opacity: 0\.92|opacity: 0\.94/,
     'fresh blood circles must never exceed 5% transparency');
-assert.match(main, /function createBloodPuddles\\(circles, options = \\{\\}\\)/);
-assert.match(main, /function writeBloodPuddleCircle\\(stain\\)/);
-assert.match(main, /landedBloodCircles\\.push\\(/);
-assert.match(main, /bloodPuddlePositionAttribute\\.needsUpdate = true/);
-assert.doesNotMatch(main, /bloodStainShapes|new THREE\\.CanvasTexture|context\\.globalCompositeOperation|stain\\.material/);
+assert.match(main, /function createBloodPuddles\(circles, options = \{\}\)/);
+assert.match(main, /function writeBloodPuddleCircle\(stain\)/);
+assert.match(main, /landedBloodCircles\.push\(/);
+assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
+assert.doesNotMatch(main, /bloodStainShapes|new THREE\.CanvasTexture|context\.globalCompositeOperation|stain\.material/);
 assert.match(main, /bloodReflectionSystem\.registerObject\(playerSprite\)/);
 assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
