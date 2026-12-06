@@ -1,0 +1,141 @@
+{
+  "character": {
+    "id": "c3aa0e2b-3a34-4013-ac46-4001ebf91bab",
+    "name": "Idle",
+    "prompt": "Single full-body pixel art character: a dark fantasy skeleton warrior, slightly hunched, with a cracked ivory skull, one dim ember-glowing eye, rusty iron shoulder armor, torn dark burgundy rags and a short rusty sword. No shield. Neutral standing pose, facing forward. Distinctive readable silhouette, coherent pixel-art details, dark atmospheric dungeon RPG style. One character centered on a transparent background.",
+    "size": {
+      "width": 64,
+      "height": 64
+    },
+    "directions": 8,
+    "view": "high top-down"
+  },
+  "spritesheet": {
+    "path": "Single_full-body_pixel_a-Idle.png",
+    "cell_size": {
+      "width": 88,
+      "height": 88
+    },
+    "sheet_size": {
+      "width": 792,
+      "height": 1144
+    },
+    "columns": 9,
+    "pivot": "cell-center",
+    "rows": [
+      {
+        "row": 0,
+        "type": "rotations",
+        "frame_count": 8,
+        "directions": [
+          "south",
+          "south-east",
+          "east",
+          "north-east",
+          "north",
+          "north-west",
+          "west",
+          "south-west"
+        ]
+      },
+      {
+        "row": 1,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Lift the sword upward in a quick wind-up, then strike downward rapidly in a short chop in front. Follow through with a slight forward dip of the shoulders before returning to the initial stance.",
+        "animation_group_id": "79da1ba4-4786-4f81-9734-8d01a738711d",
+        "direction": "south"
+      },
+      {
+        "row": 2,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Lift the sword upward in a quick wind-up, then strike downward rapidly in a short chop in front. Follow through with a slight forward dip of the shoulders before returning to the initial stance.",
+        "animation_group_id": "79da1ba4-4786-4f81-9734-8d01a738711d",
+        "direction": "east"
+      },
+      {
+        "row": 3,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Lift the sword upward in a quick wind-up, then strike downward rapidly in a short chop in front. Follow through with a slight forward dip of the shoulders before returning to the initial stance.",
+        "animation_group_id": "79da1ba4-4786-4f81-9734-8d01a738711d",
+        "direction": "north"
+      },
+      {
+        "row": 4,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Lift the sword upward in a quick wind-up, then strike downward rapidly in a short chop in front. Follow through with a slight forward dip of the shoulders before returning to the initial stance.",
+        "animation_group_id": "79da1ba4-4786-4f81-9734-8d01a738711d",
+        "direction": "west"
+      },
+      {
+        "row": 5,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Collapse downward as bones loosen and separate, dropping the sword to the ground as the skull rolls to a stop atop the scattered pile of bones.",
+        "animation_group_id": "900cb919-a3cc-4ea7-901e-fdf9e1b79a9a",
+        "direction": "south"
+      },
+      {
+        "row": 6,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Collapse downward as bones loosen and separate, dropping the sword to the ground as the skull rolls to a stop atop the scattered pile of bones.",
+        "animation_group_id": "900cb919-a3cc-4ea7-901e-fdf9e1b79a9a",
+        "direction": "east"
+      },
+      {
+        "row": 7,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Collapse downward as bones loosen and separate, dropping the sword to the ground as the skull rolls to a stop atop the scattered pile of bones.",
+        "animation_group_id": "900cb919-a3cc-4ea7-901e-fdf9e1b79a9a",
+        "direction": "north"
+      },
+      {
+        "row": 8,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Collapse downward as bones loosen and separate, dropping the sword to the ground as the skull rolls to a stop atop the scattered pile of bones.",
+        "animation_group_id": "900cb919-a3cc-4ea7-901e-fdf9e1b79a9a",
+        "direction": "west"
+      },
+      {
+        "row": 9,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "94990b20-65e3-49e6-b4de-38a3f95f7163",
+        "direction": "south"
+      },
+      {
+        "row": 10,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "94990b20-65e3-49e6-b4de-38a3f95f7163",
+        "direction": "east"
+      },
+      {
+        "row": 11,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "94990b20-65e3-49e6-b4de-38a3f95f7163",
+        "direction": "north"
+      },
+      {
+        "row": 12,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Running",
+        "animation_group_id": "94990b20-65e3-49e6-b4de-38a3f95f7163",
+        "direction": "west"
+      }
+    ]
+  },
+  "export_version": "1.0",
+  "export_date": "2026-12-06T12:36:15.146736+00:00"
+}
