@@ -191,7 +191,7 @@ assert.match(html, /main\.js\?v=room-south-glow-only-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
-assert.match(html, /dungeon-decoration\.js\?v=room-south-torches-01/);
+assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
