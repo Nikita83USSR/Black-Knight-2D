@@ -276,6 +276,7 @@ const FLOOR_NORMAL_DEFAULT_ENABLED =
 let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
 let floorMesh = null;
 let floorMaterials = null;
+const reliefSurfaceMeshes = [];
 let floorModeNoticeTimer = null;
 const FLOOR_NORMAL_MAX_LIGHTS = 16;
 const floorNormalLightVectors = Array.from(
@@ -381,45 +382,39 @@ function createInstances(geometry, material, entries, name) {
 }
 
 
-function createDungeonFloorMaterials() {
-    const legacyMaterial = new THREE.MeshBasicMaterial({
-        map: dungeonTextures.floor,
-        color: 0xffffff,
-        // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
-        // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
-        vertexColors: false
-    });
-
-    const floorMaterial = legacyMaterial.clone();
-
-    const previousOnBeforeCompile = floorMaterial.onBeforeCompile;
-    const previousProgramCacheKey = floorMaterial.customProgramCacheKey;
-    floorMaterial.onBeforeCompile = function (shader, renderer) {
+function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation = 'horizontal') {
+    const reliefMaterial = legacyMaterial.clone();
+    const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
+    const previousProgramCacheKey = reliefMaterial.customProgramCacheKey;
+    reliefMaterial.onBeforeCompile = function (shader, renderer) {
         if (typeof previousOnBeforeCompile === 'function') {
             previousOnBeforeCompile.call(this, shader, renderer);
         }
 
-        shader.uniforms.uFloorNormalMap = { value: dungeonTextures.floorNormal };
-        shader.uniforms.uFloorLights = { value: floorNormalLightVectors };
-        shader.uniforms.uFloorLightFlickers = { value: floorNormalLightFlickers };
-        shader.uniforms.uFloorLightCount = floorNormalLightCount;
+        shader.uniforms.uReliefNormalMap = { value: normalMap };
+        shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
+        shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
+        shader.uniforms.uReliefLightCount = floorNormalLightCount;
+        shader.uniforms.uReliefSurfaceOrientation = {
+            value: orientation === 'vertical' ? 1 : 0
+        };
 
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\nvarying vec3 vFloorWorldPosition;'
+                '#include <common>\\nvarying vec3 vReliefWorldPosition;'
             )
             .replace(
                 '#include <project_vertex>',
                 [
                     '#include <project_vertex>',
-                    'vec4 floorWorldPosition = vec4(transformed, 1.0);',
+                    'vec4 reliefWorldPosition = vec4(transformed, 1.0);',
                     '#ifdef USE_INSTANCING',
-                    '    floorWorldPosition = instanceMatrix * floorWorldPosition;',
+                    '    reliefWorldPosition = instanceMatrix * reliefWorldPosition;',
                     '#endif',
-                    'floorWorldPosition = modelMatrix * floorWorldPosition;',
-                    'vFloorWorldPosition = floorWorldPosition.xyz;'
-                ].join('\n')
+                    'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
+                    'vReliefWorldPosition = reliefWorldPosition.xyz;'
+                ].join('\\n')
             );
 
         shader.fragmentShader = shader.fragmentShader
@@ -427,41 +422,42 @@ function createDungeonFloorMaterials() {
                 '#include <common>',
                 [
                     '#include <common>',
-                    'uniform sampler2D uFloorNormalMap;',
-                    'uniform vec4 uFloorLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
-                    'uniform float uFloorLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
-                    'uniform int uFloorLightCount;',
-                    'varying vec3 vFloorWorldPosition;'
-                ].join('\n')
+                    'uniform sampler2D uReliefNormalMap;',
+                    'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform int uReliefLightCount;',
+                    'uniform float uReliefSurfaceOrientation;',
+                    'varying vec3 vReliefWorldPosition;'
+                ].join('\\n')
             )
             .replace(
                 '#include <color_fragment>',
                 [
                     '#include <color_fragment>',
-                    'vec3 floorTangentNormal = texture2D(uFloorNormalMap, vMapUv).xyz * 2.0 - 1.0;',
-                    // Plane UV +V points toward world -Z after the floor geometry
-                    // is rotated onto XZ, while the surface normal points +Y.
-                    'vec3 floorWorldNormal = normalize(vec3(floorTangentNormal.x, floorTangentNormal.z, -floorTangentNormal.y));',
+                    'vec3 reliefTangentNormal = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
+                    'vec3 reliefVerticalNormal = vec3(-reliefTangentNormal.y, reliefTangentNormal.z, -reliefTangentNormal.x);',
+                    'vec3 reliefWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
                     'float floorReliefDelta = 0.0;',
                     'float floorLightWeight = 0.0;',
                     'float floorPositiveRelief = 0.0;',
                     'float floorPositiveReliefFlicker = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
-                    '    if (floorLightIndex >= uFloorLightCount) break;',
-                    '    vec4 floorLight = uFloorLights[floorLightIndex];',
-                    '    vec3 toFloorLight = floorLight.xyz - vFloorWorldPosition;',
+                    '    if (floorLightIndex >= uReliefLightCount) break;',
+                    '    vec4 floorLight = uReliefLights[floorLightIndex];',
+                    '    vec3 toFloorLight = floorLight.xyz - vReliefWorldPosition;',
                     '    float floorDistance = length(toFloorLight.xz);',
                     '    if (floorLight.w <= 0.0 || floorDistance >= floorLight.w) continue;',
                     '    vec3 floorLightDirection = normalize(toFloorLight);',
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
                     '    float flatSurfaceResponse = max(floorLightDirection.y, 0.0);',
-                    '    float reliefSurfaceResponse = max(dot(floorWorldNormal, floorLightDirection), 0.0);',
+                    '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
                     '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
                     '    float positiveReliefWeight = max(lightReliefDelta, 0.0) * floorAttenuation;',
                     '    floorReliefDelta += lightReliefDelta * floorAttenuation;',
                     '    floorLightWeight += floorAttenuation;',
                     '    floorPositiveRelief += positiveReliefWeight;',
-                    '    floorPositiveReliefFlicker += positiveReliefWeight * (uFloorLightFlickers[floorLightIndex] - 1.0);',
+                    '    floorPositiveReliefFlicker += positiveReliefWeight * (uReliefLightFlickers[floorLightIndex] - 1.0);',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -474,17 +470,38 @@ function createDungeonFloorMaterials() {
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
                     '}'
-                ].join('\n')
+                ].join('\\n')
             );
     };
-    floorMaterial.customProgramCacheKey = function () {
+    reliefMaterial.customProgramCacheKey = function () {
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-floor-normal-v2';
+        return previousKey + '|black-knight-surface-relief-v2';
     };
-    floorMaterial.userData.blackKnightFloorNormalMapping = true;
-    return { legacy: legacyMaterial, normalMapped: floorMaterial };
+    reliefMaterial.userData.blackKnightSurfaceRelief = true;
+    reliefMaterial.userData.surfaceOrientation = orientation;
+    return { legacy: legacyMaterial, normalMapped: reliefMaterial };
+}
+
+function createDungeonFloorMaterials() {
+    const legacyMaterial = new THREE.MeshBasicMaterial({
+        map: dungeonTextures.floor,
+        color: 0xffffff,
+        // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
+        // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
+        vertexColors: false
+    });
+    return createDungeonReliefMaterialPair(
+        legacyMaterial, dungeonTextures.floorNormal, 'horizontal'
+    );
+}
+
+function registerDungeonReliefMesh(mesh, materials) {
+    if (!mesh || !materials?.legacy || !materials?.normalMapped) return;
+    mesh.userData.reliefMaterials = materials;
+    mesh.material = floorNormalMappingEnabled ? materials.normalMapped : materials.legacy;
+    reliefSurfaceMeshes.push(mesh);
 }
 
 function buildDungeonScene() {
@@ -573,13 +590,17 @@ function buildDungeonScene() {
                 // from the upper contour into the playable room.
                 const geometry = new THREE.PlaneGeometry(joinedWallLength, wallDepth);
                 geometry.rotateX(-Math.PI / 2);
+                const wallBaseMaterial = new THREE.MeshBasicMaterial({
+                    map: texture,
+                    color: 0xffffff,
+                    side: THREE.DoubleSide
+                });
+                const wallMaterials = createDungeonReliefMaterialPair(
+                    wallBaseMaterial, dungeonTextures.wallNormal, 'horizontal'
+                );
                 const wall = new THREE.Mesh(
                     geometry,
-                    new THREE.MeshBasicMaterial({
-                        map: texture,
-                        color: 0xffffff,
-                        side: THREE.DoubleSide
-                    })
+                    floorNormalMappingEnabled ? wallMaterials.normalMapped : wallMaterials.legacy
                 );
                 wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
                 wall.renderOrder = 0;
@@ -601,6 +622,7 @@ function buildDungeonScene() {
                     joinOverlap: WALL_DIVIDER_DEPTH / 2,
                     footContactLine
                 };
+                registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
                 upperWallSegments.push({
                     // Match the actual face, including its half-divider end overlaps.
@@ -629,15 +651,19 @@ function buildDungeonScene() {
                 WALL_DIVIDER_DEPTH
             );
             contourGeometry.rotateX(-Math.PI / 2);
+            const contourBaseMaterial = new THREE.MeshBasicMaterial({
+                map: contourTexture,
+                color: 0xffffff,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -2
+            });
+            const contourMaterials = createDungeonReliefMaterialPair(
+                contourBaseMaterial, dungeonTextures.dividerNormal, 'horizontal'
+            );
             const contour = new THREE.Mesh(
                 contourGeometry,
-                new THREE.MeshBasicMaterial({
-                    map: contourTexture,
-                    color: 0xffffff,
-                    polygonOffset: true,
-                    polygonOffsetFactor: -1,
-                    polygonOffsetUnits: -2
-                })
+                floorNormalMappingEnabled ? contourMaterials.normalMapped : contourMaterials.legacy
             );
             contour.name = 'Top contour horizontal brick divider ' +
                 run.startTile + '-' + run.endTile;
@@ -649,6 +675,7 @@ function buildDungeonScene() {
                 endTile: run.endTile,
                 joinedLength: joinedWallLength
             };
+            registerDungeonReliefMesh(contour, contourMaterials);
             scene.add(contour);
 
             // The side dividers join the upper face at its visible top corners.
@@ -665,16 +692,22 @@ function buildDungeonScene() {
         geometry.rotateX(-Math.PI / 2);
         if (!horizontal) geometry.rotateY(Math.PI / 2);
 
+        const dividerBaseMaterial = new THREE.MeshBasicMaterial({
+            map: texture,
+            color: 0xffffff,
+            // Keep the contour deterministically in front of the upper face at joins.
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -2
+        });
+        const dividerMaterials = createDungeonReliefMaterialPair(
+            dividerBaseMaterial,
+            dungeonTextures.dividerNormal,
+            horizontal ? 'horizontal' : 'vertical'
+        );
         const wall = new THREE.Mesh(
             geometry,
-            new THREE.MeshBasicMaterial({
-                map: texture,
-                color: 0xffffff,
-                // Keep the contour deterministically in front of the upper face at joins.
-                polygonOffset: true,
-                polygonOffsetFactor: -1,
-                polygonOffsetUnits: -2
-            })
+            floorNormalMappingEnabled ? dividerMaterials.normalMapped : dividerMaterials.legacy
         );
         wall.name = 'Flat ' + run.side + ' brick divider ' +
             run.startTile + '-' + run.endTile;
@@ -693,6 +726,7 @@ function buildDungeonScene() {
             startTile: run.startTile,
             endTile: run.endTile
         };
+        registerDungeonReliefMesh(wall, dividerMaterials);
         scene.add(wall);
     }
     const cornerGeometry = new THREE.PlaneGeometry(
@@ -700,19 +734,26 @@ function buildDungeonScene() {
         WALL_DIVIDER_DEPTH
     );
     cornerGeometry.rotateX(-Math.PI / 2);
-    const cornerMaterial = new THREE.MeshBasicMaterial({
+    const cornerBaseMaterial = new THREE.MeshBasicMaterial({
         map: dungeonTextures.corner,
         color: 0xffffff,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -2
     });
+    const cornerMaterials = createDungeonReliefMaterialPair(
+        cornerBaseMaterial, dungeonTextures.cornerNormal, 'horizontal'
+    );
     for (const point of cornerPoints.values()) {
-        const corner = new THREE.Mesh(cornerGeometry, cornerMaterial);
+        const corner = new THREE.Mesh(
+            cornerGeometry,
+            floorNormalMappingEnabled ? cornerMaterials.normalMapped : cornerMaterials.legacy
+        );
         corner.name = 'Flat brick corner joint';
         corner.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1;
         corner.position.set(point.x, WALL_CORNER_LIFT, point.z);
         corner.userData.wallCorner = true;
+        registerDungeonReliefMesh(corner, cornerMaterials);
         scene.add(corner);
     }
 }
@@ -1012,7 +1053,8 @@ const ashenWardenAtlasLoad = loadAshenWardenAtlas();
 for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 // Ground blood stains stay behind every character, regardless of screen depth.
-const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.25;
+// Keep blood after the base illumination mask, but behind torch sprites and characters.
+const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.2;
 const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
 {
     const vertices = bloodDropGeometry.getAttribute('position');
@@ -1874,7 +1916,7 @@ function updateDebugRectangle(line, rect, opacity) {
 function updateFloorNormalControls() {
     const enabled = floorNormalMappingEnabled;
     if (debugFloorNormal) {
-        debugFloorNormal.textContent = 'Normal Mapping: ' + (enabled ? 'ВКЛ' : 'ВЫКЛ');
+        debugFloorNormal.textContent = 'Рельеф поверхностей: ' + (enabled ? 'ВКЛ' : 'ВЫКЛ');
         debugFloorNormal.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     }
 }
@@ -1883,8 +1925,8 @@ function showFloorModeNotice() {
     const notice = document.getElementById('floor-mode-indicator');
     if (!notice) return;
     notice.textContent = floorNormalMappingEnabled
-        ? 'NORMAL MAPPING · ВКЛ'
-        : 'СТАРЫЙ ПОЛ · NORMAL MAPPING ВЫКЛ';
+        ? 'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
+        : 'СТАРЫЕ ПОВЕРХНОСТИ · РЕЛЬЕФ ВЫКЛ';
     notice.classList.remove('hidden');
     if (floorModeNoticeTimer !== null) window.clearTimeout(floorModeNoticeTimer);
     floorModeNoticeTimer = window.setTimeout(() => {
@@ -1899,6 +1941,11 @@ function setFloorNormalMappingEnabled(enabled, showNotice = true) {
     floorNormalMappingEnabled = nextEnabled;
     floorMesh.material = nextEnabled ? floorMaterials.normalMapped : floorMaterials.legacy;
     floorMesh.userData.normalMappingEnabled = nextEnabled;
+    for (const mesh of reliefSurfaceMeshes) {
+        const materials = mesh.userData.reliefMaterials;
+        mesh.material = nextEnabled ? materials.normalMapped : materials.legacy;
+        mesh.userData.normalMappingEnabled = nextEnabled;
+    }
     updateFloorNormalControls();
     refreshDebugPanel();
     if (showNotice) showFloorModeNotice();
