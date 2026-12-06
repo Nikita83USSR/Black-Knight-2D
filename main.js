@@ -849,7 +849,8 @@ loadAshenWardenAtlas();
 updateMonsterSprite(ashenWarden, 0);
 
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
-const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.001;
+// Ground blood stains stay behind every character, regardless of screen depth.
+const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.25;
 const BLOOD_PUDDLE_TEXTURE_PIXELS_PER_UNIT = 4;
 const BLOOD_PUDDLE_TEXTURE_MAX_SIZE = 768;
 const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
@@ -879,7 +880,6 @@ const bloodDropAxis = new THREE.Vector3(0, 1, 0);
 const bloodDropDirection = new THREE.Vector3();
 const bloodDrops = [];
 const bloodStains = [];
-const bloodDepthProjection = new THREE.Vector3();
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -1155,23 +1155,6 @@ function spawnBloodBurst(target, source, options = {}) {
         group.position.set(particle.position.x, particle.position.y, particle.position.z);
         scene.add(group);
         bloodDrops.push({ group, body, particle });
-    }
-}
-
-function updateBloodStainDepthOrder() {
-    camera.updateMatrixWorld(true);
-    for (const stain of bloodStains) {
-        bloodDepthProjection.set(
-            stain.group.position.x,
-            0,
-            stain.group.position.z
-        ).project(camera);
-        // Ground stains and character feet share the same screen-space depth axis.
-        // Characters win exact ties; whichever is lower on screen draws in front.
-        stain.mesh.renderOrder = characterRenderOrder.fromProjectedY(
-            bloodDepthProjection.y,
-            BLOOD_PUDDLE_RENDER_ORDER
-        );
     }
 }
 
@@ -1986,7 +1969,6 @@ function update(timestamp) {
     updateCamera();
     updatePlayerSprite();
     updateCharacterDepthOrder();
-    updateBloodStainDepthOrder();
     updateTorchFixtures(dt);
     dungeonLighting.update(
         torchAnimationClock,

@@ -58,9 +58,9 @@ assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - o
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
 assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
 assert.match(main, /bloodReflectionSystem\.registerObject\(monsterSprite\)/);
-assert.match(main, /function updateBloodStainDepthOrder\(\)/);
-assert.match(main, /stain\.mesh\.renderOrder = characterRenderOrder\.fromProjectedY/);
-assert.match(main, /updateBloodStainDepthOrder\(\)/);
+assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0\.25/);
+assert.match(main, /mesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
+assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /ashenWarden\.visualAnimationKey = ''/);
 assert.doesNotMatch(main, /monster\.visualAnimationKey = ''/);
 assert.match(main, /transparent: true,[\s\S]*?opacity: 0\.94/);
