@@ -258,6 +258,13 @@ const TORCH_SIDE_WALL_INSET =
 const PLAYER_SPRITE_RENDER_ORDER = 10;
 const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
 const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
+if (!globalThis.DungeonLighting?.create) {
+    throw new Error('Dungeon lighting module is unavailable.');
+}
+const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, {
+    darknessRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1,
+    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1
+});
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -642,14 +649,19 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         };
         scene.add(mesh);
 
+        const phaseMs = getStableTorchPhase(anchor.key, cycleDuration);
         torchFixtures.push({
             mesh,
             map,
             anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
+            glowPosition: new THREE.Vector3(),
+            glowSizeWorld: anchor.kind === 'room'
+                ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
+                : globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD,
             height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
             frameCount,
             frameDurationMs,
-            phaseMs: getStableTorchPhase(anchor.key, cycleDuration),
+            phaseMs,
             currentFrame: -1
         });
     }
@@ -732,6 +744,7 @@ async function loadDungeonTorchFixtures() {
         createTorchFixtures(
             corridorAnchors, corridorTexture, corridorAsset, rows, frameCount, frameDurationMs
         );
+        dungeonLighting.setSources(torchFixtures);
 
         console.info('Loaded procedural wall torches:', {
             roomSconces: roomAnchors.length,
@@ -756,6 +769,9 @@ function updateTorchFixtures(dt) {
         fixture.mesh.quaternion.copy(camera.quaternion);
         fixture.mesh.position.copy(fixture.anchor)
             .addScaledVector(spriteScreenUp, fixture.height / 2);
+        // The glow centre sits slightly above the fixture pivot, at the flame.
+        fixture.glowPosition.copy(fixture.mesh.position)
+            .addScaledVector(spriteScreenUp, fixture.height * 0.2);
 
         const frame = Math.floor(
             (torchAnimationClock + fixture.phaseMs) / fixture.frameDurationMs
@@ -1120,6 +1136,11 @@ function update(timestamp) {
     updateCamera();
     updatePlayerSprite();
     updateTorchFixtures(dt);
+    dungeonLighting.update(
+        torchAnimationClock,
+        window.innerWidth / CAMERA_ZOOM,
+        window.innerHeight / CAMERA_ZOOM
+    );
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
         const playerCenterX = p.x + p.width / 2;

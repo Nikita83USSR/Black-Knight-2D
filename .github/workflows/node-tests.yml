@@ -25,6 +25,7 @@ jobs:
           node --check menu-renderer.js
           node --check dungeon-generator.js
           node --check dungeon-decoration.js
+          node --check dungeon-lighting.js
           node --check dungeon-collision.js
           node --check dungeon-walls.js
           node --check dungeon-textures.js
@@ -35,6 +36,7 @@ jobs:
           node tests/dungeon-generator.test.js
           node tests/wall-navigation.test.js
           node tests/dungeon-decoration.test.js
+          node tests/dungeon-lighting.test.js
           node tests/torch-atlases.test.js
           node tests/dungeon-collision.test.js
           node tests/dungeon-walls.test.js
