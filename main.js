@@ -268,7 +268,10 @@ if (!globalThis.DungeonLighting?.create) {
 }
 const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, {
     darknessRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1,
-    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1
+    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1,
+    floorGrid: gameState.grid,
+    tileSize: TILE_SIZE,
+    wallThickness: WALL_DIVIDER_DEPTH
 });
 
 function createInstances(geometry, material, entries, name) {

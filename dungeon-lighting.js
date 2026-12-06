@@ -38,10 +38,32 @@
             ? options.glowRenderOrder
             : 9.1;
 
+        const floorGrid = options.floorGrid;
+        const tileSize = Number(options.tileSize);
+        const wallThickness = Math.max(0, Number(options.wallThickness) || 0);
+        if (!Array.isArray(floorGrid) || !floorGrid.length ||
+            !Number.isFinite(tileSize) || tileSize <= 0) {
+            throw new Error('DungeonLighting requires the procedural floor grid and tile size.');
+        }
+
+        const floorTiles = [];
+        for (let tileY = 0; tileY < floorGrid.length; tileY++) {
+            const row = floorGrid[tileY];
+            if (!Array.isArray(row)) continue;
+            for (let tileX = 0; tileX < row.length; tileX++) {
+                if (row[tileX] === 1) floorTiles.push([tileX, tileY]);
+            }
+        }
+        if (!floorTiles.length) {
+            throw new Error('DungeonLighting received an empty walkable floor grid.');
+        }
+
         const lightMaskCanvas = root.document.createElement('canvas');
         const lightMaskContext = lightMaskCanvas.getContext('2d', { alpha: false });
-        if (!lightMaskContext) {
-            throw new Error('DungeonLighting could not create its light-mask canvas.');
+        const dungeonMaskCanvas = root.document.createElement('canvas');
+        const dungeonMaskContext = dungeonMaskCanvas.getContext('2d', { alpha: false });
+        if (!lightMaskContext || !dungeonMaskContext) {
+            throw new Error('DungeonLighting could not create its mask canvases.');
         }
 
         const lightMaskTexture = new THREE.CanvasTexture(lightMaskCanvas);
@@ -49,6 +71,12 @@
         lightMaskTexture.minFilter = THREE.NearestFilter;
         lightMaskTexture.generateMipmaps = false;
         lightMaskTexture.colorSpace = THREE.NoColorSpace;
+
+        const dungeonMaskTexture = new THREE.CanvasTexture(dungeonMaskCanvas);
+        dungeonMaskTexture.magFilter = THREE.NearestFilter;
+        dungeonMaskTexture.minFilter = THREE.NearestFilter;
+        dungeonMaskTexture.generateMipmaps = false;
+        dungeonMaskTexture.colorSpace = THREE.NoColorSpace;
 
         const darknessMaterial = new THREE.ShaderMaterial({
             transparent: true,
@@ -58,6 +86,7 @@
             toneMapped: false,
             uniforms: {
                 uLightMask: { value: lightMaskTexture },
+                uDungeonMask: { value: dungeonMaskTexture },
                 uDarknessOpacity: { value: CONFIG.DARKNESS_OPACITY }
             },
             vertexShader: [
@@ -69,10 +98,13 @@
             ].join('\n'),
             fragmentShader: [
                 'uniform sampler2D uLightMask;',
+                'uniform sampler2D uDungeonMask;',
                 'uniform float uDarknessOpacity;',
                 'varying vec2 vMaskUv;',
                 'void main() {',
                 '    float lightCoverage = texture2D(uLightMask, vMaskUv).r;',
+                '    float dungeonCoverage = texture2D(uDungeonMask, vMaskUv).r;',
+                '    lightCoverage *= dungeonCoverage;',
                 '    float darkness = uDarknessOpacity * (1.0 - lightCoverage);',
                 '    gl_FragColor = vec4(0.0, 0.0, 0.0, darkness);',
                 '}'
@@ -96,19 +128,24 @@
             side: THREE.DoubleSide,
             toneMapped: false,
             uniforms: {
-                uPixelGrid: { value: CONFIG.GLOW_PIXEL_GRID }
+                uPixelGrid: { value: CONFIG.GLOW_PIXEL_GRID },
+                uDungeonMask: { value: dungeonMaskTexture }
             },
             vertexShader: [
                 'varying vec2 vGlowUv;',
+                'varying vec2 vScreenUv;',
                 'void main() {',
                 '    vGlowUv = uv;',
                 '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
                 '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
+                '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
                 '}'
             ].join('\n'),
             fragmentShader: [
                 'uniform float uPixelGrid;',
+                'uniform sampler2D uDungeonMask;',
                 'varying vec2 vGlowUv;',
+                'varying vec2 vScreenUv;',
                 'void main() {',
                 '    vec2 pixelUv = (floor(vGlowUv * uPixelGrid) + 0.5) / uPixelGrid;',
                 '    vec2 centered = (pixelUv - 0.5) * 2.0;',
@@ -119,7 +156,10 @@
                 '    float warmBody = exp(-innerRadius * innerRadius * 8.0) * 0.25;',
                 '    float brightCore = exp(-innerRadius * innerRadius * 24.0) * 0.18;',
                 '    float intensity = (outerHalo + warmBody + brightCore) * edgeFade;',
-                '    float heat = 1.0 - smoothstep(0.04, 0.78, innerRadius);',
+                '    float dungeonCoverage = texture2D(uDungeonMask, vScreenUv).r;',
+                '    if (dungeonCoverage < 0.01) discard;',
+                '    intensity *= dungeonCoverage;',
+                '    float heat = 1.0 - smoothstep(0.04, 0.78, innerRadius);'
                 '    vec3 ember = vec3(1.0, 0.20, 0.035);',
                 '    vec3 gold = vec3(1.0, 0.66, 0.22);',
                 '    vec3 glowColor = mix(ember, gold, heat * 0.82);',
@@ -132,6 +172,12 @@
         const cameraForward = new THREE.Vector3();
         const overlayPosition = new THREE.Vector3();
         const projectedPosition = new THREE.Vector3();
+        const floorOriginWorld = new THREE.Vector3(0, 0, 0);
+        const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
+        const floorZWorld = new THREE.Vector3(0, 0, tileSize);
+        const floorOriginProjected = new THREE.Vector3();
+        const floorXProjected = new THREE.Vector3();
+        const floorZProjected = new THREE.Vector3();
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
@@ -149,7 +195,10 @@
             if (lightMaskCanvas.width !== width || lightMaskCanvas.height !== height) {
                 lightMaskCanvas.width = width;
                 lightMaskCanvas.height = height;
+                dungeonMaskCanvas.width = width;
+                dungeonMaskCanvas.height = height;
                 lightMaskTexture.needsUpdate = true;
+                dungeonMaskTexture.needsUpdate = true;
             }
         }
 
@@ -172,8 +221,61 @@
                 Math.sin(elapsedMs * speedB + phaseB) * 0.012;
         }
 
+        function drawDungeonMask(viewWidth, viewHeight) {
+            const width = dungeonMaskCanvas.width;
+            const height = dungeonMaskCanvas.height;
+            const context = dungeonMaskContext;
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1;
+            context.fillStyle = '#000000';
+            context.fillRect(0, 0, width, height);
+
+            // An orthographic camera maps the floor plane linearly. Project the
+            // origin and the two tile axes once, then reuse those vectors for
+            // every walkable cell in the procedural grid.
+            floorOriginProjected.copy(floorOriginWorld).project(camera);
+            floorXProjected.copy(floorXWorld).project(camera).sub(floorOriginProjected);
+            floorZProjected.copy(floorZWorld).project(camera).sub(floorOriginProjected);
+
+            const baseX = (floorOriginProjected.x * 0.5 + 0.5) * width;
+            const baseY = (0.5 - floorOriginProjected.y * 0.5) * height;
+            const xStepX = floorXProjected.x * width * 0.5;
+            const xStepY = -floorXProjected.y * height * 0.5;
+            const zStepX = floorZProjected.x * width * 0.5;
+            const zStepY = -floorZProjected.y * height * 0.5;
+
+            context.beginPath();
+            for (const [tileX, tileY] of floorTiles) {
+                const x = baseX + tileX * xStepX + tileY * zStepX;
+                const y = baseY + tileX * xStepY + tileY * zStepY;
+                context.moveTo(x, y);
+                context.lineTo(x + xStepX, y + xStepY);
+                context.lineTo(x + xStepX + zStepX, y + xStepY + zStepY);
+                context.lineTo(x + zStepX, y + zStepY);
+                context.closePath();
+            }
+
+            context.fillStyle = '#ffffff';
+            context.fill('nonzero');
+
+            // Expand the walkable silhouette by the actual divider thickness.
+            // This keeps light on the contour itself while stopping it just
+            // beyond the outside masonry into the black void.
+            const xStepLength = Math.hypot(xStepX, xStepY);
+            const zStepLength = Math.hypot(zStepX, zStepY);
+            context.lineWidth = wallThickness * Math.max(
+                xStepLength, zStepLength
+            ) / tileSize;
+            context.lineJoin = 'miter';
+            context.strokeStyle = '#ffffff';
+            if (context.lineWidth > 0) context.stroke();
+
+            dungeonMaskTexture.needsUpdate = true;
+        }
+
         function drawLightMask(elapsedMs, viewWidth, viewHeight) {
             resizeLightMask(viewWidth, viewHeight);
+            drawDungeonMask(viewWidth, viewHeight);
 
             const width = lightMaskCanvas.width;
             const height = lightMaskCanvas.height;
@@ -300,6 +402,7 @@
             darknessMesh.geometry.dispose();
             darknessMaterial.dispose();
             lightMaskTexture.dispose();
+            dungeonMaskTexture.dispose();
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();

@@ -47,4 +47,17 @@ assert.match(source, /source\.flickerSpeedB/);
 assert.match(source, /depthTest: false/);
 assert.match(source, /depthWrite: false/);
 
-console.log('PASS: 85% darkness is cut back by a pixelated torch light mask; outer halo is 2x without enlarging its core.');
+assert.match(source, /options\.floorGrid/);
+assert.match(source, /floorTiles\.push\(\[tileX, tileY\]\)/);
+assert.match(source, /new THREE\.CanvasTexture\(dungeonMaskCanvas\)/);
+assert.match(source, /context\.lineWidth = wallThickness \* Math\.max/);
+assert.match(source, /dungeonMaskTexture\.needsUpdate = true/);
+assert.match(source, /uDungeonMask: \{ value: dungeonMaskTexture \}/);
+assert.match(source, /lightCoverage \*= dungeonCoverage/);
+assert.match(source, /varying vec2 vScreenUv/);
+assert.match(source, /vScreenUv = gl_Position\.xy \/ gl_Position\.w \* 0\.5 \+ 0\.5/);
+assert.match(source, /texture2D\(uDungeonMask, vScreenUv\)/);
+assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
+assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
+
+console.log('PASS: 85% darkness and dungeon boundary clipping is cut back by a pixelated torch light mask; outer halo is 2x without enlarging its core.');
