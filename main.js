@@ -2112,6 +2112,15 @@ function update(timestamp) {
     gameState.lastTime = timestamp;
     dt = Math.min(dt, 100);
 
+    // The browser benchmark isolates the real blood simulation from unrelated
+    // AI, lighting and WebGL work so virtual-GPU scheduling cannot distort it.
+    if (BLOOD_TEST_SKIP_RENDER) {
+        const bloodEffectsStart = performance.now();
+        updateBloodEffects(dt);
+        bloodPerfLastFrameBloodEffectsCpuMs = performance.now() - bloodEffectsStart;
+        return;
+    }
+
     const p = gameState.player;
     updateHitFlashTimer(p, dt);
     for (const monster of gameState.monsters) updateHitFlashTimer(monster, dt);
@@ -2471,6 +2480,7 @@ function recordBloodTestFrame(timestamp) {
             framesOver33Ms: session.framesOver33Ms,
             framesOver50Ms: session.framesOver50Ms,
             renderSkipped: BLOOD_TEST_SKIP_RENDER,
+            unrelatedGameUpdateSkipped: BLOOD_TEST_SKIP_RENDER,
             maxUpdateCpuMs: round(session.maxUpdateCpuMs),
             maxBloodEffectsCpuMs: round(session.maxBloodEffectsCpuMs),
             maxReflectionCpuMs: round(session.maxReflectionCpuMs),
