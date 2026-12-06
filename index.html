@@ -21,9 +21,11 @@
                 <button id="debug-player-vulnerability" type="button">Игрок теряет HP: ДА</button>
                 <p id="debug-monster-status">Пепельный страж</p>
                 <button id="debug-monster-vulnerability" type="button">Монстр теряет HP: ДА</button>
-                <small class="debug-blood-heading">МАТЕРИАЛ ПОЛА · СРАВНЕНИЕ</small>
+                <small class="debug-blood-heading">МАТЕРИАЛ КЛАДКИ · СРАВНЕНИЕ</small>
                 <button id="debug-floor-normal" type="button" aria-pressed="true">Рельеф поверхностей: ВКЛ</button>
                 <small>Клавиша N включает и выключает рельеф пола, стен и контуров.</small>
+                <button id="debug-surface-maps" type="button" aria-pressed="true">Влажность / шероховатость: ВКЛ</button>
+                <small>Клавиша M отключает только карты влажности и шероховатости.</small>
                 <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
                 <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
                 <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
@@ -77,13 +79,13 @@
     <script src="dungeon-walls.js?v=flat-brick-divider-01"></script>
     <script src="dungeon-decoration.js?v=room-south-glow-only-01"></script>
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
-    <script src="dungeon-textures.js?v=surface-relief-maps-03"></script>
+    <script src="dungeon-textures.js?v=surface-material-maps-01"></script>
     <script src="player-animation.js?v=attack-combo-02"></script>
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="blood-reflection.js?v=surface-mask-01"></script>
-    <script type="module" src="main.js?v=surface-relief-live-02"></script>
+    <script type="module" src="main.js?v=surface-material-maps-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
