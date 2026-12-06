@@ -990,10 +990,10 @@ function createBloodStainTexture(blobs, bounds) {
         centerX - width * 0.08, centerZ - height * 0.12, 1,
         centerX, centerZ, gradientRadius
     );
-    bloodGradient.addColorStop(0, '#b72b3b');
-    bloodGradient.addColorStop(0.28, '#941925');
-    bloodGradient.addColorStop(0.72, '#650f1b');
-    bloodGradient.addColorStop(1, '#3d0710');
+    bloodGradient.addColorStop(0, '#991027');
+    bloodGradient.addColorStop(0.28, '#7d0a20');
+    bloodGradient.addColorStop(0.72, '#550615');
+    bloodGradient.addColorStop(1, '#2c030c');
 
     // Color only the union mask; the texture remains transparent outside it.
     context.globalCompositeOperation = 'source-in';
@@ -1017,16 +1017,16 @@ function createBloodStainTexture(blobs, bounds) {
         context.moveTo(offset, -diagonalSpan * 1.5);
         context.lineTo(offset, diagonalSpan * 1.5);
         context.lineCap = 'round';
-        context.strokeStyle = 'rgba(255, 74, 112, 0.24)';
+        context.strokeStyle = 'rgba(210, 24, 48, 0.18)';
         context.lineWidth = stripeWidth * 2.2;
-        context.shadowColor = 'rgba(255, 60, 102, 0.34)';
+        context.shadowColor = 'rgba(116, 0, 15, 0.3)';
         context.shadowBlur = Math.max(2, stripeWidth * 1.5);
         context.stroke();
 
         context.beginPath();
         context.moveTo(offset, -diagonalSpan * 1.5);
         context.lineTo(offset, diagonalSpan * 1.5);
-        context.strokeStyle = 'rgba(255, 133, 155, 0.34)';
+        context.strokeStyle = 'rgba(235, 48, 66, 0.24)';
         context.lineWidth = Math.max(1.1, stripeWidth * 0.42);
         context.shadowBlur = Math.max(1, stripeWidth * 0.45);
         context.stroke();
@@ -1052,7 +1052,7 @@ function createBloodStainSurface(blobs) {
         map: texture,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.82,
         depthTest: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -1073,7 +1073,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
 
     let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
     let fadeStartMs = options.fadeStartMs ?? 58000;
-    let baseOpacity = options.opacity ?? 0.72;
+    let baseOpacity = options.opacity ?? 0.82;
     for (const stain of previous) {
         lifeMs = Math.max(lifeMs, stain.lifeMs);
         fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
@@ -1120,7 +1120,7 @@ function createDeathBloodMark(monster) {
         lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
         fadeStartMs: 93000,
         growMs: 210,
-        opacity: 0.78
+        opacity: 0.86
     };
     createBloodPuddle(centerX, centerZ, mainRadius, options);
 
@@ -1131,7 +1131,7 @@ function createDeathBloodMark(monster) {
             centerX + Math.cos(angle) * distance,
             centerZ + Math.sin(angle) * distance,
             4.5 + Math.random() * 5.5,
-            { ...options, growMs: 170, opacity: 0.7 }
+            { ...options, growMs: 170, opacity: 0.78 }
         );
     }
 }
@@ -1181,7 +1181,7 @@ function updateBloodEffects(dt) {
                 particle.position.x,
                 particle.position.z,
                 particle.radius * (1.65 + Math.random() * 0.7),
-                { growMs: 125, opacity: 0.72 }
+                { growMs: 125, opacity: 0.82 }
             );
             removeBloodDropAt(index);
         } else if (state === 'expired') {
