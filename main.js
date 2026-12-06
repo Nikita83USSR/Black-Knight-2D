@@ -935,6 +935,8 @@ const BLOOD_PERF_ENABLED =
     new URLSearchParams(window.location.search).get('bloodPerf') === '1';
 const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
+const BLOOD_NO_MIPMAPS_ENABLED =
+    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
 const bloodPerfStats = {
     lastReportAt: 0,
     frames: 0,
@@ -1200,8 +1202,10 @@ function createBloodStainTexture(blobs, bounds) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
+    texture.minFilter = BLOOD_NO_MIPMAPS_ENABLED
+        ? THREE.LinearFilter
+        : THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = !BLOOD_NO_MIPMAPS_ENABLED;
     return texture;
 }
 
