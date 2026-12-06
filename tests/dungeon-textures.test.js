@@ -5,8 +5,14 @@ const {
     createFloorHeightPixels,
     createFloorNormalPixels,
     createWallPixels,
+    createWallHeightPixels,
+    createWallNormalPixels,
     createWallDividerPixels,
+    createDividerHeightPixels,
+    createDividerNormalPixels,
     createWallCornerPixels,
+    createCornerHeightPixels,
+    createCornerNormalPixels,
     createDungeonTextures,
     wallPattern,
     dividerPattern,
@@ -26,8 +32,14 @@ const floor = createFloorPixels(12345);
 const floorHeight = createFloorHeightPixels(12345);
 const floorNormal = createFloorNormalPixels(12345);
 const wall = createWallPixels(12345);
+const wallHeight = createWallHeightPixels(12345);
+const wallNormal = createWallNormalPixels(12345);
 const divider = createWallDividerPixels(12345);
+const dividerHeight = createDividerHeightPixels(12345);
+const dividerNormal = createDividerNormalPixels(12345);
 const corner = createWallCornerPixels(12345);
+const cornerHeight = createCornerHeightPixels(12345);
+const cornerNormal = createCornerNormalPixels(12345);
 assertPixelBuffer(floor);
 assertPixelBuffer(floorHeight);
 assertPixelBuffer(floorNormal);
@@ -49,10 +61,42 @@ assert.ok(heightAt(10, 10) > heightAt(0, 0) + 100,
 assert.ok(floorNormal.data.some((value, index) => index % 4 === 0 && value !== 128),
     'normal map must contain non-flat bevel directions');
 assertPixelBuffer(wall);
+assertPixelBuffer(wallHeight);
+assertPixelBuffer(wallNormal);
 assertPixelBuffer(divider);
+assertPixelBuffer(dividerHeight);
+assertPixelBuffer(dividerNormal);
 assertPixelBuffer(corner);
+assertPixelBuffer(cornerHeight);
+assertPixelBuffer(cornerNormal);
+assert.equal(wallHeight.width, wall.width);
+assert.equal(wallHeight.height, wall.height);
+assert.equal(wallNormal.width, wall.width);
+assert.equal(wallNormal.height, wall.height);
+assert.equal(dividerHeight.width, divider.width);
+assert.equal(dividerHeight.height, divider.height);
+assert.equal(dividerNormal.width, divider.width);
+assert.equal(dividerNormal.height, divider.height);
+assert.equal(cornerHeight.width, corner.width);
+assert.equal(cornerHeight.height, corner.height);
+assert.equal(cornerNormal.width, corner.width);
+assert.equal(cornerNormal.height, corner.height);
+assert.ok(wallHeight.data[(10 * wallHeight.width + 10) * 4] >
+    wallHeight.data[0] + 100, 'wall stones must rise above recessed mortar');
+assert.ok(dividerHeight.data[(10 * dividerHeight.width + 10) * 4] >
+    dividerHeight.data[0] + 100, 'room contour stones must rise above mortar');
+assert.ok(cornerHeight.data[(10 * cornerHeight.width + 10) * 4] >
+    cornerHeight.data[0] + 100, 'corner cap must rise above mortar');
+for (const [name, map] of [['wall', wallNormal], ['divider', dividerNormal], ['corner', cornerNormal]]) {
+    assert.ok(map.data.some((value, index) => index % 4 === 0 && value !== 128),
+        name + ' normal map must contain non-flat bevel directions');
+}
 assert.notDeepEqual(wall.data, createWallPixels(54321).data,
     'brick variation should be deterministic but seed-dependent');
+assert.deepEqual(wallHeight.data, createWallHeightPixels(12345).data);
+assert.notDeepEqual(wallHeight.data, createWallHeightPixels(54321).data);
+assert.deepEqual(wallNormal.data, createWallNormalPixels(12345).data);
+assert.notDeepEqual(wallNormal.data, createWallNormalPixels(54321).data);
 
 function luminanceAt(pixels, x, y) {
     const offset = (y * pixels.width + x) * 4;
@@ -112,12 +156,15 @@ const THREE = {
     RepeatWrapping: 'repeat'
 };
 const textures = createDungeonTextures(THREE, 77);
-assert.deepEqual(Object.keys(textures).sort(), ['corner', 'divider', 'floor', 'floorHeight', 'floorNormal', 'wall']);
-for (const texture of Object.values(textures)) {
+assert.deepEqual(Object.keys(textures).sort(), [
+    'corner', 'cornerHeight', 'cornerNormal',
+    'divider', 'dividerHeight', 'dividerNormal',
+    'floor', 'floorHeight', 'floorNormal',
+    'wall', 'wallHeight', 'wallNormal'
+]);
+for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.colorSpace,
-        texture === textures.floorHeight || texture === textures.floorNormal
-            ? THREE.NoColorSpace
-            : THREE.SRGBColorSpace);
+        /Height$|Normal$/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
