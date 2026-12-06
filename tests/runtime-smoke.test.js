@@ -85,7 +85,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
 assert.match(html, /blood-stains\.js\?v=red-mirror-stripes-03/);
-assert.match(html, /blood-reflection\.js\?v=blood-reflection-visible-02/);
+assert.match(html, /blood-reflection\.js\?v=blood-reflection-visible-03/);
 assert.match(html, /monster-ai\.js\?v=ashen-warden-ai-05/);
 assert.match(html, /id="debug-panel"/);
 assert.match(html, /id="debug-player-vulnerability"/);
