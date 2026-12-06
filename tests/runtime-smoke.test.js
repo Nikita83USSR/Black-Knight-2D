@@ -150,7 +150,7 @@ assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=keyboard-layout-controls-01/);
+assert.match(html, /main\.js\?v=wall-torches-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
