@@ -54,6 +54,10 @@ assert.match(source, /float warmBody = exp\(-innerRadius \* innerRadius \* 8\.0\
 assert.match(source, /float brightCore = exp\(-innerRadius \* innerRadius \* 24\.0\)/);
 assert.match(source, /size \* CONFIG\.GLOW_OUTER_SCALE/);
 assert.match(source, /camera\.updateMatrixWorld\(true\)/);
+assert.match(source, /hasLoggedLightingDiagnostics/);
+assert.match(source, /lightMaskLitPixels: litPixelCount/);
+assert.match(source, /dungeonMaskLitPixels: dungeonPixelCount/);
+assert.match(source, /registeredSources: sources\.length/);
 assert.match(source, /projectedPosition\.copy\(source\.glowPosition\)\.project\(camera\)/);
 assert.match(source, /elapsedMs \* speedA \+ phaseA/);
 assert.match(source, /elapsedMs \* speedB \+ phaseB/);
