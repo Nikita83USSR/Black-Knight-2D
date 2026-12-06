@@ -81,12 +81,51 @@
         return { entries, blobs };
     }
 
+    // Resolve a batch of new drops against existing stains before any Canvas
+    // textures or Three.js surfaces are rebuilt. Temporary groups allow one
+    // incoming blob to bridge several old stains, or several new drops to
+    // become one connected stain, without an intermediate texture per drop.
+    function collectMergeBatch(stains, incomingBlobs) {
+        const working = Array.isArray(stains) ? stains.slice() : [];
+        const pendingGroups = [];
+
+        for (const incomingBlob of incomingBlobs || []) {
+            if (!incomingBlob) continue;
+            const merge = collectMerge(working, incomingBlob);
+            const previousEntries = new Set();
+
+            for (const entry of merge.entries) {
+                const index = working.indexOf(entry);
+                if (index >= 0) working.splice(index, 1);
+
+                if (entry.isBloodMergeBatch === true && Array.isArray(entry.entries)) {
+                    for (const previous of entry.entries) previousEntries.add(previous);
+                } else {
+                    previousEntries.add(entry);
+                }
+            }
+
+            const group = {
+                isBloodMergeBatch: true,
+                entries: [...previousEntries],
+                blobs: merge.blobs
+            };
+            working.push(group);
+            pendingGroups.push(group);
+        }
+
+        return pendingGroups
+            .filter(group => working.includes(group))
+            .map(group => ({ entries: group.entries, blobs: group.blobs }));
+    }
+
     return Object.freeze({
         OUTLINE_SEGMENTS,
         MERGE_RADIUS_SCALE,
         MERGE_PADDING,
         createBlob,
         blobsOverlap,
-        collectMerge
+        collectMerge,
+        collectMergeBatch
     });
 });
