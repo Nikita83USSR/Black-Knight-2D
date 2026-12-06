@@ -14,6 +14,22 @@ const eastAttack = combat.createDirectionalAttackHitbox(
     player, 'east', { range: 48, crossWidth: 32 }
 );
 assert.deepEqual(eastAttack, { x: 164, y: 116, width: 48, height: 32 });
+const centeredEastAttack = combat.createDirectionalAttackHitbox(
+    player, 'east', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.deepEqual(centeredEastAttack, { x: 132, y: 116, width: 48, height: 32 });
+const centeredWestAttack = combat.createDirectionalAttackHitbox(
+    player, 'west', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.deepEqual(centeredWestAttack, { x: 84, y: 116, width: 48, height: 32 });
+const centeredNorthAttack = combat.createDirectionalAttackHitbox(
+    player, 'north', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.deepEqual(centeredNorthAttack, { x: 116, y: 84, width: 32, height: 48 });
+const centeredSouthAttack = combat.createDirectionalAttackHitbox(
+    player, 'south', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.deepEqual(centeredSouthAttack, { x: 116, y: 132, width: 32, height: 48 });
 assert.equal(combat.intersects(eastAttack, { x: 170, y: 120, width: 12, height: 12 }), true);
 assert.equal(combat.intersects(eastAttack, { x: 220, y: 120, width: 12, height: 12 }), false);
 

@@ -14,6 +14,13 @@ assert.equal(monster.maxHp, 40);
 assert.equal(monster.moveSpeed, 225);
 assert.equal(monster.detectionRadius, 5 * tile);
 assert.equal(monster.leashRadius, 8 * tile);
+assert.equal(monster.hitboxes.attack.originAtCenter, true,
+    'monster attack zones begin at the center of the monster body');
+const centeredMonsterAttack = combat.createDirectionalAttackHitbox(
+    monster, 'east', monster.hitboxes.attack
+);
+assert.equal(centeredMonsterAttack.x, monster.x + monster.width / 2);
+assert.equal(centeredMonsterAttack.width, monster.attackRange);
 
 assert.equal(ai.hasLineOfSight(grid, 1, 1, 5, 1), true);
 grid[1][3] = 0;

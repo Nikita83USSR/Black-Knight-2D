@@ -96,7 +96,8 @@
                 },
                 attack: {
                     range: tileSize * preset.attackRangeTiles,
-                    crossWidth: tileSize * preset.attackWidthFactor
+                    crossWidth: tileSize * preset.attackWidthFactor,
+                    originAtCenter: true
                 }
             }
         };

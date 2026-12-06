@@ -39,7 +39,9 @@
         const crossWidth = Math.max(0, Number(spec.crossWidth) || 0);
         const centerX = entity.x + entity.width / 2;
         const centerY = entity.y + entity.height / 2;
-        const distance = (entity.width / 2 + range / 2);
+        const distance = spec.originAtCenter
+            ? range / 2
+            : (entity.width / 2 + range / 2);
         if (forward.x !== 0) {
             return {
                 x: centerX + forward.x * distance - range / 2,
