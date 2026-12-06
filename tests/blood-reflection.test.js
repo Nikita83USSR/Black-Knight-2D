@@ -82,6 +82,7 @@ const THREE = {
 };
 
 const camera = {
+    position: { x: 0 },
     matrixWorld: new Matrix4(),
     matrixWorldInverse: new Matrix4(),
     projectionMatrix: new Matrix4(),
