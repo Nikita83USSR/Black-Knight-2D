@@ -53,6 +53,7 @@ jobs:
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
           node tests/blood-stains.test.js
+          node tests/blood-reflection.test.js
           node tests/monster-ai.test.js
           node tests/monster-animation.test.js
           node tests/runtime-smoke.test.js
