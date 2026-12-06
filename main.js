@@ -259,7 +259,8 @@ const camera = new THREE.OrthographicCamera(
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
-    maxHeight: 768
+    maxHeight: 768,
+    updateIntervalMs: 0
 });
 // Legacy sprite sheet remains as a safe fallback if the PixelLab atlas cannot load.
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
