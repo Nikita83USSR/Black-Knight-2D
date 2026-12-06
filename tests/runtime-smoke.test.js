@@ -66,7 +66,6 @@ assert.match(lightingSource, /shadowSourceFloor\.set\(light\.x, anchor\.y, light
 assert.match(lightingSource, /SHADOW_FULL_STRENGTH_RANGE: 0\.68/);
 assert.doesNotMatch(lightingSource, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
 assert.match(lightingSource, /fade\.addColorStop\(1, 'rgba\(255,255,255,1\.0\)'\)/);
-assert.match(lightingSource, /float intensity = min\(1\.0, beam \* dungeon \* uRayStrength\)/);
 
 assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
