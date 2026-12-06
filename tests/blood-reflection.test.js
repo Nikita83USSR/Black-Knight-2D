@@ -1,0 +1,184 @@
+const assert = require('node:assert/strict');
+const bloodReflection = require('../blood-reflection.js');
+
+class Matrix4 {
+    constructor() {
+        this.elements = Array(16).fill(0);
+    }
+    set(...values) {
+        this.elements = values.slice();
+        return this;
+    }
+    makeRotationZ() {
+        this.elements = Array(16).fill(0);
+        this.elements[0] = -1;
+        this.elements[5] = -1;
+        this.elements[10] = 1;
+        this.elements[15] = 1;
+        return this;
+    }
+    copy(other) {
+        this.elements = other.elements.slice();
+        return this;
+    }
+    premultiply() {
+        return this;
+    }
+    multiply() {
+        return this;
+    }
+    invert() {
+        return this;
+    }
+}
+
+class Vector2 {
+    constructor(x = 0, y = 0) {
+        this.x = x;
+        this.y = y;
+    }
+}
+
+class Vector3 {
+    constructor(x = 0, y = 0, z = 0) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+}
+
+class Plane {
+    constructor(normal, constant) {
+        this.normal = normal;
+        this.constant = constant;
+    }
+}
+
+class WebGLRenderTarget {
+    constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.texture = {};
+        this.disposed = false;
+    }
+    setSize(width, height) {
+        this.width = width;
+        this.height = height;
+    }
+    dispose() {
+        this.disposed = true;
+    }
+}
+
+const THREE = {
+    WebGLRenderTarget,
+    Matrix4,
+    Vector2,
+    Vector3,
+    Plane,
+    LinearFilter: 1,
+    RGBAFormat: 2,
+    SRGBColorSpace: 'srgb'
+};
+
+const camera = {
+    matrixWorld: new Matrix4(),
+    matrixWorldInverse: new Matrix4(),
+    projectionMatrix: new Matrix4(),
+    projectionMatrixInverse: new Matrix4(),
+    updateMatrixWorld() {},
+    clone() {
+        return {
+            matrixAutoUpdate: true,
+            matrixWorldAutoUpdate: true,
+            matrixWorld: new Matrix4(),
+            matrixWorldInverse: new Matrix4(),
+            projectionMatrix: new Matrix4(),
+            projectionMatrixInverse: new Matrix4()
+        };
+    }
+};
+camera.projectionMatrix.elements[0] = 1;
+
+const reflectedObject = {
+    visible: true,
+    userData: { excludeFromBloodReflection: true }
+};
+const regularObject = { visible: true, userData: {} };
+const scene = {
+    traverse(callback) {
+        callback(reflectedObject);
+        callback(regularObject);
+    }
+};
+
+const initialTarget = { id: 'previous-render-target' };
+const initialClippingPlanes = [{ id: 'existing-clip' }];
+let reflectedRenderCount = 0;
+let sawPuddleHiddenDuringCapture = false;
+const renderer = {
+    clippingPlanes: initialClippingPlanes,
+    localClippingEnabled: false,
+    autoClear: false,
+    currentTarget: initialTarget,
+    getDrawingBufferSize(size) {
+        size.x = 800;
+        size.y = 600;
+        return size;
+    },
+    getRenderTarget() {
+        return this.currentTarget;
+    },
+    setRenderTarget(target) {
+        this.currentTarget = target;
+    },
+    clear() {},
+    render(renderedScene, renderedCamera) {
+        assert.equal(renderedScene, scene);
+        assert.equal(renderedCamera.matrixAutoUpdate, false);
+        assert.ok(renderedCamera.projectionMatrix.elements[0] < 0,
+            'the reflected camera must reverse the horizontal projection');
+        sawPuddleHiddenDuringCapture = !reflectedObject.visible;
+        reflectedRenderCount++;
+    }
+};
+
+const reflection = bloodReflection.create(THREE, renderer, scene, camera, {
+    resolutionScale: 0.5,
+    maxWidth: 1024,
+    maxHeight: 768
+});
+assert.equal(typeof reflection.render, 'function');
+assert.equal(typeof reflection.applyTo, 'function');
+assert.equal(reflection.texture.colorSpace, 'srgb');
+
+const material = { userData: {}, needsUpdate: false };
+reflection.applyTo(material);
+assert.equal(material.needsUpdate, true);
+const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\nvoid main() {\n#include <worldpos_vertex>\n}',
+    fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}'
+};
+material.onBeforeCompile(shader, renderer);
+assert.ok(shader.uniforms.bloodReflectionMap);
+assert.ok(shader.uniforms.bloodReflectionMatrix);
+assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix/);
+assert.match(shader.fragmentShader, /bloodSceneReflection/);
+assert.match(shader.fragmentShader, /bloodRedMirror/);
+
+reflection.render();
+assert.equal(reflectedRenderCount, 1);
+assert.equal(sawPuddleHiddenDuringCapture, true,
+    'a puddle must not reflect itself recursively');
+assert.equal(reflectedObject.visible, true,
+    'hidden puddles must be restored after the reflection pass');
+assert.equal(regularObject.visible, true);
+assert.equal(renderer.currentTarget, initialTarget);
+assert.equal(renderer.clippingPlanes, initialClippingPlanes);
+assert.equal(renderer.localClippingEnabled, false);
+assert.equal(renderer.autoClear, false);
+assert.equal(reflection.texture.width, undefined);
+reflection.dispose();
+
+console.log('PASS: shared scene reflection capture, projected mirror shader and renderer-state restoration.');
