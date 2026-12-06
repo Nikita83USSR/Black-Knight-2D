@@ -933,6 +933,8 @@ let bloodBlobFlushRemainingMs = 0;
 
 const BLOOD_PERF_ENABLED =
     new URLSearchParams(window.location.search).get('bloodPerf') === '1';
+const BLOOD_NO_REFLECTION_ENABLED =
+    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 const bloodPerfStats = {
     lastReportAt: 0,
     frames: 0,
@@ -2188,7 +2190,7 @@ function update(timestamp) {
 
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
-    if (bloodStains.length > 0) {
+    if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             const refreshed = bloodReflectionSystem.render(timestamp);
