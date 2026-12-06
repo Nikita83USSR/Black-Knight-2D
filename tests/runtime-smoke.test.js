@@ -405,7 +405,7 @@ assert.match(main, /menuMusicPlayer\.stop\(\)/);
 assert.match(main, /gameMusicPlayer\.start\(\)/);
 
 
-assert.match(main, /FLOOR_NORMAL_MAPPING_ENABLED/);
+assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-floor normal mapping must be enabled by default and switchable by URL');
 assert.match(main, /uFloorNormalMap/);
