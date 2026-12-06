@@ -2,28 +2,10 @@ const assert = require('node:assert/strict');
 const bloodReflection = require('../blood-reflection.js');
 
 class Matrix4 {
-    constructor() {
-        this.elements = Array(16).fill(0);
-    }
-    set(...values) {
-        this.elements = values.slice();
-        return this;
-    }
-    makeRotationZ() {
-        this.elements = Array(16).fill(0);
-        this.elements[0] = -1;
-        this.elements[5] = -1;
-        this.elements[10] = 1;
-        this.elements[15] = 1;
-        return this;
-    }
-    copy(other) {
-        this.elements = other.elements.slice();
-        return this;
-    }
-    premultiply() { return this; }
+    constructor() { this.elements = Array(16).fill(0); }
+    set(...values) { this.elements = values.slice(); return this; }
+    copy(other) { this.elements = other.elements.slice(); return this; }
     multiply() { return this; }
-    invert() { return this; }
 }
 
 class Vector2 {
@@ -32,16 +14,10 @@ class Vector2 {
 
 class Vector3 {
     constructor(x = 0, y = 0, z = 0) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        this.x = x; this.y = y; this.z = z;
     }
-    copy(other) {
-        this.x = other.x;
-        this.y = other.y;
-        this.z = other.z;
-        return this;
-    }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    copy(other) { this.x = other.x; this.y = other.y; this.z = other.z; return this; }
 }
 
 class Quaternion {
@@ -55,7 +31,7 @@ class Quaternion {
 }
 
 class Scene {
-    constructor() { this.children = []; this.background = null; }
+    constructor() { this.children = []; }
     add(object) {
         if (object.parent) object.parent.remove(object);
         this.children.push(object);
@@ -79,8 +55,8 @@ class ReflectableObject {
         this.renderOrder = 10;
         this.frustumCulled = false;
         this.layers = { mask: 1 };
+        this.userData = { shadowAnchor: new Vector3() };
         this.parent = null;
-        this.matrixUpdates = 0;
     }
     clone() {
         const copy = new ReflectableObject();
@@ -93,32 +69,25 @@ class ReflectableObject {
         copy.renderOrder = this.renderOrder;
         copy.frustumCulled = this.frustumCulled;
         copy.layers.mask = this.layers.mask;
+        copy.userData.shadowAnchor.copy(this.userData.shadowAnchor);
         return copy;
     }
     updateMatrix() {}
-    updateMatrixWorld() { this.matrixUpdates++; }
+    updateMatrixWorld() {}
 }
 
 class WebGLRenderTarget {
     constructor(width, height) {
-        this.width = width;
-        this.height = height;
-        this.texture = {};
-        this.disposed = false;
+        this.width = width; this.height = height;
+        this.texture = {}; this.disposed = false;
     }
     setSize(width, height) { this.width = width; this.height = height; }
     dispose() { this.disposed = true; }
 }
 
 const THREE = {
-    WebGLRenderTarget,
-    Matrix4,
-    Vector2,
-    Vector3,
-    Scene,
-    LinearFilter: 1,
-    RGBAFormat: 2,
-    SRGBColorSpace: 'srgb'
+    WebGLRenderTarget, Matrix4, Vector2, Vector3, Scene,
+    LinearFilter: 1, RGBAFormat: 2, SRGBColorSpace: 'srgb'
 };
 
 const camera = {
@@ -127,17 +96,7 @@ const camera = {
     matrixWorldInverse: new Matrix4(),
     projectionMatrix: new Matrix4(),
     projectionMatrixInverse: new Matrix4(),
-    updateMatrixWorld() {},
-    clone() {
-        return {
-            matrixAutoUpdate: true,
-            matrixWorldAutoUpdate: true,
-            matrixWorld: new Matrix4(),
-            matrixWorldInverse: new Matrix4(),
-            projectionMatrix: new Matrix4(),
-            projectionMatrixInverse: new Matrix4()
-        };
-    }
+    updateMatrixWorld() { this.matrixWorldInverse.elements[0] = 123; }
 };
 camera.projectionMatrix.elements[0] = 1;
 
@@ -157,22 +116,17 @@ const renderer = {
     localClippingEnabled: true,
     autoClear: false,
     currentTarget: initialTarget,
-    getDrawingBufferSize(size) {
-        size.x = 800;
-        size.y = 600;
-        return size;
-    },
+    getDrawingBufferSize(size) { size.x = 800; size.y = 600; return size; },
     getRenderTarget() { return this.currentTarget; },
     setRenderTarget(target) { this.currentTarget = target; },
     clear() {},
     render(renderedScene, renderedCamera) {
-        assert.notEqual(renderedScene, sourceScene,
-            'reflection capture must use an isolated character-only scene');
-        assert.equal(renderedCamera.matrixAutoUpdate, false);
-        assert.ok(renderedCamera.projectionMatrix.elements[0] < 0,
-            'the reflected camera must reverse the horizontal projection');
-        assert.deepEqual(renderer.clippingPlanes, [],
-            'reflection capture must not depend on a world clipping plane');
+        assert.notEqual(renderedScene, sourceScene);
+        assert.equal(renderedCamera, camera,
+            'the reflection uses the main camera after explicitly flipping the billboard around its feet');
+        assert.equal(renderedCamera.projectionMatrix.elements[0], 1,
+            'the main camera projection must not be modified for the 2D reflection');
+        assert.deepEqual(renderer.clippingPlanes, []);
         assert.equal(renderer.localClippingEnabled, false);
         assert.equal(renderedScene.children.length, 1,
             'only registered character billboards may enter the reflection');
@@ -183,7 +137,6 @@ const renderer = {
 };
 
 const reflection = bloodReflection.create(THREE, renderer, sourceScene, camera, {
-    mirrorY: 0.172,
     resolutionScale: 0.5,
     maxWidth: 1024,
     maxHeight: 768,
@@ -197,9 +150,8 @@ assert.equal(reflection.texture.colorSpace, 'srgb');
 const reflectedKnight = reflection.registerObject(knight);
 assert.equal(reflection.registerObject(knight), reflectedKnight,
     'registering the same character twice must reuse its mirror object');
-knight.position.set?.(7, 0, 3);
-knight.position.x = 7;
-knight.position.z = 3;
+knight.position.set(7, 32, 3);
+knight.userData.shadowAnchor.set(7, 0, 3);
 knight.renderOrder = 12.5;
 knight.visible = true;
 
@@ -216,27 +168,33 @@ assert.ok(shader.uniforms.bloodReflectionMap);
 assert.ok(shader.uniforms.bloodReflectionMatrix);
 assert.match(shader.vertexShader, /vec4 bloodWorldPosition = modelMatrix \* vec4\(transformed, 1\.0\)/);
 assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* bloodWorldPosition/);
-assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* worldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
-assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=\s*1\.0\s*-/,
-    'the reflected camera already supplies the vertical inversion; a second UV flip cancels it');
-assert.match(shader.fragmentShader, /vec3\(0\.9, 0\.11, 0\.16\)/);
-assert.match(material.customProgramCacheKey(), /blood-mirror-v3/);
+assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=/,
+    'UV must not receive another vertical flip; the registered billboard geometry is already mirrored');
+assert.match(material.customProgramCacheKey(), /blood-mirror-v4-feet/);
 
 assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);
 assert.equal(capturedScene.children[0], reflectedKnight);
 assert.equal(capturedCharacter.position.x, 7);
+assert.equal(capturedCharacter.position.y, -32,
+    'the mirrored billboard centre must be the same height below the feet anchor');
 assert.equal(capturedCharacter.position.z, 3);
+assert.equal(capturedCharacter.scale.y, -1,
+    'the sprite quad itself must be vertically flipped');
 assert.equal(capturedCharacter.renderOrder, 12.5);
 assert.equal(capturedCharacter.geometry, knight.geometry);
 assert.equal(capturedCharacter.material, knight.material);
+assert.equal(capturedScene.children.includes(puddleThatMustNotBeCaptured), false);
 assert.equal(sourceScene.children.includes(puddleThatMustNotBeCaptured), true);
+
+knight.position.set(7, 40, 3);
 assert.equal(reflection.render(50), false,
     'reflection work must be throttled between capture intervals');
-assert.equal(reflectedRenderCount, 1);
 assert.equal(reflection.render(100), true);
+assert.equal(capturedCharacter.position.y, -40,
+    'the reflected copy must follow the animated/current billboard position');
 assert.equal(reflectedRenderCount, 2);
 assert.equal(renderer.currentTarget, initialTarget);
 assert.equal(renderer.clippingPlanes, initialClippingPlanes);
@@ -244,4 +202,4 @@ assert.equal(renderer.localClippingEnabled, true);
 assert.equal(renderer.autoClear, false);
 reflection.dispose();
 
-console.log('PASS: isolated character-only reflection capture, vertical mirror camera, throttling and renderer-state restoration.');
+console.log('PASS: billboard reflection is vertically flipped and anchored exactly at each character floor point.');
