@@ -98,6 +98,7 @@
                 values.push(
                     Number.isFinite(material?.opacity) ? material.opacity : 1,
                     material?.transparent ? 1 : 0,
+                    material?.visible === false ? 0 : 1,
                     Number.isFinite(material?.alphaTest) ? material.alphaTest : 0,
                     material?.depthTest === false ? 0 : 1,
                     material?.depthWrite === false ? 0 : 1,
@@ -106,7 +107,10 @@
                 appendVectorState(values, material?.color, ['r', 'g', 'b']);
                 appendVectorState(values, map?.offset, ['x', 'y']);
                 appendVectorState(values, map?.repeat, ['x', 'y']);
-                values.push(Number.isFinite(map?.rotation) ? map.rotation : 0);
+                values.push(
+                    Number.isFinite(map?.rotation) ? map.rotation : 0,
+                    Number.isFinite(map?.version) ? map.version : 0
+                );
                 if (Array.isArray(map?.matrix?.elements)) {
                     values.push(...map.matrix.elements);
                 } else {
