@@ -38,17 +38,18 @@ assert.throws(
     /random source must be a function/
 );
 
-const bridge = bloodStains.createBlob(10, 0, 7, () => 0.5);
+const farSecond = bloodStains.createBlob(29, 0, 5, () => 0.5);
+const bridge = bloodStains.createBlob(20, 0, 10, () => 0.5);
 const isolated = bloodStains.createBlob(140, 0, 5, () => 0.5);
 const batched = bloodStains.collectMergeBatch(
-    [secondStain, { blobs: [third] }],
+    [secondStain, { blobs: [farSecond] }],
     [bridge, isolated]
 );
 assert.equal(batched.length, 2,
     'batch merging must keep disconnected groups separate');
-assert.deepEqual(batched[0].entries, [secondStain, thirdStain],
+assert.deepEqual(batched[0].entries, [secondStain, { blobs: [farSecond] }],
     'one new blob must be able to bridge multiple existing stains');
-assert.deepEqual(batched[0].blobs, [bridge, second, third],
+assert.deepEqual(batched[0].blobs, [bridge, second, farSecond],
     'bridged stains must be combined into one final texture input');
 assert.deepEqual(batched[1].entries, []);
 assert.deepEqual(batched[1].blobs, [isolated]);
