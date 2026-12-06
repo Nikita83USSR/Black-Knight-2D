@@ -11,6 +11,8 @@ assert.equal(first.points.length, 24);
 assert.ok(first.points.every(point =>
     Number.isFinite(point.x) && Number.isFinite(point.z)
 ));
+assert.ok(Number.isFinite(first.reflectionAngle),
+    'each puddle blob needs a stable orientation for its reflected highlight');
 assert.equal(bloodStains.blobsOverlap(first, second), true);
 assert.equal(bloodStains.blobsOverlap(first, distant), false);
 
