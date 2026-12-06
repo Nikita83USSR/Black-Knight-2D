@@ -61,6 +61,8 @@ assert.match(main, /dungeonLighting\.registerCharacter\(monsterSprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /main\.js\?v=wet-blood-reflections-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
+assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.95, crossWidth: TILE_SIZE \* 0\.72, originAtCenter: true \}/,
+    'player attack must originate at the body center like monster attacks');
 assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
 assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /e\.code === 'F3'/);
