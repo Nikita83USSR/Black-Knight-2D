@@ -255,8 +255,12 @@
             return true;
         }
 
-        function applyTo(material) {
+        function applyTo(material, options = {}) {
             if (!material || material.userData?.bloodReflectionApplied) return material;
+            const maskAttribute = typeof options.maskAttribute === 'string' &&
+                /^[A-Za-z_][A-Za-z0-9_]*$/.test(options.maskAttribute)
+                ? options.maskAttribute
+                : null;
 
             const previousCompile = material.onBeforeCompile;
             const previousCacheKey = material.customProgramCacheKey;
@@ -266,18 +270,23 @@
                 shader.uniforms.bloodReflectionMap = { value: target.texture };
                 shader.uniforms.bloodReflectionMatrix = { value: reflectionTextureMatrix };
 
+                const maskVertexDeclarations = maskAttribute
+                    ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
+                    : '';
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;' + maskVertexDeclarations
                 );
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
+                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;' +
+                    (maskAttribute ? `\nvBloodReflectionMask = ${maskAttribute};` : '')
                 );
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;' +
+                    (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <map_fragment>',
@@ -291,12 +300,12 @@
                     'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\n' +
                     'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
-                    'diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside);'
+                    `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
                 );
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v4-feet';
+                return previous + '|black-knight-blood-mirror-v5-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
