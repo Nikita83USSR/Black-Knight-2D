@@ -245,7 +245,7 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=surface-relief-live-02/);
+assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /main\.js\?v=surface-relief-live-02/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
@@ -407,26 +407,34 @@ assert.match(main, /gameMusicPlayer\.start\(\)/);
 
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
-    'the full-floor normal mapping must be enabled by default and switchable by URL');
+    'the full-surface relief must be enabled by default and switchable by URL');
 assert.match(main, /uReliefNormalMap/);
-assert.match(main, /uReliefSurfaceOrientation/);
-assert.match(main, /dungeonTextures\\.wallNormal/);
-assert.match(main, /dungeonTextures\\.dividerNormal/);
-assert.match(main, /dungeonTextures\\.cornerNormal/);
-assert.match(main, /for \\(const mesh of reliefSurfaceMeshes\\)/);
 assert.match(main, /uReliefLights/);
+assert.match(main, /uReliefLightFlickers/);
+assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
-assert.match(main, /\|black-knight-floor-normal-v1/);
+assert.match(main, /\|black-knight-surface-relief-v2/);
 assert.match(main, /floorMesh\.userData\.legacyFloorMaterialAvailable = true/);
 assert.match(main, /function createDungeonFloorMaterials\(\)/);
-assert.match(main, /return \{ legacy: legacyMaterial, normalMapped: floorMaterial \}/);
+assert.match(main, /createDungeonReliefMaterialPair\(/);
+assert.match(main, /dungeonTextures\.wallNormal/);
+assert.match(main, /dungeonTextures\.dividerNormal/);
+assert.match(main, /dungeonTextures\.cornerNormal/);
+assert.match(main, /for \(const mesh of reliefSurfaceMeshes\)/);
 assert.match(main, /floorMesh\.material = nextEnabled \? floorMaterials\.normalMapped : floorMaterials\.legacy/);
+assert.match(main, /mesh\.material = nextEnabled \? materials\.normalMapped : materials\.legacy/);
 assert.match(main, /e\.code === 'KeyN'/);
 assert.match(main, /setFloorNormalMappingEnabled\(!floorNormalMappingEnabled\)/);
 assert.match(html, /id="debug-floor-normal"/);
 assert.match(html, /id="floor-mode-indicator"/);
-assert.match(html, /Клавиша N переключает рельеф без перезагрузки/);
+assert.match(html, /Клавиша N включает и выключает рельеф пола, стен и контуров/);
+assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
+assert.ok(
+    main.indexOf('const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.2;') <
+    main.indexOf('const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;'),
+    'wall blood must render behind torch sprites'
+);
 assert.match(texturesSource, /function createFloorHeightPixels/);
 assert.match(texturesSource, /function createFloorNormalPixels/);
 
@@ -464,7 +472,7 @@ assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=surface-relief-maps-02/);
-assert.match(html, /style\.css\?v=surface-relief-live-02/);
+assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
 assert.match(html, /main\.js\?v=surface-relief-live-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
