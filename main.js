@@ -2321,7 +2321,10 @@ function update(timestamp) {
                 const deathProfile = BLOOD_PERF_ENABLED && damage.killed ? {
                     monsterId: monster.id ?? null,
                     dropsBefore: bloodDrops.length,
-                    stainsBefore: bloodStains.length
+                    stainsBefore: bloodStains.length,
+                    hitBurst: {},
+                    deathBurst: {},
+                    puddle: {}
                 } : null;
                 const hitBurstStart = deathProfile ? performance.now() : 0;
                 spawnBloodBurst(monster, p, {}, deathProfile?.hitBurst);
