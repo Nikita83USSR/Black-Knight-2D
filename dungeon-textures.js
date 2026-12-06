@@ -462,15 +462,15 @@
 
     function createFloorMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createFloorHeightPixels(seed), seed, {
-            columns: 3, rows: 3, staggered: true, wetChance: 4,
-            radiusX: 7, radiusY: 5, salt: 0x1f123bb5
+            columns: 3, rows: 3, staggered: true, wetChance: 2,
+            radiusX: 13, radiusY: 8, salt: 0x1f123bb5
         });
     }
 
     function createWallMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createWallHeightPixels(seed), seed, {
             columns: WALL_PATTERN.bricksPerTile, rows: WALL_PATTERN.courses,
-            staggered: true, wetChance: 5, radiusX: 7, radiusY: 3,
+            staggered: true, wetChance: 3, radiusX: 11, radiusY: 5,
             salt: 0x2c9277b5
         });
     }
@@ -478,7 +478,7 @@
     function createDividerMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createDividerHeightPixels(seed), seed, {
             columns: DIVIDER_PATTERN.bricksPerTile, rows: 1,
-            staggered: false, wetChance: 3, radiusX: 7, radiusY: 3,
+            staggered: false, wetChance: 2, radiusX: 10, radiusY: 5,
             salt: 0x3a6d2f19
         });
     }
@@ -486,7 +486,7 @@
     function createCornerMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createCornerHeightPixels(seed), seed, {
             columns: 1, rows: 1, staggered: false, wetChance: 1,
-            radiusX: 3, radiusY: 3, salt: 0x4d71a3c7
+            radiusX: 4, radiusY: 4, salt: 0x4d71a3c7
         });
     }
 
