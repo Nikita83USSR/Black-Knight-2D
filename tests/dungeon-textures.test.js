@@ -153,7 +153,8 @@ const THREE = {
     SRGBColorSpace: 'srgb',
     NoColorSpace: 'none',
     NearestFilter: 'nearest',
-    RepeatWrapping: 'repeat'
+    RepeatWrapping: 'repeat',
+    ClampToEdgeWrapping: 'clamp'
 };
 const textures = createDungeonTextures(THREE, 77);
 assert.deepEqual(Object.keys(textures).sort(), [
@@ -168,7 +169,9 @@ for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    assert.equal(texture.wrapT, THREE.RepeatWrapping);
+    assert.equal(texture.wrapT, name === 'wallNormal'
+        ? THREE.ClampToEdgeWrapping
+        : THREE.RepeatWrapping);
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
