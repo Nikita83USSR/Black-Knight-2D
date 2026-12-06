@@ -153,6 +153,18 @@ const gameState = {
     camera: { x: 0, y: 0, zoom: CAMERA_ZOOM }
 };
 
+// code identifies physical keys, while key reflects the active keyboard layout.
+// Keep both so WASD works on English and Russian layouts, plus arrow keys.
+const MOVEMENT_KEY_BINDINGS = Object.freeze({
+    up: ['KeyW', 'ArrowUp', 'w', 'ц'],
+    down: ['KeyS', 'ArrowDown', 's', 'ы'],
+    left: ['KeyA', 'ArrowLeft', 'a', 'ф'],
+    right: ['KeyD', 'ArrowRight', 'd', 'в']
+});
+function isMovementKeyPressed(direction) {
+    return MOVEMENT_KEY_BINDINGS[direction].some(key => gameState.keys[key]);
+}
+
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
 // so a problematic layout can be recreated exactly.
 const dungeonSeed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
@@ -733,6 +745,8 @@ updatePlayerSprite();
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    if (key) gameState.keys[key] = true;
     const player = gameState.player;
     if (e.code === 'Space' && !e.repeat && !player.isShielding) {
         const attackFrameCount =
@@ -764,6 +778,8 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
     gameState.keys[e.code] = false;
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    if (key) gameState.keys[key] = false;
     if (e.code === 'KeyE') {
         gameState.player.isShielding = false;
         gameState.player.currentAnimation = 'idle';
@@ -810,10 +826,10 @@ function update(timestamp) {
     if (!p.isShielding && attackMovementAllowed) {
         p.vx = 0;
         p.vy = 0;
-        if (gameState.keys['KeyW']) p.vy -= 1;
-        if (gameState.keys['KeyS']) p.vy += 1;
-        if (gameState.keys['KeyA']) p.vx -= 1;
-        if (gameState.keys['KeyD']) p.vx += 1;
+        if (isMovementKeyPressed('up')) p.vy -= 1;
+        if (isMovementKeyPressed('down')) p.vy += 1;
+        if (isMovementKeyPressed('left')) p.vx -= 1;
+        if (isMovementKeyPressed('right')) p.vx += 1;
 
         if (p.vx !== 0 || p.vy !== 0) {
             const mag = Math.hypot(p.vx, p.vy);
