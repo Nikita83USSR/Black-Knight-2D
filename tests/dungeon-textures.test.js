@@ -17,6 +17,7 @@ const {
     createWallMaterialMaps,
     createDividerMaterialMaps,
     createCornerMaterialMaps,
+    sampleWorldWetness,
     createDungeonTextures,
     wallPattern,
     dividerPattern,
@@ -84,21 +85,10 @@ for (const [name, maps, base] of [
     ['corner', cornerMaterialMaps, corner]
 ]) {
     assertPixelBuffer(maps.roughness);
-    assertPixelBuffer(maps.wetness);
-    for (const propertyMap of [maps.roughness, maps.wetness]) {
+    for (const propertyMap of [maps.roughness]) {
         assert.equal(propertyMap.width, base.width, name + ' material map width must match albedo');
         assert.equal(propertyMap.height, base.height, name + ' material map height must match albedo');
     }
-    const wetnessTones = new Set();
-    for (let offset = 0; offset < maps.wetness.data.length; offset += 4) {
-        wetnessTones.add(maps.wetness.data[offset]);
-    }
-    assert.ok(wetnessTones.size > 32,
-        name + ' wetness must use a continuous organic gradient, not a few stamped rings');
-    assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value > 0),
-        name + ' wetness map must contain localized damp stone');
-    assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value === 0),
-        name + ' wetness map must preserve dry areas');
     assert.deepEqual(maps.roughness.data,
         (name === 'floor' ? createFloorMaterialMaps(12345)
             : name === 'wall' ? createWallMaterialMaps(12345)
@@ -106,21 +96,59 @@ for (const [name, maps, base] of [
                     : createCornerMaterialMaps(12345)).roughness.data,
         name + ' roughness map must be deterministic for a seed');
 }
-assert.notDeepEqual(floorMaterialMaps.wetness.data, createFloorMaterialMaps(54321).wetness.data,
-    'floor damp patches must vary with the dungeon seed');
-assert.notDeepEqual(wallMaterialMaps.wetness.data, createWallMaterialMaps(54321).wetness.data,
-    'wall damp patches must vary with the dungeon seed');
-function wetCoverage(map) {
-    let wetPixels = 0;
-    for (let offset = 0; offset < map.data.length; offset += 4) {
-        if (map.data[offset] >= 64) wetPixels++;
+assert.equal(sampleWorldWetness(135, 277, 12345),
+    sampleWorldWetness(135, 277, 12345),
+    'world moisture must be deterministic for a dungeon seed');
+assert.notEqual(sampleWorldWetness(135, 277, 12345),
+    sampleWorldWetness(135, 277, 54321),
+    'world moisture must vary with the dungeon seed');
+assert.notEqual(sampleWorldWetness(135, 277, 12345),
+    sampleWorldWetness(135 + WORLD_SCALE.CHARACTER_WORLD_SIZE, 277, 12345),
+    'world moisture must not repeat at the floor texture tile interval');
+
+function sampleMoistureDistribution(seed) {
+    const halves = [0, 0];
+    const halfSamples = [0, 0];
+    let wetSamples = 0;
+    let totalSamples = 0;
+    let tileOffsetDifference = 0;
+    for (let z = 0; z < 1536; z += 32) {
+        for (let x = 0; x < 1536; x += 32) {
+            const worldX = x + 13;
+            const worldZ = z + 7;
+            const moisture = sampleWorldWetness(worldX, worldZ, seed);
+            const half = z >= 768 ? 1 : 0;
+            halfSamples[half]++;
+            if (moisture > 0.35) {
+                halves[half]++;
+                wetSamples++;
+            }
+            totalSamples++;
+            tileOffsetDifference += Math.abs(
+                moisture - sampleWorldWetness(
+                    worldX + WORLD_SCALE.CHARACTER_WORLD_SIZE, worldZ, seed
+                )
+            );
+        }
     }
-    return wetPixels / (map.width * map.height);
+    return {
+        topCoverage: halves[0] / halfSamples[0],
+        bottomCoverage: halves[1] / halfSamples[1],
+        overallCoverage: wetSamples / totalSamples,
+        tileOffsetDifference: tileOffsetDifference / totalSamples
+    };
 }
-assert.ok(wetCoverage(floorMaterialMaps.wetness) >= 0.10,
-    'wet patches must cover at least 10% of floor texture so they are visible in gameplay');
-assert.ok(wetCoverage(wallMaterialMaps.wetness) >= 0.10,
-    'wet patches must cover at least 10% of wall texture so they are visible in gameplay');
+for (const seed of [12345, 54321, 77, 98765]) {
+    const distribution = sampleMoistureDistribution(seed);
+    assert.ok(distribution.topCoverage > 0.10 && distribution.topCoverage < 0.30,
+        'world moisture must appear across the upper half, seed ' + seed);
+    assert.ok(distribution.bottomCoverage > 0.10 && distribution.bottomCoverage < 0.30,
+        'world moisture must also appear across the lower half, seed ' + seed);
+    assert.ok(Math.abs(distribution.topCoverage - distribution.bottomCoverage) < 0.14,
+        'world moisture must not strongly favor the upper or lower half, seed ' + seed);
+    assert.ok(distribution.tileOffsetDifference > 0.08,
+        'world moisture must not repeat with the albedo tile, seed ' + seed);
+}
 function averageChannel(pixels, predicate) {
     let total = 0;
     let count = 0;
@@ -232,24 +260,24 @@ const THREE = {
 };
 const textures = createDungeonTextures(THREE, 77);
 assert.deepEqual(Object.keys(textures).sort(), [
-    'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness', 'cornerWetness',
-    'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness', 'dividerWetness',
-    'floor', 'floorHeight', 'floorNormal', 'floorRoughness', 'floorWetness',
-    'wall', 'wallHeight', 'wallNormal', 'wallRoughness', 'wallWetness'
+    'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness',
+    'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness',
+    'floor', 'floorHeight', 'floorNormal', 'floorRoughness',
+    'wall', 'wallHeight', 'wallNormal', 'wallRoughness'
 ]);
 for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.colorSpace,
-        /Height$|Normal$|Roughness$|Wetness$/.test(name)
+        /Height$|Normal$|Roughness$/.test(name)
             ? THREE.NoColorSpace
             : THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    assert.equal(texture.wrapT, /^wall(?:Normal|Roughness|Wetness)$/.test(name)
+    assert.equal(texture.wrapT, /^wall(?:Normal|Roughness)$/.test(name)
         ? THREE.ClampToEdgeWrapping
         : THREE.RepeatWrapping);
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: seeded height, normal, roughness and localized wetness maps for floor, walls, dividers and corners.');
+console.log('PASS: seeded height, normal and roughness maps plus balanced non-repeating world-space moisture.');
