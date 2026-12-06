@@ -67,6 +67,7 @@
             attackSerial: 0,
             lastKnownTarget: null,
             targetMemoryRemainingMs: 0,
+            leashReturning: false,
             path: [],
             pathIndex: 0,
             pathRefreshMs: 0,
@@ -293,7 +294,12 @@
     }
 
     function updateMonster(monster, player, deltaMs, world) {
-        if (!monster || monster.isDead) {
+        if (!monster) {
+            return { seesPlayer: false, attackHitbox: null, moved: false };
+        }
+        if (monster.isDead) {
+            monster.currentAnimation = 'death';
+            monster.attackPhase = null;
             return { seesPlayer: false, attackHitbox: null, moved: false };
         }
         const dt = Math.max(0, Math.min(100, Number(deltaMs) || 0));
@@ -320,13 +326,14 @@
             return { seesPlayer, attackHitbox: null, moved: false };
         }
 
-        const spawnDistance = Math.hypot(
-            playerX - (monster.spawnX + monster.width / 2),
-            playerY - (monster.spawnY + monster.height / 2)
+        const leashDistance = Math.hypot(
+            (monster.x + monster.width / 2) - (monster.spawnX + monster.width / 2),
+            (monster.y + monster.height / 2) - (monster.spawnY + monster.height / 2)
         );
         if (monster.state !== 'attack' && monster.state !== 'return' &&
-            spawnDistance > monster.leashRadius) {
+            leashDistance > monster.leashRadius) {
             monster.state = 'return';
+            monster.leashReturning = true;
             monster.attackPhase = null;
             monster.pathRefreshMs = 0;
         }
@@ -396,7 +403,7 @@
         } else if (monster.state === 'return') {
             const homeX = monster.spawnX + monster.width / 2;
             const homeY = monster.spawnY + monster.height / 2;
-            if (seesPlayer) {
+            if (seesPlayer && !monster.leashReturning) {
                 faceTarget(monster, playerX, playerY);
                 monster.state = 'alert';
                 monster.stateTimerMs = 0;
@@ -405,6 +412,7 @@
                 monster.x = monster.spawnX;
                 monster.y = monster.spawnY;
                 monster.state = 'idle';
+                monster.leashReturning = false;
                 monster.lastKnownTarget = null;
             } else {
                 moved = moveTowards(monster, homeX, homeY, dt, world);
