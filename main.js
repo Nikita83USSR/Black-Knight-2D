@@ -1036,7 +1036,7 @@ const bloodGpuTimer = (() => {
     });
 })();
 const MAX_BLOOD_DROPS = 56;
-const MAX_BLOOD_STAINS = 1024;
+const MAX_BLOOD_STAINS = 2048;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
 const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
 
@@ -1204,11 +1204,13 @@ function writeBloodPuddleCircle(stain) {
     const positionOffset = vertexBase * 3;
     const uvOffset = vertexBase * 2;
     const scale = stain.currentScale ?? 0.04;
-    const rotation = stain.angle ?? 0;
+    const isWall = stain.kind === 'wall';
+    // Wall drips always follow the vertical wall-down axis. Death splashes
+    // may carry random floor-oval rotations, which must never tilt a wall run.
+    const rotation = isWall ? 0 : (stain.angle ?? 0);
     const cosRotation = Math.cos(rotation);
     const sinRotation = Math.sin(rotation);
     const opacity = stain.currentOpacity ?? stain.baseOpacity;
-    const isWall = stain.kind === 'wall';
     const isFootprint = stain.kind === 'footprint';
     const flowProgress = isWall
         ? Math.min(1, stain.ageMs / stain.flowMs)
@@ -1523,8 +1525,8 @@ function updateBloodFootsteps(player, dt) {
             kind: 'footprint',
             opacity: bloodFootstepState.opacity,
             growMs: 80,
-            lifeMs: 45000,
-            fadeStartMs: 15000
+            lifeMs: 120000,
+            fadeStartMs: 60000
         });
 
         bloodFootstepState.stepsRemaining--;
