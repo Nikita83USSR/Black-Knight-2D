@@ -1159,9 +1159,20 @@ function createBloodStainSurface(blobs, perfProfile = null) {
     const textureBuildMs = BLOOD_PERF_ENABLED ? performance.now() - textureStart : 0;
 
     const setupStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    const geometryStart = perfProfile ? performance.now() : 0;
     const geometry = new THREE.PlaneGeometry(bounds.width, bounds.depth);
+    if (perfProfile) {
+        perfProfile.geometryCreateMs = (perfProfile.geometryCreateMs || 0) +
+            performance.now() - geometryStart;
+    }
+    const geometryRotateStart = perfProfile ? performance.now() : 0;
     geometry.rotateX(-Math.PI / 2);
+    if (perfProfile) {
+        perfProfile.geometryRotateMs = (perfProfile.geometryRotateMs || 0) +
+            performance.now() - geometryRotateStart;
+    }
 
+    const materialStart = perfProfile ? performance.now() : 0;
     const material = new THREE.MeshBasicMaterial({
         map: texture,
         color: 0xffffff,
@@ -1172,8 +1183,22 @@ function createBloodStainSurface(blobs, perfProfile = null) {
         side: THREE.DoubleSide,
         toneMapped: false
     });
+    if (perfProfile) {
+        perfProfile.materialCreateMs = (perfProfile.materialCreateMs || 0) +
+            performance.now() - materialStart;
+    }
+    const reflectionApplyStart = perfProfile ? performance.now() : 0;
     bloodReflectionSystem.applyTo(material);
+    if (perfProfile) {
+        perfProfile.reflectionMaterialApplyMs = (perfProfile.reflectionMaterialApplyMs || 0) +
+            performance.now() - reflectionApplyStart;
+    }
+    const meshCreateStart = perfProfile ? performance.now() : 0;
     const mesh = new THREE.Mesh(geometry, material);
+    if (perfProfile) {
+        perfProfile.meshCreateMs = (perfProfile.meshCreateMs || 0) +
+            performance.now() - meshCreateStart;
+    }
     mesh.position.set(0, 0.012, 0);
     mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
     mesh.frustumCulled = false;
@@ -1219,6 +1244,11 @@ function createBloodPuddles(blobs, options = {}) {
         deathProfile.gradientColorMs = 0;
         deathProfile.reflectionStreaksMs = 0;
         deathProfile.canvasTextureObjectMs = 0;
+        deathProfile.geometryCreateMs = 0;
+        deathProfile.geometryRotateMs = 0;
+        deathProfile.materialCreateMs = 0;
+        deathProfile.reflectionMaterialApplyMs = 0;
+        deathProfile.meshCreateMs = 0;
     }
 
     let mergeEvent = null;
@@ -1392,6 +1422,11 @@ function createBloodPuddles(blobs, options = {}) {
                 gradientColorMs: deathProfile.gradientColorMs,
                 reflectionStreaksMs: deathProfile.reflectionStreaksMs,
                 canvasTextureObjectMs: deathProfile.canvasTextureObjectMs,
+                geometryCreateMs: deathProfile.geometryCreateMs,
+                geometryRotateMs: deathProfile.geometryRotateMs,
+                materialCreateMs: deathProfile.materialCreateMs,
+                reflectionMaterialApplyMs: deathProfile.reflectionMaterialApplyMs,
+                meshCreateMs: deathProfile.meshCreateMs,
                 canvasTextureBuildMs: deathProfile.canvasTextureBuildMs,
                 surfaceSetupMs: deathProfile.surfaceSetupMs,
                 sceneAttachMs: deathProfile.sceneAttachMs,
@@ -1408,27 +1443,45 @@ function createBloodPuddles(blobs, options = {}) {
 function createDeathBloodMark(monster, perfProfile = null) {
     const deathMarkStart = perfProfile ? performance.now() : 0;
     const blobCreationStart = perfProfile ? performance.now() : 0;
+    const blobShapeCallMs = [];
     const centerX = monster.x + monster.width / 2;
     const centerZ = monster.y + monster.height * 0.68;
     const mainRadius = 17 + Math.random() * 7;
-    const blobs = [
-        bloodStainShapes.createBlob(centerX, centerZ, mainRadius)
-    ];
+    const blobs = [];
+    if (perfProfile) {
+        const shapeStart = performance.now();
+        blobs.push(bloodStainShapes.createBlob(centerX, centerZ, mainRadius));
+        blobShapeCallMs.push(performance.now() - shapeStart);
+    } else {
+        blobs.push(bloodStainShapes.createBlob(centerX, centerZ, mainRadius));
+    }
 
     // Preserve the four irregular side splashes, but merge all five shapes
     // before rasterizing the final high-quality CanvasTexture.
     for (let index = 0; index < 4; index++) {
         const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
         const distance = mainRadius * (0.55 + Math.random() * 0.48);
-        blobs.push(bloodStainShapes.createBlob(
-            centerX + Math.cos(angle) * distance,
-            centerZ + Math.sin(angle) * distance,
-            4.5 + Math.random() * 5.5
-        ));
+        if (perfProfile) {
+            const shapeStart = performance.now();
+            blobs.push(bloodStainShapes.createBlob(
+                centerX + Math.cos(angle) * distance,
+                centerZ + Math.sin(angle) * distance,
+                4.5 + Math.random() * 5.5
+            ));
+            blobShapeCallMs.push(performance.now() - shapeStart);
+        } else {
+            blobs.push(bloodStainShapes.createBlob(
+                centerX + Math.cos(angle) * distance,
+                centerZ + Math.sin(angle) * distance,
+                4.5 + Math.random() * 5.5
+            ));
+        }
     }
 
     if (perfProfile) {
         perfProfile.blobCreationMs = performance.now() - blobCreationStart;
+        perfProfile.blobShapeCallMs = blobShapeCallMs;
+        perfProfile.maxBlobShapeCallMs = Math.max(0, ...blobShapeCallMs);
         perfProfile.createdBlobCount = blobs.length;
     }
     createBloodPuddles(blobs, {
@@ -1444,7 +1497,7 @@ function createDeathBloodMark(monster, perfProfile = null) {
 }
 function spawnBloodBurst(target, source, options = {}, perfProfile = null) {
     const particleStart = perfProfile ? performance.now() : 0;
-    const particles = impactEffects.createBurst(target, source, options);
+    const particles = impactEffects.createBurst(target, source, options, Math.random, perfProfile);
     if (perfProfile) {
         perfProfile.particleGenerationMs = performance.now() - particleStart;
         perfProfile.particleCount = particles.length;
