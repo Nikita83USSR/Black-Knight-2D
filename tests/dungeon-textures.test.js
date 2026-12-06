@@ -4,9 +4,11 @@ const {
     createFloorPixels,
     createWallPixels,
     createWallDividerPixels,
+    createWallCornerPixels,
     createDungeonTextures,
     wallPattern,
-    dividerPattern
+    dividerPattern,
+    cornerPattern
 } = require('../dungeon-textures.js');
 
 function assertPixelBuffer(pixels) {
@@ -21,9 +23,11 @@ function assertPixelBuffer(pixels) {
 const floor = createFloorPixels(12345);
 const wall = createWallPixels(12345);
 const divider = createWallDividerPixels(12345);
+const corner = createWallCornerPixels(12345);
 assertPixelBuffer(floor);
 assertPixelBuffer(wall);
 assertPixelBuffer(divider);
+assertPixelBuffer(corner);
 assert.notDeepEqual(wall.data, createWallPixels(54321).data,
     'brick variation should be deterministic but seed-dependent');
 
@@ -37,6 +41,10 @@ assert.ok(luminanceAt(wall, 20, 10) - luminanceAt(wall, 0, 0) > 45,
     'light grey bricks must be clearly visible against dark mortar');
 assert.ok(luminanceAt(divider, 10, 10) - luminanceAt(divider, 0, 0) > 45,
     'flat grey bricks must be clearly visible against dark mortar');
+assert.ok(luminanceAt(floor, 10, 10) - luminanceAt(floor, 0, 0) > 20,
+    'grey floor flagstones must be clearly visible against their dark joints');
+assert.ok(luminanceAt(corner, 10, 10) - luminanceAt(corner, 0, 0) > 45,
+    'square corner stones must be clearly visible against dark mortar');
 assert.equal(floor.width, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
 assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
 assert.equal(wall.width, wallPattern.textureWidth);
@@ -53,6 +61,10 @@ assert.deepEqual(dividerPattern, {
     textureHeight: 21,
     targetScreenRatio: 2
 });
+assert.equal(corner.width, 21);
+assert.equal(corner.height, 21);
+assert.equal(corner.width, cornerPattern.textureWidth);
+assert.equal(corner.height, cornerPattern.textureHeight);
 assert.deepEqual(wallPattern, {
     bricksPerTile: 3,
     courses: 8,
@@ -76,7 +88,7 @@ const THREE = {
     RepeatWrapping: 'repeat'
 };
 const textures = createDungeonTextures(THREE, 77);
-assert.deepEqual(Object.keys(textures).sort(), ['divider', 'floor']);
+assert.deepEqual(Object.keys(textures).sort(), ['corner', 'divider', 'floor']);
 for (const texture of Object.values(textures)) {
     assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
@@ -87,4 +99,4 @@ for (const texture of Object.values(textures)) {
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: flat single-course grey-brick divider texture and dark floor texture.');
+console.log('PASS: readable stone floor, flat brick dividers and square corner joints.');
