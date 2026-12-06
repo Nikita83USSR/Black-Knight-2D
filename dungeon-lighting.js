@@ -293,7 +293,6 @@
         const raySourceProjected = new THREE.Vector3();
         const rayEndpointWorld = new THREE.Vector3();
         const rayEndpointProjected = new THREE.Vector3();
-        const rayTransform = new THREE.Object3D();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -302,7 +301,6 @@
         const floorZProjected = new THREE.Vector3();
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
-        let rayMesh = null;
         let sources = [];
         let shadowCasters = [];
         const shadowSilhouettes = new WeakMap();
