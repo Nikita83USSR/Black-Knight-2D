@@ -155,7 +155,7 @@ const gameState = {
         hitFlashMs: 0,
         hitboxes: {
             body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
-            attack: { range: TILE_SIZE * 0.95, crossWidth: TILE_SIZE * 0.72 }
+            attack: { range: TILE_SIZE * 0.95, crossWidth: TILE_SIZE * 0.72, originAtCenter: true }
         },
         attackSerial: 0,
         attackHitTargets: new Set(),
