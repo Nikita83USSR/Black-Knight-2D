@@ -271,6 +271,15 @@ const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
+const FLOOR_NORMAL_MAPPING_ENABLED =
+    new URLSearchParams(window.location.search).get('floorNormal') !== '0';
+const FLOOR_NORMAL_MAX_LIGHTS = 16;
+const floorNormalLightVectors = Array.from(
+    { length: FLOOR_NORMAL_MAX_LIGHTS },
+    () => new THREE.Vector4()
+);
+const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
+const floorNormalLightCount = { value: 0 };
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
@@ -367,6 +376,103 @@ function createInstances(geometry, material, entries, name) {
     return mesh;
 }
 
+
+function createDungeonFloorMaterial() {
+    const floorMaterial = new THREE.MeshBasicMaterial({
+        map: dungeonTextures.floor,
+        color: 0xffffff,
+        // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
+        // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
+        vertexColors: false
+    });
+
+    if (!FLOOR_NORMAL_MAPPING_ENABLED) return floorMaterial;
+
+    const previousOnBeforeCompile = floorMaterial.onBeforeCompile;
+    const previousProgramCacheKey = floorMaterial.customProgramCacheKey;
+    floorMaterial.onBeforeCompile = function (shader, renderer) {
+        if (typeof previousOnBeforeCompile === 'function') {
+            previousOnBeforeCompile.call(this, shader, renderer);
+        }
+
+        shader.uniforms.uFloorNormalMap = { value: dungeonTextures.floorNormal };
+        shader.uniforms.uFloorLights = { value: floorNormalLightVectors };
+        shader.uniforms.uFloorLightFlickers = { value: floorNormalLightFlickers };
+        shader.uniforms.uFloorLightCount = floorNormalLightCount;
+
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                '#include <common>\\nvarying vec3 vFloorWorldPosition;'
+            )
+            .replace(
+                '#include <project_vertex>',
+                [
+                    '#include <project_vertex>',
+                    'vec4 floorWorldPosition = vec4(transformed, 1.0);',
+                    '#ifdef USE_INSTANCING',
+                    '    floorWorldPosition = instanceMatrix * floorWorldPosition;',
+                    '#endif',
+                    'floorWorldPosition = modelMatrix * floorWorldPosition;',
+                    'vFloorWorldPosition = floorWorldPosition.xyz;'
+                ].join('\\n')
+            );
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                [
+                    '#include <common>',
+                    'uniform sampler2D uFloorNormalMap;',
+                    'uniform vec4 uFloorLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform float uFloorLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform int uFloorLightCount;',
+                    'varying vec3 vFloorWorldPosition;'
+                ].join('\\n')
+            )
+            .replace(
+                '#include <color_fragment>',
+                [
+                    '#include <color_fragment>',
+                    'vec3 floorTangentNormal = texture2D(uFloorNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    // Plane UV +V points toward world -Z after the floor geometry
+                    // is rotated onto XZ, while the surface normal points +Y.
+                    'vec3 floorWorldNormal = normalize(vec3(floorTangentNormal.x, floorTangentNormal.z, -floorTangentNormal.y));',
+                    'float floorReliefDelta = 0.0;',
+                    'float floorLightWeight = 0.0;',
+                    'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
+                    '    if (floorLightIndex >= uFloorLightCount) break;',
+                    '    vec4 floorLight = uFloorLights[floorLightIndex];',
+                    '    vec3 toFloorLight = floorLight.xyz - vFloorWorldPosition;',
+                    '    float floorDistance = length(toFloorLight.xz);',
+                    '    if (floorLight.w <= 0.0 || floorDistance >= floorLight.w) continue;',
+                    '    vec3 floorLightDirection = normalize(toFloorLight);',
+                    '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
+                    '    floorAttenuation *= uFloorLightFlickers[floorLightIndex];',
+                    '    float flatSurfaceResponse = max(floorLightDirection.y, 0.0);',
+                    '    float reliefSurfaceResponse = max(dot(floorWorldNormal, floorLightDirection), 0.0);',
+                    '    floorReliefDelta += (reliefSurfaceResponse - flatSurfaceResponse) * floorAttenuation;',
+                    '    floorLightWeight += floorAttenuation;',
+                    '}',
+                    'if (floorLightWeight > 0.0001) {',
+                    '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
+                    '    float reliefResponse = clamp(normalizedRelief * 1.15, -0.28, 0.28);',
+                    '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
+                    '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
+                    '}'
+                ].join('\\n')
+            );
+    };
+    floorMaterial.customProgramCacheKey = function () {
+        const previousKey = typeof previousProgramCacheKey === 'function'
+            ? previousProgramCacheKey.call(this)
+            : '';
+        return previousKey + '|black-knight-floor-normal-v1';
+    };
+    floorMaterial.userData.blackKnightFloorNormalMapping = true;
+    return floorMaterial;
+}
+
 function buildDungeonScene() {
     const floorEntries = [];
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
@@ -388,18 +494,17 @@ function buildDungeonScene() {
 
     const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
     floorGeometry.rotateX(-Math.PI / 2);
-    createInstances(
+    const floorMaterial = createDungeonFloorMaterial();
+    const floorMesh = createInstances(
         floorGeometry,
-        new THREE.MeshBasicMaterial({
-            map: dungeonTextures.floor,
-            color: 0xffffff,
-            // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
-            // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
-            vertexColors: false
-        }),
+        floorMaterial,
         floorEntries,
         'Walkable floor tiles'
     );
+    if (floorMesh) {
+        floorMesh.userData.normalMappingEnabled = FLOOR_NORMAL_MAPPING_ENABLED;
+        floorMesh.userData.legacyFloorMaterialAvailable = true;
+    }
 
     // Upper contours receive a vertical masonry face. Its base is exactly
     // on the grid boundary; the player may bring the feet anchor to that line.
@@ -2026,6 +2131,54 @@ async function loadDungeonTorchFixtures() {
     }
 }
 
+
+function updateFloorNormalLights() {
+    if (!FLOOR_NORMAL_MAPPING_ENABLED) return;
+
+    const centerX = gameState.camera.x;
+    const centerZ = gameState.camera.y;
+    const viewHalfWidth = window.innerWidth / (2 * CAMERA_ZOOM);
+    const viewHalfDepth = window.innerHeight / (2 * CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const reach = Math.hypot(viewHalfWidth, viewHalfDepth) +
+        globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD;
+    const reachSquared = reach * reach;
+    const candidates = [];
+
+    for (const fixture of torchFixtures) {
+        const position = fixture.glowPosition;
+        const radius = Number(fixture.glowSizeWorld) || 0;
+        if (!position || radius <= 0 ||
+            !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+            !Number.isFinite(position.z)) continue;
+
+        const dx = position.x - centerX;
+        const dz = position.z - centerZ;
+        const distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared > (Math.sqrt(reachSquared) + radius) ** 2) continue;
+        candidates.push({ fixture, distanceSquared });
+    }
+
+    candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
+    const count = Math.min(candidates.length, FLOOR_NORMAL_MAX_LIGHTS);
+    for (let index = 0; index < FLOOR_NORMAL_MAX_LIGHTS; index++) {
+        if (index >= count) {
+            floorNormalLightVectors[index].set(0, 0, 0, 0);
+            floorNormalLightFlickers[index] = 0;
+            continue;
+        }
+
+        const fixture = candidates[index].fixture;
+        const position = fixture.glowPosition;
+        floorNormalLightVectors[index].set(
+            position.x, position.y, position.z, fixture.glowSizeWorld
+        );
+        floorNormalLightFlickers[index] = 1 +
+            Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
+            Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
+    }
+    floorNormalLightCount.value = count;
+}
+
 function updateTorchFixtures(dt) {
     if (!torchFixtures.length) return;
     torchAnimationClock += dt;
@@ -2498,6 +2651,7 @@ function update(timestamp) {
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
+    updateFloorNormalLights();
     dungeonLighting.update(
         torchAnimationClock,
         window.innerWidth / CAMERA_ZOOM,
