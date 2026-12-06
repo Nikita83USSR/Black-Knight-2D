@@ -937,6 +937,9 @@ const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 const BLOOD_NO_MIPMAPS_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
+let bloodDropsVisible = true;
+let bloodStainsVisible = true;
+let bloodReflectionsVisible = !BLOOD_NO_REFLECTION_ENABLED;
 const BLOOD_TEST_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
 const BLOOD_TEST_SKIP_RENDER = BLOOD_TEST_ENABLED &&
@@ -1339,6 +1342,7 @@ function createBloodPuddles(blobs, options = {}) {
 
         const attachStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
         const group = new THREE.Group();
+        group.visible = bloodStainsVisible;
         group.userData.excludeFromBloodReflection = true;
         group.position.set(
             (surface.bounds.minX + surface.bounds.maxX) / 2,
@@ -1507,6 +1511,7 @@ function spawnBloodBurst(target, source, options = {}, perfProfile = null) {
         while (bloodDrops.length >= MAX_BLOOD_DROPS) removeBloodDropAt(0);
 
         const group = new THREE.Group();
+        group.visible = bloodDropsVisible;
         const materialIndex = Math.floor(Math.random() * bloodDropMaterials.length);
         const body = new THREE.Mesh(bloodDropGeometry, bloodDropMaterials[materialIndex]);
         body.renderOrder = BLOOD_DROP_RENDER_ORDER;
@@ -1682,6 +1687,9 @@ const debugPlayerStatus = document.getElementById('debug-player-status');
 const debugMonsterStatus = document.getElementById('debug-monster-status');
 const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
 const debugMonsterVulnerability = document.getElementById('debug-monster-vulnerability');
+const debugBloodDrops = document.getElementById('debug-blood-drops');
+const debugBloodStains = document.getElementById('debug-blood-stains');
+const debugBloodReflection = document.getElementById('debug-blood-reflection');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -1730,6 +1738,10 @@ function refreshDebugPanel() {
         ' · ' + player.currentAnimation + ' #' + player.currentFrame;
     debugPlayerVulnerability.textContent =
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
+    debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ВКЛ' : 'ВЫКЛ');
+    debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ВКЛ' : 'ВЫКЛ');
+    debugBloodReflection.textContent =
+        'Отражения крови: ' + (bloodReflectionsVisible ? 'ВКЛ' : 'ВЫКЛ');
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -1788,6 +1800,20 @@ debugPlayerVulnerability.addEventListener('click', () => {
 debugMonsterVulnerability.addEventListener('click', () => {
     if (!ashenWarden) return;
     ashenWarden.debugNoHpLoss = !ashenWarden.debugNoHpLoss;
+    refreshDebugPanel();
+});
+debugBloodDrops.addEventListener('click', () => {
+    bloodDropsVisible = !bloodDropsVisible;
+    for (const entry of bloodDrops) entry.group.visible = bloodDropsVisible;
+    refreshDebugPanel();
+});
+debugBloodStains.addEventListener('click', () => {
+    bloodStainsVisible = !bloodStainsVisible;
+    for (const stain of bloodStains) stain.group.visible = bloodStainsVisible;
+    refreshDebugPanel();
+});
+debugBloodReflection.addEventListener('click', () => {
+    bloodReflectionsVisible = !bloodReflectionsVisible;
     refreshDebugPanel();
 });
 
@@ -2700,7 +2726,7 @@ function draw(timestamp) {
         bloodPerfLastFrameRenderCpuMs = 0;
     } else {
     if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
-    if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
+    if (bloodStains.length > 0 && bloodReflectionsVisible) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
