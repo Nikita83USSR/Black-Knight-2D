@@ -939,6 +939,8 @@ const BLOOD_NO_MIPMAPS_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
 const BLOOD_TEST_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
+const BLOOD_TEST_SKIP_RENDER = BLOOD_TEST_ENABLED &&
+    new URLSearchParams(window.location.search).get('bloodTestRender') !== '1';
 let bloodTestSession = null;
 let bloodMergePerfPending = null;
 let bloodDeathPerfPending = [];
@@ -946,6 +948,7 @@ let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
 let bloodPerfCurrentFrameIntervalMs = 0;
 let bloodPerfLastFrameUpdateCpuMs = 0;
+let bloodPerfLastFrameBloodEffectsCpuMs = 0;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
 let bloodPerfLastLongFrameLogAt = -Infinity;
@@ -2268,7 +2271,11 @@ function update(timestamp) {
         }
         updateMonsterSprite(monster, dt);
     }
+    const bloodEffectsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     updateBloodEffects(dt);
+    if (BLOOD_PERF_ENABLED) {
+        bloodPerfLastFrameBloodEffectsCpuMs = performance.now() - bloodEffectsStart;
+    }
 
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
@@ -2332,6 +2339,7 @@ function startBloodTestScenario(monsterCount) {
         framesOver33Ms: 0,
         framesOver50Ms: 0,
         maxUpdateCpuMs: 0,
+        maxBloodEffectsCpuMs: 0,
         maxReflectionCpuMs: 0,
         maxMainRenderCpuMs: 0,
         maxUnaccountedMs: 0,
@@ -2400,6 +2408,9 @@ function recordBloodTestFrame(timestamp) {
     if (frameIntervalMs >= 33) session.framesOver33Ms++;
     if (frameIntervalMs >= 50) session.framesOver50Ms++;
     session.maxUpdateCpuMs = Math.max(session.maxUpdateCpuMs, updateCpuMs);
+    session.maxBloodEffectsCpuMs = Math.max(
+        session.maxBloodEffectsCpuMs, bloodPerfLastFrameBloodEffectsCpuMs
+    );
     session.maxReflectionCpuMs = Math.max(session.maxReflectionCpuMs, reflectionCpuMs);
     session.maxMainRenderCpuMs = Math.max(session.maxMainRenderCpuMs, mainRenderCpuMs);
     session.maxUnaccountedMs = Math.max(session.maxUnaccountedMs, unaccountedMs);
@@ -2411,6 +2422,7 @@ function recordBloodTestFrame(timestamp) {
         elapsedMs: Math.round(elapsedMs * 10) / 10,
         frameIntervalMs: Math.round(frameIntervalMs * 10) / 10,
         updateCpuMs: Math.round(updateCpuMs * 10) / 10,
+        bloodEffectsCpuMs: Math.round(bloodPerfLastFrameBloodEffectsCpuMs * 10) / 10,
         reflectionCpuMs: Math.round(reflectionCpuMs * 10) / 10,
         mainRenderCpuMs: Math.round(mainRenderCpuMs * 10) / 10,
         unaccountedMs: Math.round(unaccountedMs * 10) / 10,
@@ -2458,7 +2470,9 @@ function recordBloodTestFrame(timestamp) {
             framesOver25Ms: session.framesOver25Ms,
             framesOver33Ms: session.framesOver33Ms,
             framesOver50Ms: session.framesOver50Ms,
+            renderSkipped: BLOOD_TEST_SKIP_RENDER,
             maxUpdateCpuMs: round(session.maxUpdateCpuMs),
+            maxBloodEffectsCpuMs: round(session.maxBloodEffectsCpuMs),
             maxReflectionCpuMs: round(session.maxReflectionCpuMs),
             maxMainRenderCpuMs: round(session.maxMainRenderCpuMs),
             maxUnaccountedMs: round(session.maxUnaccountedMs),
@@ -2481,6 +2495,10 @@ function recordBloodTestFrame(timestamp) {
 function draw(timestamp) {
     const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
     const deathEvents = BLOOD_PERF_ENABLED ? bloodDeathPerfPending : [];
+    if (BLOOD_TEST_SKIP_RENDER) {
+        bloodPerfLastFrameReflectionCpuMs = 0;
+        bloodPerfLastFrameRenderCpuMs = 0;
+    } else {
     if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
     if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
@@ -2506,6 +2524,7 @@ function draw(timestamp) {
         renderer.render(scene,camera);
     }
 
+    }
     if (deathEvents.length > 0) {
         for (const deathEvent of deathEvents) {
             deathEvent.frameIntervalMs = bloodPerfCurrentFrameIntervalMs;
