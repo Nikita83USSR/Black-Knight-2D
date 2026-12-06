@@ -79,7 +79,7 @@ try {
                 );
 
                 // Allow the first gameplay render and shader compilation to settle.
-                await page.waitForTimeout(1500);
+                await page.waitForTimeout(500);
 
                 const setup = await page.evaluate(
                     count => window.__BlackKnightBloodTest.startScenario(count),
@@ -101,6 +101,7 @@ try {
                     JSON.stringify({ monsterCount, trial, setup, result }) + '\n');
 
                 assert.equal(result.renderSkipped, true, 'logic-only benchmark must skip software WebGL rendering');
+                assert.equal(result.unrelatedGameUpdateSkipped, true);
                 assert.equal(result.timedOut, false, 'blood lifecycle must settle before timeout');
                 assert.equal(result.dropsCreated, monsterCount * 13);
                 assert.equal(result.impacts + result.expired, monsterCount * 13);
