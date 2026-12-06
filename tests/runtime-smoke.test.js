@@ -45,7 +45,12 @@ assert.doesNotMatch(main, /WALL_DIVIDER_LIFT \+ \(horizontal \? 0 : 0\.05\)/);
 assert.doesNotMatch(main, /GAME_VIEW_WIDTH|GAME_VIEW_HEIGHT|177\.7778vh|56\.25vw/);
 assert.match(main, /new THREE\.PlaneGeometry\(run\.length, WALL_DIVIDER_DEPTH\)/);
 assert.match(main, /new THREE\.MeshBasicMaterial\(\{ map: texture, color: 0xffffff \}\)/);
-assert.match(main, /new THREE\.MeshBasicMaterial\(\{\s*map: dungeonTextures\.floor/);
+const floorMaterial = main.match(/new THREE\.MeshBasicMaterial\(\{\s*map: dungeonTextures\.floor,[\s\S]*?\}\)/)?.[0];
+assert.ok(floorMaterial, 'the floor must use its generated DataTexture');
+assert.match(floorMaterial, /vertexColors:\s*false/,
+    'PlaneGeometry must not request a missing vertex color attribute');
+assert.match(main, /mesh\.setColorAt\(index, entry\.color\)/,
+    'floor variation must use InstancedMesh instanceColor instead');
 assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|WALL_FACE_FADE|Fog\(|PointLight|DirectionalLight|HemisphereLight|torchFixtures|playerLantern/);
 assert.doesNotMatch(main, /getCorners|upperFaceMaterial|lowerFaceMaterial|WALL_FACE_FADE/);
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
@@ -100,7 +105,7 @@ assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=character-world-scale-02/);
 assert.match(html, /dungeon-textures\.js\?v=flat-brick-divider-02/);
 assert.match(html, /style\.css\?v=resolution-independent-game-01/);
-assert.match(html, /main\.js\?v=flat-brick-divider-02/);
+assert.match(html, /main\.js\?v=floor-instance-color-fix-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
