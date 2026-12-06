@@ -101,13 +101,9 @@
             target.canReceiveDamage = false;
             if (target.state !== undefined) target.state = 'dead';
         }
-        return {
-            applied: true,
-            killed,
-            hp: target.hp,
-            damage: before - target.hp,
-            hpPreserved: preserveHp
-        };
+        return preserveHp
+            ? { applied: true, killed, hp: target.hp, damage: 0, hpPreserved: true }
+            : { applied: true, killed, hp: target.hp, damage: before - target.hp };
     }
 
     return Object.freeze({
