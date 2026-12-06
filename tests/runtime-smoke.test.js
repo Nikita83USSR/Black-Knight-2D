@@ -9,6 +9,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const reflectionSource = fs.readFileSync(path.join(root, 'blood-reflection.js'), 'utf8');
 const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
+const texturesSource = fs.readFileSync(path.join(root, 'dungeon-textures.js'), 'utf8');
 const torchAnimation = require('../torch-animation.js');
 const monsterAnimation = require('../monster-animation.js');
 const impactEffects = require('../impact-effects.js');
@@ -144,7 +145,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=blood-gloss-spacing-04/);
+assert.match(html, /main\\.js\\?v=floor-normal-map-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -154,13 +155,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=blood-gloss-spacing-04/);
+assert.match(html, /main\\.js\\?v=floor-normal-map-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=blood-gloss-spacing-04/);
+assert.match(html, /main\\.js\\?v=floor-normal-map-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -245,7 +246,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=blood-render-debug-01/);
-assert.match(html, /main\.js\?v=blood-gloss-spacing-04/);
+assert.match(html, /main\\.js\\?v=floor-normal-map-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
@@ -403,6 +404,19 @@ assert.match(main, /gameMusicPlayer\.prepare\(\)/);
 assert.match(main, /menuMusicPlayer\.stop\(\)/);
 assert.match(main, /gameMusicPlayer\.start\(\)/);
 
+
+assert.match(main, /FLOOR_NORMAL_MAPPING_ENABLED/);
+assert.match(main, /get\('floorNormal'\) !== '0'/,
+    'the full-floor normal mapping must be enabled by default and switchable by URL');
+assert.match(main, /uFloorNormalMap/);
+assert.match(main, /uFloorLights/);
+assert.match(main, /updateFloorNormalLights\(\)/);
+assert.match(main, /floorWorldNormal/);
+assert.match(main, /\|black-knight-floor-normal-v1/);
+assert.match(main, /floorMesh\.userData\.legacyFloorMaterialAvailable = true/);
+assert.match(texturesSource, /function createFloorHeightPixels/);
+assert.match(texturesSource, /function createFloorNormalPixels/);
+
 const walls = require('../dungeon-walls.js');
 assert.equal(typeof walls.getRuns, 'function');
 const collision = require('../dungeon-collision.js');
@@ -436,10 +450,10 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
-assert.match(html, /dungeon-textures\.js\?v=upper-wall-face-down-02/);
+assert.match(html, /dungeon-textures\\.js\\?v=floor-normal-maps-01/);
 assert.match(html, /style\.css\?v=blood-render-debug-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=blood-gloss-spacing-04/);
+assert.match(html, /main\\.js\\?v=floor-normal-map-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
