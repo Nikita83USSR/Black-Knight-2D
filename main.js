@@ -280,6 +280,9 @@ let surfaceMaterialMapsEnabled = SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED;
 const surfaceMaterialMapsEnabledUniform = {
     value: surfaceMaterialMapsEnabled ? 1 : 0
 };
+const surfaceWetnessSeedUniform = {
+    value: (gameState.dungeonSeed >>> 0) % 100000
+};
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -389,7 +392,7 @@ function createInstances(geometry, material, entries, name) {
 
 
 function createDungeonReliefMaterialPair(
-    legacyMaterial, normalMap, roughnessMap, wetnessMap, orientation = 'horizontal'
+    legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal'
 ) {
     const reliefMaterial = legacyMaterial.clone();
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
@@ -401,7 +404,7 @@ function createDungeonReliefMaterialPair(
 
         shader.uniforms.uReliefNormalMap = { value: normalMap };
         shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
-        shader.uniforms.uReliefWetnessMap = { value: wetnessMap };
+        shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
@@ -435,13 +438,36 @@ function createDungeonReliefMaterialPair(
                     '#include <common>',
                     'uniform sampler2D uReliefNormalMap;',
                     'uniform sampler2D uReliefRoughnessMap;',
-                    'uniform sampler2D uReliefWetnessMap;',
+                    'uniform float uReliefWetnessSeed;',
                     'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
-                    'varying vec3 vReliefWorldPosition;'
+                    'varying vec3 vReliefWorldPosition;',
+                    'float reliefWetHash(vec2 cell) {',
+                    '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
+                    '}',
+                    'float reliefWetNoise(vec2 point) {',
+                    '    vec2 cell = floor(point);',
+                    '    vec2 fraction = fract(point);',
+                    '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
+                    '    float top = mix(reliefWetHash(cell), reliefWetHash(cell + vec2(1.0, 0.0)), fraction.x);',
+                    '    float bottom = mix(reliefWetHash(cell + vec2(0.0, 1.0)), reliefWetHash(cell + vec2(1.0, 1.0)), fraction.x);',
+                    '    return mix(top, bottom, fraction.y);',
+                    '}',
+                    'float reliefWorldWetness(vec2 worldXZ) {',
+                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.003, -worldXZ.x * 0.002 + worldXZ.y * 0.0085);',
+                    '    float warpX = reliefWetNoise(point * 0.58 + vec2(11.7, 4.1));',
+                    '    float warpY = reliefWetNoise(point * 0.58 + vec2(-7.3, 19.2));',
+                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.8;',
+                    '    float broad = reliefWetNoise(warped * 0.75 + vec2(uReliefWetnessSeed * 0.0007, -uReliefWetnessSeed * 0.0003));',
+                    '    float medium = reliefWetNoise(warped * 1.8 + vec2(17.1, -6.3));',
+                    '    float fine = reliefWetNoise(warped * 4.2 + vec2(-3.7, 22.4));',
+                    '    float edge = reliefWetNoise(warped * 6.8 + vec2(3.2, -13.8));',
+                    '    float field = broad * 0.62 + medium * 0.27 + fine * 0.11 + (edge - 0.5) * 0.045;',
+                    '    return smoothstep(0.55, 0.68, field);',
+                    '}'
                 ].join('\n')
             )
             .replace(
@@ -458,7 +484,8 @@ function createDungeonReliefMaterialPair(
                     'float floorPositiveReliefFlicker = 0.0;',
                     'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
                     'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
-                    'float surfaceWetness = texture2D(uReliefWetnessMap, vMapUv).r * surfaceMaterialMapBlend;',
+                    'float stoneSurfaceMask = 1.0 - smoothstep(0.78, 0.96, surfaceRoughness);',
+                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz) * stoneSurfaceMask * surfaceMaterialMapBlend;',
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
@@ -513,7 +540,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v4';
+        return previousKey + '|black-knight-surface-relief-v5';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -532,7 +559,6 @@ function createDungeonFloorMaterials() {
         legacyMaterial,
         dungeonTextures.floorNormal,
         dungeonTextures.floorRoughness,
-        dungeonTextures.floorWetness,
         'horizontal'
     );
 }
@@ -639,7 +665,6 @@ function buildDungeonScene() {
                     wallBaseMaterial,
                     dungeonTextures.wallNormal,
                     dungeonTextures.wallRoughness,
-                    dungeonTextures.wallWetness,
                     'horizontal'
                 );
                 const wall = new THREE.Mesh(
@@ -706,7 +731,6 @@ function buildDungeonScene() {
                 contourBaseMaterial,
                 dungeonTextures.dividerNormal,
                 dungeonTextures.dividerRoughness,
-                dungeonTextures.dividerWetness,
                 'horizontal'
             );
             const contour = new THREE.Mesh(
@@ -752,7 +776,6 @@ function buildDungeonScene() {
             dividerBaseMaterial,
             dungeonTextures.dividerNormal,
             dungeonTextures.dividerRoughness,
-            dungeonTextures.dividerWetness,
             horizontal ? 'horizontal' : 'vertical'
         );
         const wall = new THREE.Mesh(
@@ -795,7 +818,6 @@ function buildDungeonScene() {
         cornerBaseMaterial,
         dungeonTextures.cornerNormal,
         dungeonTextures.cornerRoughness,
-        dungeonTextures.cornerWetness,
         'horizontal'
     );
     for (const point of cornerPoints.values()) {
