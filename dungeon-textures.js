@@ -425,7 +425,7 @@
     // Rotated, warped noise layers reduce grid alignment and keep moisture
     // distributed across both axes instead of repeating with each stone tile.
     function sampleWorldWetness(worldX, worldZ, seed = 0) {
-        const safeSeed = (Number(seed) || 0) >>> 0;
+        const safeSeed = ((Number(seed) || 0) >>> 0) % 100000;
         const noiseHash = (x, y) => {
             const value = Math.sin(x * 127.1 + y * 311.7 + safeSeed * 0.017) * 43758.5453;
             return value - Math.floor(value);
