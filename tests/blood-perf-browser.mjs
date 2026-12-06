@@ -91,7 +91,9 @@ try {
                 for (const death of setup.deathEvents) {
                     assert.equal(death.hitBurst.particleCount, 5);
                     assert.equal(death.deathBurst.particleCount, 8);
-                    assert.equal(death.puddle.createdBlobCount, 5);
+                    assert.equal(death.puddle.createdCircleCount, 5);
+                    assert.equal(death.puddle.sharedGeometryCreatedOnce, true);
+                    assert.equal(death.puddle.sharedMaterialCreatedOnce, true);
                     for (const field of [
                         'particleGenerationMs',
                         'precomputeMs',
@@ -103,26 +105,12 @@ try {
                         assert.ok(Number.isFinite(death.deathBurst[field]));
                     }
                     for (const field of [
-                        'blobCreationMs',
-                        'mergeSearchMs',
-                        'canvasAllocationMs',
-                        'maskRasterMs',
-                        'gradientColorMs',
-                        'reflectionStreaksMs',
-                        'canvasTextureObjectMs',
-                        'canvasTextureBuildMs',
-                        'geometryCreateMs',
-                        'geometryRotateMs',
-                        'materialCreateMs',
-                        'reflectionMaterialApplyMs',
-                        'meshCreateMs',
-                        'surfaceSetupMs',
-                        'sceneAttachMs',
-                        'totalPuddleMs',
-                        'maxBlobShapeCallMs'
+                        'circleLayoutBuildMs',
+                        'circleBufferWriteMs',
+                        'totalPuddleMs'
                     ]) {
                         assert.ok(Number.isFinite(death.puddle[field]),
-                            'missing death puddle substage: ' + field);
+                            'missing circle puddle substage: ' + field);
                     }
                 }
 
@@ -182,24 +170,8 @@ try {
                     Number(event.deathBurst?.particleArrayBuildMs ?? 0))),
                 medianDeathBurstObjectCreationMs: nestedMetric('deathBurst', 'dropObjectCreationMs'),
                 medianDeathMarkCallMs: deathMetric(event => event.deathMarkCallMs),
-                medianBlobShapeCreationMs: puddleMetric('blobCreationMs'),
-                medianMaxSingleBlobCreateMs: puddleMetric('maxBlobShapeCallMs'),
-                medianMergeSearchMs: puddleMetric('mergeSearchMs'),
-                medianOldSurfaceDisposalMs: puddleMetric('disposeOldSurfacesMs'),
-                medianBoundsCalculationMs: puddleMetric('boundsMs'),
-                medianCanvasAllocationMs: puddleMetric('canvasAllocationMs'),
-                medianMaskRasterMs: puddleMetric('maskRasterMs'),
-                medianGradientColorMs: puddleMetric('gradientColorMs'),
-                medianReflectionStreaksMs: puddleMetric('reflectionStreaksMs'),
-                medianCanvasTextureObjectMs: puddleMetric('canvasTextureObjectMs'),
-                medianCanvasTextureBuildMs: puddleMetric('canvasTextureBuildMs'),
-                medianGeometryCreateMs: puddleMetric('geometryCreateMs'),
-                medianGeometryRotateMs: puddleMetric('geometryRotateMs'),
-                medianMaterialCreateMs: puddleMetric('materialCreateMs'),
-                medianReflectionMaterialApplyMs: puddleMetric('reflectionMaterialApplyMs'),
-                medianMeshCreateMs: puddleMetric('meshCreateMs'),
-                medianSurfaceSetupMs: puddleMetric('surfaceSetupMs'),
-                medianSceneAttachMs: puddleMetric('sceneAttachMs'),
+                medianCircleLayoutBuildMs: puddleMetric('circleLayoutBuildMs'),
+                medianCircleBufferWriteMs: puddleMetric('circleBufferWriteMs'),
                 medianTotalPuddleMs: puddleMetric('totalPuddleMs'),
                 maxDeathSetupMs: Math.max(...runs.map(run => run.setup.deathSetupMs))
             },
