@@ -20,6 +20,8 @@ const GRID_WIDTH = 96;
 const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonDecoration = globalThis.DungeonDecoration;
+if (!dungeonDecoration) throw new Error('Dungeon decoration module was not loaded.');
 const dungeonCollision = globalThis.DungeonCollision;
 if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
 const playerAnimation = globalThis.BlackKnightAnimation;
@@ -231,6 +233,15 @@ if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall
     !globalThis.DungeonTextures.wallPattern?.courses) {
     throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
 }
+// The mount sits on the upper masonry face one half-course above its midpoint.
+// Side-wall fixtures stay centered on the narrow divider itself.
+const TORCH_NORTH_WALL_INSET = Math.max(
+    WALL_DIVIDER_DEPTH / 2,
+    TOP_WALL_DEPTH_LIMIT / 2 -
+        TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
+);
+const TORCH_SIDE_WALL_INSET = WALL_DIVIDER_DEPTH / 2 + 0.25;
+const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -557,6 +568,185 @@ function updatePlayerSprite() {
         playerTexture.updateMatrix();
     }
 }
+
+const torchFixtures = [];
+let torchAnimationClock = 0;
+
+function getStableTorchPhase(key, cycleDuration) {
+    let hash = 2166136261;
+    for (let index = 0; index < key.length; index++) {
+        hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
+    }
+    return (hash >>> 0) % cycleDuration;
+}
+
+function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, frameDurationMs) {
+    const geometry = new THREE.PlaneGeometry(
+        asset.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM,
+        asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM
+    );
+    const cycleDuration = frameCount * frameDurationMs;
+
+    for (const anchor of anchors) {
+        const directionRow = rows.indexOf(anchor.direction);
+        if (directionRow < 0) continue;
+
+        // Every wall fixture owns its UV offset, but shares the decoded PNG
+        // with the other fixtures of the same type.
+        const map = atlasTexture.clone();
+        configureSpriteTexture(map);
+        map.repeat.set(1 / frameCount, 1 / rows.length);
+        map.offset.set(0, 1 - (directionRow + 1) / rows.length);
+        map.updateMatrix();
+        map.needsUpdate = true;
+
+        const material = new THREE.MeshBasicMaterial({
+            map,
+            transparent: true,
+            alphaTest: 0.05,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            depthTest: false,
+            toneMapped: false
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
+        mesh.renderOrder = TORCH_RENDER_ORDER;
+        mesh.frustumCulled = false;
+        mesh.position.set(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z);
+        mesh.userData.wallTorch = {
+            key: anchor.key,
+            kind: anchor.kind,
+            direction: anchor.direction,
+            wallSide: anchor.wallSide
+        };
+        scene.add(mesh);
+
+        torchFixtures.push({
+            mesh,
+            map,
+            anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
+            height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM,
+            frameCount,
+            frameDurationMs,
+            phaseMs: getStableTorchPhase(anchor.key, cycleDuration),
+            currentFrame: -1
+        });
+    }
+
+    geometry.computeBoundingSphere();
+}
+
+async function loadDungeonTorchFixtures() {
+    try {
+        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-01', window.location.href);
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) throw new Error('Torch atlas manifest request failed: ' + response.status);
+
+        const manifest = await response.json();
+        const frameCount = manifest.frameCount;
+        const frameDurationMs = manifest.frameDurationMs;
+        const rows = manifest.rows;
+        if (manifest.version !== 1 || manifest.loop !== true ||
+            !Number.isInteger(frameCount) || frameCount < 1 ||
+            !Number.isFinite(frameDurationMs) || frameDurationMs <= 0 ||
+            !Array.isArray(rows) ||
+            rows.join('|') !== 'south_front|east_right_side|west_left_side') {
+            throw new Error('Torch atlas manifest has an unsupported animation or direction layout.');
+        }
+
+        const roomAsset = manifest.assets?.room_sconce;
+        const corridorAsset = manifest.assets?.corridor_wall_torch;
+        for (const asset of [roomAsset, corridorAsset]) {
+            if (!asset?.path || !Number.isInteger(asset.width) ||
+                !Number.isInteger(asset.height) || !Number.isInteger(asset.cellWidth) ||
+                !Number.isInteger(asset.cellHeight) ||
+                asset.width !== asset.cellWidth * frameCount ||
+                asset.height !== asset.cellHeight * rows.length ||
+                !Array.isArray(asset.directions) ||
+                asset.directions.join('|') !== rows.join('|')) {
+                throw new Error('Torch atlas dimensions do not match the manifest cell layout.');
+            }
+        }
+
+        const loadAtlas = async asset => {
+            const imageUrl = new URL(asset.path, manifestUrl);
+            imageUrl.searchParams.set('v', 'wall-torches-01');
+            const texture = await new Promise((resolve, reject) => {
+                new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
+            });
+            if (texture.image.width !== asset.width || texture.image.height !== asset.height) {
+                texture.dispose();
+                throw new Error('Torch atlas PNG dimensions do not match the manifest: ' + asset.path);
+            }
+            configureSpriteTexture(texture);
+            return texture;
+        };
+
+        const [roomTexture, corridorTexture] = await Promise.all([
+            loadAtlas(roomAsset),
+            loadAtlas(corridorAsset)
+        ]);
+
+        const roomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE,
+            TORCH_NORTH_WALL_INSET
+        );
+        const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE,
+            {
+                northFaceDepth: TORCH_NORTH_WALL_INSET,
+                sideFaceInset: TORCH_SIDE_WALL_INSET,
+                spacingTiles: 5,
+                minRunTiles: 5
+            }
+        );
+
+        createTorchFixtures(
+            roomAnchors, roomTexture, roomAsset, rows, frameCount, frameDurationMs
+        );
+        createTorchFixtures(
+            corridorAnchors, corridorTexture, corridorAsset, rows, frameCount, frameDurationMs
+        );
+
+        console.info('Loaded procedural wall torches:', {
+            roomSconces: roomAnchors.length,
+            corridorTorches: corridorAnchors.length,
+            frameCount,
+            frameDurationMs,
+            northWallInset: TORCH_NORTH_WALL_INSET
+        });
+    } catch (error) {
+        // Missing decoration must never stop the dungeon or player from loading.
+        console.error('Could not load wall torch atlases; continuing without torches.', error);
+    }
+}
+
+function updateTorchFixtures(dt) {
+    if (!torchFixtures.length) return;
+    torchAnimationClock += dt;
+
+    for (const fixture of torchFixtures) {
+        fixture.mesh.quaternion.copy(camera.quaternion);
+        fixture.mesh.position.copy(fixture.anchor)
+            .addScaledVector(spriteScreenUp, fixture.height / 2);
+
+        const frame = Math.floor(
+            (torchAnimationClock + fixture.phaseMs) / fixture.frameDurationMs
+        ) % fixture.frameCount;
+        if (frame !== fixture.currentFrame) {
+            fixture.currentFrame = frame;
+            fixture.map.offset.x = frame / fixture.frameCount;
+            fixture.map.updateMatrix();
+        }
+    }
+}
+
+loadDungeonTorchFixtures();
 
 async function loadPixelLabPlayerAtlas() {
     try {
@@ -907,6 +1097,7 @@ function update(timestamp) {
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
     updatePlayerSprite();
+    updateTorchFixtures(dt);
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
         const playerCenterX = p.x + p.width / 2;

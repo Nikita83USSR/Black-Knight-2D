@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "frameCount": 6,
+  "frameDurationMs": 80,
+  "loop": true,
+  "rows": [
+    "south_front",
+    "east_right_side",
+    "west_left_side"
+  ],
+  "layout": "Frames run left-to-right; direction rows run top-to-bottom. All visible pixels are bottom-aligned in a shared cell per atlas so the mount point stays fixed across animation frames.",
+  "assets": {
+    "room_sconce": {
+      "path": "room-sconce.png",
+      "width": 216,
+      "height": 240,
+      "cellWidth": 36,
+      "cellHeight": 80,
+      "directions": [
+        "south_front",
+        "east_right_side",
+        "west_left_side"
+      ],
+      "license": "CC0",
+      "source": "Pixor Castle Torch Sconce",
+      "sourcePage": "https://pixor.art/library/castle/torch-sconce/"
+    },
+    "corridor_wall_torch": {
+      "path": "corridor-wall-torch.png",
+      "width": 216,
+      "height": 192,
+      "cellWidth": 36,
+      "cellHeight": 64,
+      "directions": [
+        "south_front",
+        "east_right_side",
+        "west_left_side"
+      ],
+      "license": "CC0",
+      "source": "Pixor Dungeon Wall Torch",
+      "sourcePage": "https://pixor.art/library/dungeon/wall-torch/"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 (function attachDungeonDecoration(root) {
-    function getNorthWallTorchAnchors(grid, rooms, tileSize = 40, faceDepth = 64) {
-        if (!Array.isArray(grid) || !Array.isArray(rooms)) return [];
+    function getNorthWallTorchAnchors(grid, rooms, tileSize = 64, faceDepth = tileSize * 0.68) {
+        if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) || tileSize <= 0) return [];
         const anchors = [];
 
         for (const room of rooms) {
@@ -8,13 +8,13 @@
                 !Number.isInteger(room.w) || room.w <= 0) continue;
 
             const row = grid[room.y];
-            const above = room.y > 0 ? grid[room.y - 1] : null;
             if (!row) continue;
 
             const runs = [];
             let run = [];
             for (let tileX = room.x; tileX < room.x + room.w; tileX++) {
-                const hasNorthWall = row[tileX] === 1 && (!above || above[tileX] !== 1);
+                const hasNorthWall = row[tileX] === 1 &&
+                    (room.y === 0 || grid[room.y - 1]?.[tileX] !== 1);
                 if (hasNorthWall) {
                     run.push(tileX);
                 } else if (run.length) {
@@ -25,9 +25,9 @@
             if (run.length) runs.push(run);
             if (!runs.length) continue;
 
-            // If a doorway splits the upper edge, put one torch in each of the
-            // two longest real wall segments. Otherwise use a balanced pair on
-            // a long uninterrupted wall, or one centered torch on a short wall.
+            // If corridors split the upper edge, use the two longest real wall
+            // segments. A single long wall gets a balanced pair; a short wall
+            // gets one centered fixture. This is stable for every dungeon seed.
             let selectedRuns = runs;
             if (runs.length > 1) {
                 selectedRuns = [...runs]
@@ -51,11 +51,14 @@
 
             roomAnchors.forEach((tileX, index) => {
                 anchors.push({
-                    key: String(room.id) + ":" + String(tileX),
+                    key: 'room:' + String(room.id) + ':' + String(tileX),
+                    kind: 'room',
                     roomId: room.id,
                     tileX,
                     x: (tileX + 0.5) * tileSize,
-                    wallZ: room.y * tileSize + faceDepth,
+                    z: room.y * tileSize + faceDepth,
+                    direction: 'south_front',
+                    wallSide: 'north',
                     primary: index === 0
                 });
             });
@@ -64,7 +67,137 @@
         return anchors;
     }
 
-    const api = { getNorthWallTorchAnchors };
+    function getCorridorWallTorchAnchors(
+        grid,
+        rooms,
+        tileSize = 64,
+        options = {}
+    ) {
+        if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) || tileSize <= 0) return [];
+
+        const width = Array.isArray(grid[0]) ? grid[0].length : 0;
+        if (!width) return [];
+
+        const northFaceDepth = Number.isFinite(options.northFaceDepth)
+            ? Math.max(0, options.northFaceDepth)
+            : tileSize * 0.68;
+        const sideFaceInset = Number.isFinite(options.sideFaceInset)
+            ? Math.max(0, options.sideFaceInset)
+            : tileSize / 12;
+        const spacingTiles = Number.isFinite(options.spacingTiles)
+            ? Math.max(1, options.spacingTiles)
+            : 5;
+        const minRunTiles = Number.isFinite(options.minRunTiles)
+            ? Math.max(3, Math.floor(options.minRunTiles))
+            : 5;
+
+        const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
+        const isRoomTile = (x, y) => rooms.some(room =>
+            room && Number.isInteger(room.x) && Number.isInteger(room.y) &&
+            Number.isInteger(room.w) && Number.isInteger(room.h) &&
+            x >= room.x && x < room.x + room.w &&
+            y >= room.y && y < room.y + room.h
+        );
+        const groups = new Map();
+
+        function add(side, line, tile) {
+            const key = side + ':' + line;
+            if (!groups.has(key)) groups.set(key, { side, line, tiles: [] });
+            groups.get(key).tiles.push(tile);
+        }
+
+        // Only use camera-visible corridor faces: north-facing horizontal
+        // edges and the inward-facing left/right sides of vertical corridors.
+        // South-facing backs are intentionally omitted because the source
+        // atlases do not include a north/back view.
+        for (let tileY = 0; tileY < grid.length; tileY++) {
+            for (let tileX = 0; tileX < width; tileX++) {
+                if (!isFloor(tileX, tileY) || isRoomTile(tileX, tileY)) continue;
+
+                if (!isFloor(tileX, tileY - 1)) add('top', tileY, tileX);
+                if (!isFloor(tileX - 1, tileY)) add('left', tileX, tileY);
+                if (!isFloor(tileX + 1, tileY)) add('right', tileX + 1, tileY);
+            }
+        }
+
+        const sideOrder = { top: 0, left: 1, right: 2 };
+        const anchors = [];
+        const occupied = new Set();
+
+        for (const group of [...groups.values()].sort((a, b) =>
+            sideOrder[a.side] - sideOrder[b.side] || a.line - b.line
+        )) {
+            const tiles = [...new Set(group.tiles)].sort((a, b) => a - b);
+            let index = 0;
+
+            while (index < tiles.length) {
+                const startTile = tiles[index];
+                let endTile = startTile + 1;
+                index++;
+                while (index < tiles.length && tiles[index] === endTile) {
+                    endTile++;
+                    index++;
+                }
+
+                const runLength = endTile - startTile;
+                if (runLength < minRunTiles) continue;
+
+                // Keep at least one empty tile at each end, then distribute
+                // fixtures at a fixed interval without clustering at corners.
+                const usableLength = runLength - 2;
+                const count = Math.max(1, Math.floor(usableLength / spacingTiles));
+                for (let fixtureIndex = 0; fixtureIndex < count; fixtureIndex++) {
+                    const along = Math.min(
+                        endTile - 2,
+                        Math.max(
+                            startTile + 1,
+                            startTile + 1 + Math.round(
+                                (fixtureIndex + 0.5) * usableLength / count
+                            )
+                        )
+                    );
+                    const key = 'corridor:' + group.side + ':' + group.line + ':' + along;
+                    if (occupied.has(key)) continue;
+                    occupied.add(key);
+
+                    let x;
+                    let z;
+                    let direction;
+                    if (group.side === 'top') {
+                        x = (along + 0.5) * tileSize;
+                        z = group.line * tileSize + northFaceDepth;
+                        direction = 'south_front';
+                    } else if (group.side === 'left') {
+                        x = group.line * tileSize + sideFaceInset;
+                        z = (along + 0.5) * tileSize;
+                        direction = 'east_right_side';
+                    } else {
+                        x = group.line * tileSize - sideFaceInset;
+                        z = (along + 0.5) * tileSize;
+                        direction = 'west_left_side';
+                    }
+
+                    anchors.push({
+                        key,
+                        kind: 'corridor',
+                        x,
+                        z,
+                        direction,
+                        wallSide: group.side,
+                        wallLine: group.line,
+                        tile: along
+                    });
+                }
+            }
+        }
+
+        return anchors;
+    }
+
+    const api = {
+        getNorthWallTorchAnchors,
+        getCorridorWallTorchAnchors
+    };
     root.DungeonDecoration = api;
-    if (typeof module !== "undefined" && module.exports) module.exports = api;
-})(typeof globalThis !== "undefined" ? globalThis : this);
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

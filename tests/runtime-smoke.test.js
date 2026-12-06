@@ -12,6 +12,15 @@ assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/np
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
+assert.match(main, /globalThis\.DungeonDecoration/);
+assert.match(main, /getNorthWallTorchAnchors/);
+assert.match(main, /getCorridorWallTorchAnchors/);
+assert.match(main, /assets\/torches\/manifest\.json/);
+assert.match(main, /TORCH_NORTH_WALL_INSET/);
+assert.match(main, /TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.5/);
+assert.match(main, /updateTorchFixtures\(dt\)/);
+assert.match(main, /fixture\.phaseMs/);
+
 assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
 assert.match(main, /if \(run\.side === 'top'\)/);
@@ -82,7 +91,7 @@ assert.match(floorMaterial, /vertexColors:\s*false/,
     'PlaneGeometry must not request a missing vertex color attribute');
 assert.match(main, /mesh\.setColorAt\(index, entry\.color\)/,
     'floor variation must use InstancedMesh instanceColor instead');
-assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|WALL_FACE_FADE|Fog\(|PointLight|DirectionalLight|HemisphereLight|torchFixtures|playerLantern/);
+assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|WALL_FACE_FADE|Fog\(|PointLight|DirectionalLight|HemisphereLight|playerLantern/);
 assert.doesNotMatch(main, /getCorners|upperFaceMaterial|lowerFaceMaterial|WALL_FACE_FADE/);
 assert.match(main, /dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /tileSize: TILE_SIZE,\s*epsilon: COLLISION_EPSILON/);
@@ -145,7 +154,7 @@ assert.match(html, /main\.js\?v=keyboard-layout-controls-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
-assert.doesNotMatch(html, /dungeon-decoration\.js/);
+assert.match(html, /dungeon-decoration\.js\?v=wall-torch-placement-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 
