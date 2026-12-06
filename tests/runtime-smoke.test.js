@@ -179,7 +179,7 @@ assert.ok(main.includes('textures: renderer.info.memory.textures'));
 assert.ok(main.includes('surface.textureWidth * surface.textureHeight'));
 assert.match(main, /pendingBloodBlobs\.push\(\.\.\.landedBloodBlobs\)/);
 assert.match(main, /bloodStainShapes\.collectMergeBatch\(bloodStains, blobs\)/);
-assert.match(main, /createBloodPuddles\(pendingBloodBlobs\.splice\(0\), \{ growMs: 125, opacity: 0\.95 \}\)/);
+assert.match(main, /createBloodPuddles\(batchBlobs, \{ growMs: 125, opacity: 0\.95 \}\)/);
 assert.match(main, /Preserve the four irregular side splashes/);
 assert.match(html, /blood-reflection\.js\?v=dirty-capture-01/);
 assert.match(reflectionSource, /function captureObjectState\(/);
