@@ -687,10 +687,9 @@ const monsterSprite = new THREE.Mesh(
 monsterSprite.name = 'Ashen Warden temporary pixel placeholder';
 monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 0.2;
 const monsterFloorAnchor = new THREE.Vector3();
-monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
-monsterSprite.userData.shadowFrame = { x: 0, y: 0, w: 16, h: 16 };
 scene.add(monsterSprite);
-dungeonLighting.registerCharacter(monsterSprite);
+// The temporary DataTexture is not a CanvasImageSource for silhouette extraction.
+// Register the real PixelLab atlas with DungeonLighting when it replaces this placeholder.
 
 function updateMonsterSprite(monster) {
     monsterSprite.quaternion.copy(camera.quaternion);
