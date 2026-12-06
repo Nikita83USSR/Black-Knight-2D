@@ -11,6 +11,24 @@
     <div id="game-container">
         <canvas id="gameCanvas" aria-label="Игровое поле"></canvas>
         <div id="ui-layer">
+            <aside id="debug-panel" class="debug-panel hidden" aria-label="Отладка боевых зон">
+                <div class="debug-panel-heading">
+                    <strong>ОТЛАДКА · F3</strong>
+                    <span>ЗОНЫ ВЗАИМОДЕЙСТВИЯ</span>
+                </div>
+                <p id="debug-player-status">Игрок</p>
+                <button id="debug-player-vulnerability" type="button">Игрок получает урон: ДА</button>
+                <p id="debug-monster-status">Пепельный страж</p>
+                <button id="debug-monster-vulnerability" type="button">Монстр получает урон: ДА</button>
+                <div class="debug-legend">
+                    <span><i class="debug-swatch movement"></i> Физический габарит</span>
+                    <span><i class="debug-swatch body"></i> Тело / получение урона</span>
+                    <span><i class="debug-swatch player-attack"></i> Атака игрока</span>
+                    <span><i class="debug-swatch enemy-attack"></i> Атака монстра</span>
+                </div>
+                <small>Временный пиксельный образ монстра заменим атласом PixelLab.</small>
+            </aside>
+
             <div id="hud" class="hidden">
                 <div class="stat-bar">
                     <span class="stat-label">HP:</span>
@@ -41,6 +59,8 @@
     </div>
 
     <script src="world-scale.js?v=upper-wall-face-down-02"></script>
+    <script src="combat-system.js?v=shared-hitboxes-01"></script>
+    <script src="monster-ai.js?v=ashen-warden-ai-01"></script>
     <script src="dungeon-generator.js"></script>
     <script src="dungeon-walls.js?v=flat-brick-divider-01"></script>
     <script src="dungeon-decoration.js?v=room-south-glow-only-01"></script>
@@ -50,7 +70,7 @@
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=shared-character-lighting-01"></script>
-    <script type="module" src="main.js?v=body-occluded-candle-rays-01"></script>
+    <script type="module" src="main.js?v=monster-combat-debug-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>

@@ -30,6 +30,10 @@ const dungeonCollision = globalThis.DungeonCollision;
 if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
 const playerAnimation = globalThis.BlackKnightAnimation;
 if (!playerAnimation) throw new Error('Player animation timing module was not loaded.');
+const combatSystem = globalThis.BlackKnightCombat;
+if (!combatSystem) throw new Error('Combat system module was not loaded.');
+const monsterAI = globalThis.BlackKnightMonsterAI;
+if (!monsterAI) throw new Error('Monster AI module was not loaded.');
 
 const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
@@ -133,6 +137,16 @@ const gameState = {
         moveSpeed: WORLD_SCALE.PLAYER_MOVE_SPEED,
         hp: 100,
         maxHp: 100,
+        attackDamage: 20,
+        canReceiveDamage: true,
+        isDead: false,
+        hitFlashMs: 0,
+        hitboxes: {
+            body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
+            attack: { range: TILE_SIZE * 0.95, crossWidth: TILE_SIZE * 0.72 }
+        },
+        attackSerial: 0,
+        attackHitTargets: new Set(),
         color: '#ffffff',
         currentAnimation: 'idle',
         currentFrame: 0,
@@ -149,6 +163,7 @@ const gameState = {
             shield: { frames: [], byDirection: {}, length: 4, speed: 200 }
         }
     },
+    monsters: [],
     keys: {},
     grid: [],
     rooms: [],
@@ -169,6 +184,16 @@ const MOVEMENT_KEY_BINDINGS = Object.freeze({
 });
 function isMovementKeyPressed(direction) {
     return MOVEMENT_KEY_BINDINGS[direction].some(key => gameState.keys[key]);
+}
+
+function beginPlayerAttack(player) {
+    player.isAttacking = true;
+    player.queuedAttack = false;
+    player.currentAnimation = 'attack';
+    player.currentFrame = 0;
+    player.animTime = 0;
+    player.attackSerial++;
+    player.attackHitTargets.clear();
 }
 
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
@@ -575,6 +600,110 @@ scene.add(playerSprite);
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
+function findAshenWardenSpawn() {
+    const player = gameState.player;
+    const playerCellX = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+    const playerCellY = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+    const candidates = [];
+    for (let y = 1; y < GRID_HEIGHT - 1; y++) {
+        for (let x = 1; x < GRID_WIDTH - 1; x++) {
+            if (gameState.grid[y][x] !== 1) continue;
+            const distance = Math.hypot(x - playerCellX, y - playerCellY);
+            if (distance < 2.2 || distance > 4.5) continue;
+            if (!monsterAI.findPath(gameState.grid, playerCellX, playerCellY, x, y).length) continue;
+            const visible = monsterAI.hasLineOfSight(gameState.grid, playerCellX, playerCellY, x, y);
+            candidates.push({ x, y, score: Math.abs(distance - 3.1) - (visible ? 0.7 : 0) });
+        }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    const chosen = candidates[0] || { x: playerCellX + 2, y: playerCellY };
+    return { x: chosen.x * TILE_SIZE, y: chosen.y * TILE_SIZE };
+}
+
+const ashenWardenSpawn = findAshenWardenSpawn();
+const ashenWarden = monsterAI.createMonster(
+    'ashenWarden', ashenWardenSpawn.x, ashenWardenSpawn.y,
+    { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
+);
+const initialMonsterDx =
+    gameState.player.x + gameState.player.width / 2 -
+    (ashenWarden.x + ashenWarden.width / 2);
+const initialMonsterDy =
+    gameState.player.y + gameState.player.height / 2 -
+    (ashenWarden.y + ashenWarden.height / 2);
+ashenWarden.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
+    ? (initialMonsterDx >= 0 ? 'east' : 'west')
+    : (initialMonsterDy >= 0 ? 'south' : 'north');
+gameState.monsters.push(ashenWarden);
+
+function createMonsterPlaceholderTexture() {
+    const rows = [
+        '................',
+        '......bbbb......',
+        '.....bbbbbb.....',
+        '.....bdddbb.....',
+        '.....bdddbb.....',
+        '......bbbb......',
+        '.......rr.......',
+        '..bbbbbbbbbb....',
+        '.bb..bbbb..bb...',
+        '.bb..bbbb..bbrr.',
+        '.....bbbb...rr..',
+        '.....bbbb.......',
+        '.....b..b.......',
+        '....bb..bb......',
+        '....bb..bb......',
+        '...rr....rr.....'
+    ];
+    const colors = {
+        b: [190, 177, 145, 255],
+        d: [43, 34, 32, 255],
+        r: [137, 57, 38, 255]
+    };
+    const data = new Uint8Array(16 * 16 * 4);
+    rows.forEach((row, y) => {
+        for (let x = 0; x < 16; x++) {
+            const color = colors[row[x]];
+            if (color) data.set(color, (y * 16 + x) * 4);
+        }
+    });
+    const texture = new THREE.DataTexture(data, 16, 16, THREE.RGBAFormat);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+const monsterTexture = createMonsterPlaceholderTexture();
+const monsterMaterial = new THREE.MeshBasicMaterial({
+    map: monsterTexture, transparent: true, alphaTest: 0.04,
+    depthWrite: false, depthTest: false, side: THREE.DoubleSide
+});
+const monsterSprite = new THREE.Mesh(
+    new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE), monsterMaterial
+);
+monsterSprite.name = 'Ashen Warden temporary pixel placeholder';
+monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 0.2;
+const monsterFloorAnchor = new THREE.Vector3();
+monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
+monsterSprite.userData.shadowFrame = { x: 0, y: 0, w: 16, h: 16 };
+scene.add(monsterSprite);
+dungeonLighting.registerCharacter(monsterSprite);
+
+function updateMonsterSprite(monster) {
+    monsterSprite.quaternion.copy(camera.quaternion);
+    monsterFloorAnchor.set(monster.x + monster.width / 2, 0, monster.y + monster.height);
+    monsterSprite.position.copy(monsterFloorAnchor)
+        .addScaledVector(spriteScreenUp, TILE_SIZE / 2);
+    monsterSprite.scale.x = monster.direction === 'west' ? -1 : 1;
+    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffffff : 0xc9b99a);
+    monsterSprite.visible = true;
+}
+
+updateMonsterSprite(ashenWarden);
+
 function updatePlayerSprite() {
     const player = gameState.player;
     // Face the camera and lift the full padded atlas cell along screen-up.
@@ -603,6 +732,104 @@ function updatePlayerSprite() {
         playerTexture.updateMatrix();
     }
 }
+
+const debugPanel = document.getElementById('debug-panel');
+const debugPlayerStatus = document.getElementById('debug-player-status');
+const debugMonsterStatus = document.getElementById('debug-monster-status');
+const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
+const debugMonsterVulnerability = document.getElementById('debug-monster-vulnerability');
+let debugVisible = false;
+
+function createDebugRectangle(color, opacity) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    const line = new THREE.LineLoop(geometry, new THREE.LineBasicMaterial({
+        color, transparent: true, opacity, depthTest: false, depthWrite: false
+    }));
+    line.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 5;
+    line.frustumCulled = false;
+    line.visible = false;
+    scene.add(line);
+    return line;
+}
+
+const debugRectangles = {
+    playerMovement: createDebugRectangle(0xf2c14e, 0.55),
+    playerBody: createDebugRectangle(0x56d6a0, 0.95),
+    playerAttack: createDebugRectangle(0x59c8ff, 0.42),
+    monsterBody: createDebugRectangle(0xff6677, 0.95),
+    monsterAttack: createDebugRectangle(0xffa64d, 0.42)
+};
+
+function updateDebugRectangle(line, rect, opacity) {
+    if (!debugVisible || !rect || rect.width <= 0 || rect.height <= 0) {
+        line.visible = false;
+        return;
+    }
+    const positions = line.geometry.attributes.position.array;
+    const x0 = rect.x, x1 = rect.x + rect.width;
+    const z0 = rect.y, z1 = rect.y + rect.height;
+    positions.set([x0, 0.35, z0, x1, 0.35, z0, x1, 0.35, z1, x0, 0.35, z1]);
+    line.geometry.attributes.position.needsUpdate = true;
+    line.material.opacity = opacity;
+    line.visible = true;
+}
+
+function refreshDebugPanel() {
+    if (!debugVisible) return;
+    const player = gameState.player;
+    const monster = ashenWarden;
+    debugPlayerStatus.textContent =
+        'Игрок · HP ' + player.hp + '/' + player.maxHp +
+        ' · ' + (player.canReceiveDamage ? 'ПОЛУЧАЕТ УРОН' : 'НЕУЯЗВИМ') +
+        ' · ' + player.currentAnimation + ' #' + player.currentFrame;
+    debugMonsterStatus.textContent =
+        'Пепельный страж · HP ' + monster.hp + '/' + monster.maxHp +
+        ' · ' + (monster.canReceiveDamage ? 'ПОЛУЧАЕТ УРОН' : 'НЕУЯЗВИМ') +
+        ' · AI: ' + monster.state +
+        (monster.attackPhase ? ' / ' + monster.attackPhase : '');
+    debugPlayerVulnerability.textContent =
+        'Игрок получает урон: ' + (player.canReceiveDamage ? 'ДА' : 'НЕТ');
+    debugMonsterVulnerability.textContent =
+        'Монстр получает урон: ' + (monster.canReceiveDamage ? 'ДА' : 'НЕТ');
+}
+
+function updateCombatDebug() {
+    if (!debugVisible) {
+        Object.values(debugRectangles).forEach(line => { line.visible = false; });
+        return;
+    }
+    const player = gameState.player;
+    const monster = ashenWarden;
+    const playerFrames =
+        player.animations.attack.byDirection?.[player.direction]?.length ||
+        player.animations.attack.length ||
+        player.animations.attack.frames?.length || 0;
+    const playerAttackIsActive = player.isAttacking &&
+        combatSystem.isAttackFrameActive(player.currentFrame, playerFrames);
+    updateDebugRectangle(debugRectangles.playerMovement,
+        combatSystem.getMovementHitbox(player), 0.52);
+    updateDebugRectangle(debugRectangles.playerBody,
+        combatSystem.getBodyHitbox(player), player.canReceiveDamage ? 0.95 : 0.3);
+    updateDebugRectangle(debugRectangles.playerAttack,
+        combatSystem.createDirectionalAttackHitbox(player, player.direction, player.hitboxes.attack),
+        playerAttackIsActive ? 0.95 : 0.25);
+    updateDebugRectangle(debugRectangles.monsterBody,
+        combatSystem.getBodyHitbox(monster), monster.canReceiveDamage ? 0.95 : 0.3);
+    updateDebugRectangle(debugRectangles.monsterAttack,
+        combatSystem.createDirectionalAttackHitbox(monster, monster.direction, monster.hitboxes.attack),
+        monster.attackPhase === 'active' ? 0.95 : 0.25);
+    refreshDebugPanel();
+}
+
+debugPlayerVulnerability.addEventListener('click', () => {
+    gameState.player.canReceiveDamage = !gameState.player.canReceiveDamage;
+    refreshDebugPanel();
+});
+debugMonsterVulnerability.addEventListener('click', () => {
+    ashenWarden.canReceiveDamage = !ashenWarden.canReceiveDamage;
+    refreshDebugPanel();
+});
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
@@ -1012,6 +1239,13 @@ updatePlayerSprite();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
+    if (e.code === 'F3') {
+        e.preventDefault();
+        debugVisible = !debugVisible;
+        debugPanel.classList.toggle('hidden', !debugVisible);
+        updateCombatDebug();
+        return;
+    }
     gameState.keys[e.code] = true;
     const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
     if (key) gameState.keys[key] = true;
@@ -1026,11 +1260,7 @@ window.addEventListener('keydown', (e) => {
             playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
             // A new tap during the final recovery frames starts the next swing
             // immediately instead of waiting for the old clip to finish.
-            player.isAttacking = true;
-            player.queuedAttack = false;
-            player.currentAnimation = 'attack';
-            player.currentFrame = 0;
-            player.animTime = 0;
+            beginPlayerAttack(player);
         } else {
             // Preserve one early tap so mashing feels responsive without
             // allowing held Space to auto-repeat attacks.
@@ -1091,7 +1321,7 @@ function update(timestamp) {
     const attackMovementAllowed = !p.isAttacking ||
         playerAnimation.canMoveDuringAttack(p.currentFrame, attackFrameCount);
 
-    if (!p.isShielding && attackMovementAllowed) {
+    if (!p.isDead && !p.isShielding && attackMovementAllowed) {
         p.vx = 0;
         p.vy = 0;
         if (isMovementKeyPressed('up')) p.vy -= 1;
@@ -1148,10 +1378,7 @@ function update(timestamp) {
                 p.currentFrame = 0;
                 if (p.isAttacking) {
                     if (p.queuedAttack) {
-                        p.queuedAttack = false;
-                        p.currentAnimation = 'attack';
-                        p.currentFrame = 0;
-                        p.animTime = 0;
+                        beginPlayerAttack(p);
                     } else {
                         p.isAttacking = false;
                         p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
@@ -1172,6 +1399,45 @@ function update(timestamp) {
         p.animTime = 0;
     }
 
+    // Resolve hitboxes after advancing the visible animation frame.
+    const playerAttackFrameCount =
+        p.animations.attack.byDirection?.[p.direction]?.length ||
+        p.animations.attack.length ||
+        p.animations.attack.frames?.length || 0;
+    const playerAttackActive = p.isAttacking &&
+        combatSystem.isAttackFrameActive(p.currentFrame, playerAttackFrameCount);
+    const playerAttackHitbox = playerAttackActive
+        ? combatSystem.createDirectionalAttackHitbox(p, p.direction, p.hitboxes.attack)
+        : null;
+
+    for (const monster of gameState.monsters) {
+        const aiResult = monsterAI.updateMonster(monster, p, dt, {
+            tileSize: TILE_SIZE,
+            grid: gameState.grid,
+            collision: dungeonCollision,
+            upperWallSegments,
+            epsilon: COLLISION_EPSILON,
+            combat: combatSystem
+        });
+
+        if (playerAttackHitbox && !monster.isDead &&
+            !p.attackHitTargets.has(monster.id) &&
+            combatSystem.intersects(playerAttackHitbox, combatSystem.getBodyHitbox(monster))) {
+            const damage = combatSystem.applyDamage(monster, p.attackDamage);
+            if (damage.applied) {
+                p.attackHitTargets.add(monster.id);
+                monsterAI.provoke(monster);
+            }
+        }
+
+        if (aiResult.attackHitbox && !monster.attackHasHit &&
+            combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
+            combatSystem.applyDamage(p, monster.attackDamage);
+            monster.attackHasHit = true;
+        }
+        updateMonsterSprite(monster);
+    }
+
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
     updatePlayerSprite();
@@ -1181,6 +1447,7 @@ function update(timestamp) {
         window.innerWidth / CAMERA_ZOOM,
         window.innerHeight / CAMERA_ZOOM
     );
+    updateCombatDebug();
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
         const playerCenterX = p.x + p.width / 2;
