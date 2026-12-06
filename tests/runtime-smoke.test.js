@@ -117,7 +117,7 @@ assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
 assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
 assert.match(html, /main\.js\?v=blood-perf-baseline-01/);
 assert.match(main, /BLOOD_BLOB_BATCH_DELAY_MS = 48/);
-assert.ok(main.includes("BLOOD_PERF_ENABLED = new URLSearchParams(window.location.search).get('bloodPerf') === '1'));
+assert.ok(main.includes("BLOOD_PERF_ENABLED = new URLSearchParams(window.location.search).get('bloodPerf') === '1'"));
 assert.ok(main.includes("console.info('[BloodPerf] interval'"));
 assert.ok(main.includes('if (refreshed) bloodPerfStats.reflectionRefreshes++'));
 assert.match(main, /pendingBloodBlobs\.push\(\.\.\.landedBloodBlobs\)/);
