@@ -650,6 +650,7 @@ playerSprite.userData.shadowAnchor = spriteFloorAnchor;
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
 registerCharacterDepthEntry(playerSprite, spriteFloorAnchor);
+bloodReflectionSystem.registerObject(playerSprite);
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
@@ -751,6 +752,7 @@ const monsterFloorAnchor = new THREE.Vector3();
 monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
 scene.add(monsterSprite);
 registerCharacterDepthEntry(monsterSprite, monsterFloorAnchor);
+bloodReflectionSystem.registerObject(monsterSprite);
 
 let ashenWardenAnimationSet = null;
 
@@ -847,7 +849,7 @@ loadAshenWardenAtlas();
 updateMonsterSprite(ashenWarden, 0);
 
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
-const BLOOD_PUDDLE_RENDER_ORDER = 1.08;
+const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.001;
 const BLOOD_PUDDLE_TEXTURE_PIXELS_PER_UNIT = 4;
 const BLOOD_PUDDLE_TEXTURE_MAX_SIZE = 768;
 const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
@@ -877,6 +879,7 @@ const bloodDropAxis = new THREE.Vector3(0, 1, 0);
 const bloodDropDirection = new THREE.Vector3();
 const bloodDrops = [];
 const bloodStains = [];
+const bloodDepthProjection = new THREE.Vector3();
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -1052,7 +1055,7 @@ function createBloodStainSurface(blobs) {
         map: texture,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.94,
         depthTest: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -1073,7 +1076,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
 
     let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
     let fadeStartMs = options.fadeStartMs ?? 58000;
-    let baseOpacity = options.opacity ?? 0.82;
+    let baseOpacity = options.opacity ?? 0.94;
     for (const stain of previous) {
         lifeMs = Math.max(lifeMs, stain.lifeMs);
         fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
@@ -1101,6 +1104,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
 
     bloodStains.push({
         group,
+        mesh: surface.mesh,
         blobs: merge.blobs,
         geometry: surface.geometry,
         material: surface.material,
@@ -1120,7 +1124,7 @@ function createDeathBloodMark(monster) {
         lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
         fadeStartMs: 93000,
         growMs: 210,
-        opacity: 0.86
+        opacity: 0.96
     };
     createBloodPuddle(centerX, centerZ, mainRadius, options);
 
@@ -1131,7 +1135,7 @@ function createDeathBloodMark(monster) {
             centerX + Math.cos(angle) * distance,
             centerZ + Math.sin(angle) * distance,
             4.5 + Math.random() * 5.5,
-            { ...options, growMs: 170, opacity: 0.78 }
+            { ...options, growMs: 170, opacity: 0.92 }
         );
     }
 }
@@ -1151,6 +1155,23 @@ function spawnBloodBurst(target, source, options = {}) {
         group.position.set(particle.position.x, particle.position.y, particle.position.z);
         scene.add(group);
         bloodDrops.push({ group, body, particle });
+    }
+}
+
+function updateBloodStainDepthOrder() {
+    camera.updateMatrixWorld(true);
+    for (const stain of bloodStains) {
+        bloodDepthProjection.set(
+            stain.group.position.x,
+            0,
+            stain.group.position.z
+        ).project(camera);
+        // Ground stains and character feet share the same screen-space depth axis.
+        // Characters win exact ties; whichever is lower on screen draws in front.
+        stain.mesh.renderOrder = characterRenderOrder.fromProjectedY(
+            bloodDepthProjection.y,
+            BLOOD_PUDDLE_RENDER_ORDER
+        );
     }
 }
 
@@ -1181,7 +1202,7 @@ function updateBloodEffects(dt) {
                 particle.position.x,
                 particle.position.z,
                 particle.radius * (1.65 + Math.random() * 0.7),
-                { growMs: 125, opacity: 0.82 }
+                { growMs: 125, opacity: 0.94 }
             );
             removeBloodDropAt(index);
         } else if (state === 'expired') {
@@ -1965,6 +1986,7 @@ function update(timestamp) {
     updateCamera();
     updatePlayerSprite();
     updateCharacterDepthOrder();
+    updateBloodStainDepthOrder();
     updateTorchFixtures(dt);
     dungeonLighting.update(
         torchAnimationClock,
