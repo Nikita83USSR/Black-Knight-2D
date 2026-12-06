@@ -19,7 +19,7 @@
         const minSize = Number.isFinite(options.minSize) ? options.minSize : 256;
         const updateIntervalMs = Number.isFinite(options.updateIntervalMs)
             ? Math.max(0, options.updateIntervalMs)
-            : 120;
+            : 100;
         let lastRenderTime = -Infinity;
 
         const target = new THREE.WebGLRenderTarget(512, 512, {
