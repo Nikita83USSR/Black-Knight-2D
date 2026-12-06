@@ -122,7 +122,37 @@ try {
     };
     for (const monsterCount of [1, 2]) {
         const runs = results.filter(result => result.monsterCount === monsterCount);
+        const deaths = runs.flatMap(run => run.setup.deathEvents);
+        const deathMetric = selector => median(deaths.map(event => Number(selector(event) ?? 0)));
+        const nestedMetric = (section, field) =>
+            deathMetric(event => event[section]?.[field]);
+        const puddleMetric = field => nestedMetric('puddle', field);
         process.stdout.write('BLOOD_BENCH_SUMMARY=' + JSON.stringify({
+            deathSetupStages: {
+                samples: deaths.length,
+                medianTotalDeathSetupMs: median(runs.map(run => run.setup.deathSetupMs)),
+                medianHitBurstCallMs: deathMetric(event => event.hitBurstCallMs),
+                medianHitBurstParticleGenerationMs: nestedMetric('hitBurst', 'particleGenerationMs'),
+                medianHitBurstObjectCreationMs: nestedMetric('hitBurst', 'dropObjectCreationMs'),
+                medianDeathBurstCallMs: deathMetric(event => event.deathBurstCallMs),
+                medianDeathBurstParticleGenerationMs: nestedMetric('deathBurst', 'particleGenerationMs'),
+                medianDeathBurstObjectCreationMs: nestedMetric('deathBurst', 'dropObjectCreationMs'),
+                medianDeathMarkCallMs: deathMetric(event => event.deathMarkCallMs),
+                medianBlobShapeCreationMs: puddleMetric('blobCreationMs'),
+                medianMergeSearchMs: puddleMetric('mergeSearchMs'),
+                medianOldSurfaceDisposalMs: puddleMetric('disposeOldSurfacesMs'),
+                medianBoundsCalculationMs: puddleMetric('boundsMs'),
+                medianCanvasAllocationMs: puddleMetric('canvasAllocationMs'),
+                medianMaskRasterMs: puddleMetric('maskRasterMs'),
+                medianGradientColorMs: puddleMetric('gradientColorMs'),
+                medianReflectionStreaksMs: puddleMetric('reflectionStreaksMs'),
+                medianCanvasTextureObjectMs: puddleMetric('canvasTextureObjectMs'),
+                medianCanvasTextureBuildMs: puddleMetric('canvasTextureBuildMs'),
+                medianSurfaceSetupMs: puddleMetric('surfaceSetupMs'),
+                medianSceneAttachMs: puddleMetric('sceneAttachMs'),
+                medianTotalPuddleMs: puddleMetric('totalPuddleMs'),
+                maxDeathSetupMs: Math.max(...runs.map(run => run.setup.deathSetupMs))
+            },
             monsterCount,
             trials: runs.length,
             medianSettledMs: median(runs.map(run => run.result.settledMs)),
