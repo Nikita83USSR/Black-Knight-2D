@@ -167,29 +167,29 @@
 
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <common>',
-                    '#include <common>\\nuniform mat4 bloodReflectionMatrix;\\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;'
                 );
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
+                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;'
                 );
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\\nuniform sampler2D bloodReflectionMap;\\nvarying vec4 vBloodReflectionCoord;'
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;'
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <map_fragment>',
-                    '#include <map_fragment>\\n' +
-                    'vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);\\n' +
-                    'float bloodReflectionInside =\\n' +
-                    '    step(0.001, bloodReflectionUv.x) *\\n' +
-                    '    step(0.001, bloodReflectionUv.y) *\\n' +
-                    '    step(bloodReflectionUv.x, 0.999) *\\n' +
-                    '    step(bloodReflectionUv.y, 0.999);\\n' +
-                    'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\\n' +
-                    'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\\n' +
-                    'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\\n' +
+                    '#include <map_fragment>\n' +
+                    'vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);\n' +
+                    'float bloodReflectionInside =\n' +
+                    '    step(0.001, bloodReflectionUv.x) *\n' +
+                    '    step(0.001, bloodReflectionUv.y) *\n' +
+                    '    step(bloodReflectionUv.x, 0.999) *\n' +
+                    '    step(bloodReflectionUv.y, 0.999);\n' +
+                    'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\n' +
+                    'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
+                    'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
                     'diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside);'
                 );
             };
