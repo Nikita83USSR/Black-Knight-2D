@@ -927,14 +927,12 @@ function spawnBloodBurst(target, source, options = {}) {
         group.add(body);
 
         const glint = new THREE.Mesh(bloodDropGlintGeometry, bloodDropGlintMaterial);
-        glint.scale.set(0.34, 0.45, 0.13);
-        glint.position.set(0.22, 0.18, 0.7);
         glint.renderOrder = BLOOD_DROP_RENDER_ORDER + 0.01;
         group.add(glint);
 
         group.position.set(particle.position.x, particle.position.y, particle.position.z);
         scene.add(group);
-        bloodDrops.push({ group, body, particle });
+        bloodDrops.push({ group, body, glint, particle });
     }
 }
 
@@ -958,6 +956,16 @@ function updateBloodEffects(dt) {
             particle.radius * 0.78 * pulse,
             particle.radius * stretch,
             particle.radius * 0.74 * (1.05 - pulse * 0.08)
+        );
+        entry.glint.scale.set(
+            particle.radius * 0.34,
+            particle.radius * 0.45,
+            particle.radius * 0.13
+        );
+        entry.glint.position.set(
+            particle.radius * 0.22,
+            particle.radius * 0.18,
+            particle.radius * 0.7
         );
 
         if (state === 'impact') {

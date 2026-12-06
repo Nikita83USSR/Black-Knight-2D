@@ -34,6 +34,7 @@ assert.match(main, /if \(damage\.killed\)/);
 assert.match(main, /MAX_BLOOD_DROPS = 56/);
 assert.match(main, /MAX_BLOOD_STAINS = 140/);
 assert.match(main, /bloodDropGeometry\.computeVertexNormals\(\)/);
+assert.match(main, /entry\.glint\.scale\.set\([\s\S]*?particle\.radius/);
 assert.match(main, /globalThis\.BlackKnightMonsterAI/);
 assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
 assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
