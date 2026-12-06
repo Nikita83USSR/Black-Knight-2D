@@ -16,6 +16,8 @@ assert.match(source, /THREE\.AdditiveBlending/);
 assert.match(source, /#include <colorspace_pars_fragment>/);
 assert.doesNotMatch(source, /#include <tonemapping_fragment>/);
 assert.match(source, /new THREE\.InstancedMesh/);
+assert.doesNotMatch(source, /'attribute mat4 instanceMatrix;'/);
+assert.match(source, /projectionMatrix \* viewMatrix \* modelMatrix \* localPosition/);
 assert.match(source, /instanceMatrix\.setUsage\(THREE\.DynamicDrawUsage\)/);
 assert.match(source, /floor\(vGlowUv \* uPixelGrid\)/);
 assert.match(source, /smoothstep/);

@@ -49,12 +49,11 @@
                 uPixelGrid: { value: CONFIG.GLOW_PIXEL_GRID }
             },
             vertexShader: [
-                'attribute mat4 instanceMatrix;',
                 'varying vec2 vGlowUv;',
                 'void main() {',
                 '    vGlowUv = uv;',
                 '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
-                '    gl_Position = projectionMatrix * modelViewMatrix * localPosition;',
+                '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
                 '}'
             ].join('\n'),
             fragmentShader: [
