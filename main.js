@@ -937,112 +937,10 @@ const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 const BLOOD_NO_MIPMAPS_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
-const bloodPerfStats = {
-    lastReportAt: 0,
-    frames: 0,
-    updateTotalMs: 0,
-    updateMaxMs: 0,
-    stainBuildTotalMs: 0,
-    stainBuildMaxMs: 0,
-    stainBuildCalls: 0,
-    stainMergeGroups: 0,
-    stainBlobs: 0,
-    stainMergedEntries: 0,
-    stainLargestGroupBlobs: 0,
-    stainTextureMaxPixels: 0,
-    mergeFrameDeltaTotalMs: 0,
-    mergeFrameDeltaMaxMs: 0,
-    mergeFrameSamples: 0,
-    reflectionTotalMs: 0,
-    reflectionMaxMs: 0,
-    reflectionCalls: 0,
-    reflectionRefreshes: 0,
-    sceneRenderTotalMs: 0,
-    sceneRenderMaxMs: 0
-};
+let bloodMergePerfPending = null;
+let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
-let bloodPerfMergeFramePending = false;
-
-function recordBloodPerfTime(phase, elapsedMs) {
-    if (!BLOOD_PERF_ENABLED) return;
-    const totalKey = phase + 'TotalMs';
-    const maxKey = phase + 'MaxMs';
-    bloodPerfStats[totalKey] += elapsedMs;
-    bloodPerfStats[maxKey] = Math.max(bloodPerfStats[maxKey], elapsedMs);
-}
-
-function reportBloodPerf(timestamp) {
-    if (!BLOOD_PERF_ENABLED) return;
-    bloodPerfStats.frames++;
-    if (!bloodPerfStats.lastReportAt) {
-        bloodPerfStats.lastReportAt = timestamp;
-        return;
-    }
-
-    const intervalMs = timestamp - bloodPerfStats.lastReportAt;
-    if (intervalMs < 2000) return;
-
-    const average = (total, count) => count > 0 ? total / count : 0;
-    console.info('[BloodPerf] interval', {
-        intervalMs: Math.round(intervalMs),
-        approxFps: Number((bloodPerfStats.frames * 1000 / intervalMs).toFixed(1)),
-        drops: bloodDrops.length,
-        stains: bloodStains.length,
-        pendingBlobs: pendingBloodBlobs.length,
-        updateEffectsAvgMs: Number(average(
-            bloodPerfStats.updateTotalMs, bloodPerfStats.frames
-        ).toFixed(3)),
-        updateEffectsMaxMs: Number(bloodPerfStats.updateMaxMs.toFixed(3)),
-        stainBuildCalls: bloodPerfStats.stainBuildCalls,
-        stainMergeGroups: bloodPerfStats.stainMergeGroups,
-        stainBlobs: bloodPerfStats.stainBlobs,
-        stainMergedEntries: bloodPerfStats.stainMergedEntries,
-        stainLargestGroupBlobs: bloodPerfStats.stainLargestGroupBlobs,
-        stainTextureMaxPixels: bloodPerfStats.stainTextureMaxPixels,
-        mergeFrameDeltaAvgMs: Number(average(
-            bloodPerfStats.mergeFrameDeltaTotalMs, bloodPerfStats.mergeFrameSamples
-        ).toFixed(2)),
-        mergeFrameDeltaMaxMs: Number(bloodPerfStats.mergeFrameDeltaMaxMs.toFixed(2)),
-        mergeFrameSamples: bloodPerfStats.mergeFrameSamples,
-        stainBuildAvgMs: Number(average(
-            bloodPerfStats.stainBuildTotalMs, bloodPerfStats.stainBuildCalls
-        ).toFixed(3)),
-        stainBuildMaxMs: Number(bloodPerfStats.stainBuildMaxMs.toFixed(3)),
-        reflectionCalls: bloodPerfStats.reflectionCalls,
-        reflectionRefreshes: bloodPerfStats.reflectionRefreshes,
-        reflectionAvgMs: Number(average(
-            bloodPerfStats.reflectionTotalMs, bloodPerfStats.reflectionCalls
-        ).toFixed(3)),
-        reflectionMaxMs: Number(bloodPerfStats.reflectionMaxMs.toFixed(3)),
-        sceneRenderCpuAvgMs: Number(average(
-            bloodPerfStats.sceneRenderTotalMs, bloodPerfStats.frames
-        ).toFixed(3)),
-        sceneRenderCpuMaxMs: Number(bloodPerfStats.sceneRenderMaxMs.toFixed(3))
-    });
-
-    bloodPerfStats.lastReportAt = timestamp;
-    bloodPerfStats.frames = 0;
-    bloodPerfStats.updateTotalMs = 0;
-    bloodPerfStats.updateMaxMs = 0;
-    bloodPerfStats.stainBuildTotalMs = 0;
-    bloodPerfStats.stainBuildMaxMs = 0;
-    bloodPerfStats.stainBuildCalls = 0;
-    bloodPerfStats.stainMergeGroups = 0;
-    bloodPerfStats.stainBlobs = 0;
-    bloodPerfStats.stainMergedEntries = 0;
-    bloodPerfStats.stainLargestGroupBlobs = 0;
-    bloodPerfStats.stainTextureMaxPixels = 0;
-    bloodPerfStats.mergeFrameDeltaTotalMs = 0;
-    bloodPerfStats.mergeFrameDeltaMaxMs = 0;
-    bloodPerfStats.mergeFrameSamples = 0;
-    bloodPerfStats.reflectionTotalMs = 0;
-    bloodPerfStats.reflectionMaxMs = 0;
-    bloodPerfStats.reflectionCalls = 0;
-    bloodPerfStats.reflectionRefreshes = 0;
-    bloodPerfStats.sceneRenderTotalMs = 0;
-    bloodPerfStats.sceneRenderMaxMs = 0;
-}
-const MAX_BLOOD_DROPS = 56;
+const MAX_BLOOD_DROPS =const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
 const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
@@ -1210,8 +1108,15 @@ function createBloodStainTexture(blobs, bounds) {
 }
 
 function createBloodStainSurface(blobs) {
+    const boundsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const bounds = getBloodStainBounds(blobs);
+    const boundsMs = BLOOD_PERF_ENABLED ? performance.now() - boundsStart : 0;
+
+    const textureStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const texture = createBloodStainTexture(blobs, bounds);
+    const textureBuildMs = BLOOD_PERF_ENABLED ? performance.now() - textureStart : 0;
+
+    const setupStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const geometry = new THREE.PlaneGeometry(bounds.width, bounds.depth);
     geometry.rotateX(-Math.PI / 2);
 
@@ -1230,35 +1135,57 @@ function createBloodStainSurface(blobs) {
     mesh.position.set(0, 0.012, 0);
     mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
     mesh.frustumCulled = false;
+    const surfaceSetupMs = BLOOD_PERF_ENABLED ? performance.now() - setupStart : 0;
+
     return {
         bounds,
         geometry,
         material,
         mesh,
         textureWidth: texture.image?.width ?? 0,
-        textureHeight: texture.image?.height ?? 0
+        textureHeight: texture.image?.height ?? 0,
+        profile: BLOOD_PERF_ENABLED ? { boundsMs, textureBuildMs, surfaceSetupMs } : null
     };
 }
 
 function createBloodPuddles(blobs, options = {}) {
-    const bloodPerfStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    const totalStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    const mergeSearchStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const merges = bloodStainShapes.collectMergeBatch(bloodStains, blobs);
+    const mergeSearchMs = BLOOD_PERF_ENABLED ? performance.now() - mergeSearchStart : 0;
+
+    let mergeEvent = null;
     if (BLOOD_PERF_ENABLED) {
-        bloodPerfStats.stainBuildCalls++;
-        bloodPerfStats.stainMergeGroups += merges.length;
-        bloodPerfStats.stainBlobs += blobs.length;
-        for (const merge of merges) {
-            bloodPerfStats.stainMergedEntries += merge.entries.length;
-            bloodPerfStats.stainLargestGroupBlobs = Math.max(
-                bloodPerfStats.stainLargestGroupBlobs, merge.blobs.length
-            );
-            if (merge.entries.length > 0) bloodPerfMergeFramePending = true;
+        const connectedMerges = merges.filter(merge => merge.entries.length > 0);
+        if (connectedMerges.length > 0) {
+            mergeEvent = {
+                mergeGroups: connectedMerges.length,
+                mergedEntries: connectedMerges.reduce((sum, merge) => sum + merge.entries.length, 0),
+                mergedBlobs: connectedMerges.reduce((sum, merge) => sum + merge.blobs.length, 0),
+                largestGroupBlobs: Math.max(...connectedMerges.map(merge => merge.blobs.length)),
+                mergeSearchMs,
+                disposeOldSurfacesMs: 0,
+                boundsMs: 0,
+                canvasTextureBuildMs: 0,
+                surfaceSetupMs: 0,
+                sceneAttachMs: 0,
+                maxTexturePixels: 0,
+                maxTextureWidth: 0,
+                maxTextureHeight: 0,
+                mipmapsEnabled: !BLOOD_NO_MIPMAPS_ENABLED,
+                frameTimestamp: bloodPerfCurrentFrameTimestamp,
+                updateCpuMs: 0,
+                reflectionRenderCpuMs: 0,
+                mainRenderCpuMs: 0,
+                nextFrameIntervalMs: 0
+            };
         }
     }
 
     // Remove every old surface consumed by this batch before applying the
     // global stain cap. Otherwise an unrelated new group could evict a stain
     // that a later group in the same batch still needs to merge.
+    const disposeStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     for (const merge of merges) {
         for (const stain of merge.entries) {
             const index = bloodStains.indexOf(stain);
@@ -1268,6 +1195,7 @@ function createBloodPuddles(blobs, options = {}) {
             }
         }
     }
+    if (mergeEvent) mergeEvent.disposeOldSurfacesMs = performance.now() - disposeStart;
 
     for (const merge of merges) {
         let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
@@ -1282,18 +1210,21 @@ function createBloodPuddles(blobs, options = {}) {
 
         if (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
 
-        // Build one union texture and one surface for this entire connected
-        // group. A death burst or several same-frame impacts never rebuilds
-        // the same growing puddle once per individual drop.
         const surface = createBloodStainSurface(merge.blobs);
-        if (BLOOD_PERF_ENABLED) {
-            bloodPerfStats.stainTextureMaxPixels = Math.max(
-                bloodPerfStats.stainTextureMaxPixels,
-                surface.textureWidth * surface.textureHeight
-            );
-        }
         surface.material.opacity = baseOpacity;
+        if (mergeEvent) {
+            mergeEvent.boundsMs += surface.profile.boundsMs;
+            mergeEvent.canvasTextureBuildMs += surface.profile.textureBuildMs;
+            mergeEvent.surfaceSetupMs += surface.profile.surfaceSetupMs;
+            const texturePixels = surface.textureWidth * surface.textureHeight;
+            if (texturePixels > mergeEvent.maxTexturePixels) {
+                mergeEvent.maxTexturePixels = texturePixels;
+                mergeEvent.maxTextureWidth = surface.textureWidth;
+                mergeEvent.maxTextureHeight = surface.textureHeight;
+            }
+        }
 
+        const attachStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
         const group = new THREE.Group();
         group.userData.excludeFromBloodReflection = true;
         group.position.set(
@@ -1317,13 +1248,15 @@ function createBloodPuddles(blobs, options = {}) {
             fadeStartMs,
             baseOpacity
         });
+        if (mergeEvent) mergeEvent.sceneAttachMs += performance.now() - attachStart;
     }
-    if (BLOOD_PERF_ENABLED) {
-        const elapsedMs = performance.now() - bloodPerfStart;
-        bloodPerfStats.stainBuildTotalMs += elapsedMs;
-        bloodPerfStats.stainBuildMaxMs = Math.max(bloodPerfStats.stainBuildMaxMs, elapsedMs);
+
+    if (mergeEvent) {
+        mergeEvent.totalMergeWorkMs = performance.now() - totalStart;
+        bloodMergePerfPending = mergeEvent;
     }
 }
+
 function createDeathBloodMark(monster) {
     const centerX = monster.x + monster.width / 2;
     const centerZ = monster.y + monster.height * 0.68;
@@ -1370,7 +1303,6 @@ function spawnBloodBurst(target, source, options = {}) {
 }
 
 function updateBloodEffects(dt) {
-    const bloodPerfStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     const landedBloodBlobs = [];
     for (let index = bloodDrops.length - 1; index >= 0; index--) {
         const entry = bloodDrops[index];
@@ -1434,9 +1366,6 @@ function updateBloodEffects(dt) {
                 Math.max(1, stain.lifeMs - stain.fadeStartMs));
         stain.material.opacity = stain.baseOpacity * (1 - fadeProgress);
         if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
-    }
-    if (BLOOD_PERF_ENABLED) {
-        recordBloodPerfTime('update', performance.now() - bloodPerfStart);
     }
 }
 function updateHitFlashTimer(entity, dt) {
@@ -2236,13 +2165,14 @@ function update(timestamp) {
 
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
+    const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
     if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
-            const refreshed = bloodReflectionSystem.render(timestamp);
-            recordBloodPerfTime('reflection', performance.now() - reflectionStart);
-            bloodPerfStats.reflectionCalls++;
-            if (refreshed) bloodPerfStats.reflectionRefreshes++;
+            bloodReflectionSystem.render(timestamp);
+            if (mergeEvent) {
+                mergeEvent.reflectionRenderCpuMs = performance.now() - reflectionStart;
+            }
         } else {
             bloodReflectionSystem.render(timestamp);
         }
@@ -2251,29 +2181,39 @@ function draw(timestamp) {
     if (BLOOD_PERF_ENABLED) {
         const renderStart = performance.now();
         renderer.render(scene,camera);
-        recordBloodPerfTime('sceneRender', performance.now() - renderStart);
-        reportBloodPerf(timestamp);
+        if (mergeEvent) {
+            mergeEvent.mainRenderCpuMs = performance.now() - renderStart;
+        }
     } else {
         renderer.render(scene,camera);
     }
 }
 function gameLoop(timestamp) {
     if (BLOOD_PERF_ENABLED) {
-        if (bloodPerfPreviousFrameTimestamp > 0 && bloodPerfMergeFramePending) {
-            const mergeFrameDelta = Math.max(0, timestamp - bloodPerfPreviousFrameTimestamp);
-            bloodPerfStats.mergeFrameDeltaTotalMs += mergeFrameDelta;
-            bloodPerfStats.mergeFrameDeltaMaxMs = Math.max(
-                bloodPerfStats.mergeFrameDeltaMaxMs, mergeFrameDelta
-            );
-            bloodPerfStats.mergeFrameSamples++;
-            bloodPerfMergeFramePending = false;
+        if (bloodMergePerfPending && bloodMergePerfPending.frameTimestamp !== timestamp) {
+            bloodMergePerfPending.nextFrameIntervalMs =
+                bloodPerfPreviousFrameTimestamp > 0
+                    ? timestamp - bloodPerfPreviousFrameTimestamp
+                    : 0;
+            console.info('[BloodPerf] stain merge', bloodMergePerfPending);
+            bloodMergePerfPending = null;
         }
+        bloodPerfCurrentFrameTimestamp = timestamp;
         bloodPerfPreviousFrameTimestamp = timestamp;
     }
+
     if (gameState.running) {
+        const updateStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
         update(timestamp);
+        if (BLOOD_PERF_ENABLED && bloodMergePerfPending &&
+            bloodMergePerfPending.frameTimestamp === timestamp) {
+            bloodMergePerfPending.updateCpuMs = performance.now() - updateStart;
+        }
         draw(timestamp);
     }
     requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+requestAnimationFrame(gameLoop);
 }
 requestAnimationFrame(gameLoop);
