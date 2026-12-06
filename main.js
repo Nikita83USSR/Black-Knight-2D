@@ -40,6 +40,10 @@ const bloodStainShapes = globalThis.BlackKnightBloodStains;
 if (!bloodStainShapes?.createBlob || !bloodStainShapes?.collectMerge) {
     throw new Error('Blood stain merging module was not loaded.');
 }
+const bloodReflection = globalThis.BlackKnightBloodReflection;
+if (!bloodReflection?.create) {
+    throw new Error('Blood reflection module was not loaded.');
+}
 const monsterAI = globalThis.BlackKnightMonsterAI;
 if (!monsterAI) throw new Error('Monster AI module was not loaded.');
 const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
@@ -155,7 +159,7 @@ const gameState = {
         hitFlashMs: 0,
         hitboxes: {
             body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
-            attack: { range: TILE_SIZE * 0.95, crossWidth: TILE_SIZE * 0.72, originAtCenter: true }
+            attack: { range: TILE_SIZE * 0.475, crossWidth: TILE_SIZE * 0.72, originAtCenter: true }
         },
         attackSerial: 0,
         attackHitTargets: new Set(),
@@ -238,6 +242,12 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
+const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
+    mirrorY: 0.02,
+    resolutionScale: 0.5,
+    maxWidth: 1024,
+    maxHeight: 768
+});
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
@@ -1077,6 +1087,7 @@ function createBloodStainSurface(blobs) {
         side: THREE.DoubleSide,
         toneMapped: false
     });
+    bloodReflectionSystem.applyTo(material);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(0, 0.012, 0);
     mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
@@ -1107,6 +1118,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
     surface.material.opacity = baseOpacity;
 
     const group = new THREE.Group();
+    group.userData.excludeFromBloodReflection = true;
     group.position.set(
         (surface.bounds.minX + surface.bounds.maxX) / 2,
         0.16,
@@ -2003,7 +2015,10 @@ function update(timestamp) {
 }
 
 // Entire gameplay frame is rendered by Three.js WebGL.
-function draw() { renderer.render(scene,camera); }
+function draw() {
+    bloodReflectionSystem.render();
+    renderer.render(scene,camera);
+}
 function gameLoop(timestamp) {
     if (gameState.running) {
         update(timestamp);
