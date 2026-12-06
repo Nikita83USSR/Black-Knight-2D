@@ -169,9 +169,9 @@ const shader = {
 material.onBeforeCompile(shader, renderer);
 assert.ok(shader.uniforms.bloodReflectionMap);
 assert.ok(shader.uniforms.bloodReflectionMatrix);
-assert.match(shader.vertexShader, /vec4 bloodWorldPosition = modelMatrix \\* vec4\\(transformed, 1\\.0\\)/);
-assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \\* bloodWorldPosition/);
-assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \\* worldPosition/);
+assert.match(shader.vertexShader, /vec4 bloodWorldPosition = modelMatrix \* vec4\(transformed, 1\.0\)/);
+assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* bloodWorldPosition/);
+assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* worldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
 
