@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const WORLD_SCALE = require('../world-scale.js');
 const {
     createFloorPixels,
+    createFloorHeightPixels,
+    createFloorNormalPixels,
     createWallPixels,
     createWallDividerPixels,
     createWallCornerPixels,
@@ -21,10 +23,31 @@ function assertPixelBuffer(pixels) {
 }
 
 const floor = createFloorPixels(12345);
+const floorHeight = createFloorHeightPixels(12345);
+const floorNormal = createFloorNormalPixels(12345);
 const wall = createWallPixels(12345);
 const divider = createWallDividerPixels(12345);
 const corner = createWallCornerPixels(12345);
 assertPixelBuffer(floor);
+assertPixelBuffer(floorHeight);
+assertPixelBuffer(floorNormal);
+assert.deepEqual(floorHeight.data, createFloorHeightPixels(12345).data,
+    'floor height must be deterministic for a seed');
+assert.notDeepEqual(floorHeight.data, createFloorHeightPixels(54321).data,
+    'small floor wear marks should follow the dungeon seed');
+assert.notDeepEqual(floorNormal.data, createFloorNormalPixels(54321).data,
+    'normal variation should follow the same floor seed');
+assert.equal(floorHeight.width, floor.width);
+assert.equal(floorHeight.height, floor.height);
+assert.equal(floorNormal.width, floor.width);
+assert.equal(floorNormal.height, floor.height);
+function heightAt(x, y) {
+    return floorHeight.data[(y * floorHeight.width + x) * 4];
+}
+assert.ok(heightAt(10, 10) > heightAt(0, 0) + 100,
+    'the raised stone face must sit above recessed mortar');
+assert.ok(floorNormal.data.some((value, index) => index % 4 === 0 && value !== 128),
+    'normal map must contain non-flat bevel directions');
 assertPixelBuffer(wall);
 assertPixelBuffer(divider);
 assertPixelBuffer(corner);
@@ -84,13 +107,17 @@ const THREE = {
     DataTexture: FakeDataTexture,
     RGBAFormat: 'rgba',
     SRGBColorSpace: 'srgb',
+    NoColorSpace: 'none',
     NearestFilter: 'nearest',
     RepeatWrapping: 'repeat'
 };
 const textures = createDungeonTextures(THREE, 77);
-assert.deepEqual(Object.keys(textures).sort(), ['corner', 'divider', 'floor', 'wall']);
+assert.deepEqual(Object.keys(textures).sort(), ['corner', 'divider', 'floor', 'floorHeight', 'floorNormal', 'wall']);
 for (const texture of Object.values(textures)) {
-    assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
+    assert.equal(texture.colorSpace,
+        texture === textures.floorHeight || texture === textures.floorNormal
+            ? THREE.NoColorSpace
+            : THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
@@ -99,4 +126,4 @@ for (const texture of Object.values(textures)) {
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: readable stone floor, flat dividers and downward upper wall-face texture.');
+console.log('PASS: readable stone floor, seeded height/normal maps, flat dividers and upper wall-face texture.');
