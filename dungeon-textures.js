@@ -135,6 +135,83 @@
         return { width, height, data };
     }
 
+
+    // Height follows the actual flagstone layout instead of sampling albedo brightness.
+    // Mortar is recessed, a narrow bevel leads into each stone, and the inner face is raised.
+    function createFloorHeightPixels(seed = 0) {
+        const width = 128;
+        const height = 128;
+        const columns = 3;
+        const rows = 3;
+        const brickWidth = width / columns;
+        const courseHeight = height / rows;
+        const data = createPixels(width, height, [30, 30, 30]);
+
+        for (let row = 0; row < rows; row++) {
+            const stagger = row % 2 ? brickWidth / 2 : 0;
+            for (let col = -2; col < columns + 2; col++) {
+                const wrappedColumn = (col % columns + columns) % columns;
+                const hash = hash32(wrappedColumn, row, seed);
+                const x = col * brickWidth + stagger + 2;
+                const y = row * courseHeight + 2;
+                const stoneWidth = brickWidth - 4;
+                const stoneHeight = courseHeight - 4;
+
+                rect(data, width, height, x, y, stoneWidth, stoneHeight,
+                    [92, 92, 92]);
+                rect(data, width, height, x + 1, y + 1,
+                    stoneWidth - 2, stoneHeight - 2, [150, 150, 150]);
+                rect(data, width, height, x + 3, y + 3,
+                    stoneWidth - 6, stoneHeight - 6, [208, 208, 208]);
+
+                // Tiny shallow pits line up with the existing seeded surface marks.
+                const markCount = 1 + (hash % 2);
+                for (let mark = 0; mark < markCount; mark++) {
+                    const markX = Math.floor(x + 7 +
+                        ((hash >>> (mark * 5)) % Math.max(1, Math.floor(stoneWidth - 14))));
+                    const markY = Math.floor(y + 7 +
+                        ((hash >>> (mark * 7 + 3)) % Math.max(1, Math.floor(stoneHeight - 14))));
+                    pixel(data, width, height, markX, markY, [166, 166, 166]);
+                }
+            }
+        }
+        return { width, height, data };
+    }
+
+    // Tangent-space normals are derived from the height field with wrapped
+    // neighbours so the repeating 128x128 tile has no artificial seam.
+    function createFloorNormalPixels(seed = 0) {
+        const heightMap = createFloorHeightPixels(seed);
+        const { width, height, data: source } = heightMap;
+        const output = createPixels(width, height, [128, 128, 255]);
+        const heightScale = 1.65;
+        const sample = (x, y) => {
+            const wrappedX = (x + width) % width;
+            const wrappedY = (y + height) % height;
+            return source[(wrappedY * width + wrappedX) * 4] / 255;
+        };
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const slopeX = (sample(x + 1, y) - sample(x - 1, y)) * heightScale;
+                const slopeY = (sample(x, y + 1) - sample(x, y - 1)) * heightScale;
+                let nx = -slopeX;
+                let ny = -slopeY;
+                let nz = 1;
+                const length = Math.hypot(nx, ny, nz) || 1;
+                nx /= length;
+                ny /= length;
+                nz /= length;
+                pixel(output.data, width, height, x, y, [
+                    Math.round((nx * 0.5 + 0.5) * 255),
+                    Math.round((ny * 0.5 + 0.5) * 255),
+                    Math.round((nz * 0.5 + 0.5) * 255)
+                ]);
+            }
+        }
+        return output;
+    }
+
     // A single, even course of bricks for the temporary flat floor divider.
     // Its aspect ratio matches the projected strip; no vertical wall is built.
     function createWallDividerPixels(seed = 0) {
@@ -221,11 +298,11 @@
         return { width, height, data };
     }
 
-    function toTexture(THREE, pixels) {
+    function toTexture(THREE, pixels, colorSpace = THREE.SRGBColorSpace) {
         const texture = new THREE.DataTexture(
             pixels.data, pixels.width, pixels.height, THREE.RGBAFormat
         );
-        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.colorSpace = colorSpace;
         texture.magFilter = THREE.NearestFilter;
         texture.minFilter = THREE.NearestFilter;
         texture.wrapS = THREE.RepeatWrapping;
@@ -241,6 +318,8 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
+            floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
+            floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             corner: toTexture(THREE, createWallCornerPixels(seed))
@@ -249,6 +328,8 @@
 
     const api = {
         createFloorPixels,
+        createFloorHeightPixels,
+        createFloorNormalPixels,
         createWallPixels,
         createWallDividerPixels,
         createWallCornerPixels,
