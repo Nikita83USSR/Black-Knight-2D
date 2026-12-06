@@ -940,6 +940,10 @@ const BLOOD_NO_MIPMAPS_ENABLED =
 let bloodMergePerfPending = null;
 let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
+let bloodPerfLastFrameUpdateCpuMs = 0;
+let bloodPerfLastFrameReflectionCpuMs = 0;
+let bloodPerfLastFrameRenderCpuMs = 0;
+let bloodPerfLastLongFrameLogAt = -Infinity;
 const MAX_BLOOD_DROPS = 56;
 const MAX_BLOOD_STAINS = 140;
 const BLOOD_STAIN_LIFETIME_MS = 90000;
@@ -2193,12 +2197,14 @@ function update(timestamp) {
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
     const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
+    if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
     if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
+            bloodPerfLastFrameReflectionCpuMs = performance.now() - reflectionStart;
             if (mergeEvent) {
-                mergeEvent.reflectionRenderCpuMs = performance.now() - reflectionStart;
+                mergeEvent.reflectionRenderCpuMs = bloodPerfLastFrameReflectionCpuMs;
             }
         } else {
             bloodReflectionSystem.render(timestamp);
@@ -2208,8 +2214,9 @@ function draw(timestamp) {
     if (BLOOD_PERF_ENABLED) {
         const renderStart = performance.now();
         renderer.render(scene,camera);
+        bloodPerfLastFrameRenderCpuMs = performance.now() - renderStart;
         if (mergeEvent) {
-            mergeEvent.mainRenderCpuMs = performance.now() - renderStart;
+            mergeEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
         }
     } else {
         renderer.render(scene,camera);
@@ -2225,6 +2232,25 @@ function gameLoop(timestamp) {
             console.info('[BloodPerf] stain merge', bloodMergePerfPending);
             bloodMergePerfPending = null;
         }
+
+        const frameIntervalMs = bloodPerfPreviousFrameTimestamp > 0
+            ? timestamp - bloodPerfPreviousFrameTimestamp
+            : 0;
+        const diagnosticNow = performance.now();
+        if (gameState.running && frameIntervalMs >= 25 &&
+            diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000) {
+            console.warn('[BloodPerf] long frame', {
+                frameIntervalMs,
+                previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+                previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
+                previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs,
+                currentDrops: bloodDrops.length,
+                currentStains: bloodStains.length,
+                currentPendingBlobs: pendingBloodBlobs.length,
+                mergedEventPending: Boolean(bloodMergePerfPending)
+            });
+            bloodPerfLastLongFrameLogAt = diagnosticNow;
+        }
         bloodPerfCurrentFrameTimestamp = timestamp;
         bloodPerfPreviousFrameTimestamp = timestamp;
     }
@@ -2232,9 +2258,12 @@ function gameLoop(timestamp) {
     if (gameState.running) {
         const updateStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
         update(timestamp);
-        if (BLOOD_PERF_ENABLED && bloodMergePerfPending &&
-            bloodMergePerfPending.frameTimestamp === timestamp) {
-            bloodMergePerfPending.updateCpuMs = performance.now() - updateStart;
+        if (BLOOD_PERF_ENABLED) {
+            bloodPerfLastFrameUpdateCpuMs = performance.now() - updateStart;
+            if (bloodMergePerfPending &&
+                bloodMergePerfPending.frameTimestamp === timestamp) {
+                bloodMergePerfPending.updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
+            }
         }
         draw(timestamp);
     }
