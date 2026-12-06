@@ -2006,7 +2006,7 @@ function update(timestamp) {
             const damage = combatSystem.applyDamage(monster, p.attackDamage);
             if (damage.applied) {
                 p.attackHitTargets.add(monster.id);
-                monsterAI.provoke(monster, p);
+                if (!damage.killed) monsterAI.applyHitStun(monster, p);
                 spawnBloodBurst(monster, p);
                 if (damage.killed) {
                     spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 });
@@ -2015,7 +2015,7 @@ function update(timestamp) {
             }
         }
 
-        if (aiResult.attackHitbox && !monster.attackHasHit &&
+        if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
             combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
             const damage = combatSystem.applyDamage(p, monster.attackDamage);
             if (damage.applied) spawnBloodBurst(p, monster);
