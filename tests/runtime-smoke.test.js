@@ -107,7 +107,7 @@ assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - o
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
 assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
 assert.match(main, /bloodReflectionSystem\.registerObject\(sprite\)/);
-assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0\.25/);
+assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
 assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
