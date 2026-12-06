@@ -9,8 +9,8 @@
         GLOW_OUTER_SCALE: 2,
         SHADOW_MAX_STRENGTH: 0.85,
         SHADOW_WIDTH_SCALE: 0.72,
-        SHADOW_LENGTH_MIN: 0.75,
-        SHADOW_LENGTH_MAX: 2.2,
+        SHADOW_LENGTH_MIN: 0.18,
+        SHADOW_LENGTH_MAX: 0.42,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -229,6 +229,7 @@
         const projectedPosition = new THREE.Vector3();
         const shadowCasterProjected = new THREE.Vector3();
         const shadowSourceProjected = new THREE.Vector3();
+        const shadowSourceFloor = new THREE.Vector3();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -443,7 +444,11 @@
                     const radius = source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD;
                     if (!Number.isFinite(distance) || distance >= radius) continue;
 
-                    shadowSourceProjected.copy(light).project(camera);
+                    // Project the emitter onto the floor plane for direction.
+                    // Its physical height controls brightness, not an artificial
+                    // screen-space vertical offset of the ground shadow.
+                    shadowSourceFloor.set(light.x, anchor.y, light.z);
+                    shadowSourceProjected.copy(shadowSourceFloor).project(camera);
                     if (shadowSourceProjected.z < -1 || shadowSourceProjected.z > 1) continue;
                     const sourceX = (shadowSourceProjected.x * 0.5 + 0.5) * width;
                     const sourceY = (0.5 - shadowSourceProjected.y * 0.5) * height;
@@ -461,13 +466,10 @@
                     );
                     if (strength < 0.012) continue;
 
-                    const distanceScale = Math.min(
-                        CONFIG.SHADOW_LENGTH_MAX,
-                        Math.max(
-                            CONFIG.SHADOW_LENGTH_MIN,
-                            CONFIG.SHADOW_LENGTH_MIN + distance / (tileSize * 2)
-                        )
-                    );
+                    const distanceProgress = Math.min(1, distance / radius);
+                    const distanceScale = CONFIG.SHADOW_LENGTH_MIN +
+                        (CONFIG.SHADOW_LENGTH_MAX - CONFIG.SHADOW_LENGTH_MIN) *
+                        distanceProgress;
                     const shadowLength = spriteHeight * distanceScale;
                     const shadowWidth = spriteWidth * CONFIG.SHADOW_WIDTH_SCALE;
                     const angle = Math.atan2(directionX, -directionY);

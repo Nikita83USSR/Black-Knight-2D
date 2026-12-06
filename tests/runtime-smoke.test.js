@@ -61,6 +61,7 @@ assert.match(main, /motionProfile\.initialFrame/);
 assert.match(main, /flickerSpeedA: motionProfile\.flickerSpeedA/);
 assert.match(lightingSource, /elapsedMs \* speedA \+ phaseA/);
 assert.match(lightingSource, /elapsedMs \* speedB \+ phaseB/);
+assert.match(lightingSource, /shadowSourceFloor\.set\(light\.x, anchor\.y, light\.z\)/);
 
 assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);

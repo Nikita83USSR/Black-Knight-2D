@@ -61,6 +61,8 @@ assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
 assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
 assert.match(source, /SHADOW_MAX_STRENGTH: 0\.85/);
+assert.match(source, /SHADOW_LENGTH_MIN: 0\.18/);
+assert.match(source, /SHADOW_LENGTH_MAX: 0\.42/);
 assert.match(source, /Math\.min\(\s*CONFIG\.SHADOW_MAX_STRENGTH/);
 assert.ok(source.includes('function getShadowSilhouette(caster)'));
 assert.ok(source.includes('caster?.userData?.shadowFrame'));
@@ -68,6 +70,8 @@ assert.ok(source.includes('context.drawImage('));
 assert.ok(source.includes('frame.x, frame.y, frame.w, frame.h'));
 assert.ok(source.includes('function drawCharacterShadows(elapsedMs, viewWidth, viewHeight)'));
 assert.ok(source.includes('worldDx = anchor.x - light.x'));
+assert.ok(source.includes('shadowSourceFloor.set(light.x, anchor.y, light.z)'));
+assert.ok(source.includes('const distanceProgress = Math.min(1, distance / radius)'));
 assert.ok(source.includes('Math.pow(falloff, 1.65)'));
 assert.ok(source.includes('context.rotate(angle)'));
 assert.ok(source.includes('shadowMaskTexture.needsUpdate = true'));
