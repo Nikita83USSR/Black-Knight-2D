@@ -13,7 +13,7 @@
             WORLD_SCALE.PIXEL_ART_SCALE *
             WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER;
         const brickScreenHeight = brickWorldHeight * WORLD_SCALE.CAMERA_ZOOM;
-        const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight);
+        const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight - 1e-9);
         const textureWidth = Math.round(
             WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM
         );
