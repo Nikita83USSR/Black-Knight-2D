@@ -44,15 +44,15 @@ assert.match(main, /if \(damage\.killed\)/);
 assert.match(main, /MAX_BLOOD_DROPS = 56/);
 assert.match(main, /MAX_BLOOD_STAINS = 140/);
 assert.match(main, /bloodDropGeometry\.computeVertexNormals\(\)/);
-assert.match(main, /bloodStainShapes\.collectMergeBatch\(bloodStains, blobs\)/);
+assert.match(main, /new THREE\.InstancedMesh\(\s*bloodStainGeometry, bloodStainMaterial, MAX_BLOOD_STAINS/);
 assert.match(main, /new THREE\.CanvasTexture\(canvas\)/);
 assert.match(main, /context\.globalCompositeOperation = 'source-in'/);
-assert.match(main, /stain\.material\.opacity = stain\.baseOpacity/);
+assert.match(main, /bloodStainAlphas\.array\[index\] = stain\.baseOpacity/);
 assert.match(main, /context\.rotate\(-Math\.PI \/ 4\)/);
 assert.match(main, /rgba\(210, 24, 48, 0\.18\)/);
 assert.match(main, /rgba\(235, 48, 66, 0\.24\)/);
 assert.doesNotMatch(main, /rgba\(255, 229, 220/);
-assert.match(main, /bloodReflectionSystem\.applyTo\(material\)/);
+assert.match(main, /bloodReflectionSystem\.applyTo\(bloodStainMaterial\)/);
 assert.match(main, /bloodReflectionSystem\.registerObject\(playerSprite\)/);
 assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
@@ -63,8 +63,8 @@ assert.match(main, /mesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
 assert.match(main, /monster\.visualAnimationKey = ''/);
-assert.match(main, /transparent: true,[\s\S]*?opacity: 0\.95/);
-assert.match(main, /let baseOpacity = Math\.max\(0\.95, options\.opacity \?\? 0\.95\)/);
+assert.match(main, /const bloodStainMaterial = new THREE\.MeshBasicMaterial\(\{[\s\S]*?transparent: true,[\s\S]*?opacity: 1/);
+assert.match(main, /baseOpacity: Math\.max\(0\.95, options\.opacity \?\? 0\.95\)/);
 assert.match(main, /opacity: 0\.96/);
 assert.match(main, /opacity: 0\.95/);
 assert.doesNotMatch(main, /opacity: 0\.92|opacity: 0\.94/,
@@ -99,7 +99,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=batch-blood-01/);
+assert.match(html, /main\.js\?v=instanced-blood-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -109,18 +109,28 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=batch-blood-01/);
+assert.match(html, /main\.js\?v=instanced-blood-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=3d-blood-02/);
 assert.match(html, /blood-stains\.js\?v=batch-merge-01/);
 assert.match(html, /main\.js\?v=batch-blood-01/);
-assert.match(main, /BLOOD_BLOB_BATCH_DELAY_MS = 48/);
-assert.match(main, /pendingBloodBlobs\.push\(\.\.\.landedBloodBlobs\)/);
-assert.match(main, /bloodStainShapes\.collectMergeBatch\(bloodStains, blobs\)/);
-assert.match(main, /createBloodPuddles\(pendingBloodBlobs\.splice\(0\), \{ growMs: 125, opacity: 0\.95 \}\)/);
-assert.match(main, /Preserve the four irregular side splashes/);
+assert.match(main, /BLOOD_STAIN_ATLAS_COLUMNS = 4/);
+assert.match(main, /new THREE\.InstancedMesh\(\s*bloodDropGeometry, bloodDropMaterial, MAX_BLOOD_DROPS/);
+assert.match(main, /createBloodStainAtlasTexture\(\)/);
+assert.match(main, /createBloodPuddles\(landedBloodBlobs, \{ growMs: 125, opacity: 0\.95 \}\)/);
+assert.match(main, /bloodStainAlphas\.array\[index\] = moved\.currentOpacity/);
+assert.match(main, /renderer\.compile\(bloodWarmupScene, camera\)/);
+assert.match(main, /renderer\.initTexture\?\.\(texture\)/);
+const bloodPuddleRuntime = main.slice(
+    main.indexOf('function createBloodPuddles('),
+    main.indexOf('function updateBloodDropInstance(', main.indexOf('function createBloodPuddles('))
+);
+assert.doesNotMatch(bloodPuddleRuntime, /CanvasTexture|PlaneGeometry|MeshBasicMaterial|new THREE\.Group|new THREE\.Mesh\(/,
+    'blood impacts must not allocate textures, geometry, materials or per-stain meshes');
+
+assert.match(main, /for \(let index = 0; index < 4; index\+\+\)/);
 assert.match(html, /blood-reflection\.js\?v=dirty-capture-01/);
 assert.match(reflectionSource, /function captureObjectState\(/);
 assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
