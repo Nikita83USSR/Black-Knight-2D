@@ -597,21 +597,21 @@
                 shader.vertexShader = shader.vertexShader
                     .replace(
                         '#include <common>',
-                        '#include <common>\\nvarying vec2 vDungeonLightUv;'
+                        '#include <common>\nvarying vec2 vDungeonLightUv;'
                     )
                     .replace(
                         '#include <project_vertex>',
-                        '#include <project_vertex>\\nvDungeonLightUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
+                        '#include <project_vertex>\nvDungeonLightUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
                     );
 
                 shader.fragmentShader = shader.fragmentShader
                     .replace(
                         '#include <common>',
-                        '#include <common>\\nuniform sampler2D uDungeonLightMask;\\nuniform float uDungeonDarknessOpacity;\\nvarying vec2 vDungeonLightUv;'
+                        '#include <common>\nuniform sampler2D uDungeonLightMask;\nuniform float uDungeonDarknessOpacity;\nvarying vec2 vDungeonLightUv;'
                     )
                     .replace(
                         '#include <color_fragment>',
-                        '#include <color_fragment>\\nfloat characterLightCoverage = texture2D(uDungeonLightMask, vDungeonLightUv).r;\\nfloat characterLightFactor = 1.0 - uDungeonDarknessOpacity * (1.0 - characterLightCoverage);\\ndiffuseColor.rgb *= characterLightFactor;'
+                        '#include <color_fragment>\nfloat characterLightCoverage = texture2D(uDungeonLightMask, vDungeonLightUv).r;\nfloat characterLightFactor = 1.0 - uDungeonDarknessOpacity * (1.0 - characterLightCoverage);\ndiffuseColor.rgb *= characterLightFactor;'
                     );
             };
 
