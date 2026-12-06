@@ -2466,6 +2466,11 @@ function recordBloodTestFrame(timestamp) {
             peakStains: session.maxStains,
             peakPendingBlobs: session.maxPendingBlobs,
             finalStains: bloodStains.length,
+            finalDrops: bloodDrops.length,
+            finalPendingBlobs: pendingBloodBlobs.length,
+            finalFlushRemainingMs: round(bloodBlobFlushRemainingMs),
+            mergePendingAtEnd: Boolean(bloodMergePerfPending),
+            stableFramesAtEnd: session.stableFrames,
             worstFrames: session.worstFrames
         };
         console.info('[BloodPerf] lifecycle result', session.result);
