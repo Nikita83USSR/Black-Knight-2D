@@ -183,12 +183,12 @@ try {
             await page.keyboard.press('n');
             await page.waitForFunction(
                 () => document.getElementById('floor-mode-indicator')?.textContent ===
-                    'СТАРЫЙ ПОЛ · NORMAL MAPPING ВЫКЛ'
+                    'СТАРЫЕ ПОВЕРХНОСТИ · РЕЛЬЕФ ВЫКЛ'
             );
             await page.keyboard.press('n');
             await page.waitForFunction(
                 () => document.getElementById('floor-mode-indicator')?.textContent ===
-                    'NORMAL MAPPING · ВКЛ'
+                    'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
             );
 
             const setup = await page.evaluate(
