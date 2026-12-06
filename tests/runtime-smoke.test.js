@@ -244,7 +244,7 @@ assert.match(main, /loadPixelLabPlayerAtlas/);
 assert.match(main, /byDirection/);
 assert.match(main, /p\.currentAnimation = p\.isAttacking[\s\S]*?'attack'[\s\S]*?'run'[\s\S]*?'idle'/);
 assert.doesNotMatch(main, /if \(!p\.isAttacking && !p\.isShielding\)/);
-assert.match(main, /if \(!p\.isShielding && attackMovementAllowed\)[\s\S]*?dungeonCollision\.moveWithWallSlide/);
+assert.match(main, /if \(!p\.isDead && !p\.isShielding && attackMovementAllowed\)[\s\S]*?dungeonCollision\.moveWithWallSlide/);
 assert.match(main, /playerAnimation\.canMoveDuringAttack\(p\.currentFrame, attackFrameCount\)/);
 assert.match(main, /playerAnimation\.canChainAttack\(player\.currentFrame, attackFrameCount\)/);
 assert.match(main, /player\.queuedAttack = true/);
