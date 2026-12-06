@@ -100,6 +100,7 @@ try {
                 process.stdout.write('BLOOD_BENCH_RESULT=' +
                     JSON.stringify({ monsterCount, trial, setup, result }) + '\n');
 
+                assert.equal(result.renderSkipped, true, 'logic-only benchmark must skip software WebGL rendering');
                 assert.equal(result.timedOut, false, 'blood lifecycle must settle before timeout');
                 assert.equal(result.dropsCreated, monsterCount * 13);
                 assert.equal(result.impacts + result.expired, monsterCount * 13);
