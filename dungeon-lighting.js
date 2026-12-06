@@ -613,7 +613,8 @@
             const pixelsPerWorldX = width / viewWidth;
             for (const source of sources) {
                 const origin = source.glowPosition;
-                const direction = source.wallSide === 'north'
+                const direction = source.wallSide === 'north' ||
+                    source.wallSide === 'top'
                     ? { x: 0, z: 1 }
                     : source.wallSide === 'south'
                         ? { x: 0, z: -1 }

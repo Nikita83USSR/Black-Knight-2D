@@ -104,3 +104,5 @@ assert.match(source, /rayMaskTexture\.needsUpdate = true/);
 assert.match(source, /uRayMask: \{ value: rayMaskTexture \}/);
 assert.match(source, /float beam = texture2D\(uRayMask, vRayUv\)\.a/);
 assert.match(source, /rayMaskTexture\.dispose\(\)/);
+assert.ok(source.includes("source.wallSide === 'north' ||"));
+assert.ok(source.includes("source.wallSide === 'top'"));
