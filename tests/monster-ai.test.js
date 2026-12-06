@@ -110,6 +110,10 @@ assert.equal(combat.intersects(
     ),
     combat.getBodyHitbox(diagonalTarget)
 ), true);
+assert.equal(combat.intersects(
+    combat.getBodyHitbox(flankSimulation),
+    combat.getBodyHitbox(diagonalTarget)
+), false, 'the close reposition point must not overlap the damage body');
 ai.updateMonster(flankGuard, diagonalTarget, 16, repositionWorld);
 assert.equal(flankGuard.state, 'reposition');
 assert.ok(flankGuard.repositionTarget);
