@@ -46,6 +46,8 @@ if (!bloodReflection?.create) {
 }
 const monsterAI = globalThis.BlackKnightMonsterAI;
 if (!monsterAI) throw new Error('Monster AI module was not loaded.');
+const monsterSpawning = globalThis.BlackKnightMonsterSpawning;
+if (!monsterSpawning?.createSpawnPlan) throw new Error('Monster spawning module was not loaded.');
 const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
 if (!monsterAnimation?.createAnimationSet || !monsterAnimation?.advance) {
     throw new Error('Monster animation module was not loaded.');
@@ -654,43 +656,41 @@ bloodReflectionSystem.registerObject(playerSprite);
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
-function findAshenWardenSpawn() {
-    const player = gameState.player;
-    const playerCellX = Math.floor((player.x + player.width / 2) / TILE_SIZE);
-    const playerCellY = Math.floor((player.y + player.height / 2) / TILE_SIZE);
-    const candidates = [];
-    for (let y = 1; y < GRID_HEIGHT - 1; y++) {
-        for (let x = 1; x < GRID_WIDTH - 1; x++) {
-            if (gameState.grid[y][x] !== 1) continue;
-            const distance = Math.hypot(x - playerCellX, y - playerCellY);
-            if (distance < 2.2 || distance > 4.5) continue;
-            if (!monsterAI.findPath(gameState.grid, playerCellX, playerCellY, x, y).length) continue;
-            const visible = monsterAI.hasLineOfSight(gameState.grid, playerCellX, playerCellY, x, y);
-            candidates.push({ x, y, score: Math.abs(distance - 3.1) - (visible ? 0.7 : 0) });
-        }
-    }
-    candidates.sort((a, b) => a.score - b.score);
-    const chosen = candidates[0] || { x: playerCellX + 2, y: playerCellY };
-    return { x: chosen.x * TILE_SIZE, y: chosen.y * TILE_SIZE };
+const skeletonSpawnPlan = monsterSpawning.createSpawnPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    startRoom: gameState.startRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
+});
+gameState.monsterSpawnPlan = skeletonSpawnPlan;
+
+for (const spawn of skeletonSpawnPlan) {
+    const monster = monsterAI.createMonster(
+        'ashenWarden', spawn.x, spawn.y,
+        { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
+    );
+    monster.spawnRoomId = spawn.roomId;
+    monster.spawnTileX = spawn.tileX;
+    monster.spawnTileY = spawn.tileY;
+
+    const initialMonsterDx =
+        gameState.player.x + gameState.player.width / 2 -
+        (monster.x + monster.width / 2);
+    const initialMonsterDy =
+        gameState.player.y + gameState.player.height / 2 -
+        (monster.y + monster.height / 2);
+    monster.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
+        ? (initialMonsterDx >= 0 ? 'east' : 'west')
+        : (initialMonsterDy >= 0 ? 'south' : 'north');
+    monster.homeDirection = monster.direction;
+    monster.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(monster.homeDirection);
+    gameState.monsters.push(monster);
 }
 
-const ashenWardenSpawn = findAshenWardenSpawn();
-const ashenWarden = monsterAI.createMonster(
-    'ashenWarden', ashenWardenSpawn.x, ashenWardenSpawn.y,
-    { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
-);
-const initialMonsterDx =
-    gameState.player.x + gameState.player.width / 2 -
-    (ashenWarden.x + ashenWarden.width / 2);
-const initialMonsterDy =
-    gameState.player.y + gameState.player.height / 2 -
-    (ashenWarden.y + ashenWarden.height / 2);
-ashenWarden.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
-    ? (initialMonsterDx >= 0 ? 'east' : 'west')
-    : (initialMonsterDy >= 0 ? 'south' : 'north');
-ashenWarden.homeDirection = ashenWarden.direction;
-ashenWarden.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(ashenWarden.homeDirection);
-gameState.monsters.push(ashenWarden);
+// The first skeleton remains the debug-panel representative; every monster
+// owns independent AI and visual state.
+const ashenWarden = gameState.monsters[0] || null;
 
 function createMonsterPlaceholderTexture() {
     const rows = [
@@ -733,59 +733,99 @@ function createMonsterPlaceholderTexture() {
 }
 
 const monsterPlaceholderTexture = createMonsterPlaceholderTexture();
-const monsterMaterial = new THREE.MeshBasicMaterial({
-    map: monsterPlaceholderTexture,
-    transparent: true,
-    alphaTest: 0.04,
-    depthWrite: false,
-    depthTest: false,
-    side: THREE.DoubleSide
-});
-const monsterSprite = new THREE.Mesh(
-    new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE),
-    monsterMaterial
-);
-monsterSprite.name = 'Ashen Warden PixelLab billboard';
-monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
-monsterSprite.userData.baseY = TILE_SIZE / 2;
-const monsterFloorAnchor = new THREE.Vector3();
-monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
-scene.add(monsterSprite);
-registerCharacterDepthEntry(monsterSprite, monsterFloorAnchor);
-bloodReflectionSystem.registerObject(monsterSprite);
-
 let ashenWardenAnimationSet = null;
+let monsterAtlasTexture = null;
+
+function createMonsterVisual(monster) {
+    // Materials are independent for hit flashes; the atlas texture is shared.
+    // Each geometry owns UVs, so skeletons never overwrite one another's frame.
+    const material = new THREE.MeshBasicMaterial({
+        map: monsterPlaceholderTexture,
+        transparent: true,
+        alphaTest: 0.04,
+        depthWrite: false,
+        depthTest: false,
+        side: THREE.DoubleSide
+    });
+    const sprite = new THREE.Mesh(
+        new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE),
+        material
+    );
+    sprite.name = 'Ashen Warden PixelLab billboard ' + monster.id;
+    sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+    sprite.userData.baseY = TILE_SIZE / 2;
+    const floorAnchor = new THREE.Vector3();
+    sprite.userData.shadowAnchor = floorAnchor;
+
+    const visual = {
+        sprite,
+        material,
+        floorAnchor,
+        baseUvs: Float32Array.from(sprite.geometry.getAttribute('uv').array),
+        uvFrameKey: ''
+    };
+    monster.visual = visual;
+
+    scene.add(sprite);
+    registerCharacterDepthEntry(sprite, floorAnchor);
+    bloodReflectionSystem.registerObject(sprite);
+    dungeonLighting.registerCharacter(sprite);
+    return visual;
+}
+
+for (const monster of gameState.monsters) createMonsterVisual(monster);
+
+function updateMonsterSpriteFrameUV(visual, frame, image) {
+    const uv = visual.sprite.geometry.getAttribute('uv');
+    const baseUvs = visual.baseUvs;
+    if (!uv || !baseUvs || baseUvs.length !== uv.array.length) return;
+
+    const minU = frame.x / image.width;
+    const maxU = (frame.x + frame.w) / image.width;
+    const minV = 1 - (frame.y + frame.h) / image.height;
+    const maxV = 1 - frame.y / image.height;
+    for (let index = 0; index < uv.count; index++) {
+        const baseU = baseUvs[index * 2];
+        const baseV = baseUvs[index * 2 + 1];
+        uv.setXY(index,
+            minU + baseU * (maxU - minU),
+            minV + baseV * (maxV - minV));
+    }
+    uv.needsUpdate = true;
+}
 
 function updateMonsterSprite(monster, dt = 0) {
-    monsterSprite.quaternion.copy(camera.quaternion);
-    monsterFloorAnchor.set(
+    const visual = monster.visual;
+    if (!visual) return;
+    const { sprite, material, floorAnchor } = visual;
+    sprite.quaternion.copy(camera.quaternion);
+    floorAnchor.set(
         monster.x + monster.width / 2,
         0,
         monster.y + monster.height
     );
-    monsterSprite.position.copy(monsterFloorAnchor)
-        .addScaledVector(spriteScreenUp, monsterSprite.userData.baseY);
+    sprite.position.copy(floorAnchor)
+        .addScaledVector(spriteScreenUp, sprite.userData.baseY);
 
     const frame = ashenWardenAnimationSet
         ? monsterAnimation.advance(monster, ashenWardenAnimationSet, dt)
         : null;
-    const image = monsterMaterial.map?.image;
+    const image = material.map?.image;
     if (frame && image?.width && image?.height) {
-        monsterMaterial.map.repeat.set(frame.w / image.width, frame.h / image.height);
-        monsterMaterial.map.offset.set(
-            frame.x / image.width,
-            1 - (frame.y + frame.h) / image.height
-        );
-        monsterMaterial.map.updateMatrix();
-        monsterSprite.userData.shadowFrame = frame;
-        monsterSprite.scale.x = 1;
+        const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
+        if (visual.uvFrameKey !== frameKey) {
+            updateMonsterSpriteFrameUV(visual, frame, image);
+            visual.uvFrameKey = frameKey;
+        }
+        sprite.userData.shadowFrame = frame;
+        sprite.scale.x = 1;
     } else {
-        monsterSprite.userData.shadowFrame = null;
-        monsterSprite.scale.x = monster.direction === 'west' ? -1 : 1;
+        sprite.userData.shadowFrame = null;
+        sprite.scale.x = monster.direction === 'west' ? -1 : 1;
     }
 
-    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
-    monsterSprite.visible = true;
+    material.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
+    sprite.visible = true;
 }
 
 async function loadAshenWardenAtlas() {
@@ -815,24 +855,31 @@ async function loadAshenWardenAtlas() {
         }
 
         configureSpriteTexture(atlasTexture);
-        const previousTexture = monsterMaterial.map;
-        monsterMaterial.map = atlasTexture;
-        monsterMaterial.needsUpdate = true;
+        monsterAtlasTexture = atlasTexture;
         ashenWardenAnimationSet = animationSet;
-
         const spriteWidth = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
         const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
-        monsterSprite.geometry.dispose();
-        monsterSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-        monsterSprite.userData.baseY =
-            animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
 
-        dungeonLighting.registerCharacter(monsterSprite);
-        if (previousTexture && previousTexture !== atlasTexture) previousTexture.dispose();
+        for (const monster of gameState.monsters) {
+            const visual = monster.visual;
+            if (!visual) continue;
+            const previousGeometry = visual.sprite.geometry;
+            visual.sprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+            visual.baseUvs = Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+            visual.sprite.userData.baseY =
+                animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+            visual.material.map = monsterAtlasTexture;
+            visual.material.needsUpdate = true;
+            visual.uvFrameKey = '';
+            monster.visualAnimationKey = '';
+            monster.currentFrame = 0;
+            monster.animTime = 0;
+            updateMonsterSprite(monster, 0);
+            previousGeometry.dispose();
+        }
 
-        ashenWarden.visualAnimationKey = '';
-        updateMonsterSprite(ashenWarden, 0);
         console.info('Loaded Ashen Warden PixelLab atlas:', {
+            monsters: gameState.monsters.length,
             idleRotations: 4,
             runFrames: animationSet.animations.run.length,
             attackFrames: animationSet.animations.attack.length,
@@ -846,8 +893,7 @@ async function loadAshenWardenAtlas() {
 }
 
 loadAshenWardenAtlas();
-updateMonsterSprite(ashenWarden, 0);
-
+for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 // Ground blood stains stay behind every character, regardless of screen depth.
 const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.25;
@@ -1297,16 +1343,23 @@ function refreshDebugPanel() {
         ' · потеря HP: ' + (player.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
         ' · ' + (player.canReceiveDamage ? 'уязвим' : 'неуязвим') +
         ' · ' + player.currentAnimation + ' #' + player.currentFrame;
+    debugPlayerVulnerability.textContent =
+        'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
+    if (!monster) {
+        debugMonsterStatus.textContent = 'Скелеты не созданы';
+        debugMonsterVulnerability.textContent = 'Нет монстров';
+        debugMonsterVulnerability.disabled = true;
+        return;
+    }
+    debugMonsterVulnerability.disabled = false;
     debugMonsterStatus.textContent =
-        'Пепельный страж · HP ' + monster.hp + '/' + monster.maxHp +
+        'Скелет #1 · HP ' + monster.hp + '/' + monster.maxHp +
         ' · потеря HP: ' + (monster.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
         ' · ' + (monster.canReceiveDamage ? 'уязвим' : 'неуязвим') +
         ' · AI: ' + monster.state +
         (monster.attackPhase ? ' / ' + monster.attackPhase : '');
-    debugPlayerVulnerability.textContent =
-        'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugMonsterVulnerability.textContent =
-        'Монстр теряет HP: ' + (monster.debugNoHpLoss ? 'НЕТ' : 'ДА');
+        'Скелет #1 теряет HP: ' + (monster.debugNoHpLoss ? 'НЕТ' : 'ДА');
 }
 
 function updateCombatDebug() {
@@ -1316,6 +1369,12 @@ function updateCombatDebug() {
     }
     const player = gameState.player;
     const monster = ashenWarden;
+    if (!monster) {
+        debugRectangles.monsterBody.visible = false;
+        debugRectangles.monsterAttack.visible = false;
+        refreshDebugPanel();
+        return;
+    }
     const playerFrames =
         player.animations.attack.byDirection?.[player.direction]?.length ||
         player.animations.attack.length ||
@@ -1342,6 +1401,7 @@ debugPlayerVulnerability.addEventListener('click', () => {
     refreshDebugPanel();
 });
 debugMonsterVulnerability.addEventListener('click', () => {
+    if (!ashenWarden) return;
     ashenWarden.debugNoHpLoss = !ashenWarden.debugNoHpLoss;
     refreshDebugPanel();
 });
