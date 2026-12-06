@@ -196,6 +196,7 @@ gameState.player.animations.run.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h
 gameState.player.animations.attack.frames = [0,1,2,3,4].map(x => ({x:x*64,y:128,w:64,h:64}));
 gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:64,h:64}));
 
+// Horizontal and vertical divider runs share one height; corner caps close their joins.
 const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
