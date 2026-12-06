@@ -48,10 +48,11 @@
             0, 0, 0, 1
         );
         const drawingBufferSize = new THREE.Vector2();
-        // Keep geometry above the mirror plane; the mirrored camera sits below it.
+        // Three.js clips the negative side of its view-space plane. Keep the
+        // positive world-Y half-space so sprites and enemies above the puddle survive.
         const clipPlane = new THREE.Plane(
-            new THREE.Vector3(0, -1, 0),
-            mirrorY + 0.001
+            new THREE.Vector3(0, 1, 0),
+            -mirrorY - 0.001
         );
         let targetWidth = 0;
         let targetHeight = 0;
