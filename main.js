@@ -21,6 +21,10 @@ const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonDecoration = globalThis.DungeonDecoration;
+const torchAnimation = globalThis.BlackKnightTorchAnimation;
+if (!torchAnimation?.createMotionProfile) {
+    throw new Error('Torch animation profile module was not loaded.');
+}
 if (!dungeonDecoration) throw new Error('Dungeon decoration module was not loaded.');
 const dungeonCollision = globalThis.DungeonCollision;
 if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
@@ -241,6 +245,7 @@ const TORCH_NORTH_WALL_INSET = Math.max(
         TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
 );
 const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
+const ROOM_TORCH_SOUTH_WALL_INSET = WALL_DIVIDER_DEPTH / 2 + 4;
 // Declare the art scale before calculating the billboard's world-space inset.
 const TORCH_ART_SCALE = 0.5;
 // Side sprites are centered billboards. Place their visible rear edge at
@@ -595,20 +600,13 @@ function updatePlayerSprite() {
 const torchFixtures = [];
 let torchAnimationClock = 0;
 
-function getStableTorchPhase(key, cycleDuration) {
-    let hash = 2166136261;
-    for (let index = 0; index < key.length; index++) {
-        hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
-    }
-    return (hash >>> 0) % cycleDuration;
-}
+// Every torch receives its independent animation profile before gameplay starts.
 
 function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, frameDurationMs) {
     const geometry = new THREE.PlaneGeometry(
         asset.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
         asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE
     );
-    const cycleDuration = frameCount * frameDurationMs;
 
     for (const anchor of anchors) {
         const directionRow = rows.indexOf(anchor.direction);
@@ -619,7 +617,15 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         const map = atlasTexture.clone();
         configureSpriteTexture(map);
         map.repeat.set(1 / frameCount, 1 / rows.length);
-        map.offset.set(0, 1 - (directionRow + 1) / rows.length);
+        const motionProfile = torchAnimation.createMotionProfile(
+            anchor.key,
+            frameCount,
+            frameDurationMs
+        );
+        map.offset.set(
+            motionProfile.initialFrame / frameCount,
+            1 - (directionRow + 1) / rows.length
+        );
         map.updateMatrix();
         map.needsUpdate = true;
 
@@ -634,9 +640,10 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
-        const isSideWallTorch = anchor.kind === 'corridor' &&
-            (anchor.wallSide === 'left' || anchor.wallSide === 'right');
-        mesh.renderOrder = isSideWallTorch
+        const isForegroundWallTorch = anchor.wallSide === 'south' ||
+            (anchor.kind === 'corridor' &&
+                (anchor.wallSide === 'left' || anchor.wallSide === 'right'));
+        mesh.renderOrder = isForegroundWallTorch
             ? SIDE_WALL_TORCH_RENDER_ORDER
             : TORCH_RENDER_ORDER;
         mesh.frustumCulled = false;
@@ -649,7 +656,6 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         };
         scene.add(mesh);
 
-        const phaseMs = getStableTorchPhase(anchor.key, cycleDuration);
         torchFixtures.push({
             mesh,
             map,
@@ -660,9 +666,13 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
                 : globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD,
             height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
             frameCount,
-            frameDurationMs,
-            phaseMs,
-            currentFrame: -1
+            frameDurationMs: motionProfile.frameDurationMs,
+            phaseMs: motionProfile.phaseMs,
+            flickerPhaseA: motionProfile.flickerPhaseA,
+            flickerPhaseB: motionProfile.flickerPhaseB,
+            flickerSpeedA: motionProfile.flickerSpeedA,
+            flickerSpeedB: motionProfile.flickerSpeedB,
+            currentFrame: motionProfile.initialFrame
         });
     }
 
@@ -720,12 +730,19 @@ async function loadDungeonTorchFixtures() {
             loadAtlas(corridorAsset)
         ]);
 
-        const roomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
+        const northRoomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
             TILE_SIZE,
             ROOM_TORCH_NORTH_WALL_INSET
         );
+        const southRoomAnchors = dungeonDecoration.getSouthWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE,
+            ROOM_TORCH_SOUTH_WALL_INSET
+        );
+        const roomAnchors = [...northRoomAnchors, ...southRoomAnchors];
         const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
@@ -748,6 +765,8 @@ async function loadDungeonTorchFixtures() {
 
         console.info('Loaded procedural wall torches:', {
             roomSconces: roomAnchors.length,
+            northRoomSconces: northRoomAnchors.length,
+            southRoomSconces: southRoomAnchors.length,
             corridorTorches: corridorAnchors.length,
             frameCount,
             frameDurationMs,

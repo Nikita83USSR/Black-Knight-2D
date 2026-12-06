@@ -7,21 +7,26 @@ const WORLD_SCALE = require('../world-scale.js');
 const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
+const torchAnimation = require('../torch-animation.js');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
 assert.match(main, /globalThis\.DungeonDecoration/);
+assert.match(main, /globalThis\.BlackKnightTorchAnimation/);
 assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /dungeonLighting\.setSources\(torchFixtures\)/);
 assert.match(main, /fixture\.glowPosition\.copy\(fixture\.mesh\.position\)/);
 assert.match(main, /dungeonLighting\.update\(/);
 assert.match(main, /getNorthWallTorchAnchors/);
+assert.match(main, /getSouthWallTorchAnchors/);
 assert.match(main, /getCorridorWallTorchAnchors/);
 assert.match(main, /assets\/torches\/manifest\.json/);
 assert.match(main, /TORCH_NORTH_WALL_INSET/);
 assert.match(main, /ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET \+ 4/);
+assert.match(main, /ROOM_TORCH_SOUTH_WALL_INSET = WALL_DIVIDER_DEPTH \/ 2 \+ 4/);
 assert.match(main, /TORCH_SIDE_CONTENT_WIDTH_PX = 30/);
 assert.match(main, /TORCH_SIDE_WALL_OVERLAP_PX = 1/);
 assert.match(main, /TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =/);
@@ -39,11 +44,15 @@ assert.match(main, /height: asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM 
 assert.match(main, /TORCH_SIDE_WALL_INSET =\s*WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
 assert.match(main, /SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER \+ 1/);
 assert.match(main, /const isSideWallTorch = anchor\.kind === 'corridor'[\s\S]*?mesh\.renderOrder = isSideWallTorch[\s\S]*?SIDE_WALL_TORCH_RENDER_ORDER[\s\S]*?TORCH_RENDER_ORDER/);
-assert.match(main, /roomAnchors[\s\S]*?ROOM_TORCH_NORTH_WALL_INSET/);
+assert.match(main, /northRoomAnchors[\s\S]*?ROOM_TORCH_NORTH_WALL_INSET/);
+assert.match(main, /southRoomAnchors[\s\S]*?getSouthWallTorchAnchors[\s\S]*?ROOM_TORCH_SOUTH_WALL_INSET/);
 assert.match(main, /playerSprite\.renderOrder = PLAYER_SPRITE_RENDER_ORDER/);
 assert.match(main, /TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.5/);
 assert.match(main, /updateTorchFixtures\(dt\)/);
-assert.match(main, /fixture\.phaseMs/);
+assert.match(main, /motionProfile\.initialFrame/);
+assert.match(main, /flickerSpeedA: motionProfile\.flickerSpeedA/);
+assert.match(lightingSource, /elapsedMs \* speedA \+ phaseA/);
+assert.match(lightingSource, /elapsedMs \* speedB \+ phaseB/);
 
 assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
@@ -180,7 +189,8 @@ assert.match(html, /main\.js\?v=dungeon-lighting-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
-assert.match(html, /dungeon-decoration\.js\?v=wall-torch-placement-01/);
+assert.match(html, /dungeon-decoration\.js\?v=room-south-torches-01/);
+assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 
@@ -248,3 +258,95 @@ assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 
 console.log('PASS: upper contour wall face, exact foot contact, visible floor, remaining flat dividers and soundtrack.');
+
+
+const torchProfiles = [
+    torchAnimation.createMotionProfile('test:'+0,6,80),
+    torchAnimation.createMotionProfile('test:'+1,6,80),
+    torchAnimation.createMotionProfile('test:'+2,6,80),
+    torchAnimation.createMotionProfile('test:'+3,6,80),
+    torchAnimation.createMotionProfile('test:'+4,6,80),
+    torchAnimation.createMotionProfile('test:'+5,6,80),
+    torchAnimation.createMotionProfile('test:'+6,6,80),
+    torchAnimation.createMotionProfile('test:'+7,6,80),
+    torchAnimation.createMotionProfile('test:'+8,6,80),
+    torchAnimation.createMotionProfile('test:'+9,6,80),
+    torchAnimation.createMotionProfile('test:'+10,6,80),
+    torchAnimation.createMotionProfile('test:'+11,6,80),
+    torchAnimation.createMotionProfile('test:'+12,6,80),
+    torchAnimation.createMotionProfile('test:'+13,6,80),
+    torchAnimation.createMotionProfile('test:'+14,6,80),
+    torchAnimation.createMotionProfile('test:'+15,6,80),
+    torchAnimation.createMotionProfile('test:'+16,6,80),
+    torchAnimation.createMotionProfile('test:'+17,6,80),
+    torchAnimation.createMotionProfile('test:'+18,6,80),
+    torchAnimation.createMotionProfile('test:'+19,6,80),
+    torchAnimation.createMotionProfile('test:'+20,6,80),
+    torchAnimation.createMotionProfile('test:'+21,6,80),
+    torchAnimation.createMotionProfile('test:'+22,6,80),
+    torchAnimation.createMotionProfile('test:'+23,6,80),
+    torchAnimation.createMotionProfile('test:'+24,6,80),
+    torchAnimation.createMotionProfile('test:'+25,6,80),
+    torchAnimation.createMotionProfile('test:'+26,6,80),
+    torchAnimation.createMotionProfile('test:'+27,6,80),
+    torchAnimation.createMotionProfile('test:'+28,6,80),
+    torchAnimation.createMotionProfile('test:'+29,6,80),
+    torchAnimation.createMotionProfile('test:'+30,6,80),
+    torchAnimation.createMotionProfile('test:'+31,6,80),
+    torchAnimation.createMotionProfile('test:'+32,6,80),
+    torchAnimation.createMotionProfile('test:'+33,6,80),
+    torchAnimation.createMotionProfile('test:'+34,6,80),
+    torchAnimation.createMotionProfile('test:'+35,6,80),
+    torchAnimation.createMotionProfile('test:'+36,6,80),
+    torchAnimation.createMotionProfile('test:'+37,6,80),
+    torchAnimation.createMotionProfile('test:'+38,6,80),
+    torchAnimation.createMotionProfile('test:'+39,6,80),
+    torchAnimation.createMotionProfile('test:'+40,6,80),
+    torchAnimation.createMotionProfile('test:'+41,6,80),
+    torchAnimation.createMotionProfile('test:'+42,6,80),
+    torchAnimation.createMotionProfile('test:'+43,6,80),
+    torchAnimation.createMotionProfile('test:'+44,6,80),
+    torchAnimation.createMotionProfile('test:'+45,6,80),
+    torchAnimation.createMotionProfile('test:'+46,6,80),
+    torchAnimation.createMotionProfile('test:'+47,6,80),
+    torchAnimation.createMotionProfile('test:'+48,6,80),
+    torchAnimation.createMotionProfile('test:'+49,6,80),
+    torchAnimation.createMotionProfile('test:'+50,6,80),
+    torchAnimation.createMotionProfile('test:'+51,6,80),
+    torchAnimation.createMotionProfile('test:'+52,6,80),
+    torchAnimation.createMotionProfile('test:'+53,6,80),
+    torchAnimation.createMotionProfile('test:'+54,6,80),
+    torchAnimation.createMotionProfile('test:'+55,6,80),
+    torchAnimation.createMotionProfile('test:'+56,6,80),
+    torchAnimation.createMotionProfile('test:'+57,6,80),
+    torchAnimation.createMotionProfile('test:'+58,6,80),
+    torchAnimation.createMotionProfile('test:'+59,6,80),
+    torchAnimation.createMotionProfile('test:'+60,6,80),
+    torchAnimation.createMotionProfile('test:'+61,6,80),
+    torchAnimation.createMotionProfile('test:'+62,6,80),
+    torchAnimation.createMotionProfile('test:'+63,6,80),
+    torchAnimation.createMotionProfile('test:'+64,6,80),
+    torchAnimation.createMotionProfile('test:'+65,6,80),
+    torchAnimation.createMotionProfile('test:'+66,6,80),
+    torchAnimation.createMotionProfile('test:'+67,6,80),
+    torchAnimation.createMotionProfile('test:'+68,6,80),
+    torchAnimation.createMotionProfile('test:'+69,6,80),
+    torchAnimation.createMotionProfile('test:'+70,6,80),
+    torchAnimation.createMotionProfile('test:'+71,6,80),
+    torchAnimation.createMotionProfile('test:'+72,6,80),
+    torchAnimation.createMotionProfile('test:'+73,6,80),
+    torchAnimation.createMotionProfile('test:'+74,6,80),
+    torchAnimation.createMotionProfile('test:'+75,6,80),
+    torchAnimation.createMotionProfile('test:'+76,6,80),
+    torchAnimation.createMotionProfile('test:'+77,6,80),
+    torchAnimation.createMotionProfile('test:'+78,6,80),
+    torchAnimation.createMotionProfile('test:'+79,6,80)
+];
+assert.ok(new Set(torchProfiles.map(profile => profile.initialFrame)).size >= 5,
+    'torch sprites must start on different atlas frames before gameplay');
+assert.ok(new Set(torchProfiles.map(profile => profile.frameDurationMs)).size > 70,
+    'torch sprites must have individual animation speeds');
+assert.ok(new Set(torchProfiles.map(profile => profile.flickerSpeedA)).size > 70,
+    'torch glows must have individual flicker speeds');
+assert.ok(new Set(torchProfiles.map(profile => profile.flickerPhaseA)).size > 70,
+    'torch glows must have individual starting phases');

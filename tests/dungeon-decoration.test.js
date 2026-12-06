@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {
     getNorthWallTorchAnchors,
+    getSouthWallTorchAnchors,
     getCorridorWallTorchAnchors
 } = require('../dungeon-decoration.js');
 
@@ -35,6 +36,20 @@ assert.equal(longAnchors.length, 2);
 assert.deepEqual(longAnchors.map(anchor => anchor.tileX), [5, 9]);
 assert.equal(longAnchors[1].x - longAnchors[0].x, 160);
 
+// South-wall sconces mirror the north-wall layout.
+const splitSouthAnchors = getSouthWallTorchAnchors(splitGrid, [splitRoom], 40, 9);
+assert.equal(splitSouthAnchors.length, 2);
+assert.deepEqual(splitSouthAnchors.map(anchor => anchor.tileX), [4, 11]);
+assert.ok(splitSouthAnchors.every(anchor => anchor.z === 351));
+assert.ok(splitSouthAnchors.every(anchor => anchor.wallSide === 'south'));
+assert.ok(splitSouthAnchors.every(anchor => anchor.direction === 'south_front'));
+assert.ok(splitSouthAnchors.every(anchor => anchor.key.startsWith('room:south:')));
+assert.equal(splitSouthAnchors.filter(anchor => anchor.primary).length, 1);
+
+const longSouthAnchors = getSouthWallTorchAnchors(longGrid, [longRoom], 40, 6);
+assert.equal(longSouthAnchors.length, 2);
+assert.deepEqual(longSouthAnchors.map(anchor => anchor.tileX), [5, 9]);
+
 // A fully open north edge is not a wall.
 const openGrid = makeGrid(16, 12);
 for (let y = 1; y < 8; y++) {
@@ -42,6 +57,15 @@ for (let y = 1; y < 8; y++) {
 }
 const openRoom = { id: 9, x: 2, y: 2, w: 12, h: 6, cx: 8, cy: 5 };
 assert.deepEqual(getNorthWallTorchAnchors(openGrid, [openRoom], 40, 43), []);
+
+// A fully open south edge must not receive lower-wall fixtures.
+const openSouthGrid = makeGrid(16, 12);
+for (let y = 2; y < 8; y++) {
+    for (let x = 2; x < 14; x++) openSouthGrid[y][x] = 1;
+}
+for (let x = 2; x < 14; x++) openSouthGrid[8][x] = 1;
+const openSouthRoom = { id: 10, x: 2, y: 2, w: 12, h: 6 };
+assert.deepEqual(getSouthWallTorchAnchors(openSouthGrid, [openSouthRoom], 40, 6), []);
 
 // Horizontal corridor between two rooms: only the camera-visible north side
 // receives front-facing fixtures, evenly spaced, with room cells excluded.
@@ -108,6 +132,9 @@ for (let seed = 1; seed <= 80; seed++) {
     const roomPoints = getNorthWallTorchAnchors(
         dungeon.grid, dungeon.rooms, TILE_SIZE, 43
     );
+    const southRoomPoints = getSouthWallTorchAnchors(
+        dungeon.grid, dungeon.rooms, TILE_SIZE, TILE_SIZE / 12 + 4
+    );
     const corridorPoints = getCorridorWallTorchAnchors(
         dungeon.grid, dungeon.rooms, TILE_SIZE,
         { northFaceDepth: 43, sideFaceInset: 5.5, spacingTiles: 5, minRunTiles: 5 }
@@ -119,6 +146,17 @@ for (let seed = 1; seed <= 80; seed++) {
         assert.equal(dungeon.grid[tileY]?.[tileX], 1, 'room anchor must be over floor');
         assert.notEqual(dungeon.grid[tileY - 1]?.[tileX], 1,
             'room anchor must stay on an exposed north wall, never an opening');
+    }
+
+    for (const point of southRoomPoints) {
+        const tileX = Math.floor(point.x / TILE_SIZE);
+        const tileY = Math.floor(point.z / TILE_SIZE);
+        assert.equal(dungeon.grid[tileY]?.[tileX], 1,
+            'south sconce must sit on a real floor tile at the lower room edge');
+        assert.notEqual(dungeon.grid[tileY + 1]?.[tileX], 1,
+            'south sconce must not cover a corridor opening');
+        assert.equal(point.wallSide, 'south');
+        assert.equal(point.direction, 'south_front');
     }
 
     for (const point of corridorPoints) {

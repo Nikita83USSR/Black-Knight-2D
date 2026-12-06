@@ -154,10 +154,22 @@
         }
 
         function flickerFor(source, elapsedMs) {
-            const phase = (source.phaseMs || 0) * 0.001;
+            const fallbackPhase = (source.phaseMs || 0) * 0.001;
+            const phaseA = Number.isFinite(source.flickerPhaseA)
+                ? source.flickerPhaseA
+                : fallbackPhase;
+            const phaseB = Number.isFinite(source.flickerPhaseB)
+                ? source.flickerPhaseB
+                : phaseA * 1.7;
+            const speedA = Number.isFinite(source.flickerSpeedA)
+                ? source.flickerSpeedA
+                : 0.006;
+            const speedB = Number.isFinite(source.flickerSpeedB)
+                ? source.flickerSpeedB
+                : 0.014;
             return 1 +
-                Math.sin(elapsedMs * 0.006 + phase) * 0.025 +
-                Math.sin(elapsedMs * 0.014 + phase * 1.7) * 0.012;
+                Math.sin(elapsedMs * speedA + phaseA) * 0.025 +
+                Math.sin(elapsedMs * speedB + phaseB) * 0.012;
         }
 
         function drawLightMask(elapsedMs, viewWidth, viewHeight) {

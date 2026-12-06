@@ -67,6 +67,77 @@
         return anchors;
     }
 
+
+    function getSouthWallTorchAnchors(grid, rooms, tileSize = 64, faceInset = tileSize / 12) {
+        if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) || tileSize <= 0) return [];
+        const anchors = [];
+
+        for (const room of rooms) {
+            if (!room || !Number.isInteger(room.x) || !Number.isInteger(room.y) ||
+                !Number.isInteger(room.w) || room.w <= 0 ||
+                !Number.isInteger(room.h) || room.h <= 0) continue;
+
+            const wallY = room.y + room.h - 1;
+            const outsideRow = room.y + room.h;
+            const row = grid[wallY];
+            if (!row) continue;
+
+            const runs = [];
+            let run = [];
+            for (let tileX = room.x; tileX < room.x + room.w; tileX++) {
+                const hasSouthWall = row[tileX] === 1 &&
+                    grid[outsideRow]?.[tileX] !== 1;
+                if (hasSouthWall) {
+                    run.push(tileX);
+                } else if (run.length) {
+                    runs.push(run);
+                    run = [];
+                }
+            }
+            if (run.length) runs.push(run);
+            if (!runs.length) continue;
+
+            // Mirror the north-wall rule: prefer the two longest real wall
+            // segments; long continuous walls receive a balanced pair.
+            let selectedRuns = runs;
+            if (runs.length > 1) {
+                selectedRuns = [...runs]
+                    .sort((a, b) => b.length - a.length || a[0] - b[0])
+                    .slice(0, 2)
+                    .sort((a, b) => a[0] - b[0]);
+            }
+
+            const roomAnchors = [];
+            if (selectedRuns.length === 1 && selectedRuns[0].length >= 8) {
+                const wallRun = selectedRuns[0];
+                const leftIndex = Math.floor((wallRun.length - 1) / 3);
+                const rightIndex = Math.floor((wallRun.length - 1) * 2 / 3);
+                roomAnchors.push(wallRun[leftIndex]);
+                if (rightIndex !== leftIndex) roomAnchors.push(wallRun[rightIndex]);
+            } else {
+                for (const wallRun of selectedRuns) {
+                    roomAnchors.push(wallRun[Math.floor((wallRun.length - 1) / 2)]);
+                }
+            }
+
+            roomAnchors.forEach((tileX, index) => {
+                anchors.push({
+                    key: 'room:south:' + String(room.id) + ':' + String(tileX),
+                    kind: 'room',
+                    roomId: room.id,
+                    tileX,
+                    x: (tileX + 0.5) * tileSize,
+                    z: (room.y + room.h) * tileSize - faceInset,
+                    direction: 'south_front',
+                    wallSide: 'south',
+                    primary: index === 0
+                });
+            });
+        }
+
+        return anchors;
+    }
+
     function getCorridorWallTorchAnchors(
         grid,
         rooms,
@@ -196,6 +267,7 @@
 
     const api = {
         getNorthWallTorchAnchors,
+        getSouthWallTorchAnchors,
         getCorridorWallTorchAnchors
     };
     root.DungeonDecoration = api;
