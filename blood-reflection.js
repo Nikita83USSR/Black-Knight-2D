@@ -69,6 +69,8 @@
 
         function updateReflectedCamera() {
             camera.updateMatrixWorld(true);
+            mirrorTransform.elements[12] = camera.position.x * 2;
+            mirrorTransform.elements[13] = mirrorY * 2;
             reflectedCamera.matrixWorld.copy(camera.matrixWorld).premultiply(mirrorTransform);
             reflectedCamera.matrixWorldInverse.copy(reflectedCamera.matrixWorld).invert();
             reflectedCamera.projectionMatrix.copy(camera.projectionMatrix);
