@@ -203,6 +203,23 @@ try {
                     'ROUGHNESS / WETNESS · ВКЛ'
             );
 
+            // The optional player source must toggle live without touching
+            // the global darkness overlay or torch source list.
+            await page.keyboard.press('F3');
+            await page.waitForFunction(
+                () => !document.getElementById('debug-panel')?.classList.contains('hidden')
+            );
+            await page.click('#debug-player-relief-light');
+            await page.waitForFunction(
+                () => document.getElementById('debug-player-relief-light')?.getAttribute('aria-pressed') === 'true'
+            );
+            await page.waitForTimeout(100);
+            await page.click('#debug-player-relief-light');
+            await page.waitForFunction(
+                () => document.getElementById('debug-player-relief-light')?.getAttribute('aria-pressed') === 'false'
+            );
+            await page.keyboard.press('F3');
+
             const setup = await page.evaluate(
                 () => window.__BlackKnightBloodTest.startScenario(1)
             );
