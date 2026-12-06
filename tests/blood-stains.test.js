@@ -38,4 +38,27 @@ assert.throws(
     /random source must be a function/
 );
 
+const bridge = bloodStains.createBlob(10, 0, 7, () => 0.5);
+const isolated = bloodStains.createBlob(140, 0, 5, () => 0.5);
+const batched = bloodStains.collectMergeBatch(
+    [secondStain, { blobs: [third] }],
+    [bridge, isolated]
+);
+assert.equal(batched.length, 2,
+    'batch merging must keep disconnected groups separate');
+assert.deepEqual(batched[0].entries, [secondStain, thirdStain],
+    'one new blob must be able to bridge multiple existing stains');
+assert.deepEqual(batched[0].blobs, [bridge, second, third],
+    'bridged stains must be combined into one final texture input');
+assert.deepEqual(batched[1].entries, []);
+assert.deepEqual(batched[1].blobs, [isolated]);
+
+const connectedBatch = bloodStains.collectMergeBatch(
+    [],
+    [first, second, third]
+);
+assert.equal(connectedBatch.length, 1,
+    'connected new drops must produce one batch surface');
+assert.deepEqual(connectedBatch[0].blobs, [third, second, first]);
+
 console.log('PASS: organic blood blob outlines and transitive puddle merging.');
