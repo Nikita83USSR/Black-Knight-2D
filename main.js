@@ -38,6 +38,10 @@ if (!impactEffects?.createBurst || !impactEffects?.updateParticle) {
 }
 const monsterAI = globalThis.BlackKnightMonsterAI;
 if (!monsterAI) throw new Error('Monster AI module was not loaded.');
+const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
+if (!monsterAnimation?.createAnimationSet || !monsterAnimation?.advance) {
+    throw new Error('Monster animation module was not loaded.');
+}
 
 const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     audioFactory: () => new Audio(),
@@ -682,34 +686,119 @@ function createMonsterPlaceholderTexture() {
     return texture;
 }
 
-const monsterTexture = createMonsterPlaceholderTexture();
+const monsterPlaceholderTexture = createMonsterPlaceholderTexture();
 const monsterMaterial = new THREE.MeshBasicMaterial({
-    map: monsterTexture, transparent: true, alphaTest: 0.04,
-    depthWrite: false, depthTest: false, side: THREE.DoubleSide
+    map: monsterPlaceholderTexture,
+    transparent: true,
+    alphaTest: 0.04,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide
 });
 const monsterSprite = new THREE.Mesh(
-    new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE), monsterMaterial
+    new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE),
+    monsterMaterial
 );
-monsterSprite.name = 'Ashen Warden temporary pixel placeholder';
+monsterSprite.name = 'Ashen Warden PixelLab billboard';
 monsterSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 0.2;
+monsterSprite.userData.baseY = TILE_SIZE / 2;
 const monsterFloorAnchor = new THREE.Vector3();
+monsterSprite.userData.shadowAnchor = monsterFloorAnchor;
 scene.add(monsterSprite);
-// The temporary DataTexture is not a CanvasImageSource for silhouette extraction.
-// Register the real PixelLab atlas with DungeonLighting when it replaces this placeholder.
 
-function updateMonsterSprite(monster) {
+let ashenWardenAnimationSet = null;
+
+function updateMonsterSprite(monster, dt = 0) {
     monsterSprite.quaternion.copy(camera.quaternion);
-    monsterFloorAnchor.set(monster.x + monster.width / 2, 0, monster.y + monster.height);
+    monsterFloorAnchor.set(
+        monster.x + monster.width / 2,
+        0,
+        monster.y + monster.height
+    );
     monsterSprite.position.copy(monsterFloorAnchor)
-        .addScaledVector(spriteScreenUp, TILE_SIZE / 2);
-    monsterSprite.scale.x = monster.direction === 'west' ? -1 : 1;
-    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xc9b99a);
+        .addScaledVector(spriteScreenUp, monsterSprite.userData.baseY);
+
+    const frame = ashenWardenAnimationSet
+        ? monsterAnimation.advance(monster, ashenWardenAnimationSet, dt)
+        : null;
+    const image = monsterMaterial.map?.image;
+    if (frame && image?.width && image?.height) {
+        monsterMaterial.map.repeat.set(frame.w / image.width, frame.h / image.height);
+        monsterMaterial.map.offset.set(
+            frame.x / image.width,
+            1 - (frame.y + frame.h) / image.height
+        );
+        monsterMaterial.map.updateMatrix();
+        monsterSprite.userData.shadowFrame = frame;
+        monsterSprite.scale.x = 1;
+    } else {
+        monsterSprite.userData.shadowFrame = null;
+        monsterSprite.scale.x = monster.direction === 'west' ? -1 : 1;
+    }
+
+    monsterMaterial.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
     monsterSprite.visible = true;
 }
 
-updateMonsterSprite(ashenWarden);
+async function loadAshenWardenAtlas() {
+    try {
+        const manifestUrl = new URL(
+            './assets/monsters/ashen-warden.json?v=ashen-warden-atlas-01',
+            window.location.href
+        );
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) {
+            throw new Error('Ashen Warden atlas manifest request failed: ' + response.status);
+        }
 
+        const manifest = await response.json();
+        const animationSet = monsterAnimation.createAnimationSet(manifest);
+        const sheet = manifest.spritesheet;
+        const imageUrl = new URL(sheet.path, manifestUrl);
+        imageUrl.searchParams.set('v', 'ashen-warden-atlas-01');
+        const atlasTexture = await new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
+        });
 
+        if (atlasTexture.image.width !== sheet.sheet_size.width ||
+            atlasTexture.image.height !== sheet.sheet_size.height) {
+            atlasTexture.dispose();
+            throw new Error('Ashen Warden PNG dimensions do not match its manifest.');
+        }
+
+        configureSpriteTexture(atlasTexture);
+        const previousTexture = monsterMaterial.map;
+        monsterMaterial.map = atlasTexture;
+        monsterMaterial.needsUpdate = true;
+        ashenWardenAnimationSet = animationSet;
+
+        const spriteWidth = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        monsterSprite.geometry.dispose();
+        monsterSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+        monsterSprite.userData.baseY =
+            animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+
+        dungeonLighting.registerCharacter(monsterSprite);
+        if (previousTexture && previousTexture !== atlasTexture) previousTexture.dispose();
+
+        monster.visualAnimationKey = '';
+        updateMonsterSprite(ashenWarden, 0);
+        console.info('Loaded Ashen Warden PixelLab atlas:', {
+            idleRotations: 4,
+            runFrames: animationSet.animations.run.length,
+            attackFrames: animationSet.animations.attack.length,
+            deathFrames: animationSet.animations.death.length,
+            cellWidth: animationSet.cellWidth,
+            cellHeight: animationSet.cellHeight
+        });
+    } catch (error) {
+        console.error('Could not load Ashen Warden PixelLab atlas; keeping the placeholder.', error);
+    }
+}
+
+loadAshenWardenAtlas();
+updateMonsterSprite(ashenWarden, 0);
 
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
@@ -1748,7 +1837,7 @@ function update(timestamp) {
             if (damage.applied) spawnBloodBurst(p, monster);
             monster.attackHasHit = true;
         }
-        updateMonsterSprite(monster);
+        updateMonsterSprite(monster, dt);
     }
     updateBloodEffects(dt);
 

@@ -25,6 +25,7 @@ jobs:
           node --check combat-system.js
           node --check impact-effects.js
           node --check monster-ai.js
+          node --check monster-animation.js
           node --check menu-renderer.js
           node --check dungeon-generator.js
           node --check dungeon-decoration.js
@@ -50,4 +51,5 @@ jobs:
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
           node tests/monster-ai.test.js
+          node tests/monster-animation.test.js
           node tests/runtime-smoke.test.js

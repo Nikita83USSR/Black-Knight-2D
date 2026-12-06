@@ -1,7 +1,7 @@
 {
   "character": {
     "id": "c3aa0e2b-3a34-4013-ac46-4001ebf91bab",
-    "name": "Idle",
+    "name": "Ashen Warden",
     "prompt": "Single full-body pixel art character: a dark fantasy skeleton warrior, slightly hunched, with a cracked ivory skull, one dim ember-glowing eye, rusty iron shoulder armor, torn dark burgundy rags and a short rusty sword. No shield. Neutral standing pose, facing forward. Distinctive readable silhouette, coherent pixel-art details, dark atmospheric dungeon RPG style. One character centered on a transparent background.",
     "size": {
       "width": 64,
@@ -11,7 +11,7 @@
     "view": "high top-down"
   },
   "spritesheet": {
-    "path": "Single_full-body_pixel_a-Idle.png",
+    "path": "ashen-warden.png",
     "cell_size": {
       "width": 88,
       "height": 88

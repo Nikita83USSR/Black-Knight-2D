@@ -9,6 +9,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
 const torchAnimation = require('../torch-animation.js');
+const monsterAnimation = require('../monster-animation.js');
 const impactEffects = require('../impact-effects.js');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
@@ -36,6 +37,13 @@ assert.match(main, /MAX_BLOOD_STAINS = 140/);
 assert.match(main, /bloodDropGeometry\.computeVertexNormals\(\)/);
 assert.match(main, /entry\.glint\.scale\.set\([\s\S]*?particle\.radius/);
 assert.match(main, /globalThis\.BlackKnightMonsterAI/);
+assert.match(main, /globalThis\.BlackKnightMonsterAnimation/);
+assert.match(main, /loadAshenWardenAtlas\(\)/);
+assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet, dt\)/);
+assert.match(main, /dungeonLighting\.registerCharacter\(monsterSprite\)/);
+assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
+assert.match(html, /main\.js\?v=ashen-warden-atlas-01/);
+assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
 assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /e\.code === 'F3'/);
@@ -294,6 +302,20 @@ assert.match(main, /isMovementKeyPressed\('up'\)/);
 assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
+
+const skeletonManifest = JSON.parse(fs.readFileSync(
+    path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'
+));
+assert.equal(skeletonManifest.spritesheet.path, 'ashen-warden.png');
+const skeletonPng = fs.readFileSync(
+    path.join(root, 'assets/monsters', skeletonManifest.spritesheet.path)
+);
+assert.equal(skeletonPng.readUInt32BE(16), 792);
+assert.equal(skeletonPng.readUInt32BE(20), 1144);
+const skeletonAnimations = monsterAnimation.createAnimationSet(skeletonManifest);
+assert.equal(skeletonAnimations.animations.run.length, 8);
+assert.equal(skeletonAnimations.animations.attack.length, 9);
+assert.equal(skeletonAnimations.animations.death.length, 9);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
