@@ -161,6 +161,9 @@
                     '#include <map_fragment>',
                     `#include <map_fragment>
                     vec2 bloodReflectionUv = vBloodReflectionCoord.xy / max(vBloodReflectionCoord.w, 0.0001);
+                    // Flip the projected vertical axis so a figure above the puddle
+                    // appears below its mirror line, as a real floor reflection should.
+                    bloodReflectionUv.y = 1.0 - bloodReflectionUv.y;
                     float bloodReflectionInside =
                         step(0.001, bloodReflectionUv.x) *
                         step(0.001, bloodReflectionUv.y) *
@@ -168,8 +171,8 @@
                         step(bloodReflectionUv.y, 0.999);
                     vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;
                     // Keep reflected silhouettes readable through the dark-red blood tint.
-                    vec3 bloodRedMirror = bloodSceneReflection * vec3(1.22, 0.42, 0.46);
-                    vec3 bloodMirrorColor = vec3(0.075, 0.004, 0.016) + bloodRedMirror * 1.08;
+                    vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);
+                    vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;
                     diffuseColor.rgb = mix(
                         diffuseColor.rgb,
                         bloodMirrorColor,
@@ -179,7 +182,7 @@
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v1';
+                return previous + '|black-knight-blood-mirror-v2';
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
