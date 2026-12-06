@@ -104,6 +104,17 @@ assert.notDeepEqual(floorMaterialMaps.wetness.data, createFloorMaterialMaps(5432
     'floor damp patches must vary with the dungeon seed');
 assert.notDeepEqual(wallMaterialMaps.wetness.data, createWallMaterialMaps(54321).wetness.data,
     'wall damp patches must vary with the dungeon seed');
+function wetCoverage(map) {
+    let wetPixels = 0;
+    for (let offset = 0; offset < map.data.length; offset += 4) {
+        if (map.data[offset] >= 64) wetPixels++;
+    }
+    return wetPixels / (map.width * map.height);
+}
+assert.ok(wetCoverage(floorMaterialMaps.wetness) >= 0.05,
+    'wet patches must cover at least 5% of floor stone so they are visible in gameplay');
+assert.ok(wetCoverage(wallMaterialMaps.wetness) >= 0.05,
+    'wet patches must cover at least 5% of wall stone so they are visible in gameplay');
 function averageChannel(pixels, predicate) {
     let total = 0;
     let count = 0;
