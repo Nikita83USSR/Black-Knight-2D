@@ -35,7 +35,7 @@ assert.ok(characterRenderOrder.fromProjectedY(0.8) <
 assert.match(main, /updateHitFlashTimer\(p, dt\)/);
 assert.match(main, /playerMaterial\.color\.setHex\(player\.hitFlashMs > 0 \? 0xff3438 : 0xffffff\)/);
 assert.match(main, /monster\.hitFlashMs > 0 \? 0xffedb5 : 0xffffff/);
-assert.match(main, /spawnBloodBurst\(monster, p\)/);
+assert.match(main, /spawnBloodBurst\(monster, p, \{\}, deathProfile\?\.hitBurst\)/);
 assert.match(main, /spawnBloodBurst\(p, monster\)/);
 assert.match(main, /impactEffects\.updateParticle\(particle, dt\)/);
 assert.match(main, /createBloodPuddles\(/);
