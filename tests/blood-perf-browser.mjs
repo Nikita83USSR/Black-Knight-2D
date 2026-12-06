@@ -191,6 +191,18 @@ try {
                     'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
             );
 
+            // Compare wetness and roughness independently from the normal-map toggle.
+            await page.keyboard.press('m');
+            await page.waitForFunction(
+                () => document.getElementById('floor-mode-indicator')?.textContent ===
+                    'ROUGHNESS / WETNESS · ВЫКЛ'
+            );
+            await page.keyboard.press('m');
+            await page.waitForFunction(
+                () => document.getElementById('floor-mode-indicator')?.textContent ===
+                    'ROUGHNESS / WETNESS · ВКЛ'
+            );
+
             const setup = await page.evaluate(
                 () => window.__BlackKnightBloodTest.startScenario(1)
             );
