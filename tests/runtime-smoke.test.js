@@ -43,7 +43,7 @@ assert.match(main, /asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH
 assert.match(main, /height: asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
 assert.match(main, /TORCH_SIDE_WALL_INSET =\s*WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
 assert.match(main, /SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER \+ 1/);
-assert.match(main, /const isSideWallTorch = anchor\.kind === 'corridor'[\s\S]*?mesh\.renderOrder = isSideWallTorch[\s\S]*?SIDE_WALL_TORCH_RENDER_ORDER[\s\S]*?TORCH_RENDER_ORDER/);
+assert.match(main, /const isForegroundWallTorch = anchor\.wallSide === 'south'[\s\S]*?SIDE_WALL_TORCH_RENDER_ORDER[\s\S]*?TORCH_RENDER_ORDER/);
 assert.match(main, /northRoomAnchors[\s\S]*?ROOM_TORCH_NORTH_WALL_INSET/);
 assert.match(main, /southRoomAnchors[\s\S]*?getSouthWallTorchAnchors[\s\S]*?ROOM_TORCH_SOUTH_WALL_INSET/);
 assert.match(main, /playerSprite\.renderOrder = PLAYER_SPRITE_RENDER_ORDER/);
