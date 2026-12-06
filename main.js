@@ -939,7 +939,6 @@ const BLOOD_NO_MIPMAPS_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
 let bloodDropsVisible = true;
 let bloodStainsVisible = true;
-let bloodReflectionsVisible = !BLOOD_NO_REFLECTION_ENABLED;
 const BLOOD_TEST_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
 const BLOOD_TEST_SKIP_RENDER = BLOOD_TEST_ENABLED &&
@@ -1689,7 +1688,6 @@ const debugPlayerVulnerability = document.getElementById('debug-player-vulnerabi
 const debugMonsterVulnerability = document.getElementById('debug-monster-vulnerability');
 const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
-const debugBloodReflection = document.getElementById('debug-blood-reflection');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -1740,8 +1738,6 @@ function refreshDebugPanel() {
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ВКЛ' : 'ВЫКЛ');
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ВКЛ' : 'ВЫКЛ');
-    debugBloodReflection.textContent =
-        'Отражения крови: ' + (bloodReflectionsVisible ? 'ВКЛ' : 'ВЫКЛ');
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -1810,10 +1806,6 @@ debugBloodDrops.addEventListener('click', () => {
 debugBloodStains.addEventListener('click', () => {
     bloodStainsVisible = !bloodStainsVisible;
     for (const stain of bloodStains) stain.group.visible = bloodStainsVisible;
-    refreshDebugPanel();
-});
-debugBloodReflection.addEventListener('click', () => {
-    bloodReflectionsVisible = !bloodReflectionsVisible;
     refreshDebugPanel();
 });
 
@@ -2726,7 +2718,7 @@ function draw(timestamp) {
         bloodPerfLastFrameRenderCpuMs = 0;
     } else {
     if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
-    if (bloodStains.length > 0 && bloodReflectionsVisible) {
+    if (bloodStains.length > 0 && !BLOOD_NO_REFLECTION_ENABLED) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
