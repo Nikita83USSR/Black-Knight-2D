@@ -47,6 +47,10 @@ assert.match(main, /player\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
 assert.match(main, /monster\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
 assert.match(main, /gameState\.player\.debugNoHpLoss = !gameState\.player\.debugNoHpLoss/);
 assert.match(main, /ashenWarden\.debugNoHpLoss = !ashenWarden\.debugNoHpLoss/);
+assert.doesNotMatch(main, /gameState\.player\.canReceiveDamage = !/,
+    'debug HP toggle must not disable hit registration');
+assert.doesNotMatch(main, /ashenWarden\.canReceiveDamage = !/,
+    'debug HP toggle must not disable hit registration');
 assert.doesNotMatch(main, /bloodDropGlint|bloodPuddleGlint|entry\.glint/,
     'blood drops must not render the old bright center stripe');
 assert.match(main, /globalThis\.BlackKnightMonsterAI/);
