@@ -60,4 +60,19 @@ assert.match(source, /texture2D\(uDungeonMask, vScreenUv\)/);
 assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
 assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
-console.log('PASS: 85% darkness and dungeon boundary clipping is cut back by a pixelated torch light mask; outer halo is 2x without enlarging its core.');
+assert.match(source, /SHADOW_MAX_STRENGTH/);
+assert.match(source, /function getShadowSilhouette\\(caster\\)/);
+assert.match(source, /caster\\?\\.userData\\?\\.shadowFrame/);
+assert.match(source, /context\\.drawImage\\(\\s*image,[\\s\\S]*?frame\\.x, frame\\.y, frame\\.w, frame\\.h/);
+assert.match(source, /function drawCharacterShadows\\(elapsedMs, viewWidth, viewHeight\\)/);
+assert.match(source, /worldDx = anchor\\.x - light\\.x/);
+assert.match(source, /Math\\.pow\\(falloff, 1\\.65\\)/);
+assert.match(source, /context\\.rotate\\(angle\\)/);
+assert.match(source, /shadowMaskTexture\\.needsUpdate = true/);
+assert.match(source, /uShadowMask: \\{ value: shadowMaskTexture \\}/);
+assert.match(source, /shadow \\* dungeon/);
+assert.match(source, /shadowMesh\\.renderOrder = shadowRenderOrder/);
+assert.match(source, /function setShadowCasters\\(nextCasters\\)/);
+assert.match(source, /shadowMaskTexture\\.dispose\\(\\)/);
+
+console.log('PASS: per-light shadows use the live character atlas frame, fade with source distance, and stay clipped to the dungeon.');

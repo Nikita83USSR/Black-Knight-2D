@@ -568,9 +568,12 @@ playerSprite.userData.directionalAtlas = false;
 const spriteWorldUp = new THREE.Vector3(0, 1, 0);
 const spriteScreenUp = new THREE.Vector3();
 const spriteFloorAnchor = new THREE.Vector3();
+playerSprite.userData.shadowAnchor = spriteFloorAnchor;
 // The knight is an intentional foreground overlay; walls still depth-test against each other.
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
+// Every character billboard can join the shared per-light silhouette shadow pass.
+dungeonLighting.setShadowCasters([playerSprite]);
 
 function updatePlayerSprite() {
     const player = gameState.player;
@@ -591,6 +594,7 @@ function updatePlayerSprite() {
     const directionalFrames = animation?.byDirection?.[player.direction];
     const frames = directionalFrames?.length ? directionalFrames : animation?.frames;
     const frame = frames?.length ? frames[player.currentFrame % frames.length] : null;
+    playerSprite.userData.shadowFrame = frame || null;
     const image = playerTexture.image;
 
     if (frame && image && image.width && image.height) {

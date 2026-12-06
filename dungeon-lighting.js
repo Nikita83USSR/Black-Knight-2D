@@ -7,6 +7,10 @@
         ROOM_GLOW_SIZE_WORLD: 240,
         CORRIDOR_GLOW_SIZE_WORLD: 190,
         GLOW_OUTER_SCALE: 2,
+        SHADOW_MAX_STRENGTH: 0.38,
+        SHADOW_WIDTH_SCALE: 0.72,
+        SHADOW_LENGTH_MIN: 0.75,
+        SHADOW_LENGTH_MAX: 2.2,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -37,6 +41,9 @@
         const glowRenderOrder = Number.isFinite(options.glowRenderOrder)
             ? options.glowRenderOrder
             : 9.1;
+        const shadowRenderOrder = Number.isFinite(options.shadowRenderOrder)
+            ? options.shadowRenderOrder
+            : Math.max(darknessRenderOrder + 0.2, glowRenderOrder + 0.1);
 
         const floorGrid = options.floorGrid;
         const tileSize = Number(options.tileSize);
@@ -62,7 +69,9 @@
         const lightMaskContext = lightMaskCanvas.getContext('2d', { alpha: false });
         const dungeonMaskCanvas = root.document.createElement('canvas');
         const dungeonMaskContext = dungeonMaskCanvas.getContext('2d', { alpha: false });
-        if (!lightMaskContext || !dungeonMaskContext) {
+        const shadowMaskCanvas = root.document.createElement('canvas');
+        const shadowMaskContext = shadowMaskCanvas.getContext('2d', { alpha: true });
+        if (!lightMaskContext || !dungeonMaskContext || !shadowMaskContext) {
             throw new Error('DungeonLighting could not create its mask canvases.');
         }
 
@@ -77,6 +86,12 @@
         dungeonMaskTexture.minFilter = THREE.NearestFilter;
         dungeonMaskTexture.generateMipmaps = false;
         dungeonMaskTexture.colorSpace = THREE.NoColorSpace;
+
+        const shadowMaskTexture = new THREE.CanvasTexture(shadowMaskCanvas);
+        shadowMaskTexture.magFilter = THREE.LinearFilter;
+        shadowMaskTexture.minFilter = THREE.LinearFilter;
+        shadowMaskTexture.generateMipmaps = false;
+        shadowMaskTexture.colorSpace = THREE.NoColorSpace;
 
         const darknessMaterial = new THREE.ShaderMaterial({
             transparent: true,
@@ -169,9 +184,51 @@
             ].join('\n')
         });
 
+        const shadowMaterial = new THREE.ShaderMaterial({
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            uniforms: {
+                uShadowMask: { value: shadowMaskTexture },
+                uDungeonMask: { value: dungeonMaskTexture }
+            },
+            vertexShader: [
+                'varying vec2 vShadowUv;',
+                'void main() {',
+                '    vShadowUv = uv;',
+                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+                '}'
+            ].join('\\n'),
+            fragmentShader: [
+                'uniform sampler2D uShadowMask;',
+                'uniform sampler2D uDungeonMask;',
+                'varying vec2 vShadowUv;',
+                'void main() {',
+                '    float shadow = texture2D(uShadowMask, vShadowUv).a;',
+                '    float dungeon = texture2D(uDungeonMask, vShadowUv).r;',
+                '    float coverage = shadow * dungeon;',
+                '    if (coverage < 0.002) discard;',
+                '    gl_FragColor = vec4(vec3(0.012, 0.009, 0.008), coverage);',
+                '}'
+            ].join('\\n')
+        });
+
+        const shadowMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            shadowMaterial
+        );
+        shadowMesh.name = 'Per-light character silhouette shadows';
+        shadowMesh.renderOrder = shadowRenderOrder;
+        shadowMesh.frustumCulled = false;
+        scene.add(shadowMesh);
+
         const cameraForward = new THREE.Vector3();
         const overlayPosition = new THREE.Vector3();
         const projectedPosition = new THREE.Vector3();
+        const shadowCasterProjected = new THREE.Vector3();
+        const shadowSourceProjected = new THREE.Vector3();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -181,6 +238,8 @@
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
+        let shadowCasters = [];
+        const shadowSilhouettes = new WeakMap();
 
         function resizeLightMask(viewWidth, viewHeight) {
             const aspect = viewWidth / viewHeight;
@@ -197,8 +256,11 @@
                 lightMaskCanvas.height = height;
                 dungeonMaskCanvas.width = width;
                 dungeonMaskCanvas.height = height;
+                shadowMaskCanvas.width = width;
+                shadowMaskCanvas.height = height;
                 lightMaskTexture.needsUpdate = true;
                 dungeonMaskTexture.needsUpdate = true;
+                shadowMaskTexture.needsUpdate = true;
             }
         }
 
@@ -273,6 +335,158 @@
             dungeonMaskTexture.needsUpdate = true;
         }
 
+        function getShadowSilhouette(caster) {
+            const frame = caster?.userData?.shadowFrame;
+            const material = Array.isArray(caster?.material)
+                ? caster.material[0]
+                : caster?.material;
+            const image = material?.map?.image;
+            if (!frame || !image || !Number.isFinite(frame.x) ||
+                !Number.isFinite(frame.y) || !Number.isFinite(frame.w) ||
+                !Number.isFinite(frame.h) || frame.w <= 0 || frame.h <= 0) {
+                return null;
+            }
+
+            let cached = shadowSilhouettes.get(caster);
+            if (!cached || cached.image !== image) {
+                const canvas = root.document.createElement('canvas');
+                cached = { image, canvas, context: canvas.getContext('2d'), key: '' };
+                if (!cached.context) return null;
+                shadowSilhouettes.set(caster, cached);
+            }
+            if (cached.canvas.width !== frame.w || cached.canvas.height !== frame.h) {
+                cached.canvas.width = frame.w;
+                cached.canvas.height = frame.h;
+                cached.context = cached.canvas.getContext('2d');
+                if (!cached.context) return null;
+                cached.key = '';
+            }
+
+            const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
+            if (cached.key !== frameKey) {
+                const context = cached.context;
+                context.clearRect(0, 0, frame.w, frame.h);
+                context.globalCompositeOperation = 'source-over';
+                context.globalAlpha = 1;
+                context.drawImage(
+                    image,
+                    frame.x, frame.y, frame.w, frame.h,
+                    0, 0, frame.w, frame.h
+                );
+
+                // Preserve the exact alpha silhouette of the displayed atlas
+                // frame, tint it black, then fade its far end into the floor.
+                context.globalCompositeOperation = 'source-in';
+                context.fillStyle = '#000000';
+                context.fillRect(0, 0, frame.w, frame.h);
+                context.globalCompositeOperation = 'destination-in';
+                const fade = context.createLinearGradient(0, 0, 0, frame.h);
+                fade.addColorStop(0, 'rgba(255,255,255,0.015)');
+                fade.addColorStop(0.18, 'rgba(255,255,255,0.12)');
+                fade.addColorStop(0.58, 'rgba(255,255,255,0.62)');
+                fade.addColorStop(1, 'rgba(255,255,255,0.96)');
+                context.fillStyle = fade;
+                context.fillRect(0, 0, frame.w, frame.h);
+                context.globalCompositeOperation = 'source-over';
+                cached.key = frameKey;
+            }
+            return cached.canvas;
+        }
+
+        function drawCharacterShadows(elapsedMs, viewWidth, viewHeight) {
+            const width = shadowMaskCanvas.width;
+            const height = shadowMaskCanvas.height;
+            const context = shadowMaskContext;
+            context.setTransform(1, 0, 0, 1, 0, 0);
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1;
+            context.clearRect(0, 0, width, height);
+            context.imageSmoothingEnabled = false;
+
+            if (!sources.length || !shadowCasters.length) {
+                shadowMaskTexture.needsUpdate = true;
+                return;
+            }
+
+            const pixelsPerWorldX = width / viewWidth;
+            const pixelsPerWorldY = height / viewHeight;
+            for (const caster of shadowCasters) {
+                const anchor = caster?.userData?.shadowAnchor;
+                const silhouette = getShadowSilhouette(caster);
+                if (!anchor || !silhouette) continue;
+
+                shadowCasterProjected.copy(anchor).project(camera);
+                if (shadowCasterProjected.z < -1 || shadowCasterProjected.z > 1) continue;
+                const anchorX = (shadowCasterProjected.x * 0.5 + 0.5) * width;
+                const anchorY = (0.5 - shadowCasterProjected.y * 0.5) * height;
+
+                const geometry = caster.geometry?.parameters || {};
+                const casterScaleX = Number.isFinite(caster.scale?.x)
+                    ? Math.abs(caster.scale.x)
+                    : 1;
+                const casterScaleY = Number.isFinite(caster.scale?.y)
+                    ? Math.abs(caster.scale.y)
+                    : 1;
+                const spriteWidth = (geometry.width || silhouette.width) *
+                    casterScaleX * pixelsPerWorldX;
+                const spriteHeight = (geometry.height || silhouette.height) *
+                    casterScaleY * pixelsPerWorldY;
+                if (spriteWidth <= 0 || spriteHeight <= 0) continue;
+
+                for (const source of sources) {
+                    const light = source.glowPosition;
+                    if (!light) continue;
+
+                    const worldDx = anchor.x - light.x;
+                    const worldDz = anchor.z - light.z;
+                    const distance = Math.hypot(worldDx, worldDz);
+                    const radius = source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD;
+                    if (!Number.isFinite(distance) || distance >= radius) continue;
+
+                    shadowSourceProjected.copy(light).project(camera);
+                    if (shadowSourceProjected.z < -1 || shadowSourceProjected.z > 1) continue;
+                    const sourceX = (shadowSourceProjected.x * 0.5 + 0.5) * width;
+                    const sourceY = (0.5 - shadowSourceProjected.y * 0.5) * height;
+                    const directionX = anchorX - sourceX;
+                    const directionY = anchorY - sourceY;
+                    if (Math.hypot(directionX, directionY) < 0.5) continue;
+
+                    // A torch only casts a visible shadow while its light reaches
+                    // the character. Each source contributes its own fading copy.
+                    const falloff = Math.max(0, 1 - distance / radius);
+                    const strength = Math.pow(falloff, 1.65) *
+                        flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH;
+                    if (strength < 0.012) continue;
+
+                    const distanceScale = Math.min(
+                        CONFIG.SHADOW_LENGTH_MAX,
+                        Math.max(
+                            CONFIG.SHADOW_LENGTH_MIN,
+                            CONFIG.SHADOW_LENGTH_MIN + distance / (tileSize * 2)
+                        )
+                    );
+                    const shadowLength = spriteHeight * distanceScale;
+                    const shadowWidth = spriteWidth * CONFIG.SHADOW_WIDTH_SCALE;
+                    const angle = Math.atan2(directionX, -directionY);
+
+                    context.save();
+                    context.translate(anchorX, anchorY);
+                    context.rotate(angle);
+                    context.globalAlpha = strength;
+                    context.drawImage(
+                        silhouette,
+                        -shadowWidth / 2,
+                        -shadowLength,
+                        shadowWidth,
+                        shadowLength
+                    );
+                    context.restore();
+                }
+            }
+
+            shadowMaskTexture.needsUpdate = true;
+        }
+
         function drawLightMask(elapsedMs, viewWidth, viewHeight) {
             resizeLightMask(viewWidth, viewHeight);
             drawDungeonMask(viewWidth, viewHeight);
@@ -339,6 +553,10 @@
             scene.add(glowMesh);
         }
 
+        function setShadowCasters(nextCasters) {
+            shadowCasters = Array.isArray(nextCasters) ? nextCasters.slice() : [];
+        }
+
         function update(elapsedMs, viewWidth, viewHeight) {
             const width = Math.max(1, Number(viewWidth) || 1);
             const height = Math.max(1, Number(viewHeight) || 1);
@@ -351,7 +569,11 @@
             darknessMesh.position.copy(overlayPosition);
             darknessMesh.quaternion.copy(camera.quaternion);
             darknessMesh.scale.set(width, height, 1);
+            shadowMesh.position.copy(overlayPosition);
+            shadowMesh.quaternion.copy(camera.quaternion);
+            shadowMesh.scale.set(width, height, 1);
             drawLightMask(elapsedMs, width, height);
+            drawCharacterShadows(elapsedMs, width, height);
 
             if (!glowMesh) return;
 
@@ -403,6 +625,10 @@
             darknessMaterial.dispose();
             lightMaskTexture.dispose();
             dungeonMaskTexture.dispose();
+            scene.remove(shadowMesh);
+            shadowMesh.geometry.dispose();
+            shadowMaterial.dispose();
+            shadowMaskTexture.dispose();
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();
@@ -410,9 +636,10 @@
             }
             glowMaterial.dispose();
             sources = [];
+            shadowCasters = [];
         }
 
-        return Object.freeze({ setSources, update, dispose });
+        return Object.freeze({ setSources, setShadowCasters, update, dispose });
     }
 
     const api = Object.freeze({ CONFIG, create });
