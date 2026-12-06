@@ -283,6 +283,10 @@ const surfaceMaterialMapsEnabledUniform = {
 const surfaceWetnessSeedUniform = {
     value: (gameState.dungeonSeed >>> 0) % 100000
 };
+let playerReliefLightEnabled = false;
+const PLAYER_RELIEF_LIGHT_RADIUS =
+    globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD * 1.3;
+const playerReliefLightPosition = new THREE.Vector3();
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -456,17 +460,28 @@ function createDungeonReliefMaterialPair(
                     '    float bottom = mix(reliefWetHash(cell + vec2(0.0, 1.0)), reliefWetHash(cell + vec2(1.0, 1.0)), fraction.x);',
                     '    return mix(top, bottom, fraction.y);',
                     '}',
+                    'vec2 reliefWetRotate(vec2 point, float angle) {',
+                    '    float cosine = cos(angle);',
+                    '    float sine = sin(angle);',
+                    '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
+                    '}',
                     'float reliefWorldWetness(vec2 worldXZ) {',
-                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.003, -worldXZ.x * 0.002 + worldXZ.y * 0.0085);',
-                    '    float warpX = reliefWetNoise(point * 0.58 + vec2(11.7, 4.1));',
-                    '    float warpY = reliefWetNoise(point * 0.58 + vec2(-7.3, 19.2));',
-                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.8;',
-                    '    float broad = reliefWetNoise(warped * 0.75 + vec2(uReliefWetnessSeed * 0.0007, -uReliefWetnessSeed * 0.0003));',
-                    '    float medium = reliefWetNoise(warped * 1.8 + vec2(17.1, -6.3));',
-                    '    float fine = reliefWetNoise(warped * 4.2 + vec2(-3.7, 22.4));',
-                    '    float edge = reliefWetNoise(warped * 6.8 + vec2(3.2, -13.8));',
-                    '    float field = broad * 0.62 + medium * 0.27 + fine * 0.11 + (edge - 0.5) * 0.045;',
-                    '    return smoothstep(0.55, 0.68, field);',
+                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
+                    '    vec2 warpPointA = reliefWetRotate(point, 0.47);',
+                    '    vec2 warpPointB = reliefWetRotate(point, -0.71);',
+                    '    float warpX = reliefWetNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
+                    '    float warpY = reliefWetNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
+                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
+                    '    vec2 broadPoint = reliefWetRotate(warped, -0.31);',
+                    '    vec2 mediumPoint = reliefWetRotate(warped, 0.83);',
+                    '    vec2 finePoint = reliefWetRotate(warped, -1.13);',
+                    '    vec2 detailPoint = reliefWetRotate(warped, 1.37);',
+                    '    float broad = reliefWetNoise(broadPoint * 0.62 + vec2(uReliefWetnessSeed * 0.0007, -uReliefWetnessSeed * 0.0003));',
+                    '    float medium = reliefWetNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
+                    '    float fine = reliefWetNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
+                    '    float detail = reliefWetNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
+                    '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
+                    '    return smoothstep(0.52, 0.65, field);',
                     '}'
                 ].join('\n')
             )
@@ -484,7 +499,7 @@ function createDungeonReliefMaterialPair(
                     'float floorPositiveReliefFlicker = 0.0;',
                     'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
                     'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
-                    'float stoneSurfaceMask = 1.0 - smoothstep(0.78, 0.96, surfaceRoughness);',
+                    'float stoneSurfaceMask = 1.0 - smoothstep(0.88, 0.96, surfaceRoughness);',
                     'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz) * stoneSurfaceMask * surfaceMaterialMapBlend;',
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
@@ -540,7 +555,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v5';
+        return previousKey + '|black-knight-surface-relief-v6';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -1953,6 +1968,7 @@ const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
+const debugPlayerReliefLight = document.getElementById('debug-player-relief-light');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -2007,6 +2023,15 @@ function updateSurfaceMaterialControls() {
     }
 }
 
+function updatePlayerReliefLightControls() {
+    if (!debugPlayerReliefLight) return;
+    debugPlayerReliefLight.textContent = 'Свет персонажа: ' +
+        (playerReliefLightEnabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugPlayerReliefLight.setAttribute(
+        'aria-pressed', playerReliefLightEnabled ? 'true' : 'false'
+    );
+}
+
 function showSurfaceModeNotice(message) {
     const notice = document.getElementById('floor-mode-indicator');
     if (!notice) return;
@@ -2029,6 +2054,18 @@ function showSurfaceMaterialNotice() {
     showSurfaceModeNotice(surfaceMaterialMapsEnabled
         ? 'ROUGHNESS / WETNESS · ВКЛ'
         : 'ROUGHNESS / WETNESS · ВЫКЛ');
+}
+
+function setPlayerReliefLightEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === playerReliefLightEnabled) return;
+    playerReliefLightEnabled = nextEnabled;
+    updatePlayerReliefLightControls();
+    if (showNotice) {
+        showSurfaceModeNotice(nextEnabled
+            ? 'СВЕТ ПЕРСОНАЖА · ВКЛ'
+            : 'СВЕТ ПЕРСОНАЖА · ВЫКЛ');
+    }
 }
 
 function setFloorNormalMappingEnabled(enabled, showNotice = true) {
@@ -2071,6 +2108,7 @@ function refreshDebugPanel() {
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
+    updatePlayerReliefLightControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2149,8 +2187,14 @@ if (debugSurfaceMaps) {
         setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
     });
 }
+if (debugPlayerReliefLight) {
+    debugPlayerReliefLight.addEventListener('click', () => {
+        setPlayerReliefLightEnabled(!playerReliefLightEnabled);
+    });
+}
 updateFloorNormalControls();
 updateSurfaceMaterialControls();
+updatePlayerReliefLightControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
@@ -2353,7 +2397,7 @@ function updateFloorNormalLights() {
     const viewHalfDepth = window.innerHeight / (2 * CAMERA_ZOOM * CAMERA_COS_PITCH);
     const reach = Math.hypot(viewHalfWidth, viewHalfDepth) +
         globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD;
-    const reachSquared = reach * reach;
+    const reachWithRadius = Math.sqrt(reach * reach);
     const candidates = [];
 
     for (const fixture of torchFixtures) {
@@ -2366,8 +2410,27 @@ function updateFloorNormalLights() {
         const dx = position.x - centerX;
         const dz = position.z - centerZ;
         const distanceSquared = dx * dx + dz * dz;
-        if (distanceSquared > (Math.sqrt(reachSquared) + radius) ** 2) continue;
-        candidates.push({ fixture, distanceSquared });
+        if (distanceSquared > (reachWithRadius + radius) ** 2) continue;
+        candidates.push({ position, radius, fixture, player: false, distanceSquared });
+    }
+
+    // This is a shader-only inspection source. It follows the player's feet
+    // anchor and never enters DungeonLighting's darkness mask or gameplay state.
+    if (playerReliefLightEnabled) {
+        playerReliefLightPosition.set(
+            spriteFloorAnchor.x,
+            PLAYER_WORLD_SIZE * 0.6,
+            spriteFloorAnchor.z
+        );
+        const dx = playerReliefLightPosition.x - centerX;
+        const dz = playerReliefLightPosition.z - centerZ;
+        candidates.push({
+            position: playerReliefLightPosition,
+            radius: PLAYER_RELIEF_LIGHT_RADIUS,
+            fixture: null,
+            player: true,
+            distanceSquared: dx * dx + dz * dz
+        });
     }
 
     candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
@@ -2379,11 +2442,16 @@ function updateFloorNormalLights() {
             continue;
         }
 
-        const fixture = candidates[index].fixture;
-        const position = fixture.glowPosition;
+        const candidate = candidates[index];
+        const position = candidate.position;
         floorNormalLightVectors[index].set(
-            position.x, position.y, position.z, fixture.glowSizeWorld
+            position.x, position.y, position.z, candidate.radius
         );
+        if (candidate.player) {
+            floorNormalLightFlickers[index] = 1.0;
+            continue;
+        }
+        const fixture = candidate.fixture;
         floorNormalLightFlickers[index] = 1 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
