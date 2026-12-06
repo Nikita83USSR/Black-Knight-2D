@@ -242,12 +242,6 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
-const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
-    mirrorY: 0.02,
-    resolutionScale: 0.5,
-    maxWidth: 1024,
-    maxHeight: 768
-});
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
@@ -258,6 +252,12 @@ const camera = new THREE.OrthographicCamera(
     0.1,
     5000
 );
+const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
+    mirrorY: 0.02,
+    resolutionScale: 0.5,
+    maxWidth: 1024,
+    maxHeight: 768
+});
 // Legacy sprite sheet remains as a safe fallback if the PixelLab atlas cannot load.
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
 gameState.player.animations.run.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
