@@ -304,13 +304,21 @@ function buildDungeonScene() {
                 texture.wrapS = THREE.RepeatWrapping;
                 texture.wrapT = THREE.ClampToEdgeWrapping;
                 const textureDepthRatio = wallDepth / TOP_WALL_DEPTH_LIMIT;
-                texture.repeat.set(run.length / TILE_SIZE, textureDepthRatio);
-                texture.offset.set(0, 1 - textureDepthRatio);
+                texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);
+                // Keep the original tile phase aligned to the grid boundary
+                // after extending the geometry equally at both ends.
+                texture.offset.set(
+                    1 - (WALL_DIVIDER_DEPTH / 2) / TILE_SIZE,
+                    1 - textureDepthRatio
+                );
                 texture.needsUpdate = true;
 
                 // Lay the masonry face onto the floor so it extends down
                 // from the upper contour into the playable room.
-                const geometry = new THREE.PlaneGeometry(run.length, wallDepth);
+                // Extend each end by half the divider thickness. This
+                // reaches the square corner joint without leaving a hairline gap.
+                const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
+                const geometry = new THREE.PlaneGeometry(joinedWallLength, wallDepth);
                 geometry.rotateX(-Math.PI / 2);
                 const wall = new THREE.Mesh(
                     geometry,
@@ -322,13 +330,21 @@ function buildDungeonScene() {
                 );
                 wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
                 wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
-                const footContactLine = run.boundary + wallDepth;
+                // Stop with the heels half a masonry course below the
+                // visible end of the floor face, not standing on its edge.
+                const halfBrickDepth = TOP_WALL_DEPTH_LIMIT /
+                    (globalThis.DungeonTextures.wallPattern.courses * 2);
+                const wallFaceEnd = run.boundary + wallDepth;
+                const footContactLine = wallFaceEnd + halfBrickDepth;
                 wall.userData.wallRun = {
                     side: run.side,
                     startTile: run.startTile,
                     endTile: run.endTile,
                     wallStart: run.boundary,
                     wallDepth,
+                    wallFaceEnd,
+                    halfBrickDepth,
+                    joinOverlap: WALL_DIVIDER_DEPTH / 2,
                     footContactLine
                 };
                 scene.add(wall);

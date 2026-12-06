@@ -16,7 +16,11 @@ assert.equal(isBlockedPosition(insideX, TILE_SIZE, PLAYER_SIZE, PLAYER_SIZE, fix
 assert.equal(isBlockedPosition(insideX, TILE_SIZE - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), true);
 
 const wallDepth = PLAYER_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
-const wallLine = TILE_SIZE + wallDepth;
+const halfBrickDepth = wallDepth / 8 / 2;
+const wallFaceEnd = TILE_SIZE + wallDepth;
+const wallLine = wallFaceEnd + halfBrickDepth;
+assert.ok(Math.abs(wallLine - wallFaceEnd - halfBrickDepth) < 1e-9,
+    'the foot stop is half a masonry course below the visible wall face');
 const upperWallSegments = [{
     startX: TILE_SIZE * 2,
     endX: TILE_SIZE * 5,
@@ -36,7 +40,7 @@ const approach = moveWithWallSlide(
     upperWallSettings
 );
 assert.ok(Math.abs(approach.y - (wallLine - PLAYER_SIZE)) < 1e-9,
-    'approach stops exactly at the lower visible edge of the wall face');
+    'heels stop half a brick course below the lower visible edge');
 
 const largeStepApproach = moveWithWallSlide(
     { x: nearWallX, y: startY, width: PLAYER_SIZE, height: PLAYER_SIZE },
@@ -45,7 +49,7 @@ const largeStepApproach = moveWithWallSlide(
     upperWallSettings
 );
 assert.ok(Math.abs(largeStepApproach.y - (wallLine - PLAYER_SIZE)) < 1e-9,
-    'a frame step cannot skip through the visible wall face');
+    'a large frame step still clamps to the lowered heel-contact line');
 
 const retreat = moveWithWallSlide(
     { x: nearWallX, y: wallLine - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
