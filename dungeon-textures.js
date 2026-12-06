@@ -202,7 +202,7 @@
                 nx /= length;
                 ny /= length;
                 nz /= length;
-                pixel(output.data, width, height, x, y, [
+                pixel(output, width, height, x, y, [
                     Math.round((nx * 0.5 + 0.5) * 255),
                     Math.round((ny * 0.5 + 0.5) * 255),
                     Math.round((nz * 0.5 + 0.5) * 255)
