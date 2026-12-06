@@ -39,7 +39,7 @@ assert.match(main, /spawnBloodBurst\(monster, p\)/);
 assert.match(main, /spawnBloodBurst\(p, monster\)/);
 assert.match(main, /impactEffects\.updateParticle\(particle, dt\)/);
 assert.match(main, /createBloodPuddles\(/);
-assert.match(main, /createDeathBloodMark\(monster\)/);
+assert.match(main, /createDeathBloodMark\(monster, deathProfile\?\.puddle \?\? null\)/);
 assert.match(main, /if \(damage\.killed\)/);
 assert.match(main, /MAX_BLOOD_DROPS = 56/);
 assert.match(main, /MAX_BLOOD_STAINS = 140/);
