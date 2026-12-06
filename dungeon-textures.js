@@ -241,6 +241,7 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
+            wall: toTexture(THREE, createWallPixels(seed)),
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             corner: toTexture(THREE, createWallCornerPixels(seed))
         };
