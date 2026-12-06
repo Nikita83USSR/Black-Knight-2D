@@ -5,8 +5,12 @@ const WORLD_SCALE = require('../world-scale.js');
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
 assert.equal(spawning.getRoomTargetCount({ w: 6, h: 6 }), 1, 'compact rooms should receive one skeleton');
-assert.equal(spawning.getRoomTargetCount({ w: 10, h: 10 }), 2, 'medium rooms should receive two skeletons');
+assert.equal(spawning.getRoomTargetCount({ w: 6, h: 10 }), 1, 'rooms below the usable area threshold should remain single-monster rooms');
+assert.equal(spawning.getRoomTargetCount({ w: 8, h: 8 }), 2, 'rooms with 64 floor cells should receive two skeletons');
+assert.equal(spawning.getRoomTargetCount({ w: 10, h: 11 }), 2, 'medium rooms should receive two skeletons');
+assert.equal(spawning.getRoomTargetCount({ w: 14, h: 8 }), 3, 'rooms with 112 floor cells should receive three skeletons');
 assert.equal(spawning.getRoomTargetCount({ w: 16, h: 13 }), 3, 'large rooms should receive up to three skeletons');
+assert.equal(spawning.getRoomTargetCount({ w: 16, h: 13 }, 2), 2, 'per-room maximum must still cap population');
 
 const cases = [
     { width: 64, height: 42, seeds: 120 },
@@ -18,6 +22,9 @@ let checkedLevels = 0;
 let totalMonsters = 0;
 let minimumMonsters = Infinity;
 let maximumMonsters = 0;
+let checkedRooms = 0;
+let multiMonsterRooms = 0;
+let tripleMonsterRooms = 0;
 
 for (const testCase of cases) {
     for (let seed = 1; seed <= testCase.seeds; seed++) {
@@ -60,10 +67,22 @@ for (const testCase of cases) {
         for (const room of dungeon.rooms) {
             if (room.id === dungeon.startRoom.id) continue;
             const roomSpawns = byRoom.get(room.id) || [];
+            const area = room.w * room.h;
             assert.ok(roomSpawns.length >= 1,
                 'seed ' + dungeonSeed + ': room ' + room.id + ' was left empty');
             assert.ok(roomSpawns.length <= spawning.getRoomTargetCount(room),
                 'seed ' + dungeonSeed + ': room is overpopulated');
+            if (area >= 64) {
+                assert.ok(roomSpawns.length >= 2,
+                    'seed ' + dungeonSeed + ': room ' + room.id + ' has enough area for two skeletons');
+            }
+            if (area >= 112) {
+                assert.equal(roomSpawns.length, 3,
+                    'seed ' + dungeonSeed + ': large room ' + room.id + ' should receive three skeletons');
+            }
+            if (roomSpawns.length >= 2) multiMonsterRooms++;
+            if (roomSpawns.length >= 3) tripleMonsterRooms++;
+            checkedRooms++;
             for (let first = 0; first < roomSpawns.length; first++) {
                 for (let second = first + 1; second < roomSpawns.length; second++) {
                     const a = roomSpawns[first];
@@ -80,6 +99,11 @@ for (const testCase of cases) {
     }
 }
 
+assert.ok(multiMonsterRooms / checkedRooms >= 0.45,
+    'at least 45% of populated rooms should hold multiple skeletons');
+assert.ok(tripleMonsterRooms > 0, 'large rooms should receive groups of three skeletons');
+
 console.log('PASS: ' + checkedLevels + ' procedural levels; start rooms empty; ' +
-    'all other rooms populated; ' + minimumMonsters + '-' + maximumMonsters +
+    checkedRooms + ' populated rooms; ' + multiMonsterRooms + ' rooms with 2+ skeletons; ' +
+    tripleMonsterRooms + ' rooms with 3 skeletons; ' + minimumMonsters + '-' + maximumMonsters +
     ' skeletons per level (avg ' + (totalMonsters / checkedLevels).toFixed(1) + ').');
