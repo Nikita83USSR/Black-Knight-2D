@@ -2192,7 +2192,7 @@ function draw(timestamp) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             const refreshed = bloodReflectionSystem.render(timestamp);
-            bloodPerfStats.reflectionTotalMs += performance.now() - reflectionStart;
+            recordBloodPerfTime('reflection', performance.now() - reflectionStart);
             bloodPerfStats.reflectionCalls++;
             if (refreshed) bloodPerfStats.reflectionRefreshes++;
         } else {
