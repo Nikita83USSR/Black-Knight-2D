@@ -122,6 +122,7 @@ assert.match(main, /createBloodStainAtlasTexture\(\)/);
 assert.match(main, /createBloodPuddles\(landedBloodBlobs, \{ growMs: 125, opacity: 0\.95 \}\)/);
 assert.match(main, /bloodStainAlphas\.array\[index\] = moved\.currentOpacity/);
 assert.match(main, /renderer\.compile\(bloodWarmupScene, camera\)/);
+assert.match(main, /bloodReflectionSystem\.resize\(\);\s*bloodReflectionSystem\.render\(0\)/);
 assert.match(main, /renderer\.initTexture\?\.\(texture\)/);
 const bloodPuddleRuntime = main.slice(
     main.indexOf('function createBloodPuddles('),
