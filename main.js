@@ -288,6 +288,8 @@ function buildDungeonScene() {
             : (run.startTile + run.endTile) * TILE_SIZE / 2;
 
         if (run.side === 'top') {
+            // The upper face and its visible contour use the same joined span.
+            const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
             // Keep the face entirely over continuous floor. Narrow corridors
             // naturally receive a shorter face instead of a hidden overhang.
             let continuousRows = GRID_HEIGHT - run.line;
@@ -310,7 +312,6 @@ function buildDungeonScene() {
                 const textureDepthRatio = wallDepth / TOP_WALL_DEPTH_LIMIT;
                 // Extend each end by half the divider thickness. This
                 // reaches the square corner joint without leaving a hairline gap.
-                const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
                 texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);
                 // Keep the original tile phase aligned to the grid boundary
                 // after extending the geometry equally at both ends.
@@ -361,6 +362,45 @@ function buildDungeonScene() {
                     footContactLine
                 });
             }
+
+            // A dedicated one-course strip makes the upper horizontal contour
+            // visible. It shares the upper face's extended endpoints, then the
+            // square corner caps close both joints without a stepped edge.
+            const contourTexture = dungeonTextures.divider.clone();
+            contourTexture.wrapS = THREE.RepeatWrapping;
+            contourTexture.repeat.set(joinedWallLength / TILE_SIZE, 1);
+            contourTexture.offset.set(
+                1 - (WALL_DIVIDER_DEPTH / 2) / TILE_SIZE,
+                0
+            );
+            contourTexture.needsUpdate = true;
+
+            const contourGeometry = new THREE.PlaneGeometry(
+                joinedWallLength,
+                WALL_DIVIDER_DEPTH
+            );
+            contourGeometry.rotateX(-Math.PI / 2);
+            const contour = new THREE.Mesh(
+                contourGeometry,
+                new THREE.MeshBasicMaterial({
+                    map: contourTexture,
+                    color: 0xffffff,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -2
+                })
+            );
+            contour.name = 'Top contour horizontal brick divider ' +
+                run.startTile + '-' + run.endTile;
+            contour.renderOrder = WALL_CONTOUR_RENDER_ORDER;
+            contour.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary);
+            contour.userData.wallRun = {
+                side: 'top-contour',
+                startTile: run.startTile,
+                endTile: run.endTile,
+                joinedLength: joinedWallLength
+            };
+            scene.add(contour);
 
             // The side dividers join the upper face at its visible top corners.
             registerCorner(run.startTile * TILE_SIZE, run.boundary);

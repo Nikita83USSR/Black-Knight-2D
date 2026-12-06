@@ -75,3 +75,9 @@
 - Upper-wall collision uses the rendered face's full horizontal span (including its half-divider end overlaps) and its depth interval. The player is stopped both when approaching from the room side and when trying to enter the strip laterally from either end.
 - If an old or side-entered position is already inside the wall strip, upward movement restores the feet to the room-side contact line; retreat and movement along the room-side edge remain available.
 - Flat contour dividers and square corner joints render after the upper-wall face. Negative polygon offset gives the contour a stable depth priority at shared ground-plane joins, preventing texture flicker; the player billboard remains above both.
+
+
+## Верхняя горизонтальная линия контура
+- Каждый открытый верхний горизонтальный край получает отдельную кирпичную полосу в один курс, поверх начала верхней настенной поверхности.
+- Полоса и верхняя поверхность используют одну длину с одинаковым выступом на половину толщины разделителя с каждого конца; квадратные угловые вставки закрывают сопряжения.
+- Верхняя полоса использует тот же приоритет рендера и polygon offset, что и остальные контурные разделители, поэтому линия остаётся видимой поверх настенной текстуры.

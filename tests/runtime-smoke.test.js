@@ -15,7 +15,13 @@ assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
 assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
 assert.match(main, /if \(run\.side === 'top'\)/);
+assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
 assert.match(main, /new THREE\.PlaneGeometry\(joinedWallLength, wallDepth\)/);
+assert.match(main, /Top contour horizontal brick divider/);
+assert.match(main, /new THREE\.PlaneGeometry\(\s*joinedWallLength,\s*WALL_DIVIDER_DEPTH\s*\)/);
+assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
+assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary\)/);
+assert.match(main, /contourTexture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
 assert.match(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
 assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
@@ -24,8 +30,10 @@ assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.match(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE, textureDepthRatio\)/);
 const joinedLengthDeclaration = main.indexOf('const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;');
 const joinedLengthUse = main.indexOf('texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);');
-assert.ok(joinedLengthDeclaration >= 0 && joinedLengthUse >= 0 && joinedLengthDeclaration < joinedLengthUse,
-    'joinedWallLength must be initialized before its first use');
+const contourLengthUse = main.indexOf('contourTexture.repeat.set(joinedWallLength / TILE_SIZE, 1);');
+assert.ok(joinedLengthDeclaration >= 0 && joinedLengthUse >= 0 &&
+    joinedLengthDeclaration < joinedLengthUse && contourLengthUse > joinedLengthDeclaration,
+    'the upper face and horizontal contour must share a declared joinedWallLength');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /upperWallSegments\.push\([\s\S]*?wallStart: run\.boundary[\s\S]*?footContactLine/);
 assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
