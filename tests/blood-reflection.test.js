@@ -175,6 +175,7 @@ assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix
 assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* worldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
+assert.match(shader.fragmentShader, /0\.9 \* bloodReflectionInside/);
 
 assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);
