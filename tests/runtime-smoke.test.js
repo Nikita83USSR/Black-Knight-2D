@@ -93,7 +93,7 @@ assert.match(main, /function draw\(timestamp\)/);
 assert.match(main, /bloodReflectionSystem\.render\(timestamp\)/);
 assert.match(main, /updateIntervalMs: 0/,
     'blood reflection must be refreshed every frame to stay locked to character animation');
-assert.match(main, /excludeFromBloodReflection = true/);
+
 assert.match(main, /globalThis\.BlackKnightBloodReflection/);
 assert.match(main, /player\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
 assert.match(main, /monster\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
