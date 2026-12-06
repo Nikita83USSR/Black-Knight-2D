@@ -57,4 +57,30 @@ assert.equal(combat.applyDamage(target, 99).killed, true);
 assert.equal(target.isDead, true);
 assert.equal(target.canReceiveDamage, false);
 
+const practiceTarget = {
+    hp: 40,
+    maxHp: 40,
+    canReceiveDamage: true,
+    debugNoHpLoss: true
+};
+assert.deepEqual(combat.applyDamage(practiceTarget, 12), {
+    applied: true,
+    killed: false,
+    hp: 40,
+    damage: 0,
+    hpPreserved: true
+}, 'debug HP lock must still register a real hit event');
+assert.equal(practiceTarget.hp, 40);
+assert.equal(practiceTarget.hitFlashMs, combat.HIT_FLASH_DURATION_MS);
+assert.equal(practiceTarget.isDead, undefined);
+assert.equal(practiceTarget.canReceiveDamage, true);
+
+practiceTarget.debugNoHpLoss = false;
+assert.deepEqual(combat.applyDamage(practiceTarget, 12), {
+    applied: true,
+    killed: false,
+    hp: 28,
+    damage: 12
+}, 'normal damage must resume immediately after the debug HP lock is disabled');
+
 console.log('PASS: combat body/attack hitboxes, attack windows and damage immunity.');
