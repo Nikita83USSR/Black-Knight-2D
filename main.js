@@ -927,8 +927,6 @@ const BLOOD_PERF_ENABLED =
     new URLSearchParams(window.location.search).get('bloodPerf') === '1';
 const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
-const BLOOD_NO_MIPMAPS_ENABLED =
-    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoMips') === '1';
 let bloodDropsVisible = true;
 let bloodStainsVisible = true;
 const BLOOD_TEST_ENABLED =
