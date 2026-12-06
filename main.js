@@ -402,7 +402,7 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\\nvarying vec3 vReliefWorldPosition;'
+                '#include <common>\nvarying vec3 vReliefWorldPosition;'
             )
             .replace(
                 '#include <project_vertex>',
@@ -414,7 +414,7 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     '#endif',
                     'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
                     'vReliefWorldPosition = reliefWorldPosition.xyz;'
-                ].join('\\n')
+                ].join('\n')
             );
 
         shader.fragmentShader = shader.fragmentShader
@@ -428,7 +428,7 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
                     'varying vec3 vReliefWorldPosition;'
-                ].join('\\n')
+                ].join('\n')
             )
             .replace(
                 '#include <color_fragment>',
@@ -470,7 +470,7 @@ function createDungeonReliefMaterialPair(legacyMaterial, normalMap, orientation 
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
                     '}'
-                ].join('\\n')
+                ].join('\n')
             );
     };
     reliefMaterial.customProgramCacheKey = function () {
