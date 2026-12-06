@@ -61,6 +61,7 @@ assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
 assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
 assert.match(source, /SHADOW_MAX_STRENGTH: 0\.85/);
+assert.match(source, /SHADOW_FULL_STRENGTH_RANGE: 0\.68/);
 assert.match(source, /SHADOW_FOOT_OVERLAP_PX: 1\.5/);
 assert.match(source, /SHADOW_ORIGIN_LIFT_PX: 4/);
 assert.ok(source.includes('context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX)'));
@@ -79,7 +80,8 @@ assert.ok(source.includes('function drawCharacterShadows(elapsedMs, viewWidth, v
 assert.ok(source.includes('worldDx = anchor.x - light.x'));
 assert.ok(source.includes('shadowSourceFloor.set(light.x, anchor.y, light.z)'));
 assert.ok(source.includes('const distanceProgress = Math.min(1, distance / radius)'));
-assert.ok(source.includes('Math.pow(falloff, 1.65)'));
+assert.ok(source.includes('CONFIG.SHADOW_FULL_STRENGTH_RANGE'));
+assert.ok(source.includes('fadeCurve * flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH'));
 assert.ok(source.includes('context.rotate(angle)'));
 assert.ok(source.includes('shadowMaskTexture.needsUpdate = true'));
 assert.ok(source.includes('uShadowMask: { value: shadowMaskTexture }'));
@@ -91,8 +93,8 @@ assert.ok(source.includes('shadowMaskTexture.dispose()'));
 console.log('PASS: per-light shadows use the live character atlas frame, fade with source distance, and stay clipped to the dungeon.');
 
 assert.match(source, /RAY_LENGTH_WORLD: 320/);
-assert.match(source, /RAY_STRENGTH: 0\.32/);
-assert.match(source, /RAY_BASE_WIDTH_TILES: 0\.58/);
+assert.match(source, /RAY_STRENGTH: 0\.95/);
+assert.match(source, /RAY_BASE_WIDTH_TILES: 0\.78/);
 assert.match(source, /const rayMaskCanvas = root\.document\.createElement\('canvas'\)/);
 assert.match(source, /new THREE\.CanvasTexture\(rayMaskCanvas\)/);
 assert.match(source, /Candle volumetric shafts with character occlusion/);
@@ -104,5 +106,8 @@ assert.match(source, /rayMaskTexture\.needsUpdate = true/);
 assert.match(source, /uRayMask: \{ value: rayMaskTexture \}/);
 assert.match(source, /float beam = texture2D\(uRayMask, vRayUv\)\.a/);
 assert.match(source, /rayMaskTexture\.dispose\(\)/);
+assert.match(source, /gradient\.addColorStop\(0\.00, 'rgba\(255,255,255,0\.62\)'\)/);
+assert.match(source, /paintBeam\(0\.000, 1\.00, 0\.78, 0\.0\)/);
+assert.match(source, /float intensity = min\(1\.0, beam \* dungeon \* uRayStrength\)/);
 assert.ok(source.includes("source.wallSide === 'north' ||"));
 assert.ok(source.includes("source.wallSide === 'top'"));
