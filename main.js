@@ -204,10 +204,14 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
-if (!dungeonTextures.divider || !dungeonTextures.corner ||
+const TOP_WALL_HEIGHT =
+    PLAYER_WORLD_SIZE * WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER / CAMERA_COS_PITCH;
+const TOP_WALL_FACE_OFFSET = 0.01;
+if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
     !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
-    !globalThis.DungeonTextures.cornerPattern?.textureWidth) {
-    throw new Error('Flat brick divider or corner texture is unavailable.');
+    !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
+    !globalThis.DungeonTextures.wallPattern?.courses) {
+    throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
 }
 
 function createInstances(geometry, material, entries, name) {
@@ -262,20 +266,61 @@ function buildDungeonScene() {
         'Walkable floor tiles'
     );
 
-    // Temporary wall treatment: flat brick strips with matching square corner
-    // stones. Every strip shares one elevation; caps close the 90-degree joins
-    // and sit a fraction above the strips to prevent coplanar z-fighting.
-    // The walkable grid remains the only authority for movement and collision.
+    // Upper contours receive a vertical masonry face. Its base is exactly
+    // on the grid boundary; the player may bring the feet anchor to that line.
+    // The billboard is intentionally rendered over the wall face.
     const cornerPoints = new Map();
     const registerCorner = (x, z) => cornerPoints.set(x + ':' + z, { x, z });
 
     for (const run of wallRuns) {
+        const horizontal = run.orientation === 'horizontal';
+        const centerX = horizontal
+            ? (run.startTile + run.endTile) * TILE_SIZE / 2
+            : run.boundary;
+        const centerZ = horizontal
+            ? run.boundary
+            : (run.startTile + run.endTile) * TILE_SIZE / 2;
+
+        if (run.side === 'top') {
+            const texture = dungeonTextures.wall.clone();
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.ClampToEdgeWrapping;
+            texture.repeat.set(run.length / TILE_SIZE, 1);
+            texture.needsUpdate = true;
+
+            const geometry = new THREE.PlaneGeometry(run.length, TOP_WALL_HEIGHT);
+            const wall = new THREE.Mesh(
+                geometry,
+                new THREE.MeshBasicMaterial({
+                    map: texture,
+                    color: 0xffffff,
+                    side: THREE.DoubleSide
+                })
+            );
+            wall.name = 'Upper contour wall ' + run.startTile + '-' + run.endTile;
+            wall.position.set(
+                centerX,
+                TOP_WALL_HEIGHT / 2,
+                run.boundary + TOP_WALL_FACE_OFFSET
+            );
+            wall.userData.wallRun = {
+                side: run.side,
+                startTile: run.startTile,
+                endTile: run.endTile,
+                footContactLine: run.boundary
+            };
+            scene.add(wall);
+
+            registerCorner(run.startTile * TILE_SIZE, run.boundary);
+            registerCorner(run.endTile * TILE_SIZE, run.boundary);
+            continue;
+        }
+
         const texture = dungeonTextures.divider.clone();
         texture.wrapS = THREE.RepeatWrapping;
         texture.repeat.set(run.length / TILE_SIZE, 1);
         texture.needsUpdate = true;
 
-        const horizontal = run.orientation === 'horizontal';
         const geometry = new THREE.PlaneGeometry(run.length, WALL_DIVIDER_DEPTH);
         geometry.rotateX(-Math.PI / 2);
         if (!horizontal) geometry.rotateY(Math.PI / 2);
@@ -286,12 +331,6 @@ function buildDungeonScene() {
         );
         wall.name = 'Flat ' + run.side + ' brick divider ' +
             run.startTile + '-' + run.endTile;
-        const centerX = horizontal
-            ? (run.startTile + run.endTile) * TILE_SIZE / 2
-            : run.boundary;
-        const centerZ = horizontal
-            ? run.boundary
-            : (run.startTile + run.endTile) * TILE_SIZE / 2;
         wall.position.set(centerX, WALL_DIVIDER_LIFT, centerZ);
 
         if (horizontal) {
@@ -308,7 +347,6 @@ function buildDungeonScene() {
         };
         scene.add(wall);
     }
-
     const cornerGeometry = new THREE.PlaneGeometry(
         WALL_DIVIDER_DEPTH,
         WALL_DIVIDER_DEPTH
@@ -670,7 +708,8 @@ function update(timestamp) {
                 gameState.grid,
                 {
                     tileSize: TILE_SIZE,
-                    epsilon: COLLISION_EPSILON
+                    epsilon: COLLISION_EPSILON,
+                    allowUpperWallFootContact: true
                 }
             );
             p.x = movement.x;
