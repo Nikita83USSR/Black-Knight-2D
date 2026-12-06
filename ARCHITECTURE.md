@@ -69,3 +69,9 @@
 - Не делать широких переписываний несвязанных систем.
 - Перед правкой изучить текущий код и цепочку вызовов; после правки прогнать соответствующие тесты.
 - Не выполнять reset, revert или force push без отдельного разрешения.
+
+
+## Upper-wall side collision and contour joins
+- Upper-wall collision uses the rendered face's full horizontal span (including its half-divider end overlaps) and its depth interval. The player is stopped both when approaching from the room side and when trying to enter the strip laterally from either end.
+- If an old or side-entered position is already inside the wall strip, upward movement restores the feet to the room-side contact line; retreat and movement along the room-side edge remain available.
+- Flat contour dividers and square corner joints render after the upper-wall face. Negative polygon offset gives the contour a stable depth priority at shared ground-plane joins, preventing texture flicker; the player billboard remains above both.

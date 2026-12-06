@@ -207,6 +207,7 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
+const WALL_CONTOUR_RENDER_ORDER = 8;
 // The upper wall is a textured ground-facing strip extending down from
 // the top contour. Its projected depth is 4/3 of the visible character height.
 const TOP_WALL_DEPTH_LIMIT =
@@ -332,6 +333,7 @@ function buildDungeonScene() {
                     })
                 );
                 wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
+                wall.renderOrder = 0;
                 wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
                 // Stop with the heels half a masonry course below the
                 // visible end of the floor face, not standing on its edge.
@@ -352,8 +354,10 @@ function buildDungeonScene() {
                 };
                 scene.add(wall);
                 upperWallSegments.push({
-                    startX: run.startTile * TILE_SIZE,
-                    endX: run.endTile * TILE_SIZE,
+                    // Match the actual face, including its half-divider end overlaps.
+                    startX: centerX - joinedWallLength / 2,
+                    endX: centerX + joinedWallLength / 2,
+                    wallStart: run.boundary,
                     footContactLine
                 });
             }
@@ -374,10 +378,18 @@ function buildDungeonScene() {
 
         const wall = new THREE.Mesh(
             geometry,
-            new THREE.MeshBasicMaterial({ map: texture, color: 0xffffff })
+            new THREE.MeshBasicMaterial({
+                map: texture,
+                color: 0xffffff,
+                // Keep the contour deterministically in front of the upper face at joins.
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -2
+            })
         );
         wall.name = 'Flat ' + run.side + ' brick divider ' +
             run.startTile + '-' + run.endTile;
+        wall.renderOrder = WALL_CONTOUR_RENDER_ORDER;
         wall.position.set(centerX, WALL_DIVIDER_LIFT, centerZ);
 
         if (horizontal) {
@@ -401,11 +413,15 @@ function buildDungeonScene() {
     cornerGeometry.rotateX(-Math.PI / 2);
     const cornerMaterial = new THREE.MeshBasicMaterial({
         map: dungeonTextures.corner,
-        color: 0xffffff
+        color: 0xffffff,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
     });
     for (const point of cornerPoints.values()) {
         const corner = new THREE.Mesh(cornerGeometry, cornerMaterial);
         corner.name = 'Flat brick corner joint';
+        corner.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1;
         corner.position.set(point.x, WALL_CORNER_LIFT, point.z);
         corner.userData.wallCorner = true;
         scene.add(corner);

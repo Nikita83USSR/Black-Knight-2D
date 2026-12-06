@@ -27,7 +27,14 @@ const joinedLengthUse = main.indexOf('texture.repeat.set(joinedWallLength / TILE
 assert.ok(joinedLengthDeclaration >= 0 && joinedLengthUse >= 0 && joinedLengthDeclaration < joinedLengthUse,
     'joinedWallLength must be initialized before its first use');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
-assert.match(main, /upperWallSegments\.push\([\s\S]*?footContactLine/);
+assert.match(main, /upperWallSegments\.push\([\s\S]*?wallStart: run\.boundary[\s\S]*?footContactLine/);
+assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
+assert.match(main, /const WALL_CONTOUR_RENDER_ORDER = 8/);
+assert.match(main, /wall\.renderOrder = 0/);
+assert.match(main, /wall\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
+assert.match(main, /corner\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 1/);
+assert.match(main, /polygonOffsetFactor: -1/);
+assert.match(main, /polygonOffsetUnits: -2/);
 assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFootContact/);
 assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
@@ -96,8 +103,10 @@ assert.equal(typeof walls.getRuns, 'function');
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
-assert.match(fs.readFileSync(path.join(root, 'dungeon-collision.js'), 'utf8'),
-    /findUpperWallFootLine[\s\S]*?settings\.upperWallSegments/);
+const collisionSource = fs.readFileSync(path.join(root, 'dungeon-collision.js'), 'utf8');
+assert.match(collisionSource, /findUpperWallFootLine[\s\S]*?settings\.upperWallSegments/);
+assert.match(collisionSource, /findUpperWallSideEntryLimit[\s\S]*?settings\.upperWallSegments/);
+assert.match(collisionSource, /alreadyInsideWall/);
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(typeof textures.createWallDividerPixels, 'function');

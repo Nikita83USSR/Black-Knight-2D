@@ -22,8 +22,9 @@ const wallLine = wallFaceEnd + halfBrickDepth;
 assert.ok(Math.abs(wallLine - wallFaceEnd - halfBrickDepth) < 1e-9,
     'the foot stop is half a masonry course below the visible wall face');
 const upperWallSegments = [{
-    startX: TILE_SIZE * 2,
-    endX: TILE_SIZE * 5,
+    startX: TILE_SIZE * 2 - TILE_SIZE / 12,
+    endX: TILE_SIZE * 5 + TILE_SIZE / 12,
+    wallStart: TILE_SIZE,
     footContactLine: wallLine
 }];
 const upperWallSettings = { ...settings, upperWallSegments };
@@ -70,6 +71,47 @@ assert.equal(alongWall.x, nearWallX + 8,
     'the knight can move parallel to the wall face');
 
 // The collision span follows the visible run, not the whole AABB width.
+// A lateral approach from either side cannot slip into the upper-wall strip.
+const sideFootY = upperWallSegments[0].wallStart + PLAYER_SIZE + 4;
+const sideStartLeftX = upperWallSegments[0].startX - PLAYER_SIZE / 2 - 10;
+const sideEntryLeft = moveWithWallSlide(
+    { x: sideStartLeftX, y: sideFootY - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 20, dy: 0 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(sideEntryLeft.x, upperWallSegments[0].startX - PLAYER_SIZE / 2,
+    'the character cannot enter the wall face laterally from the left');
+
+const sideStartRightX = upperWallSegments[0].endX - PLAYER_SIZE / 2 + 10;
+const sideEntryRight = moveWithWallSlide(
+    { x: sideStartRightX, y: sideFootY - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: -20, dy: 0 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(sideEntryRight.x, upperWallSegments[0].endX - PLAYER_SIZE / 2,
+    'the character cannot enter the wall face laterally from the right');
+
+const frontSideFootY = wallLine + 20;
+const frontSideMovement = moveWithWallSlide(
+    { x: sideStartLeftX, y: frontSideFootY - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 20, dy: 0 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(frontSideMovement.x, sideStartLeftX + 20,
+    'the player can still move around the wall from its room-facing side');
+
+const alreadyInsideWall = moveWithWallSlide(
+    { x: nearWallX, y: sideFootY - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: -8 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(alreadyInsideWall.y, wallLine - PLAYER_SIZE,
+    'an existing position inside the wall strip is returned to the room-side contact line');
+
 const outsideRunX = TILE_SIZE * 4.6;
 const outsideRun = moveWithWallSlide(
     { x: outsideRunX, y: startY, width: PLAYER_SIZE, height: PLAYER_SIZE },
@@ -112,4 +154,4 @@ assert.deepEqual(
     { x: TILE_SIZE * 2 + 10, y: TILE_SIZE, movedX: true, movedY: false }
 );
 
-console.log('PASS: upper wall face bounds, exact lower-edge contact, side movement and ordinary grid collision.');
+console.log('PASS: upper wall front/side collision, exact heel contact, retreat, along-wall movement and grid collision.');

@@ -5,18 +5,52 @@
         let nearestLine = null;
 
         for (const segment of segments) {
-            if (!segment || !Number.isFinite(segment.footContactLine) ||
+            if (!segment || !Number.isFinite(segment.wallStart) ||
+                !Number.isFinite(segment.footContactLine) ||
                 !Number.isFinite(segment.startX) || !Number.isFinite(segment.endX)) continue;
-            // Use the character centre against the visible run. The body may
-            // overhang the end of a wall, but there is no invisible end cap.
             if (centerX < segment.startX - epsilon ||
                 centerX >= segment.endX - epsilon) continue;
 
             const line = segment.footContactLine;
-            if (currentFootY + epsilon < line || nextFootY > line + epsilon) continue;
+            // If a side entry or an old position has already put the feet
+            // inside the wall strip, restore the player to its room-side edge.
+            const alreadyInsideWall = currentFootY >= segment.wallStart - epsilon &&
+                currentFootY <= line + epsilon;
+            const crossesRoomSide = currentFootY > line + epsilon &&
+                nextFootY <= line + epsilon;
+            if (!alreadyInsideWall && !crossesRoomSide) continue;
             if (nearestLine === null || line > nearestLine) nearestLine = line;
         }
         return nearestLine;
+    }
+
+    function findUpperWallSideEntryLimit(x, y, width, height, dx, segments, epsilon) {
+        if (dx === 0 || !Array.isArray(segments)) return null;
+        const centerX = x + width / 2;
+        const nextCenterX = centerX + dx;
+        const feetY = y + height;
+        let limit = null;
+
+        for (const segment of segments) {
+            if (!segment || !Number.isFinite(segment.wallStart) ||
+                !Number.isFinite(segment.footContactLine) ||
+                !Number.isFinite(segment.startX) || !Number.isFinite(segment.endX)) continue;
+            if (feetY < segment.wallStart - epsilon ||
+                feetY > segment.footContactLine + epsilon) continue;
+
+            // A player may move along the room-side edge or retreat around an
+            // end, but cannot enter the wall strip laterally from either side.
+            if (dx > 0 && centerX <= segment.startX + epsilon &&
+                nextCenterX > segment.startX + epsilon) {
+                const candidate = segment.startX - width / 2;
+                if (limit === null || candidate < limit) limit = candidate;
+            } else if (dx < 0 && centerX >= segment.endX - epsilon &&
+                nextCenterX < segment.endX - epsilon) {
+                const candidate = segment.endX - width / 2;
+                if (limit === null || candidate > limit) limit = candidate;
+            }
+        }
+        return limit;
     }
 
     const api = {
@@ -49,8 +83,8 @@
             return false;
         },
 
-        // Resolve X first for clean side movement, then stop against the
-        // rendered wall's lower edge before applying the generic floor AABB.
+        // Resolve X first, but prevent lateral entry into the rendered wall
+        // strip. The Y pass then clamps front approaches to its lower edge.
         moveWithWallSlide(position, delta, grid, settings = {}) {
             let x = position.x;
             let y = position.y;
@@ -62,7 +96,12 @@
 
             if (dx !== 0 && !api.isBlockedPosition(
                 x + dx, y, width, height, grid, settings
-            )) x += dx;
+            )) {
+                const sideLimit = findUpperWallSideEntryLimit(
+                    x, y, width, height, dx, settings.upperWallSegments, epsilon
+                );
+                x = sideLimit === null ? x + dx : sideLimit;
+            }
 
             if (dy !== 0) {
                 const nextY = y + dy;
