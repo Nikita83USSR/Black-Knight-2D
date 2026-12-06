@@ -36,10 +36,6 @@ const impactEffects = globalThis.BlackKnightImpactEffects;
 if (!impactEffects?.createBurst || !impactEffects?.updateParticle) {
     throw new Error('Impact effect physics module was not loaded.');
 }
-const bloodStainShapes = globalThis.BlackKnightBloodStains;
-if (!bloodStainShapes?.createBlob || !bloodStainShapes?.collectMergeBatch) {
-    throw new Error('Blood stain merging module was not loaded.');
-}
 const bloodReflection = globalThis.BlackKnightBloodReflection;
 if (!bloodReflection?.create) {
     throw new Error('Blood reflection module was not loaded.');
@@ -897,8 +893,6 @@ for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 // Ground blood stains stay behind every character, regardless of screen depth.
 const BLOOD_PUDDLE_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER - 0.25;
-const BLOOD_PUDDLE_TEXTURE_PIXELS_PER_UNIT = 4;
-const BLOOD_PUDDLE_TEXTURE_MAX_SIZE = 768;
 const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
 {
     const vertices = bloodDropGeometry.getAttribute('position');
@@ -927,8 +921,6 @@ const bloodDropDirection = new THREE.Vector3();
 const bloodDrops = [];
 const bloodStains = [];
 const pendingBloodBlobs = [];
-const BLOOD_BLOB_BATCH_DELAY_MS = 48;
-const BLOOD_BLOB_BATCH_MAX = 6;
 let bloodBlobFlushRemainingMs = 0;
 
 const BLOOD_PERF_ENABLED =
@@ -1054,444 +1046,242 @@ function removeBloodDropAt(index) {
     if (entry) scene.remove(entry.group);
 }
 
-function disposeBloodStain(stain) {
-    if (!stain) return;
-    scene.remove(stain.group);
-    stain.geometry.dispose();
-    stain.material.map?.dispose();
-    stain.material.dispose();
+
+const BLOOD_PUDDLE_CIRCLE_SEGMENTS = 24;
+const BLOOD_PUDDLE_VERTICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS + 1;
+const BLOOD_PUDDLE_INDICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS * 3;
+const BLOOD_PUDDLE_HEIGHT = 0.172;
+
+const bloodPuddlePositions = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 3
+);
+const bloodPuddleUvs = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 2
+);
+const bloodPuddleOpacity = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
+const bloodPuddleIndices = new Uint16Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_INDICES_PER_CIRCLE
+);
+
+for (let slot = 0; slot < MAX_BLOOD_STAINS; slot++) {
+    const vertexBase = slot * BLOOD_PUDDLE_VERTICES_PER_CIRCLE;
+    const indexBase = slot * BLOOD_PUDDLE_INDICES_PER_CIRCLE;
+    for (let segment = 0; segment < BLOOD_PUDDLE_CIRCLE_SEGMENTS; segment++) {
+        const offset = indexBase + segment * 3;
+        const center = vertexBase;
+        const current = vertexBase + 1 + segment;
+        const next = vertexBase + 1 + (segment + 1) % BLOOD_PUDDLE_CIRCLE_SEGMENTS;
+        // The reversed fan order gives the horizontal surface an upward normal.
+        bloodPuddleIndices[offset] = center;
+        bloodPuddleIndices[offset + 1] = next;
+        bloodPuddleIndices[offset + 2] = current;
+    }
+}
+
+const bloodPuddleGeometry = new THREE.BufferGeometry();
+const bloodPuddlePositionAttribute = new THREE.BufferAttribute(
+    bloodPuddlePositions, 3
+).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleUvAttribute = new THREE.BufferAttribute(bloodPuddleUvs, 2);
+const bloodPuddleOpacityAttribute = new THREE.BufferAttribute(
+    bloodPuddleOpacity, 1
+).setUsage(THREE.DynamicDrawUsage);
+bloodPuddleGeometry.setAttribute('position', bloodPuddlePositionAttribute);
+bloodPuddleGeometry.setAttribute('uv', bloodPuddleUvAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleOpacity', bloodPuddleOpacityAttribute);
+bloodPuddleGeometry.setIndex(new THREE.BufferAttribute(bloodPuddleIndices, 1));
+bloodPuddleGeometry.setDrawRange(0, 0);
+
+const bloodPuddleWhiteTexture = new THREE.DataTexture(
+    new Uint8Array([255, 255, 255, 255]),
+    1, 1, THREE.RGBAFormat
+);
+bloodPuddleWhiteTexture.colorSpace = THREE.SRGBColorSpace;
+bloodPuddleWhiteTexture.magFilter = THREE.NearestFilter;
+bloodPuddleWhiteTexture.minFilter = THREE.NearestFilter;
+bloodPuddleWhiteTexture.generateMipmaps = false;
+bloodPuddleWhiteTexture.needsUpdate = true;
+
+const bloodPuddleMaterial = new THREE.MeshBasicMaterial({
+    map: bloodPuddleWhiteTexture,
+    color: 0x760817,
+    transparent: true,
+    opacity: 1,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false
+});
+bloodReflectionSystem.applyTo(bloodPuddleMaterial);
+const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
+bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
+    bloodPuddleReflectionCompile.call(this, shader, activeRenderer);
+    shader.vertexShader = shader.vertexShader.replace(
+        '#include <common>',
+        [
+            '#include <common>',
+            'attribute float bloodPuddleOpacity;',
+            'varying float vBloodPuddleOpacity;',
+            'varying vec2 vBloodPuddleUv;'
+        ].join('\\n')
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        [
+            '#include <uv_vertex>',
+            'vBloodPuddleOpacity = bloodPuddleOpacity;',
+            'vBloodPuddleUv = uv;'
+        ].join('\\n')
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        [
+            '#include <common>',
+            'varying float vBloodPuddleOpacity;',
+            'varying vec2 vBloodPuddleUv;'
+        ].join('\\n')
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        [
+            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.34, 0.32)) * vec2(1.35, 2.2);',
+            'float bloodGloss = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 22.0);',
+            'float bloodGlossLine = exp(-pow((vBloodPuddleUv.y - (0.16 + vBloodPuddleUv.x * 0.34)) * 28.0, 2.0))',
+            '    * smoothstep(0.12, 0.28, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.72, 0.9, vBloodPuddleUv.x));',
+            'float bloodGlossStrength = clamp(bloodGloss * 0.2 + bloodGlossLine * 0.1, 0.0, 0.28);',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.42, 0.47), bloodGlossStrength);',
+            'diffuseColor.a *= vBloodPuddleOpacity;',
+            '#include <opaque_fragment>'
+        ].join('\\n')
+    );
+};
+const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
+bloodPuddleMaterial.customProgramCacheKey = function () {
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-circle-gloss-v1';
+};
+bloodPuddleMaterial.needsUpdate = true;
+
+const bloodPuddleMesh = new THREE.Mesh(bloodPuddleGeometry, bloodPuddleMaterial);
+bloodPuddleMesh.name = 'Blood puddle circle batch';
+bloodPuddleMesh.position.set(0, 0, 0);
+bloodPuddleMesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
+bloodPuddleMesh.frustumCulled = false;
+bloodPuddleMesh.visible = bloodStainsVisible;
+scene.add(bloodPuddleMesh);
+
+function writeBloodPuddleCircle(stain) {
+    const vertexBase = stain.slot * BLOOD_PUDDLE_VERTICES_PER_CIRCLE;
+    const positionOffset = vertexBase * 3;
+    const uvOffset = vertexBase * 2;
+    const scale = stain.currentScale ?? 0.04;
+    const radius = stain.radius * scale;
+    const rotation = stain.glossAngle;
+
+    bloodPuddlePositions[positionOffset] = stain.x;
+    bloodPuddlePositions[positionOffset + 1] = BLOOD_PUDDLE_HEIGHT;
+    bloodPuddlePositions[positionOffset + 2] = stain.z;
+    bloodPuddleUvs[uvOffset] = 0.5;
+    bloodPuddleUvs[uvOffset + 1] = 0.5;
+    bloodPuddleOpacity[vertexBase] = stain.currentOpacity ?? stain.baseOpacity;
+
+    const cosRotation = Math.cos(rotation);
+    const sinRotation = Math.sin(rotation);
+    for (let segment = 0; segment < BLOOD_PUDDLE_CIRCLE_SEGMENTS; segment++) {
+        const angle = segment / BLOOD_PUDDLE_CIRCLE_SEGMENTS * Math.PI * 2;
+        const cosAngle = Math.cos(angle);
+        const sinAngle = Math.sin(angle);
+        const vertex = vertexBase + 1 + segment;
+        const p = vertex * 3;
+        const uv = vertex * 2;
+
+        bloodPuddlePositions[p] = stain.x + cosAngle * radius;
+        bloodPuddlePositions[p + 1] = BLOOD_PUDDLE_HEIGHT;
+        bloodPuddlePositions[p + 2] = stain.z + sinAngle * radius;
+
+        const rotatedU = cosAngle * cosRotation - sinAngle * sinRotation;
+        const rotatedV = cosAngle * sinRotation + sinAngle * cosRotation;
+        bloodPuddleUvs[uv] = 0.5 + rotatedU * 0.5;
+        bloodPuddleUvs[uv + 1] = 0.5 + rotatedV * 0.5;
+        bloodPuddleOpacity[vertex] = stain.currentOpacity ?? stain.baseOpacity;
+    }
+}
+
+function syncBloodPuddleBuffers() {
+    bloodPuddleGeometry.setDrawRange(
+        0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
+    );
+    bloodPuddlePositionAttribute.needsUpdate = true;
+    bloodPuddleUvAttribute.needsUpdate = true;
+    bloodPuddleOpacityAttribute.needsUpdate = true;
 }
 
 function removeBloodStainAt(index) {
-    const [entry] = bloodStains.splice(index, 1);
-    disposeBloodStain(entry);
-}
-
-function getBloodStainBounds(blobs) {
-    let minX = Infinity;
-    let minZ = Infinity;
-    let maxX = -Infinity;
-    let maxZ = -Infinity;
-
-    for (const blob of blobs) {
-        for (const point of blob.points) {
-            const x = blob.x + point.x;
-            const z = blob.z + point.z;
-            minX = Math.min(minX, x);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxZ = Math.max(maxZ, z);
-        }
+    if (index < 0 || index >= bloodStains.length) return;
+    const removed = bloodStains[index];
+    const lastIndex = bloodStains.length - 1;
+    if (index !== lastIndex) {
+        const moved = bloodStains[lastIndex];
+        moved.slot = removed.slot;
+        bloodStains[index] = moved;
+        writeBloodPuddleCircle(moved);
     }
-
-    const padding = 2.5;
-    minX -= padding;
-    minZ -= padding;
-    maxX += padding;
-    maxZ += padding;
-    return {
-        minX, minZ, maxX, maxZ,
-        width: Math.max(1, maxX - minX),
-        depth: Math.max(1, maxZ - minZ)
-    };
-}
-
-function drawBloodBlobMask(context, blob, bounds, scaleX, scaleZ) {
-    const points = blob.points.map(point => ({
-        x: (blob.x + point.x - bounds.minX) * scaleX,
-        y: (bounds.maxZ - (blob.z + point.z)) * scaleZ
-    }));
-    const midpoint = (first, second) => ({
-        x: (first.x + second.x) * 0.5,
-        y: (first.y + second.y) * 0.5
-    });
-
-    context.beginPath();
-    context.moveTo(
-        midpoint(points[points.length - 1], points[0]).x,
-        midpoint(points[points.length - 1], points[0]).y
+    bloodStains.pop();
+    bloodPuddleGeometry.setDrawRange(
+        0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
     );
-    for (let index = 0; index < points.length; index++) {
-        const current = points[index];
-        const next = points[(index + 1) % points.length];
-        const end = midpoint(current, next);
-        context.quadraticCurveTo(current.x, current.y, end.x, end.y);
-    }
-    context.closePath();
-    context.fill();
+    bloodPuddlePositionAttribute.needsUpdate = true;
+    bloodPuddleUvAttribute.needsUpdate = true;
+    bloodPuddleOpacityAttribute.needsUpdate = true;
 }
 
-function createBloodStainTexture(blobs, bounds, perfProfile = null) {
-    const profileEnabled = Boolean(perfProfile);
-    const allocationStart = profileEnabled ? performance.now() : 0;
-    const pixelScale = Math.min(
-        BLOOD_PUDDLE_TEXTURE_PIXELS_PER_UNIT,
-        BLOOD_PUDDLE_TEXTURE_MAX_SIZE / Math.max(bounds.width, bounds.depth)
-    );
-    const width = Math.max(32, Math.ceil(bounds.width * pixelScale));
-    const height = Math.max(32, Math.ceil(bounds.depth * pixelScale));
-    const scaleX = width / bounds.width;
-    const scaleZ = height / bounds.depth;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Could not create the blood stain texture canvas.');
-    if (profileEnabled) {
-        perfProfile.canvasAllocationMs = (perfProfile.canvasAllocationMs || 0) +
-            performance.now() - allocationStart;
-    }
-
-    const maskStart = profileEnabled ? performance.now() : 0;
-    // First create one opaque union mask. Overlapping drops fill the same mask,
-    // so there are no internal edges or doubled outlines where they touch.
-    context.fillStyle = '#ffffff';
-    for (const blob of blobs) drawBloodBlobMask(context, blob, bounds, scaleX, scaleZ);
-    if (profileEnabled) {
-        perfProfile.maskRasterMs = (perfProfile.maskRasterMs || 0) +
-            performance.now() - maskStart;
-    }
-
-    const colorStart = profileEnabled ? performance.now() : 0;
-    let weight = 0;
-    let centerX = 0;
-    let centerZ = 0;
-    for (const blob of blobs) {
-        const blobWeight = blob.radius * blob.radius;
-        weight += blobWeight;
-        centerX += blob.x * blobWeight;
-        centerZ += blob.z * blobWeight;
-    }
-    centerX = (centerX / Math.max(weight, 1) - bounds.minX) * scaleX;
-    centerZ = (bounds.maxZ - centerZ / Math.max(weight, 1)) * scaleZ;
-    const gradientRadius = Math.max(width, height) * 0.72;
-    const bloodGradient = context.createRadialGradient(
-        centerX - width * 0.08, centerZ - height * 0.12, 1,
-        centerX, centerZ, gradientRadius
-    );
-    bloodGradient.addColorStop(0, '#991027');
-    bloodGradient.addColorStop(0.28, '#7d0a20');
-    bloodGradient.addColorStop(0.72, '#550615');
-    bloodGradient.addColorStop(1, '#2c030c');
-
-    // Color only the union mask; the texture remains transparent outside it.
-    context.globalCompositeOperation = 'source-in';
-    context.fillStyle = bloodGradient;
-    context.fillRect(0, 0, width, height);
-    if (profileEnabled) {
-        perfProfile.gradientColorMs = (perfProfile.gradientColorMs || 0) +
-            performance.now() - colorStart;
-    }
-
-    const reflectionStart = profileEnabled ? performance.now() : 0;
-    // Static diagonal glass streaks, like reflections on a phone screen.
-    // They are deliberately pink/red rather than white and never animate.
-    context.globalCompositeOperation = 'source-atop';
-    context.save();
-    context.translate(width / 2, height / 2);
-    context.rotate(-Math.PI / 4);
-    const diagonalSpan = Math.hypot(width, height);
-    const stripeSpacing = Math.max(20, Math.min(54, diagonalSpan * 0.19));
-    const stripeWidth = Math.max(3, diagonalSpan * 0.018);
-
-    for (let offset = -diagonalSpan * 1.5;
-        offset <= diagonalSpan * 1.5;
-        offset += stripeSpacing) {
-        context.beginPath();
-        context.moveTo(offset, -diagonalSpan * 1.5);
-        context.lineTo(offset, diagonalSpan * 1.5);
-        context.lineCap = 'round';
-        context.strokeStyle = 'rgba(210, 24, 48, 0.18)';
-        context.lineWidth = stripeWidth * 2.2;
-        context.shadowColor = 'rgba(116, 0, 15, 0.3)';
-        context.shadowBlur = Math.max(2, stripeWidth * 1.5);
-        context.stroke();
-
-        context.beginPath();
-        context.moveTo(offset, -diagonalSpan * 1.5);
-        context.lineTo(offset, diagonalSpan * 1.5);
-        context.strokeStyle = 'rgba(235, 48, 66, 0.24)';
-        context.lineWidth = Math.max(1.1, stripeWidth * 0.42);
-        context.shadowBlur = Math.max(1, stripeWidth * 0.45);
-        context.stroke();
-    }
-    context.restore();
-    context.globalCompositeOperation = 'source-over';
-    if (profileEnabled) {
-        perfProfile.reflectionStreaksMs = (perfProfile.reflectionStreaksMs || 0) +
-            performance.now() - reflectionStart;
-    }
-
-    const textureStart = profileEnabled ? performance.now() : 0;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = BLOOD_NO_MIPMAPS_ENABLED
-        ? THREE.LinearFilter
-        : THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = !BLOOD_NO_MIPMAPS_ENABLED;
-    if (profileEnabled) {
-        perfProfile.canvasTextureObjectMs = (perfProfile.canvasTextureObjectMs || 0) +
-            performance.now() - textureStart;
-        perfProfile.textureWidth = width;
-        perfProfile.textureHeight = height;
-        perfProfile.texturePixels = width * height;
-    }
-    return texture;
-}
-
-function createBloodStainSurface(blobs, perfProfile = null) {
-    const boundsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const bounds = getBloodStainBounds(blobs);
-    const boundsMs = BLOOD_PERF_ENABLED ? performance.now() - boundsStart : 0;
-
-    const textureStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const texture = createBloodStainTexture(blobs, bounds, perfProfile);
-    const textureBuildMs = BLOOD_PERF_ENABLED ? performance.now() - textureStart : 0;
-
-    const setupStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const geometryStart = perfProfile ? performance.now() : 0;
-    const geometry = new THREE.PlaneGeometry(bounds.width, bounds.depth);
-    if (perfProfile) {
-        perfProfile.geometryCreateMs = (perfProfile.geometryCreateMs || 0) +
-            performance.now() - geometryStart;
-    }
-    const geometryRotateStart = perfProfile ? performance.now() : 0;
-    geometry.rotateX(-Math.PI / 2);
-    if (perfProfile) {
-        perfProfile.geometryRotateMs = (perfProfile.geometryRotateMs || 0) +
-            performance.now() - geometryRotateStart;
-    }
-
-    const materialStart = perfProfile ? performance.now() : 0;
-    const material = new THREE.MeshBasicMaterial({
-        map: texture,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.95,
-        depthTest: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false
-    });
-    if (perfProfile) {
-        perfProfile.materialCreateMs = (perfProfile.materialCreateMs || 0) +
-            performance.now() - materialStart;
-    }
-    const reflectionApplyStart = perfProfile ? performance.now() : 0;
-    bloodReflectionSystem.applyTo(material);
-    if (perfProfile) {
-        perfProfile.reflectionMaterialApplyMs = (perfProfile.reflectionMaterialApplyMs || 0) +
-            performance.now() - reflectionApplyStart;
-    }
-    const meshCreateStart = perfProfile ? performance.now() : 0;
-    const mesh = new THREE.Mesh(geometry, material);
-    if (perfProfile) {
-        perfProfile.meshCreateMs = (perfProfile.meshCreateMs || 0) +
-            performance.now() - meshCreateStart;
-    }
-    mesh.position.set(0, 0.012, 0);
-    mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
-    mesh.frustumCulled = false;
-    const surfaceSetupMs = BLOOD_PERF_ENABLED ? performance.now() - setupStart : 0;
-
-    return {
-        bounds,
-        geometry,
-        material,
-        mesh,
-        textureWidth: texture.image?.width ?? 0,
-        textureHeight: texture.image?.height ?? 0,
-        profile: BLOOD_PERF_ENABLED ? { boundsMs, textureBuildMs, surfaceSetupMs } : null
-    };
-}
-
-function createBloodPuddles(blobs, options = {}) {
+function createBloodPuddles(circles, options = {}) {
     const totalStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const deathProfile = BLOOD_PERF_ENABLED && options.perfProfile &&
+    const perfProfile = BLOOD_PERF_ENABLED && options.perfProfile &&
         typeof options.perfProfile === 'object' ? options.perfProfile : null;
-    const mergeSearchStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const merges = bloodStainShapes.collectMergeBatch(bloodStains, blobs);
-    const mergeSearchMs = BLOOD_PERF_ENABLED ? performance.now() - mergeSearchStart : 0;
+    const bufferWriteStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
 
-    if (deathProfile) {
-        deathProfile.blobCount = blobs.length;
-        deathProfile.mergeGroups = merges.length;
-        deathProfile.mergedGroups = merges.filter(merge => merge.entries.length > 0).length;
-        deathProfile.mergedEntries = merges.reduce((sum, merge) => sum + merge.entries.length, 0);
-        deathProfile.mergeSearchMs = mergeSearchMs;
-        deathProfile.disposedEntries = 0;
-        deathProfile.disposeOldSurfacesMs = 0;
-        deathProfile.surfaceCount = 0;
-        deathProfile.boundsMs = 0;
-        deathProfile.canvasTextureBuildMs = 0;
-        deathProfile.surfaceSetupMs = 0;
-        deathProfile.sceneAttachMs = 0;
-        deathProfile.maxTexturePixels = 0;
-        deathProfile.maxTextureWidth = 0;
-        deathProfile.maxTextureHeight = 0;
-        deathProfile.canvasAllocationMs = 0;
-        deathProfile.maskRasterMs = 0;
-        deathProfile.gradientColorMs = 0;
-        deathProfile.reflectionStreaksMs = 0;
-        deathProfile.canvasTextureObjectMs = 0;
-        deathProfile.geometryCreateMs = 0;
-        deathProfile.geometryRotateMs = 0;
-        deathProfile.materialCreateMs = 0;
-        deathProfile.reflectionMaterialApplyMs = 0;
-        deathProfile.meshCreateMs = 0;
-    }
+    for (const circle of circles) {
+        const x = Number(circle?.x);
+        const z = Number(circle?.z);
+        const radius = Number(circle?.radius);
+        if (![x, z, radius].every(Number.isFinite) || radius <= 0) continue;
 
-    let mergeEvent = null;
-    if (BLOOD_PERF_ENABLED && !deathProfile) {
-        const connectedMerges = merges.filter(merge => merge.entries.length > 0);
-        if (connectedMerges.length > 0) {
-            mergeEvent = {
-                mergeGroups: connectedMerges.length,
-                mergedEntries: connectedMerges.reduce((sum, merge) => sum + merge.entries.length, 0),
-                mergedBlobs: connectedMerges.reduce((sum, merge) => sum + merge.blobs.length, 0),
-                largestGroupBlobs: Math.max(...connectedMerges.map(merge => merge.blobs.length)),
-                mergeSearchMs,
-                disposeOldSurfacesMs: 0,
-                boundsMs: 0,
-                canvasTextureBuildMs: 0,
-                surfaceSetupMs: 0,
-                sceneAttachMs: 0,
-                maxTexturePixels: 0,
-                maxTextureWidth: 0,
-                maxTextureHeight: 0,
-                mipmapsEnabled: !BLOOD_NO_MIPMAPS_ENABLED,
-                frameTimestamp: bloodPerfCurrentFrameTimestamp,
-                updateCpuMs: 0,
-                reflectionRenderCpuMs: 0,
-                mainRenderCpuMs: 0,
-                nextFrameIntervalMs: 0
-            };
-        }
-    }
-
-    // Remove every old surface consumed by this batch before applying the
-    // global stain cap. Otherwise an unrelated new group could evict a stain
-    // that a later group in the same batch still needs to merge.
-    const disposeStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    for (const merge of merges) {
-        for (const stain of merge.entries) {
-            const index = bloodStains.indexOf(stain);
-            if (index >= 0) {
-                bloodStains.splice(index, 1);
-                disposeBloodStain(stain);
-            }
-        }
-    }
-    if (mergeEvent) mergeEvent.disposeOldSurfacesMs = performance.now() - disposeStart;
-    if (deathProfile) {
-        deathProfile.disposedEntries = merges.reduce((sum, merge) => sum + merge.entries.length, 0);
-        deathProfile.disposeOldSurfacesMs = performance.now() - disposeStart;
-    }
-
-    for (const merge of merges) {
-        let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
-        let fadeStartMs = options.fadeStartMs ?? 58000;
-        let baseOpacity = Math.max(0.95, options.opacity ?? 0.95);
-
-        for (const stain of merge.entries) {
-            lifeMs = Math.max(lifeMs, stain.lifeMs);
-            fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
-            baseOpacity = Math.max(baseOpacity, stain.baseOpacity);
-        }
-
-        if (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
-
-        const surface = createBloodStainSurface(merge.blobs, deathProfile);
-        surface.material.opacity = baseOpacity;
-        if (mergeEvent) {
-            mergeEvent.boundsMs += surface.profile.boundsMs;
-            mergeEvent.canvasTextureBuildMs += surface.profile.textureBuildMs;
-            mergeEvent.surfaceSetupMs += surface.profile.surfaceSetupMs;
-            const texturePixels = surface.textureWidth * surface.textureHeight;
-            if (texturePixels > mergeEvent.maxTexturePixels) {
-                mergeEvent.maxTexturePixels = texturePixels;
-                mergeEvent.maxTextureWidth = surface.textureWidth;
-                mergeEvent.maxTextureHeight = surface.textureHeight;
-            }
-        }
-        if (deathProfile) {
-            deathProfile.surfaceCount++;
-            deathProfile.boundsMs += surface.profile.boundsMs;
-            deathProfile.canvasTextureBuildMs += surface.profile.textureBuildMs;
-            deathProfile.surfaceSetupMs += surface.profile.surfaceSetupMs;
-            const texturePixels = surface.textureWidth * surface.textureHeight;
-            if (texturePixels > deathProfile.maxTexturePixels) {
-                deathProfile.maxTexturePixels = texturePixels;
-                deathProfile.maxTextureWidth = surface.textureWidth;
-                deathProfile.maxTextureHeight = surface.textureHeight;
-            }
-        }
-
-        const attachStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-        const group = new THREE.Group();
-        group.visible = bloodStainsVisible;
-        group.userData.excludeFromBloodReflection = true;
-        group.position.set(
-            (surface.bounds.minX + surface.bounds.maxX) / 2,
-            0.16,
-            (surface.bounds.minZ + surface.bounds.maxZ) / 2
-        );
-        group.scale.set(0.035, 1, 0.035);
-        group.add(surface.mesh);
-        scene.add(group);
-
-        bloodStains.push({
-            group,
-            mesh: surface.mesh,
-            blobs: merge.blobs,
-            geometry: surface.geometry,
-            material: surface.material,
+        while (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
+        const opacity = Math.max(0.95, options.opacity ?? 0.96);
+        const stain = {
+            slot: bloodStains.length,
+            x,
+            z,
+            radius,
             ageMs: 0,
             growMs: options.growMs ?? 135,
-            lifeMs,
-            fadeStartMs,
-            baseOpacity
-        });
-        const sceneAttachMs = BLOOD_PERF_ENABLED ? performance.now() - attachStart : 0;
-        if (mergeEvent) mergeEvent.sceneAttachMs += sceneAttachMs;
-        if (deathProfile) deathProfile.sceneAttachMs += sceneAttachMs;
+            lifeMs: options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS,
+            fadeStartMs: options.fadeStartMs ?? 58000,
+            baseOpacity: opacity,
+            currentOpacity: opacity,
+            currentScale: 0.04,
+            glossAngle: Math.random() * Math.PI * 2
+        };
+        bloodStains.push(stain);
+        writeBloodPuddleCircle(stain);
     }
 
-    if (deathProfile) {
-        deathProfile.totalPuddleMs = performance.now() - totalStart;
-    }
-
-    if (mergeEvent) {
-        mergeEvent.totalMergeWorkMs = performance.now() - totalStart;
-        const pendingEvent = bloodMergePerfPending;
-        if (pendingEvent && pendingEvent.frameTimestamp === mergeEvent.frameTimestamp) {
-            for (const key of [
-                'mergeGroups',
-                'mergedEntries',
-                'mergedBlobs',
-                'mergeSearchMs',
-                'disposeOldSurfacesMs',
-                'boundsMs',
-                'canvasTextureBuildMs',
-                'surfaceSetupMs',
-                'sceneAttachMs',
-                'totalMergeWorkMs'
-            ]) {
-                pendingEvent[key] += mergeEvent[key];
-            }
-            pendingEvent.largestGroupBlobs = Math.max(
-                pendingEvent.largestGroupBlobs, mergeEvent.largestGroupBlobs
-            );
-            if (mergeEvent.maxTexturePixels > pendingEvent.maxTexturePixels) {
-                pendingEvent.maxTexturePixels = mergeEvent.maxTexturePixels;
-                pendingEvent.maxTextureWidth = mergeEvent.maxTextureWidth;
-                pendingEvent.maxTextureHeight = mergeEvent.maxTextureHeight;
-            }
-            pendingEvent.mipmapsEnabled = pendingEvent.mipmapsEnabled || mergeEvent.mipmapsEnabled;
-        } else {
-            bloodMergePerfPending = mergeEvent;
-        }
+    syncBloodPuddleBuffers();
+    const bufferWriteMs = BLOOD_PERF_ENABLED ? performance.now() - bufferWriteStart : 0;
+    const totalPuddleMs = BLOOD_PERF_ENABLED ? performance.now() - totalStart : 0;
+    if (perfProfile) {
+        perfProfile.createdCircleCount = circles.length;
+        perfProfile.createdBlobCount = circles.length;
+        perfProfile.circleBufferWriteMs = bufferWriteMs;
+        perfProfile.totalPuddleMs = totalPuddleMs;
+        perfProfile.sharedGeometryCreatedOnce = true;
+        perfProfile.sharedMaterialCreatedOnce = true;
+        perfProfile.canvasTextureBuildMs = 0;
+        perfProfile.mergeSearchMs = 0;
+        perfProfile.reflectionMaterialApplyMs = 0;
     }
 
     if (BLOOD_TEST_ENABLED && bloodTestSession) {
@@ -1499,33 +1289,11 @@ function createBloodPuddles(blobs, options = {}) {
         bloodTestSession.puddleBuilds.push({
             elapsedMs,
             simulationElapsedMs: bloodTestSession.simulatedElapsedMs,
-            blobCount: blobs.length,
-            mergeGroups: merges.length,
-            mergedEntries: merges.reduce((sum, merge) => sum + merge.entries.length, 0),
-            surfacesCreated: merges.length,
+            circleCount: circles.length,
+            blobCount: circles.length,
             stainsAfter: bloodStains.length,
-            totalPuddleMs: performance.now() - totalStart,
-            detailedProfile: deathProfile ? {
-                blobCount: deathProfile.blobCount,
-                mergeSearchMs: deathProfile.mergeSearchMs,
-                boundsMs: deathProfile.boundsMs,
-                canvasAllocationMs: deathProfile.canvasAllocationMs,
-                maskRasterMs: deathProfile.maskRasterMs,
-                gradientColorMs: deathProfile.gradientColorMs,
-                reflectionStreaksMs: deathProfile.reflectionStreaksMs,
-                canvasTextureObjectMs: deathProfile.canvasTextureObjectMs,
-                geometryCreateMs: deathProfile.geometryCreateMs,
-                geometryRotateMs: deathProfile.geometryRotateMs,
-                materialCreateMs: deathProfile.materialCreateMs,
-                reflectionMaterialApplyMs: deathProfile.reflectionMaterialApplyMs,
-                meshCreateMs: deathProfile.meshCreateMs,
-                canvasTextureBuildMs: deathProfile.canvasTextureBuildMs,
-                surfaceSetupMs: deathProfile.surfaceSetupMs,
-                sceneAttachMs: deathProfile.sceneAttachMs,
-                totalPuddleMs: deathProfile.totalPuddleMs,
-                textureWidth: deathProfile.maxTextureWidth,
-                textureHeight: deathProfile.maxTextureHeight
-            } : null
+            bufferWriteMs,
+            totalPuddleMs
         });
         bloodTestSession.lastPuddleBuildElapsedMs = elapsedMs;
         bloodTestSession.lastPuddleBuildSimulationMs = bloodTestSession.simulatedElapsedMs;
@@ -1534,49 +1302,29 @@ function createBloodPuddles(blobs, options = {}) {
 
 function createDeathBloodMark(monster, perfProfile = null) {
     const deathMarkStart = perfProfile ? performance.now() : 0;
-    const blobCreationStart = perfProfile ? performance.now() : 0;
-    const blobShapeCallMs = [];
+    const circleBuildStart = perfProfile ? performance.now() : 0;
     const centerX = monster.x + monster.width / 2;
     const centerZ = monster.y + monster.height * 0.68;
     const mainRadius = 17 + Math.random() * 7;
-    const blobs = [];
-    if (perfProfile) {
-        const shapeStart = performance.now();
-        blobs.push(bloodStainShapes.createBlob(centerX, centerZ, mainRadius));
-        blobShapeCallMs.push(performance.now() - shapeStart);
-    } else {
-        blobs.push(bloodStainShapes.createBlob(centerX, centerZ, mainRadius));
-    }
+    const circles = [{ x: centerX, z: centerZ, radius: mainRadius }];
 
-    // Preserve the four irregular side splashes, but merge all five shapes
-    // before rasterizing the final high-quality CanvasTexture.
+    // Keep the central pool and four side splashes as five simple circles.
     for (let index = 0; index < 4; index++) {
         const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
         const distance = mainRadius * (0.55 + Math.random() * 0.48);
-        if (perfProfile) {
-            const shapeStart = performance.now();
-            blobs.push(bloodStainShapes.createBlob(
-                centerX + Math.cos(angle) * distance,
-                centerZ + Math.sin(angle) * distance,
-                4.5 + Math.random() * 5.5
-            ));
-            blobShapeCallMs.push(performance.now() - shapeStart);
-        } else {
-            blobs.push(bloodStainShapes.createBlob(
-                centerX + Math.cos(angle) * distance,
-                centerZ + Math.sin(angle) * distance,
-                4.5 + Math.random() * 5.5
-            ));
-        }
+        circles.push({
+            x: centerX + Math.cos(angle) * distance,
+            z: centerZ + Math.sin(angle) * distance,
+            radius: 4.5 + Math.random() * 5.5
+        });
     }
 
     if (perfProfile) {
-        perfProfile.blobCreationMs = performance.now() - blobCreationStart;
-        perfProfile.blobShapeCallMs = blobShapeCallMs;
-        perfProfile.maxBlobShapeCallMs = Math.max(0, ...blobShapeCallMs);
-        perfProfile.createdBlobCount = blobs.length;
+        perfProfile.createdCircleCount = circles.length;
+        perfProfile.createdBlobCount = circles.length;
+        perfProfile.circleLayoutBuildMs = performance.now() - circleBuildStart;
     }
-    createBloodPuddles(blobs, {
+    createBloodPuddles(circles, {
         lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
         fadeStartMs: 93000,
         growMs: 170,
@@ -1626,7 +1374,7 @@ function updateBloodEffects(dt) {
         stainAnimationMs: 0
     } : null;
     const dropLoopStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    const landedBloodBlobs = [];
+    const landedBloodCircles = [];
     for (let index = bloodDrops.length - 1; index >= 0; index--) {
         const entry = bloodDrops[index];
         const particle = entry.particle;
@@ -1659,15 +1407,11 @@ function updateBloodEffects(dt) {
                 bloodTestSession.lastImpactElapsedMs = impactElapsedMs;
                 bloodTestSession.lastImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
             }
-            const blobStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-            landedBloodBlobs.push(bloodStainShapes.createBlob(
-                particle.position.x,
-                particle.position.z,
-                particle.radius * (1.65 + Math.random() * 0.7)
-            ));
-            if (profileBloodStages) {
-                profileBloodStages.blobShapeCreationMs += performance.now() - blobStart;
-            }
+            landedBloodCircles.push({
+                x: particle.position.x,
+                z: particle.position.z,
+                radius: particle.radius * (1.65 + Math.random() * 0.7)
+            });
             removeBloodDropAt(index);
         } else if (state === 'expired') {
             if (BLOOD_TEST_ENABLED && bloodTestSession) bloodTestSession.expiredCount++;
@@ -1679,35 +1423,25 @@ function updateBloodEffects(dt) {
         profileBloodStages.dropLoopMs = performance.now() - dropLoopStart;
     }
 
-    // Several droplets can land during one update. Resolve all of them as a
-    // single merge batch so connected puddles require only one texture rebuild.
+    // All landed drops are appended to the same shared circle buffer.
     const batchHandlingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    if (landedBloodBlobs.length) {
-        pendingBloodBlobs.push(...landedBloodBlobs);
-        bloodBlobFlushRemainingMs = BLOOD_BLOB_BATCH_DELAY_MS;
-    }
-    if (pendingBloodBlobs.length) {
-        bloodBlobFlushRemainingMs -= dt;
-        if (pendingBloodBlobs.length >= BLOOD_BLOB_BATCH_MAX ||
-            bloodBlobFlushRemainingMs <= 0) {
-            const batchBlobs = pendingBloodBlobs.splice(0);
-            const batchStartedAt = BLOOD_PERF_ENABLED ? performance.now() : 0;
-            createBloodPuddles(batchBlobs, { growMs: 125, opacity: 0.95 });
-            if (profileBloodStages) {
-                profileBloodStages.puddleCreationMs += performance.now() - batchStartedAt;
-            }
-            if (BLOOD_TEST_ENABLED && bloodTestSession) {
-                bloodTestSession.flushes.push({
-                    elapsedMs: performance.now() - bloodTestSession.startedAt,
-                    blobCount: batchBlobs.length,
-                    createPuddleMs: performance.now() - batchStartedAt,
-                    stainsAfter: bloodStains.length
-                });
-            }
-            bloodBlobFlushRemainingMs = 0;
+    if (landedBloodCircles.length) {
+        const batchStartedAt = BLOOD_PERF_ENABLED ? performance.now() : 0;
+        createBloodPuddles(landedBloodCircles, { growMs: 125, opacity: 0.96 });
+        if (profileBloodStages) {
+            profileBloodStages.puddleCreationMs += performance.now() - batchStartedAt;
+        }
+        if (BLOOD_TEST_ENABLED && bloodTestSession) {
+            bloodTestSession.flushes.push({
+                elapsedMs: performance.now() - bloodTestSession.startedAt,
+                circleCount: landedBloodCircles.length,
+                createPuddleMs: performance.now() - batchStartedAt,
+                stainsAfter: bloodStains.length
+            });
         }
     }
-
+    pendingBloodBlobs.length = 0;
+    bloodBlobFlushRemainingMs = 0;
     if (profileBloodStages) {
         profileBloodStages.batchHandlingMs = performance.now() - batchHandlingStart -
             profileBloodStages.puddleCreationMs;
@@ -1719,16 +1453,17 @@ function updateBloodEffects(dt) {
         stain.ageMs += dt;
         const growth = Math.min(1, stain.ageMs / stain.growMs);
         const ease = 1 - Math.pow(1 - growth, 3);
-        const scale = 0.035 + 0.965 * ease;
-        stain.group.scale.set(scale, 1, scale);
+        stain.currentScale = 0.04 + 0.96 * ease;
 
         const fadeProgress = stain.ageMs <= stain.fadeStartMs
             ? 0
             : Math.min(1, (stain.ageMs - stain.fadeStartMs) /
                 Math.max(1, stain.lifeMs - stain.fadeStartMs));
-        stain.material.opacity = stain.baseOpacity * (1 - fadeProgress);
+        stain.currentOpacity = stain.baseOpacity * (1 - fadeProgress);
+        writeBloodPuddleCircle(stain);
         if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
     }
+    syncBloodPuddleBuffers();
     if (profileBloodStages) {
         profileBloodStages.stainAnimationMs = performance.now() - stainAnimationStart;
         bloodPerfLastFrameBloodEffectsBreakdown = profileBloodStages;
@@ -1894,7 +1629,7 @@ debugBloodDrops.addEventListener('click', () => {
 });
 debugBloodStains.addEventListener('click', () => {
     bloodStainsVisible = !bloodStainsVisible;
-    for (const stain of bloodStains) stain.group.visible = bloodStainsVisible;
+    bloodPuddleMesh.visible = bloodStainsVisible;
     refreshDebugPanel();
 });
 
