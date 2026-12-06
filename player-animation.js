@@ -13,7 +13,19 @@
         return frame < 2 || frame >= lastMovementStart;
     }
 
-    const api = { canMoveDuringAttack };
+    function canChainAttack(frameIndex, frameCount) {
+        const totalFrames = Math.max(0, Math.floor(Number(frameCount) || 0));
+        if (totalFrames === 0) return false;
+
+        const frame = Math.max(
+            0,
+            Math.min(totalFrames - 1, Math.floor(Number(frameIndex) || 0))
+        );
+        // Match the two movement-enabled recovery frames at the end of Attack.
+        return frame >= Math.max(0, totalFrames - 2);
+    }
+
+    const api = { canMoveDuringAttack, canChainAttack };
     root.BlackKnightAnimation = api;
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;

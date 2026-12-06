@@ -132,13 +132,14 @@ const gameState = {
         currentFrame: 0,
         animTime: 0,
         isAttacking: false,
+        queuedAttack: false,
         isShielding: false,
         facing: 1,
         direction: 'south',
         animations: {
             idle: { frames: [], byDirection: {}, length: 4, speed: 200 },
             run: { frames: [], byDirection: {}, length: 4, speed: 60 },
-            attack: { frames: [], byDirection: {}, length: 5, speed: 80 },
+            attack: { frames: [], byDirection: {}, length: 5, speed: 58 },
             shield: { frames: [], byDirection: {}, length: 4, speed: 200 }
         }
     },
@@ -515,7 +516,7 @@ async function loadPixelLabPlayerAtlas() {
         const animations = {
             idle: { frames: [], byDirection: {}, length: 0, speed: 180 },
             run: { frames: [], byDirection: {}, length: 0, speed: 70 },
-            attack: { frames: [], byDirection: {}, length: 0, speed: 78 }
+            attack: { frames: [], byDirection: {}, length: 0, speed: 58 }
         };
 
         sheet.rows.forEach((row, rowIndex) => {
@@ -676,11 +677,27 @@ updatePlayerSprite();
 // Input Handlers
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
-    if (e.code === 'Space' && !e.repeat && !gameState.player.isAttacking && !gameState.player.isShielding) {
-        gameState.player.isAttacking = true;
-        gameState.player.currentAnimation = 'attack';
-        gameState.player.currentFrame = 0;
-        gameState.player.animTime = 0;
+    const player = gameState.player;
+    if (e.code === 'Space' && !e.repeat && !player.isShielding) {
+        const attackFrameCount =
+            player.animations.attack.byDirection?.[player.direction]?.length ||
+            player.animations.attack.length ||
+            player.animations.attack.frames?.length ||
+            0;
+        if (!player.isAttacking ||
+            playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
+            // A new tap during the final recovery frames starts the next swing
+            // immediately instead of waiting for the old clip to finish.
+            player.isAttacking = true;
+            player.queuedAttack = false;
+            player.currentAnimation = 'attack';
+            player.currentFrame = 0;
+            player.animTime = 0;
+        } else {
+            // Preserve one early tap so mashing feels responsive without
+            // allowing held Space to auto-repeat attacks.
+            player.queuedAttack = true;
+        }
     }
     if (e.code === 'KeyE' && !gameState.player.isAttacking) {
         gameState.player.isShielding = true;
@@ -790,10 +807,17 @@ function update(timestamp) {
             if (p.currentFrame >= frameCount) {
                 p.currentFrame = 0;
                 if (p.isAttacking) {
-                    p.isAttacking = false;
-                    p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
-                    p.currentFrame = 0;
-                    p.animTime = 0;
+                    if (p.queuedAttack) {
+                        p.queuedAttack = false;
+                        p.currentAnimation = 'attack';
+                        p.currentFrame = 0;
+                        p.animTime = 0;
+                    } else {
+                        p.isAttacking = false;
+                        p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+                        p.currentFrame = 0;
+                        p.animTime = 0;
+                    }
                 }
             } else {
                 p.animTime -= anim.speed;
@@ -802,6 +826,7 @@ function update(timestamp) {
     } else if (p.isAttacking) {
         // Never leave movement locked if an animation clip is missing.
         p.isAttacking = false;
+        p.queuedAttack = false;
         p.currentAnimation = 'idle';
         p.currentFrame = 0;
         p.animTime = 0;
