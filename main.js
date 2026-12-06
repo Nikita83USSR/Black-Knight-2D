@@ -945,6 +945,12 @@ const bloodPerfStats = {
     stainBuildCalls: 0,
     stainMergeGroups: 0,
     stainBlobs: 0,
+    stainMergedEntries: 0,
+    stainLargestGroupBlobs: 0,
+    stainTextureMaxPixels: 0,
+    mergeFrameDeltaTotalMs: 0,
+    mergeFrameDeltaMaxMs: 0,
+    mergeFrameSamples: 0,
     reflectionTotalMs: 0,
     reflectionMaxMs: 0,
     reflectionCalls: 0,
@@ -952,6 +958,8 @@ const bloodPerfStats = {
     sceneRenderTotalMs: 0,
     sceneRenderMaxMs: 0
 };
+let bloodPerfPreviousFrameTimestamp = 0;
+let bloodPerfMergeFramePending = false;
 
 function recordBloodPerfTime(phase, elapsedMs) {
     if (!BLOOD_PERF_ENABLED) return;
@@ -986,6 +994,14 @@ function reportBloodPerf(timestamp) {
         stainBuildCalls: bloodPerfStats.stainBuildCalls,
         stainMergeGroups: bloodPerfStats.stainMergeGroups,
         stainBlobs: bloodPerfStats.stainBlobs,
+        stainMergedEntries: bloodPerfStats.stainMergedEntries,
+        stainLargestGroupBlobs: bloodPerfStats.stainLargestGroupBlobs,
+        stainTextureMaxPixels: bloodPerfStats.stainTextureMaxPixels,
+        mergeFrameDeltaAvgMs: Number(average(
+            bloodPerfStats.mergeFrameDeltaTotalMs, bloodPerfStats.mergeFrameSamples
+        ).toFixed(2)),
+        mergeFrameDeltaMaxMs: Number(bloodPerfStats.mergeFrameDeltaMaxMs.toFixed(2)),
+        mergeFrameSamples: bloodPerfStats.mergeFrameSamples,
         stainBuildAvgMs: Number(average(
             bloodPerfStats.stainBuildTotalMs, bloodPerfStats.stainBuildCalls
         ).toFixed(3)),
@@ -1011,6 +1027,12 @@ function reportBloodPerf(timestamp) {
     bloodPerfStats.stainBuildCalls = 0;
     bloodPerfStats.stainMergeGroups = 0;
     bloodPerfStats.stainBlobs = 0;
+    bloodPerfStats.stainMergedEntries = 0;
+    bloodPerfStats.stainLargestGroupBlobs = 0;
+    bloodPerfStats.stainTextureMaxPixels = 0;
+    bloodPerfStats.mergeFrameDeltaTotalMs = 0;
+    bloodPerfStats.mergeFrameDeltaMaxMs = 0;
+    bloodPerfStats.mergeFrameSamples = 0;
     bloodPerfStats.reflectionTotalMs = 0;
     bloodPerfStats.reflectionMaxMs = 0;
     bloodPerfStats.reflectionCalls = 0;
@@ -1204,7 +1226,14 @@ function createBloodStainSurface(blobs) {
     mesh.position.set(0, 0.012, 0);
     mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
     mesh.frustumCulled = false;
-    return { bounds, geometry, material, mesh };
+    return {
+        bounds,
+        geometry,
+        material,
+        mesh,
+        textureWidth: texture.image?.width ?? 0,
+        textureHeight: texture.image?.height ?? 0
+    };
 }
 
 function createBloodPuddles(blobs, options = {}) {
@@ -1214,6 +1243,13 @@ function createBloodPuddles(blobs, options = {}) {
         bloodPerfStats.stainBuildCalls++;
         bloodPerfStats.stainMergeGroups += merges.length;
         bloodPerfStats.stainBlobs += blobs.length;
+        for (const merge of merges) {
+            bloodPerfStats.stainMergedEntries += merge.entries.length;
+            bloodPerfStats.stainLargestGroupBlobs = Math.max(
+                bloodPerfStats.stainLargestGroupBlobs, merge.blobs.length
+            );
+            if (merge.entries.length > 0) bloodPerfMergeFramePending = true;
+        }
     }
 
     // Remove every old surface consumed by this batch before applying the
@@ -1246,6 +1282,12 @@ function createBloodPuddles(blobs, options = {}) {
         // group. A death burst or several same-frame impacts never rebuilds
         // the same growing puddle once per individual drop.
         const surface = createBloodStainSurface(merge.blobs);
+        if (BLOOD_PERF_ENABLED) {
+            bloodPerfStats.stainTextureMaxPixels = Math.max(
+                bloodPerfStats.stainTextureMaxPixels,
+                surface.textureWidth * surface.textureHeight
+            );
+        }
         surface.material.opacity = baseOpacity;
 
         const group = new THREE.Group();
@@ -2212,6 +2254,18 @@ function draw(timestamp) {
     }
 }
 function gameLoop(timestamp) {
+    if (BLOOD_PERF_ENABLED) {
+        if (bloodPerfPreviousFrameTimestamp > 0 && bloodPerfMergeFramePending) {
+            const mergeFrameDelta = Math.max(0, timestamp - bloodPerfPreviousFrameTimestamp);
+            bloodPerfStats.mergeFrameDeltaTotalMs += mergeFrameDelta;
+            bloodPerfStats.mergeFrameDeltaMaxMs = Math.max(
+                bloodPerfStats.mergeFrameDeltaMaxMs, mergeFrameDelta
+            );
+            bloodPerfStats.mergeFrameSamples++;
+            bloodPerfMergeFramePending = false;
+        }
+        bloodPerfPreviousFrameTimestamp = timestamp;
+    }
     if (gameState.running) {
         update(timestamp);
         draw(timestamp);
