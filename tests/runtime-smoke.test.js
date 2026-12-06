@@ -63,11 +63,12 @@ assert.match(main, /mesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
 assert.match(main, /ashenWarden\.visualAnimationKey = ''/);
 assert.doesNotMatch(main, /monster\.visualAnimationKey = ''/);
-assert.match(main, /transparent: true,[\s\S]*?opacity: 0\.94/);
-assert.match(main, /let baseOpacity = options\.opacity \?\? 0\.94/);
+assert.match(main, /transparent: true,[\s\S]*?opacity: 0\.95/);
+assert.match(main, /let baseOpacity = Math\.max\(0\.95, options\.opacity \?\? 0\.95\)/);
 assert.match(main, /opacity: 0\.96/);
-assert.match(main, /opacity: 0\.92/);
-assert.match(main, /opacity: 0\.94/);
+assert.match(main, /opacity: 0\.95/);
+assert.doesNotMatch(main, /opacity: 0\.92|opacity: 0\.94/,
+    'fresh blood stains must never exceed 5% transparency');
 assert.match(main, /'#991027'/);
 assert.match(main, /'#7d0a20'/);
 assert.match(main, /'rgba\(210, 24, 48, 0\.18\)'/);

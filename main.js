@@ -1055,7 +1055,7 @@ function createBloodStainSurface(blobs) {
         map: texture,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.95,
         depthTest: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -1076,7 +1076,7 @@ function createBloodPuddle(x, z, radius, options = {}) {
 
     let lifeMs = options.lifeMs ?? BLOOD_STAIN_LIFETIME_MS;
     let fadeStartMs = options.fadeStartMs ?? 58000;
-    let baseOpacity = options.opacity ?? 0.94;
+    let baseOpacity = Math.max(0.95, options.opacity ?? 0.95);
     for (const stain of previous) {
         lifeMs = Math.max(lifeMs, stain.lifeMs);
         fadeStartMs = Math.max(fadeStartMs, stain.fadeStartMs);
@@ -1135,7 +1135,7 @@ function createDeathBloodMark(monster) {
             centerX + Math.cos(angle) * distance,
             centerZ + Math.sin(angle) * distance,
             4.5 + Math.random() * 5.5,
-            { ...options, growMs: 170, opacity: 0.92 }
+            { ...options, growMs: 170, opacity: 0.95 }
         );
     }
 }
@@ -1185,7 +1185,7 @@ function updateBloodEffects(dt) {
                 particle.position.x,
                 particle.position.z,
                 particle.radius * (1.65 + Math.random() * 0.7),
-                { growMs: 125, opacity: 0.94 }
+                { growMs: 125, opacity: 0.95 }
             );
             removeBloodDropAt(index);
         } else if (state === 'expired') {
