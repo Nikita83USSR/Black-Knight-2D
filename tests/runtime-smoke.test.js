@@ -19,7 +19,7 @@ assert.match(main, /globalThis\.BlackKnightTorchAnimation/);
 assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /dungeonLighting\.setSources\(torchFixtures\)/);
 assert.match(main, /fixture\.glowPosition\.copy\(fixture\.mesh\.position\)/);
-assert.match(main, /if \(anchor\.glowOnly\)\s*\{[\s\S]*?no atlas, material or billboard/);
+assert.match(main, /const glowOnly = anchor\.glowOnly === true;[\s\S]*?if \(!glowOnly\)/);
 assert.match(main, /if \(fixture\.glowOnly\)\s*\{[\s\S]*?fixture\.glowPosition\.copy\(fixture\.anchor\)/);
 assert.match(main, /dungeonLighting\.update\(/);
 assert.match(main, /getNorthWallTorchAnchors/);
