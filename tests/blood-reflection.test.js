@@ -138,15 +138,21 @@ const renderer = {
         assert.equal(renderedCamera.matrixAutoUpdate, false);
         assert.ok(renderedCamera.projectionMatrix.elements[0] < 0,
             'the reflected camera must reverse the horizontal projection');
+        const activeClipPlane = renderer.clippingPlanes[0];
+        assert.equal(activeClipPlane.normal.y, -1,
+            'reflection capture must keep geometry above the blood mirror');
+        assert.ok(activeClipPlane.constant > 0.172);
         sawPuddleHiddenDuringCapture = !reflectedObject.visible;
         reflectedRenderCount++;
     }
 };
 
 const reflection = bloodReflection.create(THREE, renderer, scene, camera, {
+    mirrorY: 0.172,
     resolutionScale: 0.5,
     maxWidth: 1024,
-    maxHeight: 768
+    maxHeight: 768,
+    updateIntervalMs: 100
 });
 assert.equal(typeof reflection.render, 'function');
 assert.equal(typeof reflection.applyTo, 'function');
@@ -157,18 +163,25 @@ reflection.applyTo(material);
 assert.equal(material.needsUpdate, true);
 const shader = {
     uniforms: {},
-    vertexShader: '#include <common>\nvoid main() {\n#include <worldpos_vertex>\n}',
+    vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <worldpos_vertex>\n}',
     fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}'
 };
 material.onBeforeCompile(shader, renderer);
 assert.ok(shader.uniforms.bloodReflectionMap);
 assert.ok(shader.uniforms.bloodReflectionMatrix);
-assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix/);
+assert.match(shader.vertexShader, /vec4 bloodWorldPosition = modelMatrix \\* vec4\\(transformed, 1\\.0\\)/);
+assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \\* bloodWorldPosition/);
+assert.doesNotMatch(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \\* worldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
 
-reflection.render();
+assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);
+assert.equal(reflection.render(50), false,
+    'reflection work must be throttled between capture intervals');
+assert.equal(reflectedRenderCount, 1);
+assert.equal(reflection.render(100), true);
+assert.equal(reflectedRenderCount, 2);
 assert.equal(sawPuddleHiddenDuringCapture, true,
     'a puddle must not reflect itself recursively');
 assert.equal(reflectedObject.visible, true,
@@ -180,4 +193,4 @@ assert.equal(renderer.localClippingEnabled, false);
 assert.equal(renderer.autoClear, false);
 reflection.dispose();
 
-console.log('PASS: shared scene reflection capture, projected mirror shader and renderer-state restoration.');
+console.log('PASS: safe MeshBasicMaterial mirror shader, throttled reflection capture and renderer-state restoration.');
