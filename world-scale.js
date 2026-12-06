@@ -5,7 +5,7 @@
     const CHARACTER_ARTWORK_SIZE = 64;
     // Visible character artwork is 64x64 source pixels and renders at 2x.
     // Wall height is compared with this visible 128px sprite, not atlas padding.
-    const WALL_CLEARANCE_OVER_CHARACTER = 7 / 6;
+    const UPPER_WALL_DEPTH_OVER_CHARACTER = 4 / 3;
     const PIXEL_ART_SCALE = 2;
     const CAMERA_ZOOM = 2;
     const CHARACTER_WORLD_SIZE =
@@ -30,7 +30,7 @@
     const PORTAL_ACTIVATION_RADIUS = CHARACTER_WORLD_SIZE * 0.625;
 
     const scale = Object.freeze({
-        CHARACTER_ARTWORK_SIZE, WALL_CLEARANCE_OVER_CHARACTER,
+        CHARACTER_ARTWORK_SIZE, UPPER_WALL_DEPTH_OVER_CHARACTER,
         PIXEL_ART_SCALE, CAMERA_ZOOM, CHARACTER_WORLD_SIZE,
         TILE_SIZE, WALL_DEPTH, UPPER_WALL_OVERLAP, CAMERA_HEIGHT, CAMERA_DEPTH,
         PLAYER_MOVE_SPEED, PORTAL_BASE_TOP_RADIUS, PORTAL_BASE_BOTTOM_RADIUS,

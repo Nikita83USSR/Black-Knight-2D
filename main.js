@@ -204,9 +204,11 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
-const TOP_WALL_HEIGHT =
-    PLAYER_WORLD_SIZE * WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER / CAMERA_COS_PITCH;
-const TOP_WALL_FACE_OFFSET = 0.01;
+// The upper wall is a textured ground-facing strip extending down from
+// the top contour. Its projected depth is 4/3 of the visible character height.
+const TOP_WALL_DEPTH_LIMIT =
+    PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
+const upperWallSegments = [];
 if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
     !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
     !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
@@ -282,40 +284,66 @@ function buildDungeonScene() {
             : (run.startTile + run.endTile) * TILE_SIZE / 2;
 
         if (run.side === 'top') {
-            const texture = dungeonTextures.wall.clone();
-            texture.wrapS = THREE.RepeatWrapping;
-            texture.wrapT = THREE.ClampToEdgeWrapping;
-            texture.repeat.set(run.length / TILE_SIZE, 1);
-            texture.needsUpdate = true;
-
-            const geometry = new THREE.PlaneGeometry(run.length, TOP_WALL_HEIGHT);
-            const wall = new THREE.Mesh(
-                geometry,
-                new THREE.MeshBasicMaterial({
-                    map: texture,
-                    color: 0xffffff,
-                    side: THREE.DoubleSide
-                })
+            // Keep the face entirely over continuous floor. Narrow corridors
+            // naturally receive a shorter face instead of a hidden overhang.
+            let continuousRows = GRID_HEIGHT - run.line;
+            for (let tileX = run.startTile; tileX < run.endTile; tileX++) {
+                let rows = 0;
+                for (let tileY = run.line; tileY < GRID_HEIGHT &&
+                    gameState.grid[tileY]?.[tileX] === 1; tileY++) {
+                    rows++;
+                }
+                continuousRows = Math.min(continuousRows, rows);
+            }
+            const wallDepth = Math.min(
+                TOP_WALL_DEPTH_LIMIT,
+                continuousRows * TILE_SIZE
             );
-            wall.name = 'Upper contour wall ' + run.startTile + '-' + run.endTile;
-            wall.position.set(
-                centerX,
-                TOP_WALL_HEIGHT / 2,
-                run.boundary + TOP_WALL_FACE_OFFSET
-            );
-            wall.userData.wallRun = {
-                side: run.side,
-                startTile: run.startTile,
-                endTile: run.endTile,
-                footContactLine: run.boundary
-            };
-            scene.add(wall);
+            if (wallDepth > 0) {
+                const texture = dungeonTextures.wall.clone();
+                texture.wrapS = THREE.RepeatWrapping;
+                texture.wrapT = THREE.ClampToEdgeWrapping;
+                const textureDepthRatio = wallDepth / TOP_WALL_DEPTH_LIMIT;
+                texture.repeat.set(run.length / TILE_SIZE, textureDepthRatio);
+                texture.offset.set(0, 1 - textureDepthRatio);
+                texture.needsUpdate = true;
 
+                // Lay the masonry face onto the floor so it extends down
+                // from the upper contour into the playable room.
+                const geometry = new THREE.PlaneGeometry(run.length, wallDepth);
+                geometry.rotateX(-Math.PI / 2);
+                const wall = new THREE.Mesh(
+                    geometry,
+                    new THREE.MeshBasicMaterial({
+                        map: texture,
+                        color: 0xffffff,
+                        side: THREE.DoubleSide
+                    })
+                );
+                wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
+                wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
+                const footContactLine = run.boundary + wallDepth;
+                wall.userData.wallRun = {
+                    side: run.side,
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    wallStart: run.boundary,
+                    wallDepth,
+                    footContactLine
+                };
+                scene.add(wall);
+                upperWallSegments.push({
+                    startX: run.startTile * TILE_SIZE,
+                    endX: run.endTile * TILE_SIZE,
+                    footContactLine
+                });
+            }
+
+            // The side dividers join the upper face at its visible top corners.
             registerCorner(run.startTile * TILE_SIZE, run.boundary);
             registerCorner(run.endTile * TILE_SIZE, run.boundary);
             continue;
         }
-
         const texture = dungeonTextures.divider.clone();
         texture.wrapS = THREE.RepeatWrapping;
         texture.repeat.set(run.length / TILE_SIZE, 1);
@@ -678,9 +706,9 @@ function update(timestamp) {
 
     const p = gameState.player;
 
-    // Preserve the agreed wall interaction: upper face meets only the feet;
-    // lower face remains a visual foreground occluder, not a new collider.
-    if (!p.isAttacking && !p.isShielding) {
+    // Attacking no longer freezes locomotion. The attack clip keeps playing
+    // while movement and direction continue to update underneath it.
+    if (!p.isShielding) {
         p.vx = 0;
         p.vy = 0;
         if (gameState.keys['KeyW']) p.vy -= 1;
@@ -709,13 +737,19 @@ function update(timestamp) {
                 {
                     tileSize: TILE_SIZE,
                     epsilon: COLLISION_EPSILON,
-                    allowUpperWallFootContact: true
+                    upperWallSegments
                 }
             );
             p.x = movement.x;
             p.y = movement.y;
         }
-        p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+        p.currentAnimation = p.isAttacking
+            ? 'attack'
+            : (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+    } else {
+        p.vx = 0;
+        p.vy = 0;
+        p.currentAnimation = 'shield';
     }
 
     // Animation Update — new atlas clips are stored in byDirection, not frames.
@@ -731,7 +765,8 @@ function update(timestamp) {
                 p.currentFrame = 0;
                 if (p.isAttacking) {
                     p.isAttacking = false;
-                    p.currentAnimation = 'idle';
+                    p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+                    p.currentFrame = 0;
                     p.animTime = 0;
                 }
             } else {

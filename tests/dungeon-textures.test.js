@@ -50,7 +50,7 @@ assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA
 assert.equal(wall.width, wallPattern.textureWidth);
 assert.equal(wall.height, wallPattern.textureHeight);
 assert.equal(wall.width, 128);
-assert.equal(wall.height, 149);
+assert.equal(wall.height, 171);
 assert.equal(divider.width, 128);
 assert.equal(divider.height, 21);
 assert.equal(divider.width, dividerPattern.textureWidth);
@@ -67,11 +67,11 @@ assert.equal(corner.width, cornerPattern.textureWidth);
 assert.equal(corner.height, cornerPattern.textureHeight);
 assert.deepEqual(wallPattern, {
     bricksPerTile: 3,
-    courses: 7,
+    courses: 8,
     textureWidth: 128,
-    textureHeight: 149,
+    textureHeight: 171,
     targetScreenRatio: 2,
-    clearanceOverCharacter: 7 / 6
+    depthOverCharacter: 4 / 3
 });
 
 class FakeDataTexture {
@@ -99,4 +99,4 @@ for (const texture of Object.values(textures)) {
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: readable stone floor, flat dividers and character-height upper wall texture.');
+console.log('PASS: readable stone floor, flat dividers and downward upper wall-face texture.');

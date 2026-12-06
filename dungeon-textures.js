@@ -11,7 +11,7 @@
         const minimumWallScreenHeight =
             WORLD_SCALE.CHARACTER_ARTWORK_SIZE *
             WORLD_SCALE.PIXEL_ART_SCALE *
-            WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER;
+            WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER;
         const brickScreenHeight = brickWorldHeight * WORLD_SCALE.CAMERA_ZOOM;
         const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight - 1e-9);
         const textureWidth = Math.round(
@@ -26,7 +26,7 @@
             textureWidth,
             textureHeight,
             targetScreenRatio,
-            clearanceOverCharacter: WORLD_SCALE.WALL_CLEARANCE_OVER_CHARACTER
+            depthOverCharacter: WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER
         });
     })();
 

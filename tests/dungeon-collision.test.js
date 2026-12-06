@@ -4,67 +4,82 @@ const { isBlockedPosition, moveWithWallSlide } = require('../dungeon-collision.j
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
 const PLAYER_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
+const CAMERA_DISTANCE = Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
+const CAMERA_COS_PITCH = WORLD_SCALE.CAMERA_HEIGHT / CAMERA_DISTANCE;
 const settings = { tileSize: TILE_SIZE, epsilon: 0.001 };
-const fixture = [
-    [0, 0, 0, 0, 0, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 1, 1, 1, 1, 0],
-    [0, 0, 0, 0, 0, 0]
-];
+const fixture = Array.from({ length: 8 }, (_, y) =>
+    Array.from({ length: 6 }, (_, x) => (y >= 1 && y <= 6 && x >= 1 && x <= 5 ? 1 : 0))
+);
 
 const insideX = TILE_SIZE * 1.5 - PLAYER_SIZE / 2;
-const upperY = TILE_SIZE;
-assert.equal(isBlockedPosition(insideX, upperY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
-assert.equal(isBlockedPosition(insideX, upperY - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), true);
-const upperWallSettings = {
-    ...settings,
-    allowUpperWallFootContact: true
-};
-const upperFootLineY = upperY - PLAYER_SIZE;
-assert.equal(
-    isBlockedPosition(insideX, upperFootLineY, PLAYER_SIZE, PLAYER_SIZE, fixture, upperWallSettings),
-    false,
-    'the body may overlap above the upper contour when the feet touch its line'
-);
-assert.equal(
-    isBlockedPosition(insideX, upperFootLineY - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, upperWallSettings),
-    true,
-    'the feet cannot cross beyond the upper wall line'
-);
-const upperApproach = moveWithWallSlide(
-    { x: insideX, y: upperY, width: PLAYER_SIZE, height: PLAYER_SIZE },
-    { dx: 0, dy: -PLAYER_SIZE },
-    fixture,
-    upperWallSettings
-);
-assert.equal(upperApproach.y, upperFootLineY,
-    'approaching the upper wall stops exactly when the feet reach its line');
-const upperCrossingApproach = moveWithWallSlide(
-    { x: insideX, y: upperFootLineY + 2, width: PLAYER_SIZE, height: PLAYER_SIZE },
+assert.equal(isBlockedPosition(insideX, TILE_SIZE, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
+assert.equal(isBlockedPosition(insideX, TILE_SIZE - 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), true);
+
+const wallDepth = PLAYER_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
+const wallLine = TILE_SIZE + wallDepth;
+const upperWallSegments = [{
+    startX: TILE_SIZE * 2,
+    endX: TILE_SIZE * 5,
+    footContactLine: wallLine
+}];
+const upperWallSettings = { ...settings, upperWallSegments };
+
+// The face begins at the exposed top edge and extends down across the floor.
+// The knight reaches its lower visible edge with the feet, while the sprite
+// overlaps the masonry face.
+const nearWallX = TILE_SIZE * 1.6;
+const startY = wallLine + 2 - PLAYER_SIZE;
+const approach = moveWithWallSlide(
+    { x: nearWallX, y: startY, width: PLAYER_SIZE, height: PLAYER_SIZE },
     { dx: 0, dy: -5 },
     fixture,
     upperWallSettings
 );
-assert.equal(upperCrossingApproach.y, upperFootLineY,
-    'a movement step crossing the wall line is clamped exactly to the foot contact line');
-const upperRetreat = moveWithWallSlide(
-    { x: insideX, y: upperFootLineY, width: PLAYER_SIZE, height: PLAYER_SIZE },
-    { dx: 0, dy: PLAYER_SIZE },
+assert.ok(Math.abs(approach.y - (wallLine - PLAYER_SIZE)) < 1e-9,
+    'approach stops exactly at the lower visible edge of the wall face');
+
+const largeStepApproach = moveWithWallSlide(
+    { x: nearWallX, y: startY, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: -20 },
     fixture,
     upperWallSettings
 );
-assert.equal(upperRetreat.y, upperY,
-    'the player can step back away from the upper wall');
+assert.ok(Math.abs(largeStepApproach.y - (wallLine - PLAYER_SIZE)) < 1e-9,
+    'a frame step cannot skip through the visible wall face');
+
+const retreat = moveWithWallSlide(
+    { x: nearWallX, y: wallLine - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: 8 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(retreat.y, wallLine - PLAYER_SIZE + 8,
+    'the knight can retreat from the wall face');
+
+const alongWall = moveWithWallSlide(
+    { x: nearWallX, y: wallLine - PLAYER_SIZE, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 8, dy: 0 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(alongWall.x, nearWallX + 8,
+    'the knight can move parallel to the wall face');
+
+// The collision span follows the visible run, not the whole AABB width.
+const outsideRunX = TILE_SIZE * 4.6;
+const outsideRun = moveWithWallSlide(
+    { x: outsideRunX, y: startY, width: PLAYER_SIZE, height: PLAYER_SIZE },
+    { dx: 0, dy: -5 },
+    fixture,
+    upperWallSettings
+);
+assert.equal(outsideRun.y, startY - 5,
+    'the collision ends with the visible wall run when the player centre leaves it');
 
 const lowerY = TILE_SIZE * 7 - PLAYER_SIZE;
 assert.equal(isBlockedPosition(insideX, lowerY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
 assert.equal(isBlockedPosition(insideX, lowerY + 0.1, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), true);
 
-// A vertical boundary blocks X while leaving parallel Y movement available.
 const verticalWallGrid = Array.from({ length: 8 }, (_, y) =>
     Array.from({ length: 8 }, (_, x) => (y >= 1 && y <= 6 && x >= 1 && x <= 3 ? 1 : 0))
 );
@@ -79,7 +94,6 @@ assert.deepEqual(
     { x: TILE_SIZE * 2, y: TILE_SIZE * 2 + 10, movedX: false, movedY: true }
 );
 
-// A horizontal boundary blocks Y while leaving parallel X movement available.
 const horizontalWallGrid = Array.from({ length: 8 }, (_, y) =>
     Array.from({ length: 8 }, (_, x) => (y >= 1 && y <= 3 && x >= 1 && x <= 6 ? 1 : 0))
 );
@@ -94,4 +108,4 @@ assert.deepEqual(
     { x: TILE_SIZE * 2 + 10, y: TILE_SIZE, movedX: true, movedY: false }
 );
 
-console.log('PASS: character-scaled grid AABB collision and X/Y wall sliding.');
+console.log('PASS: upper wall face bounds, exact lower-edge contact, side movement and ordinary grid collision.');
