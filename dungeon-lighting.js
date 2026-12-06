@@ -15,8 +15,8 @@
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
         RAY_LENGTH_WORLD: 320,
-        RAY_STRENGTH: 0.95,
-        RAY_BASE_WIDTH_TILES: 0.78,
+        RAY_STRENGTH: 0.58,
+        RAY_BASE_WIDTH_TILES: 0.62,
         MASK_MAX_DIMENSION: 640,
         OVERLAY_DISTANCE: 1.25
     });
@@ -230,7 +230,7 @@
                 '    float dungeon = texture2D(uDungeonMask, vRayUv).r;',
                 '    float intensity = min(1.0, beam * dungeon * uRayStrength);',
                 '    if (intensity < 0.001) discard;',
-                '    gl_FragColor = vec4(vec3(1.0, 0.68, 0.40), intensity);',
+                '    gl_FragColor = vec4(vec3(1.0, 0.61, 0.33), intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\n')
@@ -294,6 +294,10 @@
         const raySourceProjected = new THREE.Vector3();
         const rayEndpointWorld = new THREE.Vector3();
         const rayEndpointProjected = new THREE.Vector3();
+        const rayOcclusionTopLeft = new THREE.Vector3();
+        const rayOcclusionTopRight = new THREE.Vector3();
+        const rayOcclusionBottomLeft = new THREE.Vector3();
+        const rayOcclusionBottomRight = new THREE.Vector3();
         const floorOriginWorld = new THREE.Vector3(0, 0, 0);
         const floorXWorld = new THREE.Vector3(tileSize, 0, 0);
         const floorZWorld = new THREE.Vector3(0, 0, tileSize);
@@ -662,100 +666,154 @@
                     ? source.flickerPhaseA
                     : (source.phaseMs || 0) * 0.001;
                 const flicker = flickerFor(source, elapsedMs);
-                const pulse = 0.86 + Math.sin(elapsedMs * 0.00072 + phase) * 0.14;
-                const halfWidth = baseHalfWidth * (0.9 + pulse * 0.14);
+                const pulse = 0.94 + Math.sin(elapsedMs * 0.00072 + phase) * 0.06;
+                const halfWidth = baseHalfWidth * pulse;
 
+                // Build a soft volumetric shaft from short tapered slices. Each
+                // slice fades across its width as well as along the beam, avoiding
+                // the hard-edged bright ribbon produced by a single filled polygon.
                 function paintBeam(spread, widthScale, alphaScale, phaseShift) {
-                    const midOffset = Math.sin(
-                        elapsedMs * 0.00031 + phase + phaseShift
-                    ) * baseHalfWidth * 0.07;
-                    const beamEndX = endX + normalX * midOffset + deltaX * spread;
-                    const beamEndY = endY + normalY * midOffset + deltaY * spread;
                     const beamHalfWidth = halfWidth * widthScale;
-                    const startHalfWidth = Math.max(1.2, beamHalfWidth * 0.045);
-                    const controlX = startX + deltaX * 0.55 + normalX * midOffset * 0.35;
-                    const controlY = startY + deltaY * 0.55 + normalY * midOffset * 0.35;
+                    const startHalfWidth = Math.max(0.8, beamHalfWidth * 0.035);
+                    const segments = 18;
+                    const drift = Math.sin(elapsedMs * 0.00031 + phase + phaseShift) *
+                        baseHalfWidth * 0.035;
 
-                    context.beginPath();
-                    context.moveTo(
-                        startX + normalX * startHalfWidth,
-                        startY + normalY * startHalfWidth
-                    );
-                    context.quadraticCurveTo(
-                        controlX + normalX * beamHalfWidth * 0.42,
-                        controlY + normalY * beamHalfWidth * 0.42,
-                        beamEndX + normalX * beamHalfWidth,
-                        beamEndY + normalY * beamHalfWidth
-                    );
-                    context.lineTo(
-                        beamEndX - normalX * beamHalfWidth,
-                        beamEndY - normalY * beamHalfWidth
-                    );
-                    context.quadraticCurveTo(
-                        controlX - normalX * beamHalfWidth * 0.42,
-                        controlY - normalY * beamHalfWidth * 0.42,
-                        startX - normalX * startHalfWidth,
-                        startY - normalY * startHalfWidth
-                    );
-                    context.closePath();
+                    function centerAt(t) {
+                        const ripple = Math.sin(
+                            elapsedMs * 0.00043 + phase + phaseShift + t * 3.1
+                        ) * baseHalfWidth * 0.025 * t;
+                        const sideShift = drift * t + ripple;
+                        return {
+                            x: startX + deltaX * (t + spread) + normalX * sideShift,
+                            y: startY + deltaY * (t + spread) + normalY * sideShift
+                        };
+                    }
 
-                    const gradient = context.createLinearGradient(
-                        startX, startY, beamEndX, beamEndY
-                    );
-                    gradient.addColorStop(0.00, 'rgba(255,255,255,0.62)');
-                    gradient.addColorStop(0.12, 'rgba(255,255,255,0.46)');
-                    gradient.addColorStop(0.46, 'rgba(255,255,255,0.24)');
-                    gradient.addColorStop(0.82, 'rgba(255,255,255,0.075)');
-                    gradient.addColorStop(1.00, 'rgba(255,255,255,0.0)');
-                    context.globalAlpha = Math.min(1, flicker * alphaScale);
-                    context.fillStyle = gradient;
-                    context.fill();
+                    for (let segment = 0; segment < segments; segment++) {
+                        const t0 = segment / segments;
+                        const t1 = (segment + 1) / segments;
+                        const tm = (t0 + t1) * 0.5;
+                        const c0 = centerAt(t0);
+                        const c1 = centerAt(t1);
+                        const width0 = startHalfWidth +
+                            (beamHalfWidth - startHalfWidth) * Math.pow(t0, 0.82);
+                        const width1 = startHalfWidth +
+                            (beamHalfWidth - startHalfWidth) * Math.pow(t1, 0.82);
+                        const center = centerAt(tm);
+                        const acrossWidth = (width0 + width1) * 0.5;
+
+                        context.beginPath();
+                        context.moveTo(c0.x + normalX * width0, c0.y + normalY * width0);
+                        context.lineTo(c1.x + normalX * width1, c1.y + normalY * width1);
+                        context.lineTo(c1.x - normalX * width1, c1.y - normalY * width1);
+                        context.lineTo(c0.x - normalX * width0, c0.y - normalY * width0);
+                        context.closePath();
+
+                        const edgeX = center.x + normalX * acrossWidth;
+                        const edgeY = center.y + normalY * acrossWidth;
+                        const otherEdgeX = center.x - normalX * acrossWidth;
+                        const otherEdgeY = center.y - normalY * acrossWidth;
+                        const across = context.createLinearGradient(
+                            edgeX, edgeY, otherEdgeX, otherEdgeY
+                        );
+                        across.addColorStop(0.00, 'rgba(255,255,255,0.0)');
+                        across.addColorStop(0.20, 'rgba(255,255,255,0.035)');
+                        across.addColorStop(0.50, 'rgba(255,255,255,0.30)');
+                        across.addColorStop(0.80, 'rgba(255,255,255,0.035)');
+                        across.addColorStop(1.00, 'rgba(255,255,255,0.0)');
+
+                        const lengthFade = Math.pow(1 - tm, 0.72);
+                        const shimmer = 0.94 + Math.sin(
+                            elapsedMs * 0.0011 + phase + tm * 7 + phaseShift
+                        ) * 0.06;
+                        context.globalAlpha = Math.min(
+                            1, flicker * alphaScale * lengthFade * shimmer
+                        );
+                        context.fillStyle = across;
+                        context.fill();
+                    }
                 }
 
                 context.globalCompositeOperation = 'lighter';
-                paintBeam(0.000, 1.00, 0.78, 0.0);
-                paintBeam(-0.012, 0.54, 0.31, 1.7);
-                paintBeam(0.010, 0.38, 0.22, 3.1);
+                paintBeam(0.000, 1.00, 0.48, 0.0);
+                paintBeam(-0.010, 0.58, 0.20, 1.7);
+                paintBeam(0.009, 0.42, 0.14, 3.1);
             }
 
-            // Erase the moving character's real alpha silhouette from the beam
-            // map. Transparent atlas pixels remain transparent and do not block light.
+            // Cut the light with the exact transformed billboard quad. Projecting
+            // its four real 3D corners accounts for camera pitch, sprite scale and
+            // mirroring; the previous estimated screen rectangle could drift away
+            // from the visible atlas frame.
             context.globalCompositeOperation = 'destination-out';
             context.globalAlpha = 1;
+            context.imageSmoothingEnabled = false;
             for (const caster of shadowCasters) {
                 const silhouette = getShadowSilhouette(caster);
-                if (!silhouette?.occlusionCanvas || !caster.position) continue;
+                const frame = caster?.userData?.shadowFrame;
+                const geometry = caster?.geometry?.parameters || {};
+                if (!silhouette?.occlusionCanvas || !frame || !caster?.position ||
+                    !geometry.width || !geometry.height) continue;
 
-                shadowCasterProjected.copy(caster.position).project(camera);
-                if (shadowCasterProjected.z < -1 || shadowCasterProjected.z > 1) continue;
-                const centerX = (shadowCasterProjected.x * 0.5 + 0.5) * width;
-                const centerY = (0.5 - shadowCasterProjected.y * 0.5) * height;
-                const geometry = caster.geometry?.parameters || {};
-                const spriteWidth = (geometry.width || silhouette.occlusionCanvas.width) *
-                    Math.abs(Number(caster.scale?.x) || 1) * pixelsPerWorldX;
-                const spriteHeight = (geometry.height || silhouette.occlusionCanvas.height) *
-                    Math.abs(Number(caster.scale?.y) || 1) * height / viewHeight;
-                if (spriteWidth <= 0 || spriteHeight <= 0) continue;
+                caster.updateWorldMatrix(true, false);
+                const halfWidth = geometry.width / 2;
+                const halfHeight = geometry.height / 2;
+                rayOcclusionTopLeft.set(-halfWidth, halfHeight, 0)
+                    .applyMatrix4(caster.matrixWorld).project(camera);
+                rayOcclusionTopRight.set(halfWidth, halfHeight, 0)
+                    .applyMatrix4(caster.matrixWorld).project(camera);
+                rayOcclusionBottomLeft.set(-halfWidth, -halfHeight, 0)
+                    .applyMatrix4(caster.matrixWorld).project(camera);
+                rayOcclusionBottomRight.set(halfWidth, -halfHeight, 0)
+                    .applyMatrix4(caster.matrixWorld).project(camera);
+
+                if (rayOcclusionTopLeft.z < -1 || rayOcclusionTopLeft.z > 1 ||
+                    rayOcclusionTopRight.z < -1 || rayOcclusionTopRight.z > 1 ||
+                    rayOcclusionBottomLeft.z < -1 || rayOcclusionBottomLeft.z > 1 ||
+                    rayOcclusionBottomRight.z < -1 || rayOcclusionBottomRight.z > 1) continue;
+
+                const toMaskX = point => (point.x * 0.5 + 0.5) * width;
+                const toMaskY = point => (0.5 - point.y * 0.5) * height;
+                let imageTopLeft = rayOcclusionTopLeft;
+                let imageTopRight = rayOcclusionTopRight;
+                let imageBottomLeft = rayOcclusionBottomLeft;
+                if (caster.scale?.x < 0) {
+                    imageTopLeft = rayOcclusionTopRight;
+                    imageTopRight = rayOcclusionTopLeft;
+                    imageBottomLeft = rayOcclusionBottomRight;
+                }
+
+                const x0 = toMaskX(imageTopLeft);
+                const y0 = toMaskY(imageTopLeft);
+                const x1 = toMaskX(imageTopRight);
+                const y1 = toMaskY(imageTopRight);
+                const x2 = toMaskX(imageBottomLeft);
+                const y2 = toMaskY(imageBottomLeft);
+                const frameWidth = frame.w;
+                const frameHeight = frame.h;
+                const transformA = (x1 - x0) / frameWidth;
+                const transformB = (y1 - y0) / frameWidth;
+                const transformC = (x2 - x0) / frameHeight;
+                const transformD = (y2 - y0) / frameHeight;
 
                 context.save();
-                context.translate(centerX, centerY);
-                if (caster.scale?.x < 0) context.scale(-1, 1);
+                context.setTransform(
+                    transformA, transformB, transformC, transformD, x0, y0
+                );
                 context.drawImage(
                     silhouette.occlusionCanvas,
-                    -spriteWidth / 2,
-                    -spriteHeight / 2,
-                    spriteWidth,
-                    spriteHeight
+                    0, 0, frameWidth, frameHeight
                 );
                 context.restore();
             }
 
+            context.setTransform(1, 0, 0, 1, 0, 0);
             context.globalCompositeOperation = 'source-over';
             context.globalAlpha = 1;
             rayMaskTexture.needsUpdate = true;
         }
 
-        function drawLightMask(elapsedMs, viewWidth, viewHeight) {
+        function drawLightMask        function drawLightMask(elapsedMs, viewWidth, viewHeight) {
             resizeLightMask(viewWidth, viewHeight);
             drawDungeonMask(viewWidth, viewHeight);
 
