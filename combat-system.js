@@ -7,7 +7,7 @@
 
     const HIT_FLASH_DURATION_MS = 100;
 
-    const DIRECTIONS = Object.freeze({)
+    const DIRECTIONS = Object.freeze({
         north: { x: 0, y: -1 },
         south: { x: 0, y: 1 },
         west: { x: -1, y: 0 },
