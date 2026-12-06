@@ -41,14 +41,17 @@
             });
         }
 
-        return { x: centerX, z: centerZ, radius: size, points };
+        const extent = Math.max(...points.map(point => Math.hypot(point.x, point.z)));
+        return { x: centerX, z: centerZ, radius: size, extent, points };
     }
 
     function blobsOverlap(first, second) {
         if (!first || !second) return false;
         const dx = first.x - second.x;
         const dz = first.z - second.z;
-        const reach = (first.radius + second.radius) * MERGE_RADIUS_SCALE + MERGE_PADDING;
+        const firstExtent = Number.isFinite(first.extent) ? first.extent : first.radius * MERGE_RADIUS_SCALE;
+        const secondExtent = Number.isFinite(second.extent) ? second.extent : second.radius * MERGE_RADIUS_SCALE;
+        const reach = firstExtent + secondExtent + MERGE_PADDING;
         return dx * dx + dz * dz <= reach * reach;
     }
 
