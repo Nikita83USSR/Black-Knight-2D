@@ -1255,6 +1255,34 @@ function createBloodPuddles(blobs, options = {}) {
     markBloodStainBuffers(true, true, true);
 }
 
+function createDeathBloodMark(monster) {
+    const centerX = monster.x + monster.width / 2;
+    const centerZ = monster.y + monster.height * 0.68;
+    const mainRadius = 17 + Math.random() * 7;
+    const blobs = [
+        bloodStainShapes.createBlob(centerX, centerZ, mainRadius)
+    ];
+
+    // Keep the large central pool and four irregular side splashes.
+    // All five are instances in the shared floor-stain draw call.
+    for (let index = 0; index < 4; index++) {
+        const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
+        const distance = mainRadius * (0.55 + Math.random() * 0.48);
+        blobs.push(bloodStainShapes.createBlob(
+            centerX + Math.cos(angle) * distance,
+            centerZ + Math.sin(angle) * distance,
+            4.5 + Math.random() * 5.5
+        ));
+    }
+
+    createBloodPuddles(blobs, {
+        lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
+        fadeStartMs: 93000,
+        growMs: 170,
+        opacity: 0.96
+    });
+}
+
 function updateBloodDropInstance(entry, index) {
     const particle = entry.particle;
     bloodDropTransform.position.set(
