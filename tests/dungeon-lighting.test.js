@@ -61,6 +61,7 @@ assert.match(source, /if \(dungeonCoverage < 0\.01\) discard/);
 assert.match(source, /dungeonMaskTexture\.dispose\(\)/);
 
 assert.match(source, /SHADOW_MAX_STRENGTH: 0\.85/);
+assert.match(source, /SHADOW_FOOT_OVERLAP_PX: 1\.5/);
 assert.match(source, /SHADOW_LENGTH_MIN: 0\.75/);
 assert.match(source, /SHADOW_LENGTH_MAX: 2\.2/);
 assert.match(source, /Math\.min\(\s*CONFIG\.SHADOW_MAX_STRENGTH/);
@@ -70,7 +71,8 @@ assert.ok(source.includes('context.drawImage('));
 assert.ok(source.includes('frame.x, frame.y, frame.w, frame.h'));
 assert.ok(source.includes('context.getImageData(0, 0, frame.w, frame.h)'));
 assert.ok(source.includes('cached.bottomPaddingRatio ='));
-assert.ok(source.includes('-shadowLength + silhouette.bottomPaddingRatio * shadowLength'));
+assert.ok(source.includes('-shadowLength + silhouette.bottomPaddingRatio * shadowLength +'));
+assert.ok(source.includes('CONFIG.SHADOW_FOOT_OVERLAP_PX'));
 assert.ok(source.includes('function drawCharacterShadows(elapsedMs, viewWidth, viewHeight)'));
 assert.ok(source.includes('worldDx = anchor.x - light.x'));
 assert.ok(source.includes('shadowSourceFloor.set(light.x, anchor.y, light.z)'));

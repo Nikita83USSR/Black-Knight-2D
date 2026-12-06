@@ -8,6 +8,7 @@
         CORRIDOR_GLOW_SIZE_WORLD: 190,
         GLOW_OUTER_SCALE: 2,
         SHADOW_MAX_STRENGTH: 0.85,
+        SHADOW_FOOT_OVERLAP_PX: 1.5,
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
@@ -508,7 +509,8 @@
                     context.drawImage(
                         silhouette.canvas,
                         -shadowWidth / 2,
-                        -shadowLength + silhouette.bottomPaddingRatio * shadowLength,
+                        -shadowLength + silhouette.bottomPaddingRatio * shadowLength +
+                            CONFIG.SHADOW_FOOT_OVERLAP_PX,
                         shadowWidth,
                         shadowLength
                     );
