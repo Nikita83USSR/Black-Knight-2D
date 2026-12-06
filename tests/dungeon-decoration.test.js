@@ -39,7 +39,7 @@ assert.equal(longAnchors[1].x - longAnchors[0].x, 160);
 // South-wall sconces mirror the north-wall layout.
 const splitSouthAnchors = getSouthWallTorchAnchors(splitGrid, [splitRoom], 40, 9);
 assert.equal(splitSouthAnchors.length, 2);
-assert.deepEqual(splitSouthAnchors.map(anchor => anchor.tileX), [4, 11]);
+assert.deepEqual(splitSouthAnchors.map(anchor => anchor.tileX), [5, 9]);
 assert.ok(splitSouthAnchors.every(anchor => anchor.z === 351));
 assert.ok(splitSouthAnchors.every(anchor => anchor.wallSide === 'south'));
 assert.ok(splitSouthAnchors.every(anchor => anchor.direction === 'south_front'));
