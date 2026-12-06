@@ -1,7 +1,13 @@
 (function attachBlackKnightMonsterSpawning(root) {
     'use strict';
 
-    const DEFAULTS = Object.freeze({ centerClearanceTiles: 2, minSpacingTiles: 2.4, maxPerRoom: 3 });
+    const DEFAULTS = Object.freeze({
+        centerClearanceTiles: 2,
+        minSpacingTiles: 2.4,
+        maxPerRoom: 3,
+        twoMonsterArea: 64,
+        threeMonsterArea: 112
+    });
 
     function createRandom(seed) {
         let state = (Number(seed) || 0) >>> 0;
@@ -20,7 +26,9 @@
         if (!width || !height) return 0;
         const area = width * height;
         const maximum = Math.max(1, Math.min(3, Math.floor(Number(maxPerRoom) || DEFAULTS.maxPerRoom)));
-        return Math.min(maximum, Math.max(1, Math.floor((area - 36) / 60) + 1));
+        const target = area >= DEFAULTS.threeMonsterArea ? 3
+            : area >= DEFAULTS.twoMonsterArea ? 2 : 1;
+        return Math.min(maximum, target);
     }
 
     function isSafeInteriorTile(grid, room, tileX, tileY) {
@@ -99,7 +107,7 @@
                 spawns.push({
                     roomId: room.id, roomSpawnIndex: index,
                     tileX: tile.tileX, tileY: tile.tileY,
-                    x: tile.tileX * tileSize, y: tile.tileY * tileSize
+                    x: tile.tileX * tileSize, y: tileY * tileSize
                 });
             }
         }
