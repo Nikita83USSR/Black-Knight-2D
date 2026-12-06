@@ -253,7 +253,7 @@ const camera = new THREE.OrthographicCamera(
     5000
 );
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
-    mirrorY: 0.02,
+    mirrorY: 0.172,
     resolutionScale: 0.5,
     maxWidth: 1024,
     maxHeight: 768
@@ -1954,14 +1954,14 @@ function update(timestamp) {
 }
 
 // Entire gameplay frame is rendered by Three.js WebGL.
-function draw() {
-    if (bloodStains.length > 0) bloodReflectionSystem.render();
+function draw(timestamp) {
+    if (bloodStains.length > 0) bloodReflectionSystem.render(timestamp);
     renderer.render(scene,camera);
 }
 function gameLoop(timestamp) {
     if (gameState.running) {
         update(timestamp);
-        draw();
+        draw(timestamp);
     }
     requestAnimationFrame(gameLoop);
 }
