@@ -9,6 +9,7 @@
         GLOW_OUTER_SCALE: 2,
         SHADOW_MAX_STRENGTH: 0.85,
         SHADOW_FOOT_OVERLAP_PX: 1.5,
+        SHADOW_ORIGIN_LIFT_PX: 2,
         SHADOW_WIDTH_SCALE: 0.72,
         SHADOW_LENGTH_MIN: 0.75,
         SHADOW_LENGTH_MAX: 2.2,
@@ -503,7 +504,9 @@
                     const angle = Math.atan2(directionX, -directionY);
 
                     context.save();
-                    context.translate(anchorX, anchorY);
+                    // Nudge the whole shadow centre a couple of mask pixels
+                    // upward to balance the different upper/lower light views.
+                    context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX);
                     context.rotate(angle);
                     context.globalAlpha = strength;
                     context.drawImage(
