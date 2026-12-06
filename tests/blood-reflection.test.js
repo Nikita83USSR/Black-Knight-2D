@@ -140,9 +140,9 @@ const renderer = {
         assert.ok(renderedCamera.projectionMatrix.elements[0] < 0,
             'the reflected camera must reverse the horizontal projection');
         const activeClipPlane = renderer.clippingPlanes[0];
-        assert.equal(activeClipPlane.normal.y, -1,
+        assert.equal(activeClipPlane.normal.y, 1,
             'reflection capture must keep geometry above the blood mirror');
-        assert.ok(activeClipPlane.constant > 0.172);
+        assert.ok(activeClipPlane.constant < -0.172);
         sawPuddleHiddenDuringCapture = !reflectedObject.visible;
         reflectedRenderCount++;
     }
