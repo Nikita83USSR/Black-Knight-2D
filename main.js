@@ -1006,11 +1006,7 @@ function createBloodStainSurface(blobs) {
         toneMapped: false
     });
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(
-        -(bounds.minX + bounds.maxX) / 2,
-        0.012,
-        -(bounds.minZ + bounds.maxZ) / 2
-    );
+    mesh.position.set(0, 0.012, 0);
     mesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
     mesh.frustumCulled = false;
     return { bounds, geometry, material, mesh };
