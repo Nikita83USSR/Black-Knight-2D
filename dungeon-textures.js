@@ -45,6 +45,11 @@
         });
     })();
 
+    const CORNER_PATTERN = Object.freeze({
+        textureWidth: DIVIDER_PATTERN.textureHeight,
+        textureHeight: DIVIDER_PATTERN.textureHeight
+    });
+
     function hash32(x, y, seed) {
         return (Math.imul(x + 31, 374761393) ^
             Math.imul(y + 17, 668265263) ^
@@ -82,21 +87,51 @@
         }
     }
 
+    // Visible flagstone floor: staggered stone slabs, dark joints and
+    // restrained edge highlights. The pattern tiles seamlessly at 128x128.
     function createFloorPixels(seed = 0) {
         const width = 128;
         const height = 128;
-        const data = createPixels(width, height, [34, 36, 39]);
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-                const noise = hash32(x, y, seed) % 7;
-                const base = 31 + noise;
-                pixel(data, width, height, x, y, [base, base - 1, base + 1]);
+        const columns = 3;
+        const rows = 3;
+        const brickWidth = width / columns;
+        const courseHeight = height / rows;
+        const mortar = [34, 36, 40];
+        const data = createPixels(width, height, mortar);
+
+        for (let row = 0; row < rows; row++) {
+            const stagger = row % 2 ? brickWidth / 2 : 0;
+            for (let col = -2; col < columns + 2; col++) {
+                const wrappedColumn = (col % columns + columns) % columns;
+                const hash = hash32(wrappedColumn, row, seed);
+                const shade = 59 + hash % 15;
+                const x = col * brickWidth + stagger + 2;
+                const y = row * courseHeight + 2;
+                const stoneWidth = brickWidth - 4;
+                const stoneHeight = courseHeight - 4;
+
+                rect(data, width, height, x, y, stoneWidth, stoneHeight,
+                    [shade, shade + 1, shade + 4]);
+                rect(data, width, height, x, y, stoneWidth, 2,
+                    [shade + 12, shade + 13, shade + 16]);
+                rect(data, width, height, x, y, 2, stoneHeight,
+                    [shade + 7, shade + 8, shade + 11]);
+                rect(data, width, height, x, y + stoneHeight - 2, stoneWidth, 2,
+                    [shade - 15, shade - 14, shade - 11]);
+                rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight,
+                    [shade - 9, shade - 8, shade - 5]);
+
+                const markCount = 2 + (hash % 3);
+                for (let mark = 0; mark < markCount; mark++) {
+                    const markX = Math.floor(x + 7 +
+                        ((hash >>> (mark * 5)) % Math.max(1, Math.floor(stoneWidth - 14))));
+                    const markY = Math.floor(y + 7 +
+                        ((hash >>> (mark * 7 + 3)) % Math.max(1, Math.floor(stoneHeight - 14))));
+                    pixel(data, width, height, markX, markY,
+                        [shade + 4, shade + 5, shade + 8]);
+                }
             }
         }
-        rect(data, width, height, 7, 7, 114, 2, [43, 45, 48]);
-        rect(data, width, height, 7, 119, 114, 2, [22, 24, 27]);
-        rect(data, width, height, 7, 9, 1, 108, [39, 41, 44]);
-        rect(data, width, height, 118, 9, 1, 108, [25, 27, 30]);
         return { width, height, data };
     }
 
@@ -124,6 +159,31 @@
             rect(data, width, height, x, height - 4, right - x, 2,
                 [shade - 20, shade - 19, shade - 17]);
         }
+        return { width, height, data };
+    }
+
+    // Square stone caps close divider endpoints and make all corner joins clean.
+    function createWallCornerPixels(seed = 0) {
+        const width = CORNER_PATTERN.textureWidth;
+        const height = CORNER_PATTERN.textureHeight;
+        const mortar = [43, 45, 48];
+        const data = createPixels(width, height, mortar);
+        const hash = hash32(3, 5, seed);
+        const shade = 108 + hash % 15;
+        const inset = 2;
+        const size = width - inset * 2;
+        rect(data, width, height, inset, inset, size, size,
+            [shade, shade + 1, shade + 3]);
+        rect(data, width, height, inset, inset, size, 2,
+            [shade + 14, shade + 15, shade + 17]);
+        rect(data, width, height, inset, inset, 2, size,
+            [shade + 8, shade + 9, shade + 11]);
+        rect(data, width, height, inset, height - inset - 2, size, 2,
+            [shade - 20, shade - 19, shade - 17]);
+        rect(data, width, height, width - inset - 2, inset, 2, size,
+            [shade - 12, shade - 11, shade - 9]);
+        pixel(data, width, height, Math.floor(width / 2), Math.floor(height / 2),
+            [shade + 5, shade + 6, shade + 8]);
         return { width, height, data };
     }
 
@@ -181,7 +241,8 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            divider: toTexture(THREE, createWallDividerPixels(seed))
+            divider: toTexture(THREE, createWallDividerPixels(seed)),
+            corner: toTexture(THREE, createWallCornerPixels(seed))
         };
     }
 
@@ -189,9 +250,11 @@
         createFloorPixels,
         createWallPixels,
         createWallDividerPixels,
+        createWallCornerPixels,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
-        dividerPattern: DIVIDER_PATTERN
+        dividerPattern: DIVIDER_PATTERN,
+        cornerPattern: CORNER_PATTERN
     };
     root.DungeonTextures = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
