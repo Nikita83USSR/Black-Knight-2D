@@ -254,7 +254,9 @@ function buildDungeonScene() {
         new THREE.MeshBasicMaterial({
             map: dungeonTextures.floor,
             color: 0xffffff,
-            vertexColors: true
+            // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
+            // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
+            vertexColors: false
         }),
         floorEntries,
         'Walkable floor tiles'
