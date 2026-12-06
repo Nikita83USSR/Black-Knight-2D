@@ -171,6 +171,8 @@ try {
                 null,
                 { timeout: 90000 }
             );
+            // Dismiss the intro through a real key event so the first N is not consumed by it.
+            await page.keyboard.press('n');
             await page.evaluate(() => window.__BlackKnightBloodTest.startGame());
             await page.waitForFunction(
                 () => document.querySelector('#hud')?.classList.contains('hidden') === false
