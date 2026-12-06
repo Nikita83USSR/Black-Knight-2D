@@ -241,11 +241,18 @@ const TORCH_NORTH_WALL_INSET = Math.max(
         TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
 );
 const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
-const TORCH_SIDE_WALL_OVERLAP = 1;
-const TORCH_SIDE_WALL_INSET = Math.max(
-    0,
-    WALL_DIVIDER_DEPTH / 2 - TORCH_SIDE_WALL_OVERLAP
-);
+// Side sprites are centered billboards. Place their visible rear edge at
+// the divider face, with exactly one screen pixel overlapping the masonry.
+const TORCH_SIDE_CONTENT_WIDTH_PX = 30;
+const TORCH_SIDE_WALL_OVERLAP_PX = 1;
+const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =
+    TORCH_SIDE_CONTENT_WIDTH_PX * PIXEL_ART_SCALE *
+    TORCH_ART_SCALE / (2 * CAMERA_ZOOM);
+const TORCH_SIDE_WALL_OVERLAP_WORLD = TORCH_SIDE_WALL_OVERLAP_PX / CAMERA_ZOOM;
+const TORCH_SIDE_WALL_INSET =
+    WALL_DIVIDER_DEPTH / 2 +
+    TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD -
+    TORCH_SIDE_WALL_OVERLAP_WORLD;
 const PLAYER_SPRITE_RENDER_ORDER = 10;
 const TORCH_ART_SCALE = 0.5;
 const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
@@ -651,7 +658,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
 
 async function loadDungeonTorchFixtures() {
     try {
-        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-02', window.location.href);
+        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-03', window.location.href);
         const response = await fetch(manifestUrl.href);
         if (!response.ok) throw new Error('Torch atlas manifest request failed: ' + response.status);
 
@@ -683,7 +690,7 @@ async function loadDungeonTorchFixtures() {
 
         const loadAtlas = async asset => {
             const imageUrl = new URL(asset.path, manifestUrl);
-            imageUrl.searchParams.set('v', 'wall-torches-02');
+            imageUrl.searchParams.set('v', 'wall-torches-03');
             const texture = await new Promise((resolve, reject) => {
                 new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
             });
@@ -732,7 +739,7 @@ async function loadDungeonTorchFixtures() {
             frameDurationMs,
             roomNorthWallInset: ROOM_TORCH_NORTH_WALL_INSET,
             corridorNorthWallInset: TORCH_NORTH_WALL_INSET,
-            sideWallOverlap: TORCH_SIDE_WALL_OVERLAP
+            sideWallOverlapPx: TORCH_SIDE_WALL_OVERLAP_PX
         });
     } catch (error) {
         // Missing decoration must never stop the dungeon or player from loading.
