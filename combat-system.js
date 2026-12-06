@@ -92,15 +92,22 @@
         const damage = Math.max(0, Number(amount) || 0);
         if (!damage) return { applied: false, killed: false, hp: target.hp };
         const before = Math.max(0, Number(target.hp) || 0);
-        target.hp = Math.max(0, before - damage);
+        const preserveHp = target.debugNoHpLoss === true;
+        target.hp = preserveHp ? before : Math.max(0, before - damage);
         target.hitFlashMs = Math.max(target.hitFlashMs || 0, HIT_FLASH_DURATION_MS);
-        const killed = target.hp <= 0;
+        const killed = !preserveHp && target.hp <= 0;
         if (killed) {
             target.isDead = true;
             target.canReceiveDamage = false;
             if (target.state !== undefined) target.state = 'dead';
         }
-        return { applied: true, killed, hp: target.hp, damage: before - target.hp };
+        return {
+            applied: true,
+            killed,
+            hp: target.hp,
+            damage: before - target.hp,
+            hpPreserved: preserveHp
+        };
     }
 
     return Object.freeze({
