@@ -5,7 +5,7 @@
     const CHARACTER_ARTWORK_SIZE = 64;
     // Visible character artwork is 64x64 source pixels and renders at 2x.
     // Wall height is compared with this visible 128px sprite, not atlas padding.
-    const WALL_CLEARANCE_OVER_CHARACTER = 4 / 3;
+    const WALL_CLEARANCE_OVER_CHARACTER = 7 / 6;
     const PIXEL_ART_SCALE = 2;
     const CAMERA_ZOOM = 2;
     const CHARACTER_WORLD_SIZE =
