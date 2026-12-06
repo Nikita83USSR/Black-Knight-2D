@@ -26,7 +26,8 @@
         return Math.max(min, Math.min(max, value));
     }
 
-    function createBurst(target, source, options = {}, random = Math.random) {
+    function createBurst(target, source, options = {}, random = Math.random, perfProfile = null) {
+        const burstStart = perfProfile ? performance.now() : 0;
         if (typeof options === 'function') {
             random = options;
             options = {};
@@ -58,8 +59,12 @@
         const sideX = -directionZ;
         const sideZ = directionX;
         const startHeight = Math.max(18, height * numberOr(options.startHeightFactor, 0.38));
-
-        return Array.from({ length: count }, () => {
+        if (perfProfile) {
+            perfProfile.precomputeMs = performance.now() - burstStart;
+            perfProfile.particleArrayBuildMs = 0;
+        }
+        const particleBuildStart = perfProfile ? performance.now() : 0;
+        const particles = Array.from({ length: count }, () => {
             const angle = (random() - 0.5) * 1.65;
             const spreadX = directionX * Math.cos(angle) + sideX * Math.sin(angle);
             const spreadZ = directionZ * Math.cos(angle) + sideZ * Math.sin(angle);
@@ -85,6 +90,11 @@
                 active: true
             };
         });
+        if (perfProfile) {
+            perfProfile.particleArrayBuildMs = performance.now() - particleBuildStart;
+            perfProfile.internalTotalMs = performance.now() - burstStart;
+        }
+        return particles;
     }
 
     function updateParticle(particle, deltaMs) {
