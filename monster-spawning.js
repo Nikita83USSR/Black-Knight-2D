@@ -107,7 +107,7 @@
                 spawns.push({
                     roomId: room.id, roomSpawnIndex: index,
                     tileX: tile.tileX, tileY: tile.tileY,
-                    x: tile.tileX * tileSize, y: tileY * tileSize
+                    x: tile.tileX * tileSize, y: tile.tileY * tileSize
                 });
             }
         }
