@@ -229,12 +229,6 @@
         return combat.gapBetween(combat.getBodyHitbox(monster), combat.getBodyHitbox(player));
     }
 
-    const ATTACK_DIRECTIONS = Object.freeze([
-        { direction: 'east', dx: -1, dy: 0 },
-        { direction: 'west', dx: 1, dy: 0 },
-        { direction: 'south', dx: 0, dy: -1 },
-        { direction: 'north', dx: 0, dy: 1 }
-    ]);
     const IDLE_SCAN_DIRECTIONS = Object.freeze(['south', 'west', 'north', 'east']);
 
     function getCurrentAttackDirection(monster, player, combat) {
@@ -272,41 +266,63 @@
         }
 
         const tileSize = world.tileSize;
-        const playerCellX = cellOf(player.x + player.width / 2, tileSize);
-        const playerCellY = cellOf(player.y + player.height / 2, tileSize);
         const monsterCellX = cellOf(monster.x + monster.width / 2, tileSize);
         const monsterCellY = cellOf(monster.y + monster.height / 2, tileSize);
-        const playerMovementBox = combat.getMovementHitbox(player);
-        const candidates = [];
+        const targetBody = combat.getBodyHitbox(player);
+        const targetCenterX = targetBody.x + targetBody.width / 2;
+        const targetCenterY = targetBody.y + targetBody.height / 2;
+        const attackRange = monster.hitboxes.attack.range;
+        const contactEpsilon = 0.5;
+        const candidates = [
+            {
+                direction: 'east',
+                centerX: targetBody.x - attackRange + contactEpsilon,
+                centerY: targetCenterY
+            },
+            {
+                direction: 'west',
+                centerX: targetBody.x + targetBody.width + attackRange - contactEpsilon,
+                centerY: targetCenterY
+            },
+            {
+                direction: 'south',
+                centerX: targetCenterX,
+                centerY: targetBody.y - attackRange + contactEpsilon
+            },
+            {
+                direction: 'north',
+                centerX: targetCenterX,
+                centerY: targetBody.y + targetBody.height + attackRange - contactEpsilon
+            }
+        ];
 
-        for (const offset of ATTACK_DIRECTIONS) {
-            const cellX = playerCellX + offset.dx;
-            const cellY = playerCellY + offset.dy;
-            if (cellY < 0 || cellY >= world.grid.length ||
-                cellX < 0 || cellX >= world.grid[0].length ||
-                world.grid[cellY][cellX] !== 1) continue;
-
+        const reachablePositions = [];
+        for (const position of candidates) {
             const candidate = {
                 ...monster,
-                x: cellX * tileSize,
-                y: cellY * tileSize,
-                direction: offset.direction
+                x: position.centerX - monster.width / 2,
+                y: position.centerY - monster.height / 2,
+                direction: position.direction
             };
-            if (combat.intersects(
-                combat.getMovementHitbox(candidate),
-                playerMovementBox
-            )) continue;
+            const candidateCellX = cellOf(candidate.x + candidate.width / 2, tileSize);
+            const candidateCellY = cellOf(candidate.y + candidate.height / 2, tileSize);
+            if (!world.grid[candidateCellY] ||
+                world.grid[candidateCellY][candidateCellX] !== 1) continue;
+
+            // The short attack may require the movement bounds to overlap slightly,
+            // but the actual damage bodies must remain separate.
+            if (combat.intersects(combat.getBodyHitbox(candidate), targetBody)) continue;
 
             const attackHitbox = combat.createDirectionalAttackHitbox(
                 candidate, candidate.direction, candidate.hitboxes.attack
             );
-            if (!combat.intersects(attackHitbox, combat.getBodyHitbox(player))) continue;
+            if (!combat.intersects(attackHitbox, targetBody)) continue;
 
             const path = findPath(
-                world.grid, monsterCellX, monsterCellY, cellX, cellY
+                world.grid, monsterCellX, monsterCellY, candidateCellX, candidateCellY
             );
             if (!path.length) continue;
-            candidates.push({
+            reachablePositions.push({
                 x: candidate.x,
                 y: candidate.y,
                 direction: candidate.direction,
@@ -315,8 +331,8 @@
             });
         }
 
-        candidates.sort((a, b) => a.pathLength - b.pathLength);
-        return candidates[0] || null;
+        reachablePositions.sort((a, b) => a.pathLength - b.pathLength);
+        return reachablePositions[0] || null;
     }
 
     function beginMonsterAttack(monster, direction) {
