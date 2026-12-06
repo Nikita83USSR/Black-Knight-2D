@@ -245,7 +245,7 @@ const TORCH_NORTH_WALL_INSET = Math.max(
         TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
 );
 const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
-const ROOM_TORCH_SOUTH_WALL_INSET = WALL_DIVIDER_DEPTH / 2 + 4;
+// Lower-wall sources sit directly on the bottom contour; they have no visible sprite.
 // Declare the art scale before calculating the billboard's world-space inset.
 const TORCH_ART_SCALE = 0.5;
 // Side sprites are centered billboards. Place their visible rear edge at
@@ -609,62 +609,70 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
     );
 
     for (const anchor of anchors) {
+        const glowOnly = anchor.glowOnly === true;
         const directionRow = rows.indexOf(anchor.direction);
-        if (directionRow < 0) continue;
+        if (!glowOnly && directionRow < 0) continue;
 
-        // Every wall fixture owns its UV offset, but shares the decoded PNG
-        // with the other fixtures of the same type.
-        const map = atlasTexture.clone();
-        configureSpriteTexture(map);
-        map.repeat.set(1 / frameCount, 1 / rows.length);
         const motionProfile = torchAnimation.createMotionProfile(
             anchor.key,
             frameCount,
             frameDurationMs
         );
-        map.offset.set(
-            motionProfile.initialFrame / frameCount,
-            1 - (directionRow + 1) / rows.length
-        );
-        map.updateMatrix();
-        map.needsUpdate = true;
+        let map = null;
+        let mesh = null;
 
-        const material = new THREE.MeshBasicMaterial({
-            map,
-            transparent: true,
-            alphaTest: 0.05,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-            depthTest: false,
-            toneMapped: false
-        });
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
-        const isForegroundWallTorch = anchor.wallSide === 'south' ||
-            (anchor.kind === 'corridor' &&
-                (anchor.wallSide === 'left' || anchor.wallSide === 'right'));
-        mesh.renderOrder = isForegroundWallTorch
-            ? SIDE_WALL_TORCH_RENDER_ORDER
-            : TORCH_RENDER_ORDER;
-        mesh.frustumCulled = false;
-        mesh.position.set(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z);
-        mesh.userData.wallTorch = {
-            key: anchor.key,
-            kind: anchor.kind,
-            direction: anchor.direction,
-            wallSide: anchor.wallSide
-        };
-        scene.add(mesh);
+        // Lower room edges are invisible light emitters. They deliberately
+        // create no atlas, material or billboard, only a glow source.
+        if (!glowOnly) {
+            map = atlasTexture.clone();
+            configureSpriteTexture(map);
+            map.repeat.set(1 / frameCount, 1 / rows.length);
+            map.offset.set(
+                motionProfile.initialFrame / frameCount,
+                1 - (directionRow + 1) / rows.length
+            );
+            map.updateMatrix();
+            map.needsUpdate = true;
+
+            const material = new THREE.MeshBasicMaterial({
+                map,
+                transparent: true,
+                alphaTest: 0.05,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                depthTest: false,
+                toneMapped: false
+            });
+            mesh = new THREE.Mesh(geometry, material);
+            mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
+            const isSideWallTorch = anchor.kind === 'corridor' &&
+                (anchor.wallSide === 'left' || anchor.wallSide === 'right');
+            mesh.renderOrder = isSideWallTorch
+                ? SIDE_WALL_TORCH_RENDER_ORDER
+                : TORCH_RENDER_ORDER;
+            mesh.frustumCulled = false;
+            mesh.position.set(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z);
+            mesh.userData.wallTorch = {
+                key: anchor.key,
+                kind: anchor.kind,
+                direction: anchor.direction,
+                wallSide: anchor.wallSide
+            };
+            scene.add(mesh);
+        }
 
         torchFixtures.push({
             mesh,
             map,
+            glowOnly,
             anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
             glowPosition: new THREE.Vector3(),
             glowSizeWorld: anchor.kind === 'room'
                 ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
                 : globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD,
-            height: asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
+            height: glowOnly
+                ? 0
+                : asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
             frameCount,
             frameDurationMs: motionProfile.frameDurationMs,
             phaseMs: motionProfile.phaseMs,
@@ -739,8 +747,7 @@ async function loadDungeonTorchFixtures() {
         const southRoomAnchors = dungeonDecoration.getSouthWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
-            TILE_SIZE,
-            ROOM_TORCH_SOUTH_WALL_INSET
+            TILE_SIZE
         );
         const roomAnchors = [...northRoomAnchors, ...southRoomAnchors];
         const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
@@ -785,6 +792,12 @@ function updateTorchFixtures(dt) {
     torchAnimationClock += dt;
 
     for (const fixture of torchFixtures) {
+        if (fixture.glowOnly) {
+            // Exact lower contour coordinates: no sprite-height offset.
+            fixture.glowPosition.copy(fixture.anchor);
+            continue;
+        }
+
         fixture.mesh.quaternion.copy(camera.quaternion);
         fixture.mesh.position.copy(fixture.anchor)
             .addScaledVector(spriteScreenUp, fixture.height / 2);
