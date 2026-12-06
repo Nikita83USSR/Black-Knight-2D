@@ -1165,13 +1165,17 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         [
-            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.31, 0.29)) * vec2(1.35, 2.0);',
-            'float bloodGlossSpot = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 19.0);',
-            'float bloodGlossLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 25.0, 2.0))',
-            '    * smoothstep(0.08, 0.24, vBloodPuddleUv.x)',
-            '    * (1.0 - smoothstep(0.68, 0.88, vBloodPuddleUv.x));',
-            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.38 + bloodGlossLine * 0.34) * vBloodPuddleGloss, 0.0, 0.62);',
-            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.58, 0.61), bloodGlossStrength);',
+            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.30, 0.29)) * vec2(1.25, 1.7);',
+            'float bloodGlossSpot = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 22.0);',
+            'float bloodGlossSoftLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 24.0, 2.0))',
+            '    * smoothstep(0.08, 0.22, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.68, 0.86, vBloodPuddleUv.x));',
+            'float bloodGlossSharpLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 68.0, 2.0))',
+            '    * smoothstep(0.12, 0.25, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.64, 0.82, vBloodPuddleUv.x));',
+            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss, 0.0, 0.94);',
+            'vec3 bloodGlossColor = mix(vec3(1.0, 0.58, 0.61), vec3(1.0, 0.91, 0.88), clamp(bloodGlossSharpLine * 0.85 + bloodGlossSpot * 0.35, 0.0, 1.0));',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, bloodGlossColor, bloodGlossStrength);',
             'diffuseColor.a *= vBloodPuddleOpacity;',
             '#include <opaque_fragment>'
         ].join('\n')
@@ -1179,7 +1183,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
 };
 const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
 bloodPuddleMaterial.customProgramCacheKey = function () {
-    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v2';
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v3';
 };
 bloodPuddleMaterial.needsUpdate = true;
 
@@ -1443,7 +1447,7 @@ function createDeathBloodMark(monster, perfProfile = null) {
     }
 }
 
-const BLOOD_FOOTSTEP_INTERVAL_MS = 190;
+const BLOOD_FOOTSTEP_INTERVAL_MS = 133;
 const BLOOD_FOOTSTEP_TRAIL_STEPS = 6;
 const bloodFootstepState = {
     elapsedMs: 0,
