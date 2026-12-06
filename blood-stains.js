@@ -42,7 +42,8 @@
         }
 
         const extent = Math.max(...points.map(point => Math.hypot(point.x, point.z)));
-        return { x: centerX, z: centerZ, radius: size, extent, points };
+        const reflectionAngle = randomValue(random) * Math.PI * 2;
+        return { x: centerX, z: centerZ, radius: size, extent, reflectionAngle, points };
     }
 
     function blobsOverlap(first, second) {
