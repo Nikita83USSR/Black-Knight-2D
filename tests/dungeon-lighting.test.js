@@ -9,26 +9,39 @@ assert.equal(lighting.CONFIG.DARKNESS_OPACITY, 0.85);
 assert.equal(lighting.CONFIG.GLOW_PIXEL_GRID, 144);
 assert.equal(lighting.CONFIG.ROOM_GLOW_SIZE_WORLD, 240);
 assert.equal(lighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD, 190);
+assert.equal(lighting.CONFIG.GLOW_OUTER_SCALE, 2);
+assert.equal(lighting.CONFIG.MASK_MAX_DIMENSION, 640);
 assert.equal(typeof lighting.create, 'function');
 
-assert.match(source, /transparent: true,[\s\S]*?opacity: CONFIG\.DARKNESS_OPACITY/);
+assert.match(source, /new THREE\.CanvasTexture\(lightMaskCanvas\)/);
+assert.match(source, /new THREE\.ShaderMaterial\([\s\S]*?uLightMask/);
+assert.match(source, /uDarknessOpacity \* \(1\.0 - lightCoverage\)/);
+assert.match(source, /context\.createRadialGradient/);
+assert.match(source, /context\.scale\(radiusX, radiusY\)/);
+assert.match(source, /context\.globalCompositeOperation = 'source-over'/);
+assert.match(source, /\[0\.18, 1\.00\]/);
+assert.match(source, /\[1\.00, 0\.00\]/);
+assert.match(source, /lightMaskTexture\.magFilter = THREE\.NearestFilter/);
+assert.match(source, /lightMaskTexture\.needsUpdate = true/);
 assert.match(source, /THREE\.AdditiveBlending/);
 assert.doesNotMatch(source, /#include <colorspace_pars_fragment>/,
     'Three.js ShaderMaterial injects color-space parser declarations automatically');
-assert.match(source, /#include <colorspace_fragment>/,
-    'the custom glow shader must still convert its output to the renderer color space');
+assert.match(source, /#include <colorspace_fragment>/);
 assert.doesNotMatch(source, /#include <tonemapping_fragment>/);
 assert.match(source, /new THREE\.InstancedMesh/);
 assert.doesNotMatch(source, /'attribute mat4 instanceMatrix;'/);
 assert.match(source, /projectionMatrix \* viewMatrix \* modelMatrix \* localPosition/);
 assert.match(source, /instanceMatrix\.setUsage\(THREE\.DynamicDrawUsage\)/);
 assert.match(source, /floor\(vGlowUv \* uPixelGrid\)/);
-assert.match(source, /smoothstep/);
-assert.match(source, /exp\(-radius \* radius/);
+assert.match(source, /float innerRadius = radius \* 2\.0/);
+assert.match(source, /float outerHalo = exp\(-radius \* radius \* 2\.6\)/);
+assert.match(source, /float warmBody = exp\(-innerRadius \* innerRadius \* 8\.0\)/);
+assert.match(source, /float brightCore = exp\(-innerRadius \* innerRadius \* 24\.0\)/);
+assert.match(source, /size \* CONFIG\.GLOW_OUTER_SCALE/);
 assert.match(source, /camera\.updateMatrixWorld\(true\)/);
-assert.match(source, /projectedPosition\.copy\(position\)\.project\(camera\)/);
+assert.match(source, /projectedPosition\.copy\(source\.glowPosition\)\.project\(camera\)/);
 assert.match(source, /Math\.sin\(elapsedMs \* 0\.006 \+ phase\)/);
 assert.match(source, /depthTest: false/);
 assert.match(source, /depthWrite: false/);
 
-console.log('PASS: 85% dungeon darkness and instanced pixel-gradient torch glows.');
+console.log('PASS: 85% darkness is cut back by a pixelated torch light mask; outer halo is 2x without enlarging its core.');
