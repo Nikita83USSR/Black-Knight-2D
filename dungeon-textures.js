@@ -298,6 +298,115 @@
         return { width, height, data };
     }
 
+    // Height fields mirror the actual wall/divider/corner brick layouts.
+    // Mortar is recessed; brick faces and their bevels occupy distinct levels.
+    function createWallHeightPixels(seed = 0) {
+        const width = WALL_PATTERN.textureWidth;
+        const height = WALL_PATTERN.textureHeight;
+        const columns = WALL_PATTERN.bricksPerTile;
+        const rows = WALL_PATTERN.courses;
+        const brickWidth = width / columns;
+        const courseHeight = height / rows;
+        const data = createPixels(width, height, [22, 22, 22]);
+
+        for (let row = 0; row < rows; row++) {
+            const stagger = row % 2 ? brickWidth / 2 : 0;
+            for (let col = -2; col < columns + 2; col++) {
+                const hash = hash32((col % columns + columns) % columns, row, seed);
+                const shade = 148 + hash % 9;
+                const x = col * brickWidth + stagger + 2;
+                const y = row * courseHeight + 2;
+                const stoneWidth = brickWidth - 4;
+                const stoneHeight = courseHeight - 4;
+                rect(data, width, height, x, y, stoneWidth, stoneHeight, [shade, shade, shade]);
+                rect(data, width, height, x, y, stoneWidth, 2, [218, 218, 218]);
+                rect(data, width, height, x, y, 2, stoneHeight, [190, 190, 190]);
+                rect(data, width, height, x, y + stoneHeight - 2, stoneWidth, 2, [86, 86, 86]);
+                rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight, [112, 112, 112]);
+            }
+        }
+        return { width, height, data };
+    }
+
+    function createDividerHeightPixels(seed = 0) {
+        const width = DIVIDER_PATTERN.textureWidth;
+        const height = DIVIDER_PATTERN.textureHeight;
+        const columns = DIVIDER_PATTERN.bricksPerTile;
+        const brickWidth = width / columns;
+        const data = createPixels(width, height, [20, 20, 20]);
+        for (let col = 0; col < columns; col++) {
+            const hash = hash32(col, 0, seed);
+            const shade = 148 + hash % 9;
+            const x = Math.round(col * brickWidth) + 2;
+            const right = Math.round((col + 1) * brickWidth) - 2;
+            const brickTop = 2;
+            const brickHeight = height - 4;
+            rect(data, width, height, x, brickTop, right - x, brickHeight, [shade, shade, shade]);
+            rect(data, width, height, x, brickTop, right - x, 2, [220, 220, 220]);
+            rect(data, width, height, x, brickTop, 2, brickHeight, [184, 184, 184]);
+            rect(data, width, height, x, height - 4, right - x, 2, [84, 84, 84]);
+            rect(data, width, height, right - 2, brickTop, 2, brickHeight, [110, 110, 110]);
+        }
+        return { width, height, data };
+    }
+
+    function createCornerHeightPixels(seed = 0) {
+        const width = CORNER_PATTERN.textureWidth;
+        const height = CORNER_PATTERN.textureHeight;
+        const data = createPixels(width, height, [20, 20, 20]);
+        const hash = hash32(3, 5, seed);
+        const shade = 148 + hash % 9;
+        const inset = 2;
+        const size = width - inset * 2;
+        rect(data, width, height, inset, inset, size, size, [shade, shade, shade]);
+        rect(data, width, height, inset, inset, size, 2, [220, 220, 220]);
+        rect(data, width, height, inset, inset, 2, size, [184, 184, 184]);
+        rect(data, width, height, inset, height - inset - 2, size, 2, [84, 84, 84]);
+        rect(data, width, height, width - inset - 2, inset, 2, size, [110, 110, 110]);
+        return { width, height, data };
+    }
+
+    function createNormalPixels(heightMap, heightScale = 1.65) {
+        const { width, height, data: source } = heightMap;
+        const output = createPixels(width, height, [128, 128, 255]);
+        const sample = (x, y) => {
+            const wrappedX = (x + width) % width;
+            const wrappedY = (y + height) % height;
+            return source[(wrappedY * width + wrappedX) * 4] / 255;
+        };
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const slopeX = (sample(x + 1, y) - sample(x - 1, y)) * heightScale;
+                const slopeY = (sample(x, y + 1) - sample(x, y - 1)) * heightScale;
+                let nx = -slopeX;
+                let ny = -slopeY;
+                let nz = 1;
+                const length = Math.hypot(nx, ny, nz) || 1;
+                nx /= length;
+                ny /= length;
+                nz /= length;
+                pixel(output, width, height, x, y, [
+                    Math.round((nx * 0.5 + 0.5) * 255),
+                    Math.round((ny * 0.5 + 0.5) * 255),
+                    Math.round((nz * 0.5 + 0.5) * 255)
+                ]);
+            }
+        }
+        return { width, height, data: output };
+    }
+
+    function createWallNormalPixels(seed = 0) {
+        return createNormalPixels(createWallHeightPixels(seed), 1.5);
+    }
+
+    function createDividerNormalPixels(seed = 0) {
+        return createNormalPixels(createDividerHeightPixels(seed), 1.35);
+    }
+
+    function createCornerNormalPixels(seed = 0) {
+        return createNormalPixels(createCornerHeightPixels(seed), 1.35);
+    }
+
     function toTexture(THREE, pixels, colorSpace = THREE.SRGBColorSpace) {
         const texture = new THREE.DataTexture(
             pixels.data, pixels.width, pixels.height, THREE.RGBAFormat
@@ -321,8 +430,14 @@
             floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
             floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
+            wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
+            wallNormal: toTexture(THREE, createWallNormalPixels(seed), THREE.NoColorSpace),
             divider: toTexture(THREE, createWallDividerPixels(seed)),
-            corner: toTexture(THREE, createWallCornerPixels(seed))
+            dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
+            dividerNormal: toTexture(THREE, createDividerNormalPixels(seed), THREE.NoColorSpace),
+            corner: toTexture(THREE, createWallCornerPixels(seed)),
+            cornerHeight: toTexture(THREE, createCornerHeightPixels(seed), THREE.NoColorSpace),
+            cornerNormal: toTexture(THREE, createCornerNormalPixels(seed), THREE.NoColorSpace)
         };
     }
 
@@ -331,8 +446,14 @@
         createFloorHeightPixels,
         createFloorNormalPixels,
         createWallPixels,
+        createWallHeightPixels,
+        createWallNormalPixels,
         createWallDividerPixels,
+        createDividerHeightPixels,
+        createDividerNormalPixels,
         createWallCornerPixels,
+        createCornerHeightPixels,
+        createCornerNormalPixels,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
