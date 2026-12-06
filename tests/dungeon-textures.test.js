@@ -13,6 +13,10 @@ const {
     createWallCornerPixels,
     createCornerHeightPixels,
     createCornerNormalPixels,
+    createFloorMaterialMaps,
+    createWallMaterialMaps,
+    createDividerMaterialMaps,
+    createCornerMaterialMaps,
     createDungeonTextures,
     wallPattern,
     dividerPattern,
@@ -40,6 +44,10 @@ const dividerNormal = createDividerNormalPixels(12345);
 const corner = createWallCornerPixels(12345);
 const cornerHeight = createCornerHeightPixels(12345);
 const cornerNormal = createCornerNormalPixels(12345);
+const floorMaterialMaps = createFloorMaterialMaps(12345);
+const wallMaterialMaps = createWallMaterialMaps(12345);
+const dividerMaterialMaps = createDividerMaterialMaps(12345);
+const cornerMaterialMaps = createCornerMaterialMaps(12345);
 assertPixelBuffer(floor);
 assertPixelBuffer(floorHeight);
 assertPixelBuffer(floorNormal);
@@ -69,6 +77,55 @@ assertPixelBuffer(dividerNormal);
 assertPixelBuffer(corner);
 assertPixelBuffer(cornerHeight);
 assertPixelBuffer(cornerNormal);
+for (const [name, maps, base] of [
+    ['floor', floorMaterialMaps, floor],
+    ['wall', wallMaterialMaps, wall],
+    ['divider', dividerMaterialMaps, divider],
+    ['corner', cornerMaterialMaps, corner]
+]) {
+    assertPixelBuffer(maps.roughness);
+    assertPixelBuffer(maps.wetness);
+    for (const propertyMap of [maps.roughness, maps.wetness]) {
+        assert.equal(propertyMap.width, base.width, name + ' material map width must match albedo');
+        assert.equal(propertyMap.height, base.height, name + ' material map height must match albedo');
+    }
+    assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value > 0),
+        name + ' wetness map must contain localized damp stone');
+    assert.ok(maps.wetness.data.some((value, index) => index % 4 === 0 && value === 0),
+        name + ' wetness map must preserve dry areas');
+    assert.deepEqual(maps.roughness.data,
+        (name === 'floor' ? createFloorMaterialMaps(12345)
+            : name === 'wall' ? createWallMaterialMaps(12345)
+                : name === 'divider' ? createDividerMaterialMaps(12345)
+                    : createCornerMaterialMaps(12345)).roughness.data,
+        name + ' roughness map must be deterministic for a seed');
+}
+assert.notDeepEqual(floorMaterialMaps.wetness.data, createFloorMaterialMaps(54321).wetness.data,
+    'floor damp patches must vary with the dungeon seed');
+assert.notDeepEqual(wallMaterialMaps.wetness.data, createWallMaterialMaps(54321).wetness.data,
+    'wall damp patches must vary with the dungeon seed');
+function averageChannel(pixels, predicate) {
+    let total = 0;
+    let count = 0;
+    for (let offset = 0; offset < pixels.data.length; offset += 4) {
+        if (predicate(offset)) {
+            total += pixels.data[offset];
+            count++;
+        }
+    }
+    return count ? total / count : 0;
+}
+const averageWetStoneRoughness = averageChannel(
+    floorMaterialMaps.roughness,
+    offset => floorMaterialMaps.wetness.data[offset] >= 100
+);
+const averageDryStoneRoughness = averageChannel(
+    floorMaterialMaps.roughness,
+    offset => floorMaterialMaps.wetness.data[offset] === 0 &&
+        floorHeight.data[offset] >= 170
+);
+assert.ok(averageWetStoneRoughness < averageDryStoneRoughness,
+    'wet patches must be smoother than dry stone');
 assert.equal(wallHeight.width, wall.width);
 assert.equal(wallHeight.height, wall.height);
 assert.equal(wallNormal.width, wall.width);
@@ -158,22 +215,24 @@ const THREE = {
 };
 const textures = createDungeonTextures(THREE, 77);
 assert.deepEqual(Object.keys(textures).sort(), [
-    'corner', 'cornerHeight', 'cornerNormal',
-    'divider', 'dividerHeight', 'dividerNormal',
-    'floor', 'floorHeight', 'floorNormal',
-    'wall', 'wallHeight', 'wallNormal'
+    'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness', 'cornerWetness',
+    'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness', 'dividerWetness',
+    'floor', 'floorHeight', 'floorNormal', 'floorRoughness', 'floorWetness',
+    'wall', 'wallHeight', 'wallNormal', 'wallRoughness', 'wallWetness'
 ]);
 for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.colorSpace,
-        /Height$|Normal$/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace);
+        /Height$|Normal$|Roughness$|Wetness$/.test(name)
+            ? THREE.NoColorSpace
+            : THREE.SRGBColorSpace);
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    assert.equal(texture.wrapT, name === 'wallNormal'
+    assert.equal(texture.wrapT, /^wall(?:Normal|Roughness|Wetness)$/.test(name)
         ? THREE.ClampToEdgeWrapping
         : THREE.RepeatWrapping);
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
 
-console.log('PASS: readable stone floor, seeded height/normal maps, flat dividers and upper wall-face texture.');
+console.log('PASS: seeded height, normal, roughness and localized wetness maps for floor, walls, dividers and corners.');
