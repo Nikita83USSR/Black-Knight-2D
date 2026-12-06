@@ -195,7 +195,7 @@ const maskedShader = {
 maskedMaterial.onBeforeCompile(maskedShader, renderer);
 assert.match(maskedShader.vertexShader, /attribute float bloodPuddleReflection/);
 assert.match(maskedShader.vertexShader, /vBloodReflectionMask = bloodPuddleReflection/);
-assert.match(maskedShader.fragmentShader, /bloodReflectionInside \\* vBloodReflectionMask/);
+assert.match(maskedShader.fragmentShader, /bloodReflectionInside \* vBloodReflectionMask/);
 assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v5-feet-mask-bloodPuddleReflection/);
 
 assert.equal(reflection.render(0), true);
