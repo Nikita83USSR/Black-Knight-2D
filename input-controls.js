@@ -118,7 +118,7 @@
     }
 
     function createController(environment) {
-        const env = environment || root;
+        const env = environment || globalThis;
         const doc = env.document || null;
         const win = env.window || env;
         const nav = env.navigator || (win && win.navigator) || {};
