@@ -610,7 +610,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v10-upper-wall-wet-reflection';
+        return previousKey + '|black-knight-surface-relief-v11-uneven-stone-relief';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -642,6 +642,7 @@ function registerDungeonReliefMesh(mesh, materials) {
 
 function buildDungeonScene() {
     const floorEntries = [];
+    const floorTileTonePalette = [0.96, 1.01, 1.04];
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
         for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
             if (gameState.grid[tileY][tileX] !== 1) continue;
@@ -649,7 +650,8 @@ function buildDungeonScene() {
             const pz = tileY * TILE_SIZE;
             const hash = (Math.imul(tileX + 11, 374761393) ^
                 Math.imul(tileY + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
-            const tone = 0.96 + (hash % 13) / 100;
+            const tone = floorTileTonePalette[hash % floorTileTonePalette.length] +
+                (((hash >>> 8) % 5) - 2) * 0.003;
             floorEntries.push({
                 x: px + TILE_SIZE / 2,
                 y: 0,
