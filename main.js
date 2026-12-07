@@ -84,6 +84,12 @@ if (!inputControlsModule?.createController) {
     throw new Error('Mobile and gamepad input module was not loaded.');
 }
 const inputControls = inputControlsModule.createController();
+// Phones show exactly twice the world area: effective camera zoom 2 -> 1.
+// Sprite geometry remains at the desktop pixel-art scale; only the camera frustum changes.
+const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
+const ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
+    ? MOBILE_CAMERA_ZOOM
+    : CAMERA_ZOOM;
 let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
@@ -208,7 +214,7 @@ const gameState = {
     portal: null,
     startRoom: null,
     dungeonSeed: 0,
-    camera: { x: 0, y: 0, zoom: CAMERA_ZOOM }
+    camera: { x: 0, y: 0, zoom: ACTIVE_CAMERA_ZOOM }
 };
 
 // code identifies physical keys, while key reflects the active keyboard layout.
@@ -281,10 +287,10 @@ scene.background = new THREE.Color(0x08090c);
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
-    -window.innerWidth / (2 * CAMERA_ZOOM),
-    window.innerWidth / (2 * CAMERA_ZOOM),
-    window.innerHeight / (2 * CAMERA_ZOOM),
-    -window.innerHeight / (2 * CAMERA_ZOOM),
+    -window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM),
+    -window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM),
     0.1,
     5000
 );
@@ -3137,8 +3143,8 @@ function updateFloorNormalLights() {
     // Keep torch specular and wet bounce active in both normal-map modes.
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
-    const viewHalfWidth = window.innerWidth / (2 * CAMERA_ZOOM);
-    const viewHalfDepth = window.innerHeight / (2 * CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const viewHalfWidth = window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    const viewHalfDepth = window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
     const reach = Math.hypot(viewHalfWidth, viewHalfDepth) +
         globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD;
     const reachWithRadius = Math.sqrt(reach * reach);
@@ -3372,8 +3378,8 @@ if(gameState.portal) {
 function updateCamera() {
     const p=gameState.player;
     const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
-    const viewWidth=window.innerWidth/CAMERA_ZOOM;
-    const viewDepth=window.innerHeight/(CAMERA_ZOOM*CAMERA_COS_PITCH);
+    const viewWidth=window.innerWidth/ACTIVE_CAMERA_ZOOM;
+    const viewDepth=window.innerHeight/(ACTIVE_CAMERA_ZOOM*CAMERA_COS_PITCH);
     const tx=Math.max(viewWidth/2,Math.min(worldWidth-viewWidth/2,p.x+p.width/2));
     const tz=Math.max(viewDepth/2,Math.min(worldDepth-viewDepth/2,p.y+p.height/2));
     gameState.camera.x=tx; gameState.camera.y=tz;
@@ -3384,10 +3390,10 @@ function resizeGame() {
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height, false);
-    camera.left = -width / (2 * CAMERA_ZOOM);
-    camera.right = width / (2 * CAMERA_ZOOM);
-    camera.top = height / (2 * CAMERA_ZOOM);
-    camera.bottom = -height / (2 * CAMERA_ZOOM);
+    camera.left = -width / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.right = width / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.top = height / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.bottom = -height / (2 * ACTIVE_CAMERA_ZOOM);
     camera.updateProjectionMatrix();
     updateCamera();
 }
@@ -3658,8 +3664,8 @@ function update(timestamp) {
     updateFloorNormalLights();
     dungeonLighting.update(
         torchAnimationClock,
-        window.innerWidth / CAMERA_ZOOM,
-        window.innerHeight / CAMERA_ZOOM
+        window.innerWidth / ACTIVE_CAMERA_ZOOM,
+        window.innerHeight / ACTIVE_CAMERA_ZOOM
     );
     updateCombatDebug();
     // Portal detection uses the player's center, not the top-left corner.
