@@ -395,6 +395,10 @@
                     sharedSurfaceReflection.timeUniform || { value: 0 };
                 shader.uniforms.bloodUnifiedSurfaceWorldRepeat =
                     sharedSurfaceReflection.worldRepeatUniform || { value: { x: 256, y: 256 } };
+                shader.uniforms.bloodUnifiedVirtualCeilingHeight =
+                    sharedSurfaceReflection.virtualCeilingHeightUniform || { value: 640 };
+                shader.uniforms.bloodUnifiedCameraDirection =
+                    sharedSurfaceReflection.cameraDirectionUniform || { value: { x: 0, y: -1, z: 0 } };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
@@ -411,7 +415,7 @@
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
@@ -427,7 +431,10 @@
                     'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
                     'if (bloodUnifiedSurfaceEnabled > 0.5) {\n' +
-                    '    vec2 sharedSurfaceUv = vBloodReflectionWorldPosition.xz / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0));\n' +
+                    '    vec3 virtualCeilingRay = reflect(bloodUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));\n' +
+                    '    float virtualCeilingDistance = (bloodUnifiedVirtualCeilingHeight - vBloodReflectionWorldPosition.y) / max(virtualCeilingRay.y, 0.001);\n' +
+                    '    vec2 virtualCeilingWorldXZ = vBloodReflectionWorldPosition.xz + virtualCeilingRay.xz * virtualCeilingDistance;\n' +
+                    '    vec2 sharedSurfaceUv = virtualCeilingWorldXZ / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0));\n' +
                     '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
                     '    vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);\n' +
                     '    vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);\n' +
@@ -437,7 +444,7 @@
                     '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;\n' +
                     '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;\n' +
                     '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) + vec3(0.018, 0.002, 0.006);\n' +
-                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.38);\n' +
+                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.58);\n' +
                     '}\n' +
                     `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
                 );

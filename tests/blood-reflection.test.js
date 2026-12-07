@@ -253,13 +253,17 @@ const sharedSurfaceTexture = { id: 'shared-floor-texture-placeholder' };
 const sharedSurfaceEnabledUniform = { value: 1 };
 const sharedSurfaceTimeUniform = { value: 12.5 };
 const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
+const sharedSurfaceVirtualCeilingHeightUniform = { value: 640 };
+const sharedSurfaceCameraDirectionUniform = { value: new Vector3(0, -0.86, -0.5) };
 const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(sharedSurfaceMaterial, {
     sharedSurfaceReflection: {
         texture: sharedSurfaceTexture,
         enabledUniform: sharedSurfaceEnabledUniform,
         timeUniform: sharedSurfaceTimeUniform,
-        worldRepeatUniform: sharedSurfaceWorldRepeatUniform
+        worldRepeatUniform: sharedSurfaceWorldRepeatUniform,
+        virtualCeilingHeightUniform: sharedSurfaceVirtualCeilingHeightUniform,
+        cameraDirectionUniform: sharedSurfaceCameraDirectionUniform
     }
 });
 const sharedSurfaceShader = {
@@ -272,7 +276,10 @@ assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceMap.value, sharedSu
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceEnabled, sharedSurfaceEnabledUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceTime, sharedSurfaceTimeUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceWorldRepeat, sharedSurfaceWorldRepeatUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedVirtualCeilingHeight, sharedSurfaceVirtualCeilingHeightUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraDirection, sharedSurfaceCameraDirectionUniform);
 assert.match(sharedSurfaceShader.vertexShader, /vBloodReflectionWorldPosition = bloodWorldPosition\.xyz/);
+assert.match(sharedSurfaceShader.fragmentShader, /virtualCeilingWorldXZ/);
 assert.match(sharedSurfaceShader.fragmentShader, /sharedSurfaceBlur/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);
 

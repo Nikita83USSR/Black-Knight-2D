@@ -299,6 +299,12 @@ const unifiedWaterReflectionWorldRepeatUniform = {
         TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE
     )
 };
+const unifiedWaterReflectionVirtualCeilingHeightUniform = {
+    value: TILE_SIZE * 10
+};
+const unifiedWaterReflectionCameraDirectionUniform = {
+    value: new THREE.Vector3()
+};
 const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
     Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
     Object.freeze({ x: 190, y: 500, z: -360, intensity: 0.88 }),
@@ -1619,7 +1625,9 @@ bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
         texture: dungeonTextures.floor,
         enabledUniform: unifiedWaterReflectionEnabledUniform,
         timeUniform: waterReflectionTimeUniform,
-        worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform
+        worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
+        virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCeilingHeightUniform,
+        cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform
     }
 });
 const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
@@ -2479,6 +2487,8 @@ const waterReflectionCameraCenter = new THREE.Vector2();
 
 function updateWaterReflectionSources() {
     waterReflectionTimeUniform.value = torchAnimationClock * 0.001;
+    camera.updateMatrixWorld(true);
+    camera.getWorldDirection(unifiedWaterReflectionCameraDirectionUniform.value);
     waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
     for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
         const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
@@ -2518,7 +2528,9 @@ function createWaterReflectionOverlay() {
             uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix },
             uWaterUnifiedSurfaceMap: { value: dungeonTextures.floor },
             uWaterUnifiedSurfaceEnabled: unifiedWaterReflectionEnabledUniform,
-            uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform
+            uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform,
+            uWaterUnifiedVirtualCeilingHeight: unifiedWaterReflectionVirtualCeilingHeightUniform,
+            uWaterUnifiedCameraDirection: unifiedWaterReflectionCameraDirectionUniform
         },
         vertexShader: [
             'uniform mat4 uWaterObjectReflectionMatrix;',
@@ -2539,6 +2551,8 @@ function createWaterReflectionOverlay() {
             'uniform sampler2D uWaterUnifiedSurfaceMap;',
             'uniform float uWaterUnifiedSurfaceEnabled;',
             'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
+            'uniform float uWaterUnifiedVirtualCeilingHeight;',
+            'uniform vec3 uWaterUnifiedCameraDirection;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
             'uniform float uWaterSurfaceMapsEnabled;',
@@ -2637,7 +2651,10 @@ function createWaterReflectionOverlay() {
             '    float unifiedSurfaceReflectionStrength = 0.0;',
             '    vec3 unifiedSurfaceReflectionColor = vec3(0.0);',
             '    if (uWaterUnifiedSurfaceEnabled > 0.5) {',
-            '        vec2 sharedSurfaceUv = worldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
+            '        vec3 virtualCeilingRay = reflect(uWaterUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));',
+            '        float virtualCeilingDistance = (uWaterUnifiedVirtualCeilingHeight - vWaterWorldPosition.y) / max(virtualCeilingRay.y, 0.001);',
+            '        vec2 virtualCeilingWorldXZ = worldXZ + virtualCeilingRay.xz * virtualCeilingDistance;',
+            '        vec2 sharedSurfaceUv = virtualCeilingWorldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
             '        vec2 sharedSurfaceRipple = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
             '        vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);',
             '        vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);',
@@ -2646,8 +2663,8 @@ function createWaterReflectionOverlay() {
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;',
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
-            '        unifiedSurfaceReflectionStrength = wetness * 0.16;',
-            '        unifiedSurfaceReflectionColor = sharedSurfaceBlur * vec3(0.70, 0.75, 0.86) + vec3(0.014, 0.017, 0.023);',
+            '        unifiedSurfaceReflectionStrength = wetness * 0.32;',
+            '        unifiedSurfaceReflectionColor = sharedSurfaceBlur * vec3(0.92, 0.96, 1.0) + vec3(0.035, 0.040, 0.050);',
             '    }',
             '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength + unifiedSurfaceReflectionStrength, 0.0, 0.40);',
             '    if (combinedStrength < 0.003) discard;',
