@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=soft-wet-stone-warp-02/);
+assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -164,13 +164,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=soft-wet-stone-warp-02/);
+assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=soft-wet-stone-warp-02/);
+assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -255,7 +255,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
-assert.match(html, /main\.js\?v=soft-wet-stone-warp-02/);
+assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
@@ -573,7 +573,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=world-wetness-02/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=soft-wet-stone-warp-02/);
+assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
