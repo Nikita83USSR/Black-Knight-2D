@@ -847,8 +847,10 @@ assert.match(main, /p\.vx = inputMovement\.x/);
 assert.match(main, /p\.vy = inputMovement\.y/);
 assert.match(css, /\.movement-joystick/);
 assert.match(css, /\.mobile-attack-button/);
-assert.match(css, /\.mobile-touch-zone[\\s\\S]*?pointer-events: auto/);
-assert.match(css, /opacity: var\\(--control-opacity, 0\\.68\\)/);
+assert.ok(css.includes('.mobile-touch-zone {') && css.includes('pointer-events: auto'),
+    'the floating touch zones must receive pointer input');
+assert.ok(css.includes('opacity: var(--control-opacity, 0.68)'),
+    'mobile controls must share the semi-transparent opacity setting');
 
 const skeletonManifest = JSON.parse(fs.readFileSync(
     path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'
