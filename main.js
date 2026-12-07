@@ -307,9 +307,11 @@ const unifiedWaterReflectionVirtualCeilingHeightUniform = {
 const unifiedWaterReflectionCameraDirectionUniform = {
     value: new THREE.Vector3()
 };
-const unifiedWaterReflectionCameraCenterUniform = {
+const unifiedWaterReflectionCameraOffsetUniform = {
     value: new THREE.Vector2()
 };
+const unifiedWaterReflectionCameraAnchor = new THREE.Vector2();
+let unifiedWaterReflectionCameraAnchorReady = false;
 function loadCeilingReflectionTexture(url) {
     const texture = new THREE.TextureLoader().load(url);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1673,7 +1675,7 @@ bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
         worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
         virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCeilingHeightUniform,
         cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform,
-        cameraCenterUniform: unifiedWaterReflectionCameraCenterUniform,
+        cameraOffsetUniform: unifiedWaterReflectionCameraOffsetUniform,
         parallaxUniform: unifiedWaterReflectionParallaxUniform
     }
 });
@@ -2537,9 +2539,11 @@ function updateWaterReflectionSources() {
     camera.updateMatrixWorld(true);
     camera.getWorldDirection(unifiedWaterReflectionCameraDirectionUniform.value);
     waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
-    unifiedWaterReflectionCameraCenterUniform.value.set(
-        gameState.camera.x,
-        gameState.camera.y
+    unifiedWaterReflectionCameraOffsetUniform.value.set(
+        unifiedWaterReflectionCameraAnchorReady
+            ? gameState.camera.x - unifiedWaterReflectionCameraAnchor.x : 0,
+        unifiedWaterReflectionCameraAnchorReady
+            ? gameState.camera.y - unifiedWaterReflectionCameraAnchor.y : 0
     );
     for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
         const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
@@ -2588,7 +2592,7 @@ function createWaterReflectionOverlay() {
             uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform,
             uWaterUnifiedVirtualCeilingHeight: unifiedWaterReflectionVirtualCeilingHeightUniform,
             uWaterUnifiedCameraDirection: unifiedWaterReflectionCameraDirectionUniform,
-            uWaterUnifiedCameraCenter: unifiedWaterReflectionCameraCenterUniform,
+            uWaterUnifiedCameraOffset: unifiedWaterReflectionCameraOffsetUniform,
             uWaterUnifiedParallax: unifiedWaterReflectionParallaxUniform
         },
         vertexShader: [
@@ -2618,7 +2622,7 @@ function createWaterReflectionOverlay() {
             'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
             'uniform float uWaterUnifiedVirtualCeilingHeight;',
             'uniform vec3 uWaterUnifiedCameraDirection;',
-            'uniform vec2 uWaterUnifiedCameraCenter;',
+            'uniform vec2 uWaterUnifiedCameraOffset;',
             'uniform float uWaterUnifiedParallax;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
@@ -2758,7 +2762,7 @@ function createWaterReflectionOverlay() {
             '        vec3 virtualCeilingRay = reflect(uWaterUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));',
             '        float virtualCeilingDistance = (uWaterUnifiedVirtualCeilingHeight - vWaterWorldPosition.y) / max(virtualCeilingRay.y, 0.001);',
             '        vec2 virtualCeilingWorldXZ = worldXZ + virtualCeilingRay.xz * virtualCeilingDistance;',
-            '        vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraCenter * (1.0 - uWaterUnifiedParallax);',
+            '        vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraOffset * (1.0 - uWaterUnifiedParallax);',
             '        vec2 sharedSurfaceRipple = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
             '        vec3 sharedSurfaceBlur = sampleUnifiedCeiling(parallaxCeilingWorldXZ + sharedSurfaceRipple * 120.0);',
             '        unifiedSurfaceReflectionStrength = wetness * 0.52;',
@@ -3266,6 +3270,10 @@ function resizeGame() {
 }
 window.addEventListener('resize',resizeGame,{passive:true});
 resizeGame();
+// Keep parallax relative to the initial camera position, not the dungeon origin.
+unifiedWaterReflectionCameraAnchor.set(gameState.camera.x, gameState.camera.y);
+unifiedWaterReflectionCameraAnchorReady = true;
+updateWaterReflectionSources();
 updatePlayerSprite();
 updateCharacterDepthOrder();
 
