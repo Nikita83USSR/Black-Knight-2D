@@ -81,7 +81,7 @@ const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
     basePath: 'assets/',
     files: {
         // This recording contains the knight's intro line and is also reused on player death.
-        dungeonIntro: 'смерть.mp3',
+        dungeonIntro: 'Голос по описанию.mp3',
         playerDamage: 'черт.mp3',
         playerDeath: 'смерть.mp3',
         enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
