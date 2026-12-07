@@ -80,7 +80,8 @@ const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
     audioFactory: src => new Audio(src),
     basePath: 'assets/',
     files: {
-        // Keep the death clip exclusive to player death; wire the intro after its own voice file is added.
+        // This recording contains the knight's intro line and is also reused on player death.
+        dungeonIntro: 'смерть.mp3',
         playerDamage: 'черт.mp3',
         playerDeath: 'смерть.mp3',
         enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
@@ -3555,6 +3556,7 @@ startBtn.addEventListener('click', () => {
     gameState.running = true;
     inputControls.setGameplayActive(true);
     startGameMusic();
+    knightAudio.play('dungeonIntro');
 });
 
 // Update logic
