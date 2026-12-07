@@ -277,6 +277,9 @@ const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
 const FLOOR_NORMAL_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('floorNormal') !== '0';
 let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
+const floorNormalMappingEnabledUniform = {
+    value: floorNormalMappingEnabled ? 1 : 0
+};
 const SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('surfaceMaps') !== '0';
 let surfaceMaterialMapsEnabled = SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED;
@@ -445,6 +448,7 @@ function createDungeonReliefMaterialPair(
         }
 
         shader.uniforms.uReliefNormalMap = { value: normalMap };
+        shader.uniforms.uReliefNormalMappingEnabled = floorNormalMappingEnabledUniform;
         shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
         shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
@@ -505,6 +509,7 @@ function createDungeonReliefMaterialPair(
                 [
                     '#include <common>',
                     'uniform sampler2D uReliefNormalMap;',
+                    'uniform float uReliefNormalMappingEnabled;',
                     'uniform sampler2D uReliefRoughnessMap;',
                     'uniform float uReliefWetnessSeed;',
                     'uniform float uSurfaceMaterialMapsEnabled;',
@@ -555,7 +560,8 @@ function createDungeonReliefMaterialPair(
                 '#include <color_fragment>',
                 [
                     '#include <color_fragment>',
-                    'vec3 reliefTangentNormal = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'vec3 reliefTangentNormalSample = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'vec3 reliefTangentNormal = normalize(mix(vec3(0.0, 0.0, 1.0), reliefTangentNormalSample, clamp(uReliefNormalMappingEnabled, 0.0, 1.0)));',
                     'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
                     'vec3 reliefVerticalNormal = vec3(-reliefTangentNormal.y, reliefTangentNormal.z, -reliefTangentNormal.x);',
                     'vec3 reliefMappedWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
@@ -574,7 +580,7 @@ function createDungeonReliefMaterialPair(
                     'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
                     'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
                     'float stoneSurfaceMask = 1.0 - smoothstep(0.88, 0.96, surfaceRoughness);',
-                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz * uReliefFloorEffectScale) * stoneSurfaceMask * surfaceMaterialMapBlend;',
+                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz) * stoneSurfaceMask * surfaceMaterialMapBlend;',
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
@@ -645,7 +651,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v15-floor-detail-scale';
+        return previousKey + '|black-knight-surface-relief-v17-stable-normal-and-water-reflections';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -670,7 +676,9 @@ function createDungeonFloorMaterials() {
 function registerDungeonReliefMesh(mesh, materials) {
     if (!mesh || !materials?.legacy || !materials?.normalMapped) return;
     mesh.userData.reliefMaterials = materials;
-    mesh.material = floorNormalMappingEnabled ? materials.normalMapped : materials.legacy;
+    // Keep the world-UV material installed in both modes; the shared uniform
+    // switches only normal mapping and never changes albedo or roughness UVs.
+    mesh.material = materials.normalMapped;
     reliefSurfaceMeshes.push(mesh);
 }
 
@@ -694,7 +702,7 @@ function buildDungeonScene() {
     floorMaterials = createDungeonFloorMaterials();
     floorMesh = createInstances(
         floorGeometry,
-        floorNormalMappingEnabled ? floorMaterials.normalMapped : floorMaterials.legacy,
+        floorMaterials.normalMapped,
         floorEntries,
         'Walkable floor tiles'
     );
@@ -2158,11 +2166,9 @@ function setFloorNormalMappingEnabled(enabled, showNotice = true) {
     const nextEnabled = Boolean(enabled);
     if (!floorMesh || !floorMaterials || nextEnabled === floorNormalMappingEnabled) return;
     floorNormalMappingEnabled = nextEnabled;
-    floorMesh.material = nextEnabled ? floorMaterials.normalMapped : floorMaterials.legacy;
+    floorNormalMappingEnabledUniform.value = nextEnabled ? 1 : 0;
     floorMesh.userData.normalMappingEnabled = nextEnabled;
     for (const mesh of reliefSurfaceMeshes) {
-        const materials = mesh.userData.reliefMaterials;
-        mesh.material = nextEnabled ? materials.normalMapped : materials.legacy;
         mesh.userData.normalMappingEnabled = nextEnabled;
     }
     updateFloorNormalControls();
@@ -2400,7 +2406,7 @@ function createWaterReflectionOverlay() {
             '    vec2 roughnessUv = fract(worldXZ / uWaterFloorWorldRepeat);',
             '    float floorRoughness = texture2D(uWaterFloorRoughness, roughnessUv).r;',
             '    float stoneMask = 1.0 - smoothstep(0.88, 0.96, floorRoughness);',
-            '    float wetness = waterReflectionWetness(worldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ') * stoneMask * floorCoverage;',
+            '    float wetness = waterReflectionWetness(worldXZ) * stoneMask * floorCoverage;',
             '    if (wetness < 0.025) discard;',
             '    vec3 viewDirection = normalize(cameraPosition - vWaterWorldPosition);',
             '    vec2 waterEffectWorldXZ = worldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
@@ -2686,8 +2692,7 @@ async function loadDungeonTorchFixtures() {
 
 
 function updateFloorNormalLights() {
-    if (!floorNormalMappingEnabled) return;
-
+    // Keep torch specular and wet bounce active in both normal-map modes.
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
     const viewHalfWidth = window.innerWidth / (2 * CAMERA_ZOOM);
