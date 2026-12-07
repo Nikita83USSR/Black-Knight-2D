@@ -559,7 +559,8 @@
     }
 
     function createRoundedStonePolygon(
-        x, y, width, height, random, rounding = 0.22, insetProfile = null
+        x, y, width, height, random, rounding = 0.22,
+        insetProfile = null, rotationAmplitude = 0.09
     ) {
         const horizontalMin = insetProfile?.horizontalMin ?? 1.4;
         const horizontalRange = insetProfile?.horizontalRange ?? 2.2;
@@ -649,7 +650,7 @@
             topLeftRadius, Math.PI, Math.PI * 1.5
         );
 
-        const angle = (random() - 0.5) * 0.09;
+        const angle = (random() - 0.5) * rotationAmplitude;
         const cosine = Math.cos(angle);
         const sine = Math.sin(angle);
         const centerX = x + width * 0.5;
@@ -890,7 +891,9 @@
                     let polygon = profile.cornerRounding
                         ? createRoundedStonePolygon(
                             x, y, stoneWidth, rowHeight, stoneRandom,
-                            profile.cornerRounding, profile.cornerInsets
+                            profile.cornerRounding,
+                            profile.cornerInsets,
+                            profile.cornerRotationAmplitude
                         )
                         : createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
                     const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
@@ -1181,9 +1184,10 @@
         tilesPerTexture: WALL_EDGE_PATTERN.tilesPerTexture,
         salt: 0x71a4c82d,
         cornerRounding: 0.19,
+        cornerRotationAmplitude: 0.035,
         cornerInsets: Object.freeze({
-            horizontalMin: 0.4,
-            horizontalRange: 0.55,
+            horizontalMin: 1.8,
+            horizontalRange: 0.5,
             verticalMin: 0.25,
             verticalRange: 0.5
         }),
