@@ -2709,6 +2709,11 @@ bindDebugRange('debug-blood-ceiling-blur', 'debug-value-blood-ceiling-blur',
     value => { bloodReflectionSettings.ceilingBlur.value = value; });
 bindDebugRange('debug-blood-capture-scale', 'debug-value-blood-capture-scale',
     value => { bloodReflectionSystem.setResolutionScale(value); });
+const bloodReflectionUpdateIntervalInput = document.getElementById('debug-blood-update-interval');
+if (mobileRenderProfileEnabled && bloodReflectionUpdateIntervalInput) {
+    bloodReflectionUpdateIntervalInput.value =
+        String(MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS);
+}
 bindDebugRange('debug-blood-update-interval', 'debug-value-blood-update-interval',
     value => { bloodReflectionSystem.setUpdateIntervalMs(value); }, 0);
 updateWaterVirtualLightControls();
