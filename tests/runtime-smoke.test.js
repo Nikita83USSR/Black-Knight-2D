@@ -100,7 +100,7 @@ assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
 assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
 assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
 assert.match(reflectionSource, /function inspectCapture\(\)/);
-assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.56/);
+assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.72/);
 assert.match(main, /uReliefWallLighting/);
 assert.match(main, /reliefWallBaseNormal = normalize\(vec3\(0\.0, 0\.84, -0\.54\)\)/);
 assert.match(main, /wallFacingResponse = max\(dot\(reliefWallBaseNormal, floorLightDirection\), 0\.0\)/);
@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=unified-water-reflection-06/);
+assert.match(html, /main\.js\?v=unified-water-reflection-07/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -498,6 +498,10 @@ assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main
 assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.232, 0\.0, 0\.12/);
 assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength \+ unifiedSurfaceReflectionStrength, 0\.0, 0\.40/);
+assert.match(main, /reflectedCenter = texture2D\(uWaterObjectReflectionMap, sampleUv\) \* 0\.64/);
+assert.match(main, /objectReflectionColor = reflectedBlur\.rgb \* vec3\(0\.98, 0\.94, 0\.96\)/);
+assert.match(main, /sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\)/, 'unified reflection must not add a flat gray veil');
+assert.match(main, /sharedSurfaceReflectionColor = max\(sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\), vec3\(0\.0\)\) \* vec3\(2\.3, 2\.3, 2\.3\)/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(waterEffectWorldXZ \* 0\.018/);
 assert.match(main, /surfaceWarpB = waterReflectionNoise\(waterEffectWorldXZ \* 0\.024/);
 assert.match(main, /unevenWorldXZ = worldXZ \+ \(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(12\.0, 9\.0\)/);
@@ -564,7 +568,7 @@ assert.match(html, /id="debug-unified-water-reflections"/);
 assert.match(main, /const unifiedWaterReflectionEnabledUniform = \{ value: 0 \}/);
 assert.match(main, /function setUnifiedWaterReflectionsEnabled\(/);
 assert.match(main, /uWaterUnifiedSurfaceMap: \{ value: dungeonTextures\.floor \}/);
-assert.match(main, /unifiedSurfaceReflectionStrength = wetness \* 0\.384/);
+assert.match(main, /unifiedSurfaceReflectionStrength = wetness \* 0\.52/);
 assert.match(main, /sharedSurfaceReflection: \{/);
 assert.match(main, /worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform/);
 assert.match(main, /virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCeilingHeightUniform/);
