@@ -2535,7 +2535,7 @@ const waterReflectionCameraCenter = new THREE.Vector2();
 
 function updateWaterReflectionSources() {
     waterReflectionTimeUniform.value = torchAnimationClock * 0.001;
-    waterReflectionCameraCenter.set(gameState.camera.x,gameState.camera.y);
+    waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
     unifiedWaterReflectionCameraGridPositionUniform.value.set(gameState.camera.x/TILE_SIZE,gameState.camera.y/TILE_SIZE);
     for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
         const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
