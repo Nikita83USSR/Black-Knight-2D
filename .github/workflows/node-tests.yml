@@ -42,6 +42,7 @@ jobs:
           node --check dungeon-textures.js
           node --check music-player.js
           node --check audio-manager.js
+          node --check sfx-manager.js
           node --check player-animation.js
       - name: Run regression tests
         run: |
@@ -56,6 +57,7 @@ jobs:
           node tests/dungeon-textures.test.js
           node tests/music-player.test.js
           node tests/audio-manager.test.js
+          node tests/sfx-manager.test.js
           node tests/player-animation.test.js
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
