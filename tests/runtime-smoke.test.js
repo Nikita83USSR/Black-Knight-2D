@@ -501,7 +501,7 @@ assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflec
 assert.match(main, /reflectedCenter = texture2D\(uWaterObjectReflectionMap, sampleUv\) \* 0\.64/);
 assert.match(main, /objectReflectionColor = reflectedBlur\.rgb \* vec3\(0\.98, 0\.94, 0\.96\)/);
 assert.match(main, /sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\)/, 'unified reflection must not add a flat gray veil');
-assert.match(main, /sharedSurfaceReflectionColor = max\(sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\), vec3\(0\.0\)\) \* vec3\(2\.3, 2\.3, 2\.3\)/);
+assert.match(main, /unifiedSurfaceReflectionColor = max\(sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\), vec3\(0\.0\)\) \* vec3\(2\.3, 2\.3, 2\.3\)/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(waterEffectWorldXZ \* 0\.018/);
 assert.match(main, /surfaceWarpB = waterReflectionNoise\(waterEffectWorldXZ \* 0\.024/);
 assert.match(main, /unevenWorldXZ = worldXZ \+ \(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(12\.0, 9\.0\)/);
