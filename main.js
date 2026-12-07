@@ -294,7 +294,27 @@ const surfaceWetnessSeedUniform = {
 let waterReflectionsEnabled = true;
 const waterReflectionTimeUniform = { value: 0 };
 const waterReflectionEnabledUniform = { value: 1 };
-const unifiedWaterReflectionEnabledUniform = { value: 0 };
+// Optional shader-only sources for the extra light streaks on wet floor.
+const waterVirtualLightsEnabledUniform = { value: 1 };
+const waterVirtualLightStrengthUniform = { value: 1 };
+const waterVirtualLightRangeUniform = { value: 1320 };
+const waterVirtualLightHeightScaleUniform = { value: 1 };
+const waterObjectReflectionStrengthUniform = { value: 0.72 };
+const waterObjectReflectionBlurUniform = { value: 1 };
+const waterReflectionDistortionUniform = { value: 1 };
+const waterCeilingStrengthUniform = { value: 0.52 };
+const waterCeilingBrightnessUniform = { value: 2.3 };
+const waterCeilingBlurUniform = { value: 1 };
+const bloodReflectionSettings = Object.freeze({
+    strength: { value: 0.9 },
+    sceneTint: { value: 0.98 },
+    sceneBlur: { value: 0 },
+    ceilingMix: { value: 0.58 },
+    ceilingBrightness: { value: 1 },
+    ceilingRipple: { value: 1 },
+    ceilingBlur: { value: 1 }
+});
+const unifiedWaterReflectionEnabledUniform = { value: 1 };
 const unifiedWaterReflectionWorldRepeatUniform = {
     value: new THREE.Vector2(
         TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE,
@@ -1675,7 +1695,8 @@ bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
         timeUniform: waterReflectionTimeUniform,
         worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
         cameraGridPositionUniform: unifiedWaterReflectionCameraGridPositionUniform,
-        parallaxUniform: unifiedWaterReflectionParallaxUniform
+        parallaxUniform: unifiedWaterReflectionParallaxUniform,
+        settings: bloodReflectionSettings
     }
 });
 const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
@@ -2266,6 +2287,8 @@ const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
 const debugWaterReflections = document.getElementById('debug-water-reflections');
 const debugUnifiedWaterReflections = document.getElementById('debug-unified-water-reflections');
+const debugWaterVirtualLights = document.getElementById('debug-water-virtual-lights');
+const debugWaterVirtualLightSettings = document.getElementById('debug-water-virtual-settings');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -2332,11 +2355,34 @@ function updateWaterReflectionControls() {
 function updateUnifiedWaterReflectionControls() {
     if (!debugUnifiedWaterReflections) return;
     const enabled = unifiedWaterReflectionEnabledUniform.value > 0.5;
-    debugUnifiedWaterReflections.textContent = 'Единая система отражений: ' +
+    debugUnifiedWaterReflections.textContent = 'Отражение потолка: ' +
         (enabled ? 'ВКЛ' : 'ВЫКЛ');
     debugUnifiedWaterReflections.setAttribute(
         'aria-pressed', enabled ? 'true' : 'false'
     );
+}
+
+function updateWaterVirtualLightControls() {
+    if (!debugWaterVirtualLights) return;
+    const enabled = waterVirtualLightsEnabledUniform.value > 0.5;
+    debugWaterVirtualLights.checked = enabled;
+    if (debugWaterVirtualLightSettings) debugWaterVirtualLightSettings.hidden = !enabled;
+}
+
+function bindDebugRange(inputId, outputId, applyValue, decimalPlaces = 2) {
+    const input = document.getElementById(inputId);
+    const output = document.getElementById(outputId);
+    if (!input || !output || typeof applyValue !== 'function') return;
+    const update = () => {
+        const value = Number(input.value);
+        if (!Number.isFinite(value)) return;
+        applyValue(value);
+        output.textContent = decimalPlaces === 0
+            ? String(Math.round(value))
+            : Number(value.toFixed(decimalPlaces)).toString();
+    };
+    input.addEventListener('input', update);
+    update();
 }
 
 function showSurfaceModeNotice(message) {
@@ -2428,6 +2474,7 @@ function refreshDebugPanel() {
     updateSurfaceMaterialControls();
     updateWaterReflectionControls();
     updateUnifiedWaterReflectionControls();
+    updateWaterVirtualLightControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2518,6 +2565,51 @@ if (debugUnifiedWaterReflections) {
         );
     });
 }
+if (debugWaterVirtualLights) {
+    debugWaterVirtualLights.addEventListener('change', () => {
+        waterVirtualLightsEnabledUniform.value = debugWaterVirtualLights.checked ? 1 : 0;
+        updateWaterVirtualLightControls();
+    });
+}
+bindDebugRange('debug-water-light-strength', 'debug-value-water-light-strength',
+    value => { waterVirtualLightStrengthUniform.value = value; });
+bindDebugRange('debug-water-light-range', 'debug-value-water-light-range',
+    value => { waterVirtualLightRangeUniform.value = value; }, 0);
+bindDebugRange('debug-water-light-height', 'debug-value-water-light-height',
+    value => { waterVirtualLightHeightScaleUniform.value = value; });
+bindDebugRange('debug-water-object-strength', 'debug-value-water-object-strength',
+    value => { waterObjectReflectionStrengthUniform.value = value; });
+bindDebugRange('debug-water-object-blur', 'debug-value-water-object-blur',
+    value => { waterObjectReflectionBlurUniform.value = value; });
+bindDebugRange('debug-water-ripple', 'debug-value-water-ripple',
+    value => { waterReflectionDistortionUniform.value = value; });
+bindDebugRange('debug-water-ceiling-strength', 'debug-value-water-ceiling-strength',
+    value => { waterCeilingStrengthUniform.value = value; });
+bindDebugRange('debug-water-ceiling-brightness', 'debug-value-water-ceiling-brightness',
+    value => { waterCeilingBrightnessUniform.value = value; });
+bindDebugRange('debug-water-ceiling-blur', 'debug-value-water-ceiling-blur',
+    value => { waterCeilingBlurUniform.value = value; });
+bindDebugRange('debug-water-ceiling-parallax', 'debug-value-water-ceiling-parallax',
+    value => { unifiedWaterReflectionParallaxUniform.value = value; });
+bindDebugRange('debug-blood-strength', 'debug-value-blood-strength',
+    value => { bloodReflectionSettings.strength.value = value; });
+bindDebugRange('debug-blood-scene-tint', 'debug-value-blood-scene-tint',
+    value => { bloodReflectionSettings.sceneTint.value = value; });
+bindDebugRange('debug-blood-scene-blur', 'debug-value-blood-scene-blur',
+    value => { bloodReflectionSettings.sceneBlur.value = value; });
+bindDebugRange('debug-blood-ceiling-mix', 'debug-value-blood-ceiling-mix',
+    value => { bloodReflectionSettings.ceilingMix.value = value; });
+bindDebugRange('debug-blood-ceiling-brightness', 'debug-value-blood-ceiling-brightness',
+    value => { bloodReflectionSettings.ceilingBrightness.value = value; });
+bindDebugRange('debug-blood-ripple', 'debug-value-blood-ripple',
+    value => { bloodReflectionSettings.ceilingRipple.value = value; });
+bindDebugRange('debug-blood-ceiling-blur', 'debug-value-blood-ceiling-blur',
+    value => { bloodReflectionSettings.ceilingBlur.value = value; });
+bindDebugRange('debug-blood-capture-scale', 'debug-value-blood-capture-scale',
+    value => { bloodReflectionSystem.setResolutionScale(value); });
+bindDebugRange('debug-blood-update-interval', 'debug-value-blood-update-interval',
+    value => { bloodReflectionSystem.setUpdateIntervalMs(value); }, 0);
+updateWaterVirtualLightControls();
 updateFloorNormalControls();
 updateSurfaceMaterialControls();
 updateWaterReflectionControls();
@@ -2571,6 +2663,16 @@ function createWaterReflectionOverlay() {
             uWaterReflectionEnabled: waterReflectionEnabledUniform,
             uWaterReflectionTime: waterReflectionTimeUniform,
             uWaterReflectionSources: { value: waterReflectionSourceVectors },
+            uWaterVirtualLightsEnabled: waterVirtualLightsEnabledUniform,
+            uWaterVirtualLightStrength: waterVirtualLightStrengthUniform,
+            uWaterVirtualLightRange: waterVirtualLightRangeUniform,
+            uWaterVirtualLightHeightScale: waterVirtualLightHeightScaleUniform,
+            uWaterObjectReflectionStrength: waterObjectReflectionStrengthUniform,
+            uWaterObjectReflectionBlur: waterObjectReflectionBlurUniform,
+            uWaterReflectionDistortion: waterReflectionDistortionUniform,
+            uWaterCeilingStrength: waterCeilingStrengthUniform,
+            uWaterCeilingBrightness: waterCeilingBrightnessUniform,
+            uWaterCeilingBlur: waterCeilingBlurUniform,
             uWaterObjectReflectionMap: { value: bloodReflectionSystem.texture },
             uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix },
             uWaterUnifiedSurfaceMap: { value: dungeonTextures.floor },
@@ -2620,6 +2722,16 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterReflectionEnabled;',
             'uniform float uWaterReflectionTime;',
             'uniform vec4 uWaterReflectionSources[4];',
+            'uniform float uWaterVirtualLightsEnabled;',
+            'uniform float uWaterVirtualLightStrength;',
+            'uniform float uWaterVirtualLightRange;',
+            'uniform float uWaterVirtualLightHeightScale;',
+            'uniform float uWaterObjectReflectionStrength;',
+            'uniform float uWaterObjectReflectionBlur;',
+            'uniform float uWaterReflectionDistortion;',
+            'uniform float uWaterCeilingStrength;',
+            'uniform float uWaterCeilingBrightness;',
+            'uniform float uWaterCeilingBlur;',
             'varying vec3 vWaterWorldPosition;',
             'float waterReflectionHash(vec2 cell) {',
             '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
@@ -2655,7 +2767,7 @@ function createWaterReflectionOverlay() {
             '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
             '    return smoothstep(0.52, 0.65, field);',
             '}',
-            "vec3 blurUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016);vec3 c=texture2D(t,s).rgb*.52;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.12;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.12;return c;}",
+            "vec3 blurUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016)*uWaterCeilingBlur;vec3 c=texture2D(t,s).rgb*.52;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.12;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.12;return c;}",
             "float ceilingTransitionFade(vec2 p){vec2 gp=p/max(uWaterUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/uWaterUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 e=texture2D(uWaterUnifiedTransitionMask,mu);vec2 l=fract(gp);float d=1.;if(e.r>.5)d=min(d,l.x);if(e.g>.5)d=min(d,1.-l.x);if(e.b>.5)d=min(d,l.y);if(e.a>.5)d=min(d,1.-l.y);return smoothstep(0.,.16,d);}",
             "vec3 sampleUnifiedCeiling(vec2 p,vec2 rg){vec2 gp=p/max(uWaterUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/uWaterUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 i=texture2D(uWaterUnifiedLayoutMap,mu);float sh=1.-uWaterUnifiedParallax;",
             "if(i.a>0.){vec2 sz=max(i.ba,vec2(1.)),l=gp-i.rg;float ar=sz.x/sz.y;vec2 cam=clamp((uWaterUnifiedCameraGridPosition-(i.rg+sz*.5))/sz,vec2(-.5),vec2(.5));vec2 uv,co,ri;",
@@ -2682,31 +2794,32 @@ function createWaterReflectionOverlay() {
             '    vec2 unevenWorldXZ = worldXZ + (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(12.0, 9.0);',
             '    vec2 unevenEffectWorldXZ = unevenWorldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
             '    float reflectedEnergy = 0.0;',
+            '    if (uWaterVirtualLightsEnabled > 0.5) {',
             '    for (int sourceIndex = 0; sourceIndex < 4; sourceIndex++) {',
             '        vec4 source = uWaterReflectionSources[sourceIndex];',
             '        if (source.w <= 0.0) continue;',
             '        vec3 deformedSurfacePosition = vec3(unevenWorldXZ.x, vWaterWorldPosition.y, unevenWorldXZ.y);',
-            '        vec3 toSource = source.xyz - deformedSurfacePosition;',
+            '        vec3 virtualSourcePosition = vec3(source.x, source.y * uWaterVirtualLightHeightScale, source.z);',
+            '        vec3 toSource = virtualSourcePosition - deformedSurfacePosition;',
             '        float sourceDistance = length(toSource);',
             '        vec3 sourceDirection = normalize(toSource);',
             '        vec3 reflectedDirection = reflect(-sourceDirection, vec3(0.0, 1.0, 0.0));',
             '        float alignment = max(dot(reflectedDirection, viewDirection), 0.0);',
             '        float broadReflection = pow(alignment, 8.0) * 0.14;',
             '        float brightCore = pow(alignment, 24.0) * 0.28;',
-            '        float sourceFalloff = 1.0 - smoothstep(520.0, 1320.0, sourceDistance);',
+            '        float sourceFalloff = 1.0 - smoothstep(uWaterVirtualLightRange * 0.394, uWaterVirtualLightRange, sourceDistance);',
             '        float rippleWaveA = 0.5 + 0.5 * sin(unevenEffectWorldXZ.x * 0.065 + uWaterReflectionTime * 1.35 + source.x * 0.002);',
             '        float rippleWaveB = 0.5 + 0.5 * sin(unevenEffectWorldXZ.y * 0.092 - uWaterReflectionTime * 1.1 + source.z * 0.002);',
             '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
             '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
             '    }',
-            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.232, 0.0, 0.12);',
+            '    }',
+            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.232 * uWaterVirtualLightStrength, 0.0, 0.12);',
             '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
             '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
             '    float rippleNoise = waterReflectionNoise(unevenEffectWorldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
-            '    vec2 reflectionWarp = (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(0.010, 0.007);',
-            '    reflectionWarp += vec2(sin(unevenEffectWorldXZ.y * 0.055 + uWaterReflectionTime), cos(unevenEffectWorldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
-            '    reflectionWarp += (rippleNoise - 0.5) * vec2(0.0032, 0.0024);',
-            '    vec2 softOffset = vec2(0.0021, 0.0016);',
+            '    vec2 reflectionWarp = ((vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(0.010, 0.007) + vec2(sin(unevenEffectWorldXZ.y * 0.055 + uWaterReflectionTime), cos(unevenEffectWorldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028 + (rippleNoise - 0.5) * vec2(0.0032, 0.0024)) * uWaterReflectionDistortion;',
+            '    vec2 softOffset = vec2(0.0021, 0.0016) * uWaterObjectReflectionBlur;',
             '    vec2 sampleUv = clamp(reflectedUv + reflectionWarp, vec2(0.001), vec2(0.999));',
             '    vec4 reflectedCenter = texture2D(uWaterObjectReflectionMap, sampleUv) * 0.64;',
             '    vec4 reflectedBlur = reflectedCenter;',
@@ -2714,7 +2827,7 @@ function createWaterReflectionOverlay() {
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(softOffset.x, 0.0)) * 0.09;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(0.0, softOffset.y)) * 0.09;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.09;',
-            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.72;',
+            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * uWaterObjectReflectionStrength;',
             '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.98, 0.94, 0.96);',
             '    float unifiedSurfaceReflectionStrength = 0.0;',
             '    vec3 unifiedSurfaceReflectionColor = vec3(0.0);',
@@ -2723,8 +2836,8 @@ function createWaterReflectionOverlay() {
             "vec2 rg=r*120./max(uWaterUnifiedCeilingTileSize,1.);",
             "vec3 sharedSurfaceBlur = sampleUnifiedCeiling(worldXZ,rg);",
             "float fade=ceilingTransitionFade(worldXZ);",
-            "unifiedSurfaceReflectionStrength=wetness*.52*fade;",
-            "unifiedSurfaceReflectionColor = max(sharedSurfaceBlur - vec3(0.016, 0.018, 0.021), vec3(0.0)) * vec3(2.3, 2.3, 2.3);",
+            "unifiedSurfaceReflectionStrength=wetness*uWaterCeilingStrength*fade;",
+            "unifiedSurfaceReflectionColor = max(sharedSurfaceBlur - vec3(0.016, 0.018, 0.021), vec3(0.0)) * vec3(uWaterCeilingBrightness);",
             "}",
             '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength + unifiedSurfaceReflectionStrength, 0.0, 0.40);',
             '    if (combinedStrength < 0.003) discard;',
