@@ -169,60 +169,74 @@
         const reflectionScale = new THREE.Matrix4();
         const reflectionInverseTranslation = new THREE.Matrix4();
 
-        function syncReflectedObjects() {
+        function applyReflectedObjectState(entry) {
+            const { source, reflection, anchor, mode, nodes } = entry;
+            for (const { source: sourceNode, reflection: reflectionNode } of nodes) {
+                reflectionNode.visible = sourceNode.visible;
+                reflectionNode.renderOrder = sourceNode.renderOrder;
+                reflectionNode.frustumCulled = sourceNode.frustumCulled;
+                reflectionNode.layers.mask = sourceNode.layers.mask;
+                reflectionNode.geometry = sourceNode.geometry;
+                reflectionNode.material = sourceNode.material;
+                if (sourceNode !== source) {
+                    reflectionNode.position.copy(sourceNode.position);
+                    reflectionNode.quaternion.copy(sourceNode.quaternion);
+                    reflectionNode.scale.copy(sourceNode.scale);
+                }
+            }
+
+            if (mode === 'object') {
+                reflectionTranslation.makeTranslation(anchor.x, anchor.y, anchor.z);
+                reflectionScale.makeScale(1, -1, 1);
+                reflectionInverseTranslation.makeTranslation(-anchor.x, -anchor.y, -anchor.z);
+                reflectionMatrix
+                    .copy(reflectionTranslation)
+                    .multiply(reflectionScale)
+                    .multiply(reflectionInverseTranslation)
+                    .multiply(source.matrixWorld);
+                reflection.matrixAutoUpdate = false;
+                reflection.matrix.copy(reflectionMatrix);
+                reflection.matrixWorldNeedsUpdate = true;
+            } else {
+                // Billboard mode mirrors the sprite in its screen-facing
+                // plane around a foot/mount anchor, preserving the 2D art.
+                const offsetX = source.position.x - anchor.x;
+                const offsetY = source.position.y - anchor.y;
+                const offsetZ = source.position.z - anchor.z;
+                reflection.matrixAutoUpdate = true;
+                reflection.position.set(
+                    anchor.x - offsetX,
+                    anchor.y - offsetY,
+                    anchor.z - offsetZ
+                );
+                reflection.quaternion.copy(source.quaternion);
+                reflection.scale.copy(source.scale);
+                reflection.scale.y *= -1;
+                reflection.updateMatrix();
+            }
+            reflection.updateMatrixWorld(true);
+        }
+
+        function syncReflectedObjects(forceSync = false) {
             let changed = false;
             const snapshots = [];
             for (const entry of reflectedObjects) {
-                const { source, reflection, anchor, mode, nodes } = entry;
+                const { source } = entry;
                 source.updateMatrixWorld?.(true);
+
+                // A moving camera already guarantees a fresh reflection render.
+                // In that case, copy live transforms directly instead of building
+                // per-object state arrays solely to decide whether to render.
+                if (forceSync) {
+                    applyReflectedObjectState(entry);
+                    changed = true;
+                    continue;
+                }
+
                 const state = captureObjectState(entry);
                 if (!sameState(entry.lastState, state)) {
                     changed = true;
-
-                    for (const { source: sourceNode, reflection: reflectionNode } of nodes) {
-                        reflectionNode.visible = sourceNode.visible;
-                        reflectionNode.renderOrder = sourceNode.renderOrder;
-                        reflectionNode.frustumCulled = sourceNode.frustumCulled;
-                        reflectionNode.layers.mask = sourceNode.layers.mask;
-                        reflectionNode.geometry = sourceNode.geometry;
-                        reflectionNode.material = sourceNode.material;
-                        if (sourceNode !== source) {
-                            reflectionNode.position.copy(sourceNode.position);
-                            reflectionNode.quaternion.copy(sourceNode.quaternion);
-                            reflectionNode.scale.copy(sourceNode.scale);
-                        }
-                    }
-
-                    if (mode === 'object') {
-                        reflectionTranslation.makeTranslation(anchor.x, anchor.y, anchor.z);
-                        reflectionScale.makeScale(1, -1, 1);
-                        reflectionInverseTranslation.makeTranslation(-anchor.x, -anchor.y, -anchor.z);
-                        reflectionMatrix
-                            .copy(reflectionTranslation)
-                            .multiply(reflectionScale)
-                            .multiply(reflectionInverseTranslation)
-                            .multiply(source.matrixWorld);
-                        reflection.matrixAutoUpdate = false;
-                        reflection.matrix.copy(reflectionMatrix);
-                        reflection.matrixWorldNeedsUpdate = true;
-                    } else {
-                        // Billboard mode mirrors the sprite in its screen-facing
-                        // plane around a foot/mount anchor, preserving the 2D art.
-                        const offsetX = source.position.x - anchor.x;
-                        const offsetY = source.position.y - anchor.y;
-                        const offsetZ = source.position.z - anchor.z;
-                        reflection.matrixAutoUpdate = true;
-                        reflection.position.set(
-                            anchor.x - offsetX,
-                            anchor.y - offsetY,
-                            anchor.z - offsetZ
-                        );
-                        reflection.quaternion.copy(source.quaternion);
-                        reflection.scale.copy(source.scale);
-                        reflection.scale.y *= -1;
-                        reflection.updateMatrix();
-                    }
-                    reflection.updateMatrixWorld(true);
+                    applyReflectedObjectState(entry);
                 }
                 snapshots.push({ entry, state });
             }
@@ -302,8 +316,8 @@
             const targetResized = resizeTarget();
             camera.updateMatrixWorld(true);
             const cameraState = captureCameraState();
-            const objects = syncReflectedObjects();
             const cameraChanged = !sameCameraState(lastCameraState, cameraState);
+            const objects = syncReflectedObjects(cameraChanged || targetResized);
             if (!targetResized && !cameraChanged && !objects.changed) {
                 return false;
             }
