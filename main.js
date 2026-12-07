@@ -573,7 +573,7 @@ function createDungeonReliefMaterialPair(
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
                     '    float wallSpecular = torchSpecular * (0.11 + surfaceWetness * 0.28) * (1.0 - surfaceRoughness * 0.35);',
                     '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
-                    '    floorMaterialSpecular += surfaceSpecular * 0.5 * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
