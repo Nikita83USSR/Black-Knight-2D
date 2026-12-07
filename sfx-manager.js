@@ -2,7 +2,7 @@
     const PRESETS = Object.freeze({
         swordSwing: [{ duration: 0.34, gain: 0.58 }, { duration: 0.31, gain: 0.56 }],
         swordImpact: [{ duration: 0.43, gain: 0.78 }],
-        skeletonHit: [{ duration: 0.29, gain: 0.58 }],
+        skeletonHit: [{ duration: 0.38, gain: 0.68 }],
         skeletonDeath: [{ duration: 0.92, gain: 0.72 }],
         playerHurt: [{ duration: 0.40, gain: 0.72 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
@@ -71,8 +71,12 @@
                 const progress = time / preset.duration;
                 const fade = Math.max(0, 1 - progress);
                 const n = noise();
-                const fastCutoff = name === 'swordSwing' ? 2500 - progress * 1500 : 4200;
-                const slowCutoff = name === 'swordSwing' ? 520 - progress * 170 : 180;
+                const fastCutoff = name === 'swordSwing'
+                    ? 2500 - progress * 1500
+                    : name === 'skeletonHit' ? 7800 : 4200;
+                const slowCutoff = name === 'swordSwing'
+                    ? 520 - progress * 170
+                    : name === 'skeletonHit' ? 920 : 180;
                 fastNoise += (1 - Math.exp(-Math.PI * 2 * fastCutoff / sampleRate)) * (n - fastNoise);
                 slowNoise += (1 - Math.exp(-Math.PI * 2 * slowCutoff / sampleRate)) * (n - slowNoise);
                 const bandNoise = fastNoise - slowNoise;
@@ -93,12 +97,22 @@
                     const clang = (Math.sin(phaseA) * 0.40 + Math.sin(phaseB) * 0.24 + Math.sin(phaseC) * 0.12) * Math.exp(-time * 7.5);
                     sample = bandNoise * crack * 0.86 + thump * 0.60 + clang;
                 } else if (name === 'skeletonHit') {
-                    const crack = Math.exp(-time * 32) * (1 - Math.exp(-time * 260));
-                    phaseA += Math.PI * 2 * 285 / sampleRate;
-                    phaseB += Math.PI * 2 * 570 / sampleRate;
-                    phaseC += Math.PI * 2 * 1190 / sampleRate;
-                    const bone = (Math.sin(phaseA) * 0.38 + Math.sin(phaseB) * 0.25 + Math.sin(phaseC) * 0.12) * Math.exp(-time * 15);
-                    sample = bandNoise * crack * 0.72 + bone;
+                    // Bright, juicy bone-and-armor impact: a sharp crack up front,
+                    // several inharmonic ringing partials, and only a short low body.
+                    const crack = Math.exp(-time * 43) * (1 - Math.exp(-time * 360));
+                    const ring = Math.exp(-time * 6.8);
+                    phaseA += Math.PI * 2 * 910 / sampleRate;
+                    phaseB += Math.PI * 2 * 1480 / sampleRate;
+                    phaseC += Math.PI * 2 * 2310 / sampleRate;
+                    const brightRing = (
+                        Math.sin(phaseA) * 0.42 +
+                        Math.sin(phaseB) * 0.30 +
+                        Math.sin(phaseC) * 0.19 +
+                        Math.sin(2 * Math.PI * 3180 * time) * 0.08
+                    ) * ring;
+                    const lowBody = Math.sin(2 * Math.PI * 118 * time) * Math.exp(-time * 25);
+                    const snap = bandNoise * crack * 0.94 + fastNoise * Math.exp(-time * 74) * 0.20;
+                    sample = snap + brightRing + lowBody * 0.24;
                 } else if (name === 'skeletonDeath') {
                     let rattle = 0;
                     for (let hit = 0; hit < 9; hit++) {
