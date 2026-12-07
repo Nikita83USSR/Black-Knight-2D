@@ -320,6 +320,7 @@
             const viewportHeight = Math.max(320, finiteNumber(win && win.innerHeight, 700));
             const attackButtonSize = clamp(viewportHeight * 0.17, 108, 142);
             positionFloatingControl(attackButton, event, attackButtonSize);
+            attackButton.style.transform = 'translate(-50%, -50%) scale(0.93)';
             attackButton.classList.add('is-floating');
             attackButton.classList.add('is-pressed');
             try {
