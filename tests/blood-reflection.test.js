@@ -234,7 +234,7 @@ assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
 assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=/,
     'UV must not receive another vertical flip; the registered billboard geometry is already mirrored');
-assert.match(material.customProgramCacheKey(), /blood-mirror-v8-ceiling-layout-shared-surface-feet-mask-none/);
+assert.match(material.customProgramCacheKey(), /blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-none/);
 
 const maskedMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(maskedMaterial, { maskAttribute: 'bloodPuddleReflection' });
@@ -247,7 +247,7 @@ maskedMaterial.onBeforeCompile(maskedShader, renderer);
 assert.match(maskedShader.vertexShader, /attribute float bloodPuddleReflection/);
 assert.match(maskedShader.vertexShader, /vBloodReflectionMask = bloodPuddleReflection/);
 assert.match(maskedShader.fragmentShader, /bloodReflectionInside \* vBloodReflectionMask/);
-assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v8-ceiling-layout-shared-surface-feet-mask-bloodPuddleReflection/);
+assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-bloodPuddleReflection/);
 
 const sharedSurfaceTexture = { id: 'shared-floor-texture-placeholder' };
 const sharedRoomCeilingTexture = { id: 'room-ceiling' };
@@ -261,7 +261,7 @@ const sharedSurfaceTimeUniform = { value: 12.5 };
 const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
 const sharedSurfaceVirtualCeilingHeightUniform = { value: 640 };
 const sharedSurfaceCameraDirectionUniform = { value: new Vector3(0, -0.86, -0.5) };
-const sharedSurfaceCameraCenterUniform = { value: new Vector2(300, 240) };
+const sharedSurfaceCameraOffsetUniform = { value: new Vector2(300, 240) };
 const sharedSurfaceParallaxUniform = { value: 0.30 };
 const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(sharedSurfaceMaterial, {
@@ -278,7 +278,7 @@ reflection.applyTo(sharedSurfaceMaterial, {
         worldRepeatUniform: sharedSurfaceWorldRepeatUniform,
         virtualCeilingHeightUniform: sharedSurfaceVirtualCeilingHeightUniform,
         cameraDirectionUniform: sharedSurfaceCameraDirectionUniform,
-        cameraCenterUniform: sharedSurfaceCameraCenterUniform,
+        cameraOffsetUniform: sharedSurfaceCameraOffsetUniform,
         parallaxUniform: sharedSurfaceParallaxUniform
     }
 });
@@ -300,10 +300,10 @@ assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceTime, sharedSurface
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceWorldRepeat, sharedSurfaceWorldRepeatUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedVirtualCeilingHeight, sharedSurfaceVirtualCeilingHeightUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraDirection, sharedSurfaceCameraDirectionUniform);
-assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraCenter, sharedSurfaceCameraCenterUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraOffset, sharedSurfaceCameraOffsetUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedParallax, sharedSurfaceParallaxUniform);
 assert.match(sharedSurfaceShader.vertexShader, /vBloodReflectionWorldPosition = bloodWorldPosition\.xyz/);
-assert.match(sharedSurfaceShader.fragmentShader, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraCenter \* \(1\.0 - bloodUnifiedParallax\)/);
+assert.match(sharedSurfaceShader.fragmentShader, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraOffset \* \(1\.0 - bloodUnifiedParallax\)/);
 assert.match(sharedSurfaceShader.fragmentShader, /virtualCeilingWorldXZ/);
 assert.match(sharedSurfaceShader.fragmentShader, /sharedSurfaceBlur/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);
