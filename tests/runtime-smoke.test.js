@@ -593,7 +593,7 @@ assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{[\s\S]*?valu
 assert.match(main, /uniform sampler2D uWaterUnifiedTransitionMask/);
 assert.match(main, /uniform vec2 uWaterUnifiedCameraGridPosition/);
 assert.doesNotMatch(main, /uniform float uWaterUnifiedVirtualCeilingHeight|uniform vec3 uWaterUnifiedCameraDirection|uniform vec2 uWaterUnifiedCameraOffset/);
-assert.match(main, /smoothstep\(0\.0,0\.16,d\)/);
+assert.match(main, /ceilingTransitionFade/);
 assert.doesNotMatch(main, /virtualCeilingWorldXZ|parallaxCeilingWorldXZ|virtualCeilingRay/);
 assert.match(html, /Отражения света в воде: ВКЛ/);
 assert.match(html, /Мягкие цветные следы факелов и персонажей/);
