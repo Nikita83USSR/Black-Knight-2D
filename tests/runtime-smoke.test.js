@@ -451,6 +451,11 @@ assert.match(main, /menuMusicPlayer\.stop\(\)/);
 assert.match(main, /gameMusicPlayer\.start\(\)/);
 
 
+assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
+assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
+assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
+assert.match(main, /const viewWidth=window\.innerWidth\/ACTIVE_CAMERA_ZOOM/);
+assert.match(main, /window\.innerWidth \/ ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-surface relief must be enabled by default and switchable by URL');
