@@ -145,7 +145,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=wet-reflection-player-wall-01/);
+assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -413,7 +413,7 @@ assert.match(main, /get\('surfaceMaps'\) !== '0'/,
 assert.match(main, /uReliefNormalMap/);
 assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
-assert.match(main, /uReliefPlayerLight/);
+
 assert.match(main, /uSurfaceMaterialMapsEnabled/);
 assert.match(main, /reliefWorldWetness\(vReliefWorldPosition\.xz\)/);
 assert.match(main, /reliefWetRotate/);
@@ -422,12 +422,12 @@ assert.match(main, /effectiveRoughness/);
 assert.match(main, /floorMaterialSpecular/);
 assert.match(main, /specularExponent = mix\(28\.0, 5\.0/);
 assert.match(main, /surfaceWetness \* 0\.18/);
-assert.match(main, /faintWetReflection/);
+
 assert.match(main, /reflect\(-floorLightDirection, reliefWorldNormal\)/);
-assert.match(main, /min\(floorMaterialReflection, 0\.035\)/);
-assert.match(main, /playerLightAttenuation/);
-assert.match(main, /playerSurfaceLight/);
-assert.match(main, /playerWetReflection/);
+
+
+
+
 assert.match(main, /stoneSurfaceMask = 1\.0 - smoothstep\(0\.88, 0\.96/);
 assert.match(main, /dungeonTextures\.floorRoughness/);
 assert.match(main, /dungeonTextures\.wallRoughness/);
@@ -439,6 +439,17 @@ assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
 assert.match(main, /\|black-knight-surface-relief-v7/);
+assert.match(main, /function createWetTorchReflection\(fixture\)/);
+assert.match(main, /function updateWetTorchReflections\(\)/);
+assert.match(main, /WET_TORCH_REFLECTION_RENDER_ORDER = 9\.15/);
+assert.match(main, /wetReflectionWorldMask\(vWetReflectionWorldPosition\.xz\)/);
+assert.match(main, /uWetReflectionSurfaceMapsEnabled/);
+assert.match(main, /wetReflectionCameraPosition\.copy\(camera\.position\)/);
+assert.match(main, /fixture\.mesh\.matrixWorld/);
+assert.match(main, /setWetTorchReflectionsEnabled\(/);
+assert.match(main, /wetReflectionFixtureCount/);
+assert.doesNotMatch(main, /playerReliefLight/);
+assert.doesNotMatch(main, /uReliefPlayerLight/);
 assert.match(main, /floorMesh\.userData\.legacyFloorMaterialAvailable = true/);
 assert.match(main, /function createDungeonFloorMaterials\(\)/);
 assert.match(main, /createDungeonReliefMaterialPair\(/);
@@ -453,17 +464,20 @@ assert.match(main, /setFloorNormalMappingEnabled\(!floorNormalMappingEnabled\)/)
 assert.match(main, /e\.code === 'KeyM'/);
 assert.match(main, /function setSurfaceMaterialMapsEnabled\(/);
 assert.match(main, /setSurfaceMaterialMapsEnabled\(!surfaceMaterialMapsEnabled\)/);
-assert.match(main, /let playerReliefLightEnabled = false/);
-assert.match(main, /function setPlayerReliefLightEnabled\(/);
-assert.match(main, /playerReliefLightPosition\.set\(/);
-assert.match(main, /playerReliefLightUniform\.value\.set\(/);
-assert.match(main, /PLAYER_RELIEF_LIGHT_RADIUS/);
-assert.match(main, /dedicated shader uniform keeps the inspection light independent/);
-assert.match(main, /uReliefPlayerLight\.w > 0\.0/);
+
+
+
+
+
+
+
 assert.match(html, /id="debug-floor-normal"/);
 assert.match(html, /id="debug-surface-maps"/);
-assert.match(html, /id="debug-player-relief-light"/);
-assert.match(html, /Свет персонажа: ВЫКЛ/);
+assert.match(html, /id="debug-wet-torch-reflections"/);
+assert.match(html, /Отражения факелов в воде: ВКЛ/);
+assert.match(html, /нормали не затрагиваются/);
+
+
 assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
 assert.match(html, /id="floor-mode-indicator"/);
 assert.match(html, /Клавиша N включает и выключает рельеф пола, стен и контуров/);
