@@ -60,6 +60,27 @@ assert.ok(context.buffers.every(entry => entry.data.some(sample => Math.abs(samp
     'every sound must contain an audible signal');
 assert.ok(context.buffers.every(entry => entry.buffer.duration > 0.08 && entry.buffer.duration < 1.1));
 
+// The skeleton hit must carry clear upper-mid/high-frequency resonance, not only a dull low thud.
+const skeletonHitBuffer = context.buffers[3];
+const samples = skeletonHitBuffer.data;
+function frequencyAmplitude(frequency, fromSeconds, toSeconds) {
+    const start = Math.floor(fromSeconds * context.sampleRate);
+    const end = Math.min(samples.length, Math.floor(toSeconds * context.sampleRate));
+    let real = 0;
+    let imaginary = 0;
+    for (let index = start; index < end; index++) {
+        const phase = 2 * Math.PI * frequency * index / context.sampleRate;
+        real += samples[index] * Math.cos(phase);
+        imaginary += samples[index] * Math.sin(phase);
+    }
+    return 2 * Math.hypot(real, imaginary) / Math.max(1, end - start);
+}
+const brightResonance = [910, 1480, 2310, 3180]
+    .reduce((sum, frequency) => sum + frequencyAmplitude(frequency, 0.025, 0.22), 0);
+const lowThud = frequencyAmplitude(118, 0.025, 0.22);
+assert.ok(brightResonance > lowThud * 2,
+    'skeleton hit must have a clear bright ringing edge stronger than its low thud');
+
 assert.equal(manager.play('swordSwing'), true);
 assert.equal(context.sources[0].started, true);
 assert.equal(context.resumeCalls, 1, 'first user-triggered sound resumes the suspended context');
