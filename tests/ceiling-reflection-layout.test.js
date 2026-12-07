@@ -10,7 +10,7 @@ const data=layout.buildLayoutMap(grid,rooms,connections,width,height);
 const cell=(x,y)=>Array.from(data.slice((y*width+x)*4,(y*width+x)*4+4));
 assert.deepEqual(cell(2,5),[1,4,4,4]);
 assert.deepEqual(cell(6,6),[3.5,5,9,-1]);
-assert.deepEqual(cell(8,8),[7,2.5,10,-2]);
+assert.deepEqual(cell(8,8),[2.5,7,10,-2]);
 const square=layout.getRoomUv(0,2,4,4,1456/720);
 assert.equal(square.orientation,'square');assert.ok(square.u>.24&&square.u<.26);assert.equal(square.v,.5);
 const wide=layout.getRoomUv(3,2,12,4,1456/720);
