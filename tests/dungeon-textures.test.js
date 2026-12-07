@@ -230,6 +230,21 @@ for (const [name, map] of [['wall', wallNormal], ['divider', dividerNormal], ['c
 }
 assert.notDeepEqual(wall.data, createWallPixels(54321).data,
     'brick variation should be deterministic but seed-dependent');
+function longestMortarRunOnRow(pixels, row, mortar) {
+    let longest = 0;
+    let current = 0;
+    for (let x = 0; x < pixels.width; x++) {
+        const offset = (row * pixels.width + x) * 4;
+        const isMortar = pixels.data[offset] === mortar[0] &&
+            pixels.data[offset + 1] === mortar[1] &&
+            pixels.data[offset + 2] === mortar[2];
+        current = isMortar ? current + 1 : 0;
+        longest = Math.max(longest, current);
+    }
+    return longest;
+}
+assert.ok(longestMortarRunOnRow(wall, 10, [39, 41, 45]) <= 5,
+    'upper-wall mortar joints must stay narrow instead of separating the stones');
 assert.deepEqual(wallHeight.data, createWallHeightPixels(12345).data);
 assert.notDeepEqual(wallHeight.data, createWallHeightPixels(54321).data);
 assert.deepEqual(wallNormal.data, createWallNormalPixels(12345).data);

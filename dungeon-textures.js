@@ -91,6 +91,24 @@
         };
     }
 
+    // Smooth value noise lives in each brick's own rotated space. This creates
+    // broad worn patches without a visible grid or repeated fractal pattern.
+    function sampleStoneReliefNoise(x, y, seed) {
+        const cellX = Math.floor(x);
+        const cellY = Math.floor(y);
+        const fractionX = x - cellX;
+        const fractionY = y - cellY;
+        const smoothX = fractionX * fractionX * (3 - 2 * fractionX);
+        const smoothY = fractionY * fractionY * (3 - 2 * fractionY);
+        const valueAt = (sampleX, sampleY) =>
+            hash32(sampleX, sampleY, seed) / 4294967295;
+        const top = valueAt(cellX, cellY) * (1 - smoothX) +
+            valueAt(cellX + 1, cellY) * smoothX;
+        const bottom = valueAt(cellX, cellY + 1) * (1 - smoothX) +
+            valueAt(cellX + 1, cellY + 1) * smoothX;
+        return top * (1 - smoothY) + bottom * smoothY;
+    }
+
     function appendStoneLine(points, start, end) {
         let x = Math.round(start.x);
         let y = Math.round(start.y);
@@ -532,11 +550,17 @@
         });
     }
 
-    function createRoundedStonePolygon(x, y, width, height, random, rounding = 0.22) {
-        const insetLeft = 1.4 + random() * 2.2;
-        const insetRight = 1.4 + random() * 2.2;
-        const insetTop = 1.1 + random() * 1.8;
-        const insetBottom = 1.1 + random() * 1.8;
+    function createRoundedStonePolygon(
+        x, y, width, height, random, rounding = 0.22, insetProfile = null
+    ) {
+        const horizontalMin = insetProfile?.horizontalMin ?? 1.4;
+        const horizontalRange = insetProfile?.horizontalRange ?? 2.2;
+        const verticalMin = insetProfile?.verticalMin ?? 1.1;
+        const verticalRange = insetProfile?.verticalRange ?? 1.8;
+        const insetLeft = horizontalMin + random() * horizontalRange;
+        const insetRight = horizontalMin + random() * horizontalRange;
+        const insetTop = verticalMin + random() * verticalRange;
+        const insetBottom = verticalMin + random() * verticalRange;
         const left = x + insetLeft;
         const right = x + width - insetRight;
         const top = y + insetTop;
@@ -797,6 +821,25 @@
         return { distance: Math.sqrt(minimumSquared), normal: nearestNormal };
     }
 
+    function createStoneWeatheringPatches(width, height, hash) {
+        const random = createStoneRandom(hash ^ 0x4a71c2d9);
+        const roll = random();
+        const count = roll < 0.57 ? 0 : roll < 0.95 ? 1 : 2;
+        const patches = [];
+
+        for (let index = 0; index < count; index++) {
+            patches.push({
+                x: width * (0.18 + random() * 0.64),
+                y: height * (0.18 + random() * 0.64),
+                radiusX: Math.min(width * 0.22, 3.2 + random() * 4.5),
+                radiusY: Math.min(height * 0.23, 1.4 + random() * 2.0),
+                angle: (random() - 0.5) * 1.45,
+                depth: 7 + random() * 13
+            });
+        }
+        return patches;
+    }
+
     function createIrregularCourseLayout(width, height, seed, profile) {
         const random = createStoneRandom(seed ^ profile.salt);
         const rowCount = Math.max(1, Math.round(height / profile.averageCourseHeight));
@@ -838,7 +881,8 @@
                     const stoneRandom = createStoneRandom(stoneHash);
                     let polygon = profile.cornerRounding
                         ? createRoundedStonePolygon(
-                            x, y, stoneWidth, rowHeight, stoneRandom, profile.cornerRounding
+                            x, y, stoneWidth, rowHeight, stoneRandom,
+                            profile.cornerRounding, profile.cornerInsets
                         )
                         : createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
                     const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
@@ -857,7 +901,11 @@
                         shade: stoneShade(stoneHash, profile.palette),
                         pits: featureLayout.pits,
                         fracturePaths,
-                        crackPath
+                        crackPath,
+                        reliefStyle: profile.reliefStyle || null,
+                        weatheringPatches: profile.reliefStyle === 'weathered'
+                            ? createStoneWeatheringPatches(stoneWidth, rowHeight, stoneHash)
+                            : []
                     });
                     x += stoneWidth;
                 }
@@ -865,6 +913,30 @@
             y += rowHeight;
         }
         return { width, height, stones };
+    }
+
+    function getWeatheringPatchInfluence(stone, sampleX, sampleY, offsetX) {
+        let depression = 0;
+        let rim = 0;
+        for (const patch of stone.weatheringPatches || []) {
+            const dx = sampleX - offsetX - stone.x - patch.x;
+            const dy = sampleY - stone.y - patch.y;
+            const cosine = Math.cos(patch.angle);
+            const sine = Math.sin(patch.angle);
+            const rotatedX = dx * cosine + dy * sine;
+            const rotatedY = -dx * sine + dy * cosine;
+            const distance = Math.hypot(
+                rotatedX / patch.radiusX,
+                rotatedY / patch.radiusY
+            );
+            if (distance < 1) {
+                const depth = 1 - distance;
+                depression += Math.pow(depth, 1.45) * patch.depth;
+            }
+            const rimDistance = Math.abs(distance - 1.04);
+            rim += Math.max(0, 1 - rimDistance / 0.22) * patch.depth * 0.16;
+        }
+        return { depression, rim };
     }
 
     function drawCourseStone(data, width, height, stone, offsetX, mode, seed) {
@@ -877,6 +949,10 @@
         const tiltY = ((stone.hash >>> 10) % 19) - 9;
         const centerX = stone.x + stone.width * 0.5;
         const centerY = stone.y + stone.height * 0.5;
+        const weatheredWall = stone.reliefStyle === 'weathered';
+        const reliefAngle = ((stone.hash >>> 12) % 6283) / 1000;
+        const reliefCosine = Math.cos(reliefAngle);
+        const reliefSine = Math.sin(reliefAngle);
 
         for (let py = minimumY; py <= maximumY; py++) {
             for (let px = minimumX; px <= maximumX; px++) {
@@ -893,17 +969,56 @@
                 const fineNoise = ((fineHash >>> 5) % 7) - 3;
                 const wearPatch = ((broadHash >>> 17) % 17) === 0 ? -7 : 0;
                 const edgeDistance = edge.distance;
+                let broadRelief = 0.5;
+                let mediumRelief = 0.5;
+                let fineRelief = 0.5;
+                let weathering = null;
+
+                if (weatheredWall) {
+                    const rotatedX = localX * reliefCosine - localY * reliefSine;
+                    const rotatedY = localX * reliefSine + localY * reliefCosine;
+                    broadRelief = sampleStoneReliefNoise(
+                        rotatedX * 2.4 + 8.3, rotatedY * 1.7 - 4.6,
+                        stone.hash ^ 0x2e5b9a17
+                    );
+                    mediumRelief = sampleStoneReliefNoise(
+                        rotatedX * 6.2 - 3.1, rotatedY * 4.4 + 9.7,
+                        stone.hash ^ 0x6d2b79f5
+                    );
+                    fineRelief = sampleStoneReliefNoise(
+                        rotatedX * 15.0 + 2.7, rotatedY * 10.5 - 7.2,
+                        stone.hash ^ 0x1f123bb5
+                    );
+                    if (stone.weatheringPatches.length) {
+                        weathering = getWeatheringPatchInfluence(
+                            stone, sampleX, sampleY, offsetX
+                        );
+                    }
+                }
 
                 if (mode === 'height') {
                     let value;
+                    const bevelWidth = weatheredWall ? 4.35 : 5.0;
+                    const faceFactor = Math.max(0, Math.min(
+                        1, (edgeDistance - 1.05) / 4.8
+                    ));
                     if (edgeDistance < 0.85) {
                         value = 35 + edgeDistance * 10;
-                    } else if (edgeDistance < 5.0) {
-                        const bevel = (edgeDistance - 0.85) / 4.15;
+                    } else if (edgeDistance < bevelWidth) {
+                        const bevel = (edgeDistance - 0.85) / (bevelWidth - 0.85);
                         value = 46 + bevel * 145 + broadNoise * 0.35;
                     } else {
+                        const layeredRelief = weatheredWall
+                            ? (broadRelief - 0.5) * 20 +
+                                (mediumRelief - 0.5) * 10 +
+                                (fineRelief - 0.5) * 3.5
+                            : 0;
+                        const wornSurface = weathering
+                            ? (weathering.rim - weathering.depression)
+                            : 0;
                         value = 196 + tiltX * localX + tiltY * localY +
-                            broadNoise * 0.55 + fineNoise * 0.65 + wearPatch * 0.2;
+                            broadNoise * 0.55 + fineNoise * 0.65 + wearPatch * 0.2 +
+                            (layeredRelief + wornSurface) * faceFactor;
                     }
                     value = Math.max(0, Math.min(255, Math.round(value)));
                     pixel(data, width, height, px, py, [value, value, value]);
@@ -912,6 +1027,15 @@
 
                 const shade = stone.shade;
                 let variation = broadNoise + fineNoise + wearPatch;
+                if (weatheredWall) {
+                    variation += (broadRelief - 0.5) * 5 +
+                        (mediumRelief - 0.5) * 2.5 +
+                        (fineRelief - 0.5) * 1.2;
+                    if (weathering) {
+                        variation += weathering.rim * 0.55 -
+                            weathering.depression * 0.15;
+                    }
+                }
                 if (edgeDistance < 1.0) variation -= 18;
                 else if (edgeDistance < 4.8) {
                     const bevel = 1 - (edgeDistance - 1.0) / 3.8;
@@ -1030,6 +1154,14 @@
         averageCourseHeight: 21,
         averageStoneWidth: 54,
         salt: 0x2c9277b5,
+        cornerRounding: 0.17,
+        cornerInsets: Object.freeze({
+            horizontalMin: 0.55,
+            horizontalRange: 0.75,
+            verticalMin: 0.55,
+            verticalRange: 0.75
+        }),
+        reliefStyle: 'weathered',
         palette: STONE_TONE_PALETTES.wall,
         mortar: [39, 41, 45]
     });
