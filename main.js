@@ -535,6 +535,11 @@ function createDungeonReliefMaterialPair(
                     'vec3 reliefWallBaseNormal = normalize(vec3(0.0, 0.84, -0.54));',
                     'vec3 reliefWallFacingNormal = normalize(vec3(reliefTangentNormal.x, reliefTangentNormal.y * 0.54 + reliefTangentNormal.z * 0.84, reliefTangentNormal.y * 0.84 - reliefTangentNormal.z * 0.54));',
                     'vec3 reliefWorldNormal = normalize(mix(reliefMappedWorldNormal, reliefWallFacingNormal, uReliefWallLighting));',
+                    'vec3 reliefBaseWorldNormal = normalize(mix(vec3(0.0, 1.0, 0.0), reliefWallBaseNormal, uReliefWallLighting));',
+                    'vec3 reliefAmbientLightDirection = normalize(vec3(-0.42, 0.78, 0.46));',
+                    'float reliefAmbientBase = max(dot(reliefBaseWorldNormal, reliefAmbientLightDirection), 0.0);',
+                    'float reliefAmbientSurface = max(dot(reliefWorldNormal, reliefAmbientLightDirection), 0.0);',
+                    'float reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18);',
                     'float floorReliefDelta = 0.0;',
                     'float floorLightWeight = 0.0;',
                     'float floorPositiveRelief = 0.0;',
@@ -598,6 +603,9 @@ function createDungeonReliefMaterialPair(
                     '    float wallWetReflection = clamp(floorWallWetBounce * 0.12, 0.0, 0.10);',
                     '    diffuseColor.rgb += vec3(1.0, 0.82, 0.66) * wallWetReflection;',
                     '}',
+                    // A low-cost fixed soft key keeps carved relief visible on dry stone too.',
+                    // Wet specular remains an extra layer; this response never depends on moisture or torch range.
+                    'diffuseColor.rgb *= 1.0 + reliefAmbientResponse;',
                     // Damp stone remains visible as a slightly darker patch even',
                     // when the torch/view angle does not produce a specular glint.
                     'if (surfaceWetness > 0.015) {',
@@ -610,7 +618,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v11-uneven-stone-relief';
+        return previousKey + '|black-knight-surface-relief-v12-dry-relief-key';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
