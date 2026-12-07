@@ -285,6 +285,7 @@ const surfaceWetnessSeedUniform = {
 };
 let wetTorchReflectionsEnabled = true;
 const wetReflectionTimeUniform = { value: 0 };
+const wetReflectionCameraOffsetUniform = { value: new THREE.Vector2() };
 const wetReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
 for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
     for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
@@ -2227,9 +2228,12 @@ updateWetTorchReflectionControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
-const WET_TORCH_REFLECTION_RENDER_ORDER = 8.5;
-const WET_TORCH_REFLECTION_LIFT = 0.025;
-const wetReflectionCameraPosition = new THREE.Vector3();
+// Draw after the darkness cutout pass (9.0) so the reflected flame is not
+// buried under the 85% global darkness overlay. Keep it before torch glow (9.1).
+const WET_TORCH_REFLECTION_RENDER_ORDER = 9.05;
+const WET_TORCH_REFLECTION_LIFT = 0.04;
+const WET_TORCH_REFLECTION_STRETCH = 1.8;
+const wetReflectionCameraDirection = new THREE.Vector3();
 const wetReflectionSourceVertex = new THREE.Vector3();
 
 function createWetTorchReflection(fixture) {
@@ -2252,7 +2256,7 @@ function createWetTorchReflection(fixture) {
         map: fixture.map,
         color: 0xffd5a0,
         transparent: true,
-        opacity: 0.76,
+        opacity: 0.9,
         depthTest: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -2267,6 +2271,7 @@ function createWetTorchReflection(fixture) {
         };
         shader.uniforms.uWetReflectionSeed = surfaceWetnessSeedUniform;
         shader.uniforms.uWetReflectionTime = wetReflectionTimeUniform;
+        shader.uniforms.uWetReflectionCameraOffset = wetReflectionCameraOffsetUniform;
         shader.uniforms.uWetReflectionSurfaceMapsEnabled = surfaceMaterialMapsEnabledUniform;
 
         shader.vertexShader = shader.vertexShader
@@ -2291,6 +2296,7 @@ function createWetTorchReflection(fixture) {
                     'uniform sampler2D uWetReflectionFloorMask;',
                     'uniform float uWetReflectionSeed;',
                     'uniform float uWetReflectionTime;',
+                    'uniform vec2 uWetReflectionCameraOffset;',
                     'uniform float uWetReflectionSurfaceMapsEnabled;',
                     'varying vec3 vWetReflectionWorldPosition;',
                     'float wetReflectionHash(vec2 cell) {',
@@ -2335,7 +2341,7 @@ function createWetTorchReflection(fixture) {
                     'vec2 wetRippleOffset = vec2(',
                     '    sin(vWetReflectionWorldPosition.x * 0.055 + uWetReflectionTime * 1.3),',
                     '    sin(vWetReflectionWorldPosition.z * 0.09 - uWetReflectionTime * 1.1)',
-                    ') * 0.006;',
+                    ') * 0.014 + uWetReflectionCameraOffset * 0.12;',
                     'vec2 wetReflectionMapUv = vMapUv + wetRippleOffset;',
                     '#define vMapUv wetReflectionMapUv',
                     '#include <map_fragment>',
@@ -2361,7 +2367,7 @@ function createWetTorchReflection(fixture) {
                     'float rippleNoise = wetReflectionNoise(vWetReflectionWorldPosition.xz * 0.12 + vec2(uWetReflectionTime * 0.11, -uWetReflectionTime * 0.08));',
                     'float rippleBreakup = 0.76 + rippleNoise * 0.24;',
                     'diffuseColor.rgb *= vec3(1.0, 0.83, 0.66);',
-                    'diffuseColor.a *= wetReflectionMask * surfaceMapsBlend * rippleBreakup * 0.58;'
+                    'diffuseColor.a *= wetReflectionMask * surfaceMapsBlend * rippleBreakup * 0.78;'
                 ].join('\n')
             );
     };
@@ -2382,9 +2388,21 @@ function createWetTorchReflection(fixture) {
 
 function updateWetTorchReflections() {
     wetReflectionTimeUniform.value = torchAnimationClock * 0.001;
+    camera.updateMatrixWorld(true);
+    camera.getWorldDirection(wetReflectionCameraDirection);
+    wetReflectionCameraOffsetUniform.value.set(
+        camera.position.x * 0.0008,
+        camera.position.z * 0.0008
+    );
     if (!wetTorchReflectionsEnabled) return;
 
-    wetReflectionCameraPosition.copy(camera.position);
+    // OrthographicCamera rays are parallel. Project each mirrored sprite
+    // vertex back toward the camera along the shared view direction until it
+    // reaches the water plane, then stretch the footprint slightly to keep a
+    // recognizable flame silhouette at the dungeon's steep camera pitch.
+    const rayToCameraY = -wetReflectionCameraDirection.y;
+    if (rayToCameraY <= 0.0001) return;
+
     for (const fixture of torchFixtures) {
         const reflection = fixture.wetReflection;
         if (!reflection?.mesh || !fixture.mesh) continue;
@@ -2399,20 +2417,19 @@ function updateWetTorchReflections() {
                 .applyMatrix4(fixture.mesh.matrixWorld);
 
             const virtualY = -wetReflectionSourceVertex.y;
-            const denominator = wetReflectionCameraPosition.y - virtualY;
-            if (denominator <= 0.0001) continue;
+            const travel = (WET_TORCH_REFLECTION_LIFT - virtualY) / rayToCameraY;
+            if (travel <= 0) continue;
 
-            // Perspective projection of the mirrored flame. The camera's
-            // translation shifts the reflection across the wet floor.
-            const projection = wetReflectionCameraPosition.y / denominator;
+            const projectedX = wetReflectionSourceVertex.x -
+                wetReflectionCameraDirection.x * travel;
+            const projectedZ = wetReflectionSourceVertex.z -
+                wetReflectionCameraDirection.z * travel;
             const targetIndex = vertexIndex * 3;
-            targetPositions.array[targetIndex] =
-                wetReflectionCameraPosition.x +
-                (wetReflectionSourceVertex.x - wetReflectionCameraPosition.x) * projection;
+            targetPositions.array[targetIndex] = fixture.anchor.x +
+                (projectedX - fixture.anchor.x) * WET_TORCH_REFLECTION_STRETCH;
             targetPositions.array[targetIndex + 1] = WET_TORCH_REFLECTION_LIFT;
-            targetPositions.array[targetIndex + 2] =
-                wetReflectionCameraPosition.z +
-                (wetReflectionSourceVertex.z - wetReflectionCameraPosition.z) * projection;
+            targetPositions.array[targetIndex + 2] = fixture.anchor.z +
+                (projectedZ - fixture.anchor.z) * WET_TORCH_REFLECTION_STRETCH;
         }
 
         targetPositions.needsUpdate = true;
