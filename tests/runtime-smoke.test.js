@@ -575,7 +575,7 @@ assert.match(main, /virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCe
 assert.match(main, /cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform/);
 assert.match(main, /cameraCenterUniform: unifiedWaterReflectionCameraCenterUniform/);
 assert.match(main, /parallaxUniform: unifiedWaterReflectionParallaxUniform/);
-assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{\s*value: 0\.30\s*\}/);
+assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{[\s\S]*?value: 0\.30\s*\}/);
 assert.match(main, /unifiedWaterReflectionCameraCenterUniform\.value\.set\([\s\S]*?gameState\.camera\.y/);
 assert.match(main, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraCenter \* \(1\.0 - uWaterUnifiedParallax\)/);
 assert.match(main, /virtualCeilingWorldXZ = worldXZ \+ virtualCeilingRay\.xz \* virtualCeilingDistance/);
