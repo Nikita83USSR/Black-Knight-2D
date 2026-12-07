@@ -483,28 +483,39 @@
     }
 
     function createStonePolygon(x, y, width, height, random) {
-        const insetLeft = 1.5 + random() * 2.5;
-        const insetRight = 1.5 + random() * 2.5;
+        const insetLeft = 1.5 + random() * 3.0;
+        const insetRight = 1.5 + random() * 3.0;
         const insetTop = 1.5 + random() * 2.5;
         const insetBottom = 1.5 + random() * 2.5;
-        const left = x + insetLeft;
-        const right = x + width - insetRight;
-        const top = y + insetTop;
-        const bottom = y + height - insetBottom;
-        const points = [
-            { x: left + random() * 3, y: top + (random() - 0.5) * 2 },
-            { x: x + width * (0.24 + random() * 0.08), y: top + (random() - 0.5) * 4 },
-            { x: x + width * (0.60 + random() * 0.10), y: top + (random() - 0.5) * 4 },
-            { x: right - random() * 2, y: top + (random() - 0.5) * 3 },
-            { x: right + (random() - 0.5) * 3, y: y + height * (0.28 + random() * 0.16) },
-            { x: right + (random() - 0.5) * 3, y: y + height * (0.66 + random() * 0.12) },
-            { x: right - random() * 2, y: bottom + (random() - 0.5) * 3 },
-            { x: x + width * (0.58 + random() * 0.09), y: bottom + (random() - 0.5) * 4 },
-            { x: x + width * (0.22 + random() * 0.09), y: bottom + (random() - 0.5) * 4 },
-            { x: left + (random() - 0.5) * 3, y: y + height * (0.56 + random() * 0.16) }
+        const corners = [
+            { x: x + insetLeft + random() * 2, y: y + insetTop + random() * 1.5 },
+            { x: x + width - insetRight, y: y + insetTop + (random() - 0.5) * 3 },
+            { x: x + width - insetRight + (random() - 0.5) * 3, y: y + height - insetBottom },
+            { x: x + insetLeft + (random() - 0.5) * 3, y: y + height - insetBottom + (random() - 0.5) * 2 }
         ];
+        const points = [];
 
-        const angle = (random() - 0.5) * 0.075;
+        for (let side = 0; side < corners.length; side++) {
+            const start = corners[side];
+            const end = corners[(side + 1) % corners.length];
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const length = Math.hypot(dx, dy) || 1;
+            const normal = { x: -dy / length, y: dx / length };
+            const segments = 1 + Math.floor(random() * 3);
+
+            for (let step = 0; step < segments; step++) {
+                const progress = step / segments;
+                const envelope = Math.sin(progress * Math.PI);
+                const offset = (random() - 0.5) * (3.0 + random() * 4.5) * envelope;
+                points.push({
+                    x: start.x + dx * progress + normal.x * offset,
+                    y: start.y + dy * progress + normal.y * offset
+                });
+            }
+        }
+
+        const angle = (random() - 0.5) * 0.12;
         const cosine = Math.cos(angle);
         const sine = Math.sin(angle);
         const centerX = x + width * 0.5;
