@@ -339,7 +339,7 @@ const floorNormalLightVectors = Array.from(
 const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
 const floorNormalLightCount = { value: 0 };
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
-const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 4;
+const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
@@ -391,7 +391,7 @@ function createRaisedUpperWallEdgeGeometry(length) {
             1,
             Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
         );
-        positions.setY(index, 0.14 * (1 - across * across));
+        positions.setY(index, 0.08 * (1 - across * across));
     }
     positions.needsUpdate = true;
     geometry.computeVertexNormals();
