@@ -19,6 +19,7 @@
 
     const DIVIDER_PATTERN = Object.freeze({
         bricksPerTile: 3,
+        tilesPerTexture: 8,
         textureWidth: 1024,
         textureHeight: 21,
         targetScreenRatio: 2
@@ -701,42 +702,60 @@
         const rowWeights = Array.from({ length: rowCount }, () => 0.78 + random() * 0.44);
         const rowWeightSum = rowWeights.reduce((sum, value) => sum + value, 0);
         const stones = [];
+        const tileAlignedLayout = Number.isInteger(profile.bricksPerTile) &&
+            Number.isInteger(profile.tilesPerTexture) &&
+            profile.bricksPerTile > 0 && profile.tilesPerTexture > 0;
+        const segmentCount = tileAlignedLayout ? profile.tilesPerTexture : 1;
+        const stonesPerSegment = tileAlignedLayout
+            ? profile.bricksPerTile
+            : Math.max(2, Math.round(width / profile.averageStoneWidth));
         let y = 0;
 
         for (let row = 0; row < rowCount; row++) {
             const rowHeight = row === rowCount - 1
                 ? height - y
                 : height * rowWeights[row] / rowWeightSum;
-            const stoneCount = Math.max(2, Math.round(width / profile.averageStoneWidth));
-            const weights = Array.from({ length: stoneCount }, () => 0.68 + random() * 0.64);
-            const weightSum = weights.reduce((sum, value) => sum + value, 0);
-            const rowOffset = random() * profile.averageStoneWidth;
-            let x = rowOffset;
 
-            for (let column = 0; column < stoneCount; column++) {
-                const stoneWidth = width * weights[column] / weightSum;
-                const stoneHash = hash32(row + 17, column + 29, seed ^ profile.salt);
-                const stoneRandom = createStoneRandom(stoneHash);
-                let polygon = createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
-                const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
-                if (featureLayout.chips.length) {
-                    polygon = applyStoneNotch(polygon, stoneHash);
+            for (let segment = 0; segment < segmentCount; segment++) {
+                const segmentStart = width * segment / segmentCount;
+                const segmentWidth = width / segmentCount;
+                const weights = Array.from(
+                    { length: stonesPerSegment }, () => 0.68 + random() * 0.64
+                );
+                const weightSum = weights.reduce((sum, value) => sum + value, 0);
+                // Contour runs start and end on tile joints; no brick is cut
+                // by a dungeon corner or by the end of a straight wall segment.
+                const rowOffset = tileAlignedLayout
+                    ? 0
+                    : random() * profile.averageStoneWidth;
+                let x = segmentStart + rowOffset;
+
+                for (let column = 0; column < stonesPerSegment; column++) {
+                    const stoneWidth = segmentWidth * weights[column] / weightSum;
+                    const stoneColumn = segment * stonesPerSegment + column;
+                    const stoneHash = hash32(row + 17, stoneColumn + 29, seed ^ profile.salt);
+                    const stoneRandom = createStoneRandom(stoneHash);
+                    let polygon = createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
+                    const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
+                    if (featureLayout.chips.length) {
+                        polygon = applyStoneNotch(polygon, stoneHash);
+                    }
+                    const fracturePaths = featureLayout.fracture
+                        ? createPolygonFracturePaths(polygon, stoneHash)
+                        : [];
+                    const crackPath = !fracturePaths.length && featureLayout.crack
+                        ? createPolygonShortCrack(polygon, stoneHash)
+                        : null;
+                    stones.push({
+                        x, y, width: stoneWidth, height: rowHeight,
+                        polygon, hash: stoneHash,
+                        shade: stoneShade(stoneHash, profile.palette),
+                        pits: featureLayout.pits,
+                        fracturePaths,
+                        crackPath
+                    });
+                    x += stoneWidth;
                 }
-                const fracturePaths = featureLayout.fracture
-                    ? createPolygonFracturePaths(polygon, stoneHash)
-                    : [];
-                const crackPath = !fracturePaths.length && featureLayout.crack
-                    ? createPolygonShortCrack(polygon, stoneHash)
-                    : null;
-                stones.push({
-                    x, y, width: stoneWidth, height: rowHeight,
-                    polygon, hash: stoneHash,
-                    shade: stoneShade(stoneHash, profile.palette),
-                    pits: featureLayout.pits,
-                    fracturePaths,
-                    crackPath
-                });
-                x += stoneWidth;
             }
             y += rowHeight;
         }
@@ -911,7 +930,10 @@
     });
     const DIVIDER_MASONRY_PROFILE = Object.freeze({
         averageCourseHeight: DIVIDER_PATTERN.textureHeight,
-        averageStoneWidth: 54,
+        averageStoneWidth: DIVIDER_PATTERN.textureWidth /
+            (DIVIDER_PATTERN.tilesPerTexture * DIVIDER_PATTERN.bricksPerTile),
+        bricksPerTile: DIVIDER_PATTERN.bricksPerTile,
+        tilesPerTexture: DIVIDER_PATTERN.tilesPerTexture,
         salt: 0x3a6d2f19,
         palette: STONE_TONE_PALETTES.divider,
         mortar: [38, 40, 44]
@@ -1226,11 +1248,22 @@
         const wallRoughness = toTexture(
             THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
         );
-        // Upper wall faces clamp vertically; their normal and roughness data
-        // use the same edge rule as the albedo texture.
+        const dividerNormal = toTexture(
+            THREE, createDividerNormalPixels(seed), THREE.NoColorSpace
+        );
+        const dividerRoughness = toTexture(
+            THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
+        );
+        // Upper wall faces repeat horizontally and vertically. Divider maps
+        // repeat only along the masonry run, preserving a single course.
         for (const texture of [wallNormal, wallRoughness]) {
             texture.wrapS = THREE.RepeatWrapping;
             texture.wrapT = THREE.RepeatWrapping;
+            texture.needsUpdate = true;
+        }
+        for (const texture of [dividerNormal, dividerRoughness]) {
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.needsUpdate = true;
         }
         return {
@@ -1244,10 +1277,8 @@
             wallRoughness,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
-            dividerNormal: toTexture(THREE, createDividerNormalPixels(seed), THREE.NoColorSpace),
-            dividerRoughness: toTexture(
-                THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
-            ),
+            dividerNormal,
+            dividerRoughness,
             corner: toTexture(THREE, createWallCornerPixels(seed)),
             cornerHeight: toTexture(THREE, createCornerHeightPixels(seed), THREE.NoColorSpace),
             cornerNormal: toTexture(THREE, createCornerNormalPixels(seed), THREE.NoColorSpace),
