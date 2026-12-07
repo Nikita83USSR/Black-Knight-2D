@@ -26,8 +26,8 @@
                 <small>Клавиша N включает и выключает рельеф пола, стен и контуров.</small>
                 <button id="debug-surface-maps" type="button" aria-pressed="true">Влажность / шероховатость: ВКЛ</button>
                 <small>Клавиша M отключает только карты влажности и шероховатости.</small>
-                <button id="debug-player-relief-light" type="button" aria-pressed="false">Свет персонажа: ВЫКЛ</button>
-                <small>Включает дополнительный источник только для рельефа и бликов. Не меняет общую темноту.</small>
+                <button id="debug-wet-torch-reflections" type="button" aria-pressed="true">Отражения факелов в воде: ВКЛ</button>
+                <small>Показывает отражённые силуэты пламени только на влажных участках пола. Рябь меняется с камерой; нормали не затрагиваются.</small>
                 <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
                 <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
                 <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
@@ -87,7 +87,7 @@
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="blood-reflection.js?v=surface-mask-01"></script>
-    <script type="module" src="main.js?v=wet-reflection-player-wall-01"></script>
+    <script type="module" src="main.js?v=wet-torch-reflections-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
