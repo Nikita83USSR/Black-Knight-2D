@@ -52,7 +52,8 @@ function createElement(id) {
 
 function createEnvironment(options = {}) {
     const ids = [
-        'mobile-controls', 'movement-joystick', 'joystick-knob',
+        'mobile-controls', 'movement-touch-zone', 'attack-touch-zone',
+        'movement-joystick', 'joystick-knob',
         'mobile-attack-button', 'intro-prompt',
         'mobile-immersive-hint', 'mobile-immersive-message',
         'mobile-fullscreen-retry', 'mobile-immersive-dismiss',
@@ -167,37 +168,71 @@ function createEnvironment(options = {}) {
     assert.equal(env.elements['mobile-controls'].attributes['aria-hidden'], 'false');
 
     const stick = env.elements['movement-joystick'];
-    const centerX = 100 + 152 / 2;
-    const centerY = 200 + 152 / 2;
-    const stickDown = stick.dispatch('pointerdown', {
+    const movementZone = env.elements['movement-touch-zone'];
+    const attackZone = env.elements['attack-touch-zone'];
+    const stickDown = movementZone.dispatch('pointerdown', {
         pointerId: 11,
-        clientX: centerX + 50,
-        clientY: centerY,
+        clientX: 120,
+        clientY: 280,
         isPrimary: false
     });
     assert.equal(stickDown.defaultPrevented, true);
-    assert.equal(stick.capturedPointerId, 11);
+    assert.equal(movementZone.capturedPointerId, 11);
     assert.equal(stick.classList.contains('is-active'), true);
-    let movement = controller.update(16);
-    assert.ok(movement.x > 0, 'touching the right side of the fixed stick moves right');
+    assert.equal(stick.style.left, '120px',
+        'the stick base appears at the initial touch point on the left half');
+    assert.equal(stick.style.top, '280px');
 
-    // A second finger must still be able to press attack while the joystick is held.
+    // The base stays anchored to the first touch point; only the thumb moves.
+    movementZone.dispatch('pointermove', {
+        pointerId: 11,
+        clientX: 170,
+        clientY: 280
+    });
+    let movement = controller.update(16);
+    assert.ok(movement.x > 0, 'dragging right from the touch origin moves right');
+    assert.equal(stick.style.left, '120px',
+        'moving the finger does not make the whole joystick jump');
+
+    // A second finger can independently invoke a floating attack while moving.
     const attack = env.elements['mobile-attack-button'];
-    attack.dispatch('pointerdown', { pointerId: 12 });
+    attackZone.dispatch('pointerdown', {
+        pointerId: 12,
+        clientX: 310,
+        clientY: 260
+    });
+    assert.equal(attackZone.capturedPointerId, 12);
+    assert.equal(attack.classList.contains('is-floating'), true);
+    assert.equal(attack.classList.contains('is-pressed'), true);
+    assert.equal(attack.style.left, '310px',
+        'the attack control appears at the actual right-side touch point');
+    assert.equal(attack.style.top, '260px');
     assert.equal(controller.consumeAttackPress(), true);
     assert.equal(controller.consumeAttackPress(), false,
         'one press creates one attack event, not an auto-repeat');
-    attack.dispatch('pointerup', { pointerId: 12 });
-    stick.dispatch('pointermove', {
+    attackZone.dispatch('pointermove', {
+        pointerId: 12,
+        clientX: 330,
+        clientY: 280
+    });
+    assert.equal(attack.style.left, '310px',
+        'the attack control remains stable for the duration of the touch');
+    attackZone.dispatch('pointerup', { pointerId: 12 });
+    assert.equal(attack.classList.contains('is-floating'), false);
+    assert.equal(attack.classList.contains('is-pressed'), false);
+    assert.equal(attack.style.left, '', 'attack returns to its resting position');
+
+    movementZone.dispatch('pointermove', {
         pointerId: 11,
-        clientX: centerX - 50,
-        clientY: centerY
+        clientX: 70,
+        clientY: 280
     });
     movement = controller.update(16);
     assert.ok(movement.x < 0, 'captured pointer movement updates the stick direction');
 
-    stick.dispatch('pointerup', { pointerId: 11 });
+    movementZone.dispatch('pointerup', { pointerId: 11 });
     assert.equal(stick.classList.contains('is-active'), false);
+    assert.equal(stick.style.left, '35px', 'the stick returns to its configured home position');
     assert.match(env.elements['joystick-knob'].style.transform, /translate\(-50%, -50%\)/);
     const beforeRelease = Math.abs(controller.update(16).x);
     const afterRelease = Math.abs(controller.update(100).x);
@@ -210,8 +245,14 @@ function createEnvironment(options = {}) {
     positionInput.dispatch('input');
     assert.equal(controller.getSettings().positionX, 25);
     assert.equal(env.elements['stick-position-x-value'].textContent, '25%');
+    const opacityInput = env.elements['stick-opacity'];
+    opacityInput.value = '82';
+    opacityInput.dispatch('input');
+    assert.equal(env.elements['mobile-controls'].style['--control-opacity'], '0.82',
+        'the opacity slider affects both floating controls through one shared value');
     const storedSettings = JSON.parse(env.stored.get('black-knight.mobile-controls.v1'));
     assert.equal(storedSettings.positionX, 25);
+    assert.equal(storedSettings.opacity, 82);
 
     env.elements['reset-stick-settings'].dispatch('click');
     assert.deepEqual(controller.getSettings(), DEFAULT_SETTINGS);
