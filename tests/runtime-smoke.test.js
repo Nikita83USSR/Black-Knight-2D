@@ -767,6 +767,8 @@ for (let tileIndex = 1; tileIndex < textures.dividerPattern.tilesPerTexture; til
 assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
+const knightAudio = require('../audio-manager.js');
+assert.equal(typeof knightAudio.createAudioManager, 'function');
 
 assert.doesNotMatch(html, /<link rel="preload"[^>]*music\/0\.mp3/,
     'the JS audio player owns preload; avoid the redundant unsupported browser hint');
@@ -786,7 +788,11 @@ assert.match(css, /center center \/ cover no-repeat/);
 assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
+assert.match(html, /audio-manager\.js\?v=voice-events-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
+assert.match(main, /knightAudio\.play\('dungeonIntro'\)/);
+assert.match(main, /knightAudio\.playRandomKill\(\)/);
+assert.match(main, /knightAudio\.play\(damage\.killed \? 'playerDeath' : 'playerDamage'\)/);
 
 const atlasManifest = JSON.parse(fs.readFileSync(path.join(root, 'Black_knight_in_black_st-Idle.json'), 'utf8'));
 const atlasPng = fs.readFileSync(path.join(root, atlasManifest.spritesheet.path));

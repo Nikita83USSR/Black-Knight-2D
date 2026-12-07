@@ -76,6 +76,20 @@ const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     volume: 0.42
 });
 
+const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
+    audioFactory: src => new Audio(src),
+    basePath: 'assets/',
+    files: {
+        dungeonIntro: 'смерть.mp3',
+        playerDamage: 'черт.mp3',
+        playerDeath: 'смерть.mp3',
+        enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
+    },
+    volume: 0.96
+});
+// Buffer the short voice lines without trying to play audio before a user gesture.
+knightAudio.preload();
+
 // The intro screen is the only input target until the user makes a real
 // gesture. That same trusted gesture reveals the menu and unlocks audio playback.
 const introScreen = document.getElementById('intro-screen');
@@ -3541,6 +3555,7 @@ startBtn.addEventListener('click', () => {
     gameState.running = true;
     inputControls.setGameplayActive(true);
     startGameMusic();
+    knightAudio.play('dungeonIntro');
 });
 
 // Update logic
@@ -3699,6 +3714,7 @@ function update(timestamp) {
                     deathProfile.hitBurstMs = performance.now() - hitBurstStart;
                 }
                 if (damage.killed) {
+                    knightAudio.playRandomKill();
                     const deathBurstStart = deathProfile ? performance.now() : 0;
                     spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 }, deathProfile?.deathBurst);
                     if (deathProfile) {
@@ -3720,7 +3736,10 @@ function update(timestamp) {
         if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
             combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
             const damage = combatSystem.applyDamage(p, monster.attackDamage);
-            if (damage.applied) spawnBloodBurst(p, monster);
+            if (damage.applied) {
+                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                spawnBloodBurst(p, monster);
+            }
             monster.attackHasHit = true;
         }
         updateMonsterSprite(monster, dt);
