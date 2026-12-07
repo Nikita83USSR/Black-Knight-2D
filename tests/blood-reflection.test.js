@@ -310,7 +310,7 @@ assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedRoomCeilingMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedCorridorCeilingMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedLayoutMap/);
-assert.match(sharedSurfaceShader.fragmentShader, /vec4 ceilingInfo = texture2D\\(bloodUnifiedLayoutMap, layoutUv\\)/);
+assert.ok(sharedSurfaceShader.fragmentShader.includes('vec4 ceilingInfo = texture2D(bloodUnifiedLayoutMap, layoutUv)'));
 assert.doesNotMatch(sharedSurfaceShader.fragmentShader, /vec4 layout =/);
 assert.match(sharedSurfaceShader.fragmentShader, /sampleBloodUnifiedCeiling/);
 assert.match(sharedSurfaceShader.fragmentShader, /corridorUv/);
