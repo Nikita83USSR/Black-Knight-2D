@@ -2,10 +2,34 @@ const assert = require('node:assert/strict');
 const bloodReflection = require('../blood-reflection.js');
 
 class Matrix4 {
-    constructor() { this.elements = Array(16).fill(0); }
+    constructor() {
+        this.elements = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+    }
     set(...values) { this.elements = values.slice(); return this; }
     copy(other) { this.elements = other.elements.slice(); return this; }
-    multiply() { return this; }
+    multiply(other) {
+        const a = this.elements.slice();
+        const b = other.elements;
+        const result = Array(16).fill(0);
+        for (let column = 0; column < 4; column++) {
+            for (let row = 0; row < 4; row++) {
+                for (let index = 0; index < 4; index++) {
+                    result[column * 4 + row] +=
+                        a[index * 4 + row] * b[column * 4 + index];
+                }
+            }
+        }
+        this.elements = result;
+        return this;
+    }
+    makeTranslation(x, y, z) {
+        this.elements = [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1];
+        return this;
+    }
+    makeScale(x, y, z) {
+        this.elements = [x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1];
+        return this;
+    }
 }
 
 class Vector2 {
@@ -50,6 +74,11 @@ class ReflectableObject {
         this.quaternion = new Quaternion();
         this.scale = new Vector3(1, 1, 1);
         this.geometry = { id: 'shared-geometry' };
+        this.matrix = new Matrix4();
+        this.matrixWorld = new Matrix4();
+        this.matrixAutoUpdate = true;
+        this.matrixWorldNeedsUpdate = false;
+        this.children = [];
         this.material = {
             id: 'shared-material',
             opacity: 1,
@@ -69,18 +98,33 @@ class ReflectableObject {
         this.userData = { shadowAnchor: new Vector3() };
         this.parent = null;
     }
-    clone() {
+    traverse(callback) {
+        callback(this);
+        for (const child of this.children) child.traverse(callback);
+    }
+    add(child) {
+        this.children.push(child);
+        child.parent = this;
+    }
+    clone(recursive = true) {
         const copy = new ReflectableObject();
         copy.position.copy(this.position);
         copy.quaternion.copy(this.quaternion);
         copy.scale.copy(this.scale);
         copy.geometry = this.geometry;
+        copy.matrix.copy(this.matrix);
+        copy.matrixWorld.copy(this.matrixWorld);
+        copy.matrixAutoUpdate = this.matrixAutoUpdate;
+        copy.matrixWorldNeedsUpdate = this.matrixWorldNeedsUpdate;
         copy.material = this.material;
         copy.visible = this.visible;
         copy.renderOrder = this.renderOrder;
         copy.frustumCulled = this.frustumCulled;
         copy.layers.mask = this.layers.mask;
         copy.userData.shadowAnchor.copy(this.userData.shadowAnchor);
+        if (recursive) {
+            for (const child of this.children) copy.add(child.clone(true));
+        }
         return copy;
     }
     updateMatrix() {}
@@ -122,6 +166,7 @@ const initialClippingPlanes = [{ id: 'existing-clip' }];
 let reflectedRenderCount = 0;
 let capturedScene = null;
 let capturedCharacter = null;
+let expectedReflectedChildren = 1;
 const renderer = {
     clippingPlanes: initialClippingPlanes,
     localClippingEnabled: true,
@@ -139,8 +184,8 @@ const renderer = {
             'the main camera projection must not be modified for the 2D reflection');
         assert.deepEqual(renderer.clippingPlanes, []);
         assert.equal(renderer.localClippingEnabled, false);
-        assert.equal(renderedScene.children.length, 1,
-            'only registered character billboards may enter the reflection');
+        assert.equal(renderedScene.children.length, expectedReflectedChildren,
+            'only explicitly registered reflection participants may enter the capture');
         capturedScene = renderedScene;
         capturedCharacter = renderedScene.children[0];
         reflectedRenderCount++;
@@ -239,6 +284,26 @@ camera.position.x = 5;
 assert.equal(reflection.render(96), true,
     'moving the camera must refresh the reflection projection');
 assert.equal(reflectedRenderCount, 5);
+const prop = new ReflectableObject();
+prop.position.set(4, 24, 8);
+prop.matrixWorld.makeTranslation(4, 24, 8);
+const propReflection = reflection.registerObject(prop, {
+    mode: 'object',
+    anchor: new Vector3(4, 0, 8)
+});
+expectedReflectedChildren = 2;
+assert.ok(propReflection, 'generic 3D props must use the shared reflection registry');
+assert.equal(reflection.render(112), true,
+    'registering a new prop must refresh the shared capture');
+assert.equal(propReflection.matrixAutoUpdate, false,
+    'generic 3D props use a world-space floor mirror matrix');
+assert.equal(propReflection.matrix.elements[5], -1,
+    'generic 3D props must be mirrored over the horizontal floor plane');
+assert.equal(propReflection.matrix.elements[13], -24,
+    'the reflected prop must extend below its ground anchor');
+assert.equal(reflection.getRegisteredObjectCount(), 2,
+    'the shared registry exposes the number of reflected objects');
+
 assert.equal(renderer.currentTarget, initialTarget);
 assert.equal(renderer.clippingPlanes, initialClippingPlanes);
 assert.equal(renderer.localClippingEnabled, true);
