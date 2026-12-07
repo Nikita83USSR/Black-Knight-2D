@@ -47,6 +47,12 @@
         const shadowRenderOrder = Number.isFinite(options.shadowRenderOrder)
             ? options.shadowRenderOrder
             : Math.max(darknessRenderOrder + 0.2, glowRenderOrder + 0.1);
+        // Mobile profiles may update the CPU-generated lighting masks less
+        // often than the scene itself. Zero preserves the original every-frame path.
+        const maskUpdateIntervalMs = Number.isFinite(options.maskUpdateIntervalMs)
+            ? Math.max(0, options.maskUpdateIntervalMs)
+            : 0;
+        let lastMaskUpdateAtMs = -Infinity;
 
         const floorGrid = options.floorGrid;
         const tileSize = Number(options.tileSize);
@@ -735,8 +741,12 @@
             shadowMesh.position.copy(overlayPosition);
             shadowMesh.quaternion.copy(camera.quaternion);
             shadowMesh.scale.set(width, height, 1);
-            drawLightMask(elapsedMs, width, height);
-            drawCharacterShadows(elapsedMs, width, height);
+            if (maskUpdateIntervalMs <= 0 ||
+                elapsedMs - lastMaskUpdateAtMs >= maskUpdateIntervalMs) {
+                drawLightMask(elapsedMs, width, height);
+                drawCharacterShadows(elapsedMs, width, height);
+                lastMaskUpdateAtMs = elapsedMs;
+            }
 
             if (!glowMesh) return;
 
