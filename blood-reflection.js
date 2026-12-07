@@ -405,8 +405,8 @@
                     sharedSurfaceReflection.virtualCeilingHeightUniform || { value: 640 };
                 shader.uniforms.bloodUnifiedCameraDirection =
                     sharedSurfaceReflection.cameraDirectionUniform || { value: { x: 0, y: -1, z: 0 } };
-                shader.uniforms.bloodUnifiedCameraCenter =
-                    sharedSurfaceReflection.cameraCenterUniform || { value: { x: 0, y: 0 } };
+                shader.uniforms.bloodUnifiedCameraOffset =
+                    sharedSurfaceReflection.cameraOffsetUniform || { value: { x: 0, y: 0 } };
                 shader.uniforms.bloodUnifiedParallax =
                     sharedSurfaceReflection.parallaxUniform || { value: 0.30 };
 
@@ -425,7 +425,7 @@
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nuniform vec2 bloodUnifiedCameraCenter;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nuniform vec2 bloodUnifiedCameraOffset;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
@@ -449,7 +449,7 @@
                     '    vec3 virtualCeilingRay = reflect(bloodUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));\n' +
                     '    float virtualCeilingDistance = (bloodUnifiedVirtualCeilingHeight - vBloodReflectionWorldPosition.y) / max(virtualCeilingRay.y, 0.001);\n' +
                     '    vec2 virtualCeilingWorldXZ = vBloodReflectionWorldPosition.xz + virtualCeilingRay.xz * virtualCeilingDistance;\n' +
-                    '    vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraCenter * (1.0 - bloodUnifiedParallax);\n' +
+                    '    vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraOffset * (1.0 - bloodUnifiedParallax);\n' +
                     '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
                     '    vec3 sharedSurfaceBlur = sampleBloodUnifiedCeiling(parallaxCeilingWorldXZ + sharedSurfaceRipple * 120.0);\n' +
                     '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) + vec3(0.018, 0.002, 0.006);\n' +
@@ -460,7 +460,7 @@
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v8-ceiling-layout-shared-surface-feet-mask-' + (maskAttribute || 'none');
+                return previous + '|black-knight-blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
