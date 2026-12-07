@@ -203,25 +203,42 @@ try {
                     'ROUGHNESS / WETNESS · ВКЛ'
             );
 
-            // Reflected torch sprites are projected onto the floor and clipped
-            // by the wetness mask; the comparison switch must affect only this pass.
+            // Four invisible ceiling emitters affect only the wet-floor overlay.
+            // Moving the camera target must move all four virtual sources as well.
             const reflectionAssets = await page.evaluate(
                 () => window.__BlackKnightBloodTest.getAssetStatus()
             );
-            assert.ok(reflectionAssets.wetReflectionFixtureCount > 0,
-                'visible torch sprites must each have a floor reflection mesh');
+            assert.equal(reflectionAssets.waterReflectionSourceCount, 4);
+            assert.equal(reflectionAssets.waterReflectionOverlayVisible, true);
+            const reflectionBefore = await page.evaluate(
+                () => window.__BlackKnightBloodTest.getWaterReflectionProbe()
+            );
+            assert.equal(reflectionBefore.sourceCount, 4);
+            assert.ok(reflectionBefore.sources.every(source => source[1] > 0),
+                'all virtual reflection emitters must sit above the floor');
+            await page.evaluate(
+                () => window.__BlackKnightBloodTest.moveCameraForWaterReflectionTest(96, 80)
+            );
+            const reflectionAfter = await page.evaluate(
+                () => window.__BlackKnightBloodTest.getWaterReflectionProbe()
+            );
+            assert.notDeepEqual(reflectionAfter.cameraCenter, reflectionBefore.cameraCenter,
+                'the camera target must move in the reflection test');
+            assert.notDeepEqual(reflectionAfter.sources, reflectionBefore.sources,
+                'virtual ceiling sources must follow camera movement');
+
             await page.keyboard.press('F3');
             await page.waitForFunction(
                 () => !document.getElementById('debug-panel')?.classList.contains('hidden')
             );
-            await page.click('#debug-wet-torch-reflections');
+            await page.click('#debug-water-reflections');
             await page.waitForFunction(
-                () => document.getElementById('debug-wet-torch-reflections')?.getAttribute('aria-pressed') === 'false'
+                () => document.getElementById('debug-water-reflections')?.getAttribute('aria-pressed') === 'false'
             );
             await page.waitForTimeout(100);
-            await page.click('#debug-wet-torch-reflections');
+            await page.click('#debug-water-reflections');
             await page.waitForFunction(
-                () => document.getElementById('debug-wet-torch-reflections')?.getAttribute('aria-pressed') === 'true'
+                () => document.getElementById('debug-water-reflections')?.getAttribute('aria-pressed') === 'true'
             );
             await page.waitForTimeout(300);
             await page.keyboard.press('F3');
