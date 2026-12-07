@@ -1015,6 +1015,7 @@
         createDividerMaterialMaps,
         createCornerMaterialMaps,
         sampleWorldWetness,
+        getStoneFeatureLayout,
         stoneTonePalettes: STONE_TONE_PALETTES,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
