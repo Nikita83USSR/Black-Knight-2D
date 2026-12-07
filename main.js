@@ -3546,6 +3546,26 @@ if (BLOOD_TEST_ENABLED) {
             wetReflectionEnabled: wetTorchReflectionsEnabled,
             monsterCount: gameState.monsters.length
         }),
+        getWetReflectionProbe: () => {
+            const fixture = torchFixtures.find(candidate => candidate.wetReflection?.mesh);
+            if (!fixture) return null;
+            const reflection = fixture.wetReflection;
+            return {
+                visible: reflection.mesh.visible,
+                renderOrder: reflection.mesh.renderOrder,
+                opacity: reflection.material.opacity,
+                cameraOffset: wetReflectionCameraOffsetUniform.value.toArray(),
+                cameraDirection: wetReflectionCameraDirection.toArray(),
+                vertices: Array.from(reflection.geometry.attributes.position.array)
+            };
+        },
+        moveCameraForReflectionTest: (deltaX, deltaZ) => {
+            gameState.player.x += Number(deltaX) || 0;
+            gameState.player.y += Number(deltaZ) || 0;
+            updateCamera();
+            updateWetTorchReflections();
+            return true;
+        },
         startGame: () => {
             introScreen.classList.add('hidden');
             menuScreen.classList.add('hidden');
