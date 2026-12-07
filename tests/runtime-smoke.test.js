@@ -616,8 +616,8 @@ assert.match(main, /uv=vec2\(\(gp\.x-i\.r\)\/run,\(gp\.y-i\.g\)\/3\.\)/);
 assert.match(main, /vec2 s=clamp\(uv,vec2\(\.001\),vec2\(\.999\)\)/);
 assert.doesNotMatch(main, /virtualCeilingWorldXZ|parallaxCeilingWorldXZ|virtualCeilingRay/);
 assert.match(html, /Отражения воды: ВКЛ/);
-assert.match(html, /Мягкие цветные следы факелов и персонажей/);
-assert.match(html, /только на влажном полу/);
+assert.match(html, /Виртуальные блики в лужах/);
+assert.match(html, /не влияют на факелы и общее освещение/);
 
 
 assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
