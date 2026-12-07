@@ -241,6 +241,10 @@
         const floorOriginProjected = new THREE.Vector3();
         const floorXProjected = new THREE.Vector3();
         const floorZProjected = new THREE.Vector3();
+        const dungeonMaskCameraState = new Float64Array(32);
+        let dungeonMaskCacheValid = false;
+        let dungeonMaskViewWidth = 0;
+        let dungeonMaskViewHeight = 0;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
@@ -268,6 +272,7 @@
                 lightMaskTexture.needsUpdate = true;
                 dungeonMaskTexture.needsUpdate = true;
                 shadowMaskTexture.needsUpdate = true;
+                dungeonMaskCacheValid = false;
             }
         }
 
@@ -291,6 +296,22 @@
         }
 
         function drawDungeonMask(viewWidth, viewHeight) {
+            const worldElements = camera.matrixWorld.elements;
+            const projectionElements = camera.projectionMatrix.elements;
+            if (dungeonMaskCacheValid &&
+                dungeonMaskViewWidth === viewWidth &&
+                dungeonMaskViewHeight === viewHeight) {
+                let unchanged = true;
+                for (let index = 0; index < 16; index++) {
+                    if (dungeonMaskCameraState[index] !== worldElements[index] ||
+                        dungeonMaskCameraState[index + 16] !== projectionElements[index]) {
+                        unchanged = false;
+                        break;
+                    }
+                }
+                if (unchanged) return;
+            }
+
             const width = dungeonMaskCanvas.width;
             const height = dungeonMaskCanvas.height;
             const context = dungeonMaskContext;
@@ -340,6 +361,13 @@
             if (context.lineWidth > 0) context.stroke();
 
             dungeonMaskTexture.needsUpdate = true;
+            for (let index = 0; index < 16; index++) {
+                dungeonMaskCameraState[index] = worldElements[index];
+                dungeonMaskCameraState[index + 16] = projectionElements[index];
+            }
+            dungeonMaskViewWidth = viewWidth;
+            dungeonMaskViewHeight = viewHeight;
+            dungeonMaskCacheValid = true;
         }
 
         function getShadowSilhouette(caster) {
