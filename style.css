@@ -762,3 +762,60 @@ body {
         transition: none;
     }
 }
+
+/* Mobile-only fullscreen/orientation fallback, shown only when the browser declines. */
+.mobile-immersive-hint {
+    position: absolute;
+    z-index: 230;
+    top: max(16px, calc(env(safe-area-inset-top, 0px) + 12px));
+    left: 50%;
+    display: flex;
+    width: min(92vw, 430px);
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid rgba(191, 136, 116, 0.54);
+    border-radius: 5px;
+    background: linear-gradient(145deg, rgba(39, 22, 24, 0.97), rgba(10, 7, 9, 0.98));
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.68), inset 0 1px rgba(255, 222, 203, 0.06);
+    color: #ead9ce;
+    font: 13px/1.5 "Segoe UI", Tahoma, sans-serif;
+    text-align: center;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+}
+
+.mobile-immersive-hint[hidden],
+.mobile-immersive-actions [hidden] {
+    display: none !important;
+}
+
+.mobile-immersive-hint p {
+    margin: 0;
+}
+
+.mobile-immersive-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.mobile-immersive-actions button {
+    min-height: 40px;
+    padding: 9px 14px;
+    border: 1px solid rgba(194, 103, 92, 0.56);
+    border-radius: 3px;
+    background: rgba(91, 27, 35, 0.78);
+    color: #f0dcd0;
+    font: 700 11px/1.2 "Segoe UI", Tahoma, sans-serif;
+    letter-spacing: 0.08em;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+.mobile-immersive-actions button:active {
+    background: rgba(133, 39, 46, 0.90);
+}
