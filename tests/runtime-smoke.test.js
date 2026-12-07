@@ -495,7 +495,7 @@ assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
 assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29, 0\.0, 0\.15/);
-assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength, 0\.0, 0\.28/);
+assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength \+ unifiedSurfaceReflectionStrength, 0\.0, 0\.40/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(waterEffectWorldXZ \* 0\.018/);
 assert.match(main, /surfaceWarpB = waterReflectionNoise\(waterEffectWorldXZ \* 0\.024/);
 assert.match(main, /unevenWorldXZ = worldXZ \+ \(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(12\.0, 9\.0\)/);
