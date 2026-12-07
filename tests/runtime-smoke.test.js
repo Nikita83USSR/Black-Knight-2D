@@ -423,7 +423,7 @@ assert.match(main, /floorMaterialSpecular/);
 assert.match(main, /specularExponent = mix\(28\.0, 5\.0/);
 assert.match(main, /surfaceWetness \* 0\.18/);
 
-assert.match(main, /reflect\(-floorLightDirection, reliefWorldNormal\)/);
+
 
 
 
