@@ -638,7 +638,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v13-world-masonry-uv';
+        return previousKey + '|black-knight-surface-relief-v14-world-maps-aligned';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2316,6 +2316,7 @@ function createWaterReflectionOverlay() {
         uniforms: {
             uWaterFloorMask: { value: waterReflectionFloorMaskTexture },
             uWaterFloorRoughness: { value: dungeonTextures.floorRoughness },
+            uWaterFloorWorldRepeat: { value: new THREE.Vector2(TILE_SIZE * 8, TILE_SIZE * 8) },
             uWaterWetnessSeed: surfaceWetnessSeedUniform,
             uWaterSurfaceMapsEnabled: surfaceMaterialMapsEnabledUniform,
             uWaterReflectionEnabled: waterReflectionEnabledUniform,
@@ -2338,6 +2339,7 @@ function createWaterReflectionOverlay() {
         fragmentShader: [
             'uniform sampler2D uWaterFloorMask;',
             'uniform sampler2D uWaterFloorRoughness;',
+            'uniform vec2 uWaterFloorWorldRepeat;',
             'uniform sampler2D uWaterObjectReflectionMap;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
@@ -2388,7 +2390,7 @@ function createWaterReflectionOverlay() {
             '    vec2 floorGridUv = (tile + vec2(0.5)) / vec2(96.0, 54.0);',
             '    float floorCoverage = texture2D(uWaterFloorMask, floorGridUv).r * insideFloor;',
             '    if (floorCoverage < 0.5) discard;',
-            '    vec2 roughnessUv = vec2(fract(worldXZ.x / 64.0), 1.0 - fract(worldXZ.y / 64.0));',
+            '    vec2 roughnessUv = fract(worldXZ / uWaterFloorWorldRepeat);',
             '    float floorRoughness = texture2D(uWaterFloorRoughness, roughnessUv).r;',
             '    float stoneMask = 1.0 - smoothstep(0.88, 0.96, floorRoughness);',
             '    float wetness = waterReflectionWetness(worldXZ) * stoneMask * floorCoverage;',
