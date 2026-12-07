@@ -63,7 +63,7 @@
         const length=Math.max(entry[2],1e-6);
         return entry[3]>-1.5
             ? {u:(gridX-entry[0])/length,v:(gridY-entry[1])/3,orientation:'horizontal'}
-            : {u:(gridY-entry[1])/length,v:(gridX-entry[0])/3,orientation:'vertical'};
+            : {u:(gridY-entry[0])/length,v:(gridX-entry[1])/3,orientation:'vertical'};
     }
     const api=Object.freeze({buildLayoutMap,getRoomUv,getCorridorUv});
     root.BlackKnightCeilingReflectionLayout=api;

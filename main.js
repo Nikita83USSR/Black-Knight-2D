@@ -2692,7 +2692,7 @@ function createWaterReflectionOverlay() {
             '        float runLength = max(layout.b, 1.0);',
             '        vec2 corridorUv = layout.a > -1.5',
             '            ? vec2((gridPosition.x - layout.r) / runLength, (gridPosition.y - layout.g) / 3.0)',
-            '            : vec2((gridPosition.y - layout.g) / runLength, (gridPosition.x - layout.r) / 3.0);',
+            '            : vec2((gridPosition.y - layout.r) / runLength, (gridPosition.x - layout.g) / 3.0);',
             '        return blurUnifiedCeilingTexture(uWaterUnifiedCorridorCeilingMap, corridorUv);',
             '    }',
             '    vec2 fallbackUv = fract(worldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0)));',
