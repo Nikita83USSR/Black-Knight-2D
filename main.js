@@ -430,7 +430,8 @@ function createInstances(geometry, material, entries, name) {
 
 
 function createDungeonReliefMaterialPair(
-    legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal'
+    legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal',
+    lightingSurface = 'floor'
 ) {
     const reliefMaterial = legacyMaterial.clone();
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
@@ -449,6 +450,9 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefLightCount = floorNormalLightCount;
         shader.uniforms.uReliefSurfaceOrientation = {
             value: orientation === 'vertical' ? 1 : 0
+        };
+        shader.uniforms.uReliefWallLighting = {
+            value: lightingSurface === 'wall' ? 1 : 0
         };
 
         shader.vertexShader = shader.vertexShader
@@ -482,6 +486,7 @@ function createDungeonReliefMaterialPair(
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
+                    'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
                     'float reliefWetHash(vec2 cell) {',
                     '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
@@ -526,7 +531,9 @@ function createDungeonReliefMaterialPair(
                     'vec3 reliefTangentNormal = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
                     'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
                     'vec3 reliefVerticalNormal = vec3(-reliefTangentNormal.y, reliefTangentNormal.z, -reliefTangentNormal.x);',
-                    'vec3 reliefWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
+                    'vec3 reliefMappedWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
+                    'vec3 reliefWallFacingNormal = normalize(vec3(reliefTangentNormal.x, reliefTangentNormal.y, -reliefTangentNormal.z));',
+                    'vec3 reliefWorldNormal = normalize(mix(reliefMappedWorldNormal, reliefWallFacingNormal, uReliefWallLighting));',
                     'float floorReliefDelta = 0.0;',
                     'float floorLightWeight = 0.0;',
                     'float floorPositiveRelief = 0.0;',
@@ -546,7 +553,9 @@ function createDungeonReliefMaterialPair(
                     '    if (floorLight.w <= 0.0 || floorDistance >= floorLight.w) continue;',
                     '    vec3 floorLightDirection = normalize(toFloorLight);',
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
-                    '    float flatSurfaceResponse = max(floorLightDirection.y, 0.0);',
+                    '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
+                    '    float wallFacingResponse = max(-floorLightDirection.z, 0.0);',
+                    '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
                     '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
                     '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
                     '    float positiveReliefWeight = max(lightReliefDelta, 0.0) * floorAttenuation;',
@@ -561,7 +570,9 @@ function createDungeonReliefMaterialPair(
                     '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
                     '    float wetSpecular = torchSpecular * surfaceWetness * 0.72;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
-                    '    floorMaterialSpecular += (wetSpecular + dryPolishSpecular) * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    float wallSpecular = torchSpecular * (0.22 + surfaceWetness * 0.56) * (1.0 - surfaceRoughness * 0.35);',
+                    '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
+                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -589,7 +600,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v7';
+        return previousKey + '|black-knight-surface-relief-v8-wall-facing-light';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -714,7 +725,8 @@ function buildDungeonScene() {
                     wallBaseMaterial,
                     dungeonTextures.wallNormal,
                     dungeonTextures.wallRoughness,
-                    'horizontal'
+                    'horizontal',
+                    'wall'
                 );
                 const wall = new THREE.Mesh(
                     geometry,
@@ -936,6 +948,7 @@ scene.add(playerSprite);
 registerCharacterDepthEntry(playerSprite, spriteFloorAnchor);
 bloodReflectionSystem.registerObject(playerSprite, {
     mode: 'billboard',
+    kind: 'character',
     anchor: spriteFloorAnchor
 });
 // Every character billboard can join the shared per-light silhouette shadow pass.
@@ -1055,6 +1068,7 @@ function createMonsterVisual(monster) {
     registerCharacterDepthEntry(sprite, floorAnchor);
     bloodReflectionSystem.registerObject(sprite, {
         mode: 'billboard',
+        kind: 'character',
         anchor: floorAnchor
     });
     dungeonLighting.registerCharacter(sprite);
@@ -3529,6 +3543,7 @@ if (BLOOD_TEST_ENABLED) {
             monsterAtlasLoaded: Boolean(monsterAtlasTexture),
             torchFixtureCount: torchFixtures.length,
             waterReflectionSourceCount: waterReflectionSourceVectors.length,
+            reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
             waterReflectionEnabled: waterReflectionsEnabled,
             waterReflectionOverlayVisible: waterReflectionOverlay.mesh.visible,
             monsterCount: gameState.monsters.length
@@ -3538,10 +3553,13 @@ if (BLOOD_TEST_ENABLED) {
             renderOrder: waterReflectionOverlay.mesh.renderOrder,
             sourceCount: waterReflectionSourceVectors.length,
             reflectedObjectCount: bloodReflectionSystem.getRegisteredObjectCount(),
+            reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
             objectCapture: bloodReflectionSystem.inspectCapture(),
             cameraCenter: waterReflectionCameraCenter.toArray(),
             sources: waterReflectionSourceVectors.map(source => source.toArray())
         }),
+        inspectWaterReflectionCategory: kind =>
+            bloodReflectionSystem.inspectCategoryCapture(kind),
         moveCameraForWaterReflectionTest: (deltaX, deltaZ) => {
             gameState.player.x += Number(deltaX) || 0;
             gameState.player.y += Number(deltaZ) || 0;
