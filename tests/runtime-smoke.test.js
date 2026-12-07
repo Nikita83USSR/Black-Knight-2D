@@ -827,8 +827,10 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
-assert.match(html, /input-controls\.js\?v=mobile-control-runtime-02/);
+assert.match(html, /input-controls\.js\?v=floating-controls-03/);
 assert.match(html, /id="mobile-controls"/);
+assert.match(html, /id="movement-touch-zone"/);
+assert.match(html, /id="attack-touch-zone"/);
 assert.match(html, /id="movement-joystick"/);
 assert.match(html, /id="mobile-attack-button"/);
 assert.match(html, /id="stick-position-x"/);
@@ -845,6 +847,8 @@ assert.match(main, /p\.vx = inputMovement\.x/);
 assert.match(main, /p\.vy = inputMovement\.y/);
 assert.match(css, /\.movement-joystick/);
 assert.match(css, /\.mobile-attack-button/);
+assert.match(css, /\.mobile-touch-zone[\\s\\S]*?pointer-events: auto/);
+assert.match(css, /opacity: var\\(--control-opacity, 0\\.68\\)/);
 
 const skeletonManifest = JSON.parse(fs.readFileSync(
     path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'
