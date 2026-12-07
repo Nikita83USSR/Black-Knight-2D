@@ -214,6 +214,14 @@ try {
                 () => window.__BlackKnightBloodTest.getWaterReflectionProbe()
             );
             assert.equal(reflectionBefore.sourceCount, 4);
+            assert.ok(reflectionBefore.reflectedObjectCount >= 2,
+                'player and monster billboards must be registered for wet-floor reflections');
+            assert.ok(reflectionBefore.objectCapture?.coveredPixels > 0,
+                'the reflection render target must contain actual object silhouette pixels');
+            assert.ok(reflectionBefore.objectCapture?.coloredPixels > 0,
+                'the reflection render target must contain colored sprite pixels');
+            assert.ok(reflectionBefore.objectCapture.coverage < 0.7,
+                'transparent areas must remain transparent instead of filling the reflection texture');
             assert.ok(reflectionBefore.sources.every(source => source[1] > 0),
                 'all virtual reflection emitters must sit above the floor');
             await page.evaluate(
