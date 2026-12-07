@@ -1,0 +1,265 @@
+(function attachBlackKnightSfx(root) {
+    const PRESETS = Object.freeze({
+        swordSwing: [{ duration: 0.34, gain: 0.58 }, { duration: 0.31, gain: 0.56 }],
+        swordImpact: [{ duration: 0.43, gain: 0.78 }],
+        skeletonHit: [{ duration: 0.29, gain: 0.58 }],
+        skeletonDeath: [{ duration: 0.92, gain: 0.72 }],
+        playerHurt: [{ duration: 0.40, gain: 0.72 }],
+        footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
+        itemPickup: [{ duration: 0.72, gain: 0.55 }],
+        menuOpen: [{ duration: 0.52, gain: 0.40 }],
+        menuHover: [{ duration: 0.105, gain: 0.22 }],
+        menuConfirm: [{ duration: 0.29, gain: 0.40 }],
+        menuBack: [{ duration: 0.25, gain: 0.34 }]
+    });
+
+    function clamp(value, min, max) {
+        const number = Number(value);
+        return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : min;
+    }
+
+    function createSoundEffectsManager(options = {}) {
+        const contextFactory = options.audioContextFactory || (() => {
+            const Context = root.AudioContext || root.webkitAudioContext;
+            return typeof Context === 'function' ? new Context() : null;
+        });
+        const random = typeof options.random === 'function' ? options.random : Math.random;
+        const maxVoices = Math.max(4, Math.floor(options.maxVoices || 14));
+        let volume = clamp(options.volume ?? 0.62, 0, 1);
+        let context = options.context || null;
+        let masterGain = null;
+        const buffers = new Map();
+        const activeSources = new Set();
+        const lastVariant = new Map();
+        const lastPlayedAt = new Map();
+        const cooldowns = Object.freeze({ menuHover: 0.045, footstep: 0.085 });
+
+        function getContext() {
+            if (context) return context;
+            try {
+                context = contextFactory();
+                if (!context) return null;
+                masterGain = context.createGain();
+                masterGain.gain.value = volume;
+                masterGain.connect(context.destination);
+                return context;
+            } catch (_) {
+                context = null;
+                masterGain = null;
+                return null;
+            }
+        }
+
+        function noiseSource(seed) {
+            let state = seed >>> 0 || 1;
+            return () => {
+                state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+                return state / 0x100000000 * 2 - 1;
+            };
+        }
+
+        function buildBuffer(audioContext, name, variant, preset) {
+            const sampleRate = Math.max(22050, audioContext.sampleRate || 44100);
+            const frameCount = Math.ceil(preset.duration * sampleRate);
+            const buffer = audioContext.createBuffer(1, frameCount, sampleRate);
+            const data = buffer.getChannelData(0);
+            const noise = noiseSource(name.length * 7919 + variant * 104729 + 0xB1AC);
+            let fastNoise = 0, slowNoise = 0, phaseA = 0, phaseB = 0, phaseC = 0, peak = 0;
+
+            for (let index = 0; index < frameCount; index++) {
+                const time = index / sampleRate;
+                const progress = time / preset.duration;
+                const fade = Math.max(0, 1 - progress);
+                const n = noise();
+                const fastCutoff = name === 'swordSwing' ? 2500 - progress * 1500 : 4200;
+                const slowCutoff = name === 'swordSwing' ? 520 - progress * 170 : 180;
+                fastNoise += (1 - Math.exp(-Math.PI * 2 * fastCutoff / sampleRate)) * (n - fastNoise);
+                slowNoise += (1 - Math.exp(-Math.PI * 2 * slowCutoff / sampleRate)) * (n - slowNoise);
+                const bandNoise = fastNoise - slowNoise;
+                let sample = 0;
+
+                if (name === 'swordSwing') {
+                    const attack = Math.min(1, time / 0.025);
+                    const sweep = Math.exp(-time * (variant ? 8.8 : 7.4));
+                    const whistleHz = (variant ? 720 : 920) - progress * (variant ? 440 : 620);
+                    phaseA += Math.PI * 2 * Math.max(90, whistleHz) / sampleRate;
+                    sample = (bandNoise * 0.64 + Math.sin(phaseA) * 0.22) * attack * sweep;
+                } else if (name === 'swordImpact') {
+                    const crack = Math.exp(-time * 45) * (1 - Math.exp(-time * 320));
+                    const thump = Math.sin(2 * Math.PI * (76 - 22 * progress) * time) * Math.exp(-time * 12);
+                    phaseA += Math.PI * 2 * 410 / sampleRate;
+                    phaseB += Math.PI * 2 * 683 / sampleRate;
+                    phaseC += Math.PI * 2 * 1030 / sampleRate;
+                    const clang = (Math.sin(phaseA) * 0.40 + Math.sin(phaseB) * 0.24 + Math.sin(phaseC) * 0.12) * Math.exp(-time * 7.5);
+                    sample = bandNoise * crack * 0.86 + thump * 0.60 + clang;
+                } else if (name === 'skeletonHit') {
+                    const crack = Math.exp(-time * 32) * (1 - Math.exp(-time * 260));
+                    phaseA += Math.PI * 2 * 285 / sampleRate;
+                    phaseB += Math.PI * 2 * 570 / sampleRate;
+                    phaseC += Math.PI * 2 * 1190 / sampleRate;
+                    const bone = (Math.sin(phaseA) * 0.38 + Math.sin(phaseB) * 0.25 + Math.sin(phaseC) * 0.12) * Math.exp(-time * 15);
+                    sample = bandNoise * crack * 0.72 + bone;
+                } else if (name === 'skeletonDeath') {
+                    let rattle = 0;
+                    for (let hit = 0; hit < 9; hit++) {
+                        const hitAt = 0.035 + hit * 0.086 + ((hit % 3) - 1) * 0.009;
+                        const local = Math.max(0, time - hitAt);
+                        const hitEnv = local > 0.12 ? 0 : Math.exp(-local * 27);
+                        if (time >= hitAt && hitEnv > 0.001) {
+                            const frequency = 320 + (hit % 4) * 137;
+                            rattle += (Math.sin(2 * Math.PI * frequency * local) * 0.35 + bandNoise * 0.45) * hitEnv;
+                        }
+                    }
+                    sample = rattle + bandNoise * Math.exp(-time * 2.6) * (time > 0.12 ? 0.35 : 0.12)
+                        + Math.sin(2 * Math.PI * 63 * time) * Math.exp(-time * 5.5) * 0.22;
+                } else if (name === 'playerHurt') {
+                    const impact = Math.exp(-time * 24) * (1 - Math.exp(-time * 160));
+                    const body = Math.sin(2 * Math.PI * 68 * time) * Math.exp(-time * 10.5);
+                    phaseA += Math.PI * 2 * 510 / sampleRate;
+                    phaseB += Math.PI * 2 * 790 / sampleRate;
+                    const armor = (Math.sin(phaseA) * 0.18 + Math.sin(phaseB) * 0.12) * Math.exp(-time * 16);
+                    sample = body * 0.72 + bandNoise * impact * 0.62 + armor;
+                } else if (name === 'footstep') {
+                    const impact = Math.exp(-time * 28) * (1 - Math.exp(-time * 150));
+                    const low = Math.sin(2 * Math.PI * (variant ? 83 : 96) * time) * Math.exp(-time * 17);
+                    phaseA += Math.PI * 2 * (variant ? 620 : 740) / sampleRate;
+                    sample = low * 0.62 + bandNoise * impact * 0.35 + Math.sin(phaseA) * Math.exp(-time * 23) * 0.18;
+                } else if (name === 'itemPickup' || name === 'menuOpen') {
+                    const notes = name === 'itemPickup'
+                        ? [587.33, 739.99, 880, 1174.66]
+                        : [261.63, 392, 523.25, 659.25];
+                    const starts = name === 'itemPickup' ? [0.02, 0.15, 0.29, 0.44] : [0.02, 0.09, 0.19, 0.31];
+                    for (let note = 0; note < notes.length; note++) {
+                        const local = time - starts[note];
+                        if (local >= 0) {
+                            const env = Math.exp(-local * (name === 'itemPickup' ? 4.6 : 5.3));
+                            sample += (Math.sin(2 * Math.PI * notes[note] * local) * 0.26
+                                + Math.sin(2 * Math.PI * notes[note] * 2.01 * local) * 0.06) * env;
+                        }
+                    }
+                    sample += bandNoise * Math.exp(-time * 6) * 0.05;
+                } else if (name === 'menuHover') {
+                    const env = Math.exp(-time * 34) * (1 - Math.exp(-time * 240));
+                    phaseA += Math.PI * 2 * 930 / sampleRate;
+                    sample = Math.sin(phaseA) * env * 0.34 + bandNoise * env * 0.11;
+                } else if (name === 'menuConfirm') {
+                    const first = time < 0.10 ? Math.sin(2 * Math.PI * 523.25 * time) * Math.exp(-time * 16) : 0;
+                    const secondTime = time - 0.075;
+                    const second = secondTime > 0
+                        ? Math.sin(2 * Math.PI * 783.99 * secondTime) * Math.exp(-secondTime * 9) : 0;
+                    sample = first * 0.25 + second * 0.30 + bandNoise * Math.exp(-time * 30) * 0.09;
+                } else if (name === 'menuBack') {
+                    sample = Math.sin(2 * Math.PI * 660 * time) * Math.exp(-time * 15) * 0.18
+                        + Math.sin(2 * Math.PI * 392 * time) * Math.exp(-time * 10) * 0.24
+                        + bandNoise * Math.exp(-time * 28) * 0.08;
+                }
+
+                sample *= Math.min(1, fade * 12);
+                sample = Math.tanh(sample * 1.35);
+                data[index] = sample;
+                peak = Math.max(peak, Math.abs(sample));
+            }
+
+            if (peak > 0.0001) {
+                const normalization = Math.min(1, 0.82 / peak);
+                for (let index = 0; index < frameCount; index++) data[index] *= normalization;
+            }
+            return buffer;
+        }
+
+        function preload() {
+            const audioContext = getContext();
+            if (!audioContext) return 0;
+            for (const [name, variants] of Object.entries(PRESETS)) {
+                variants.forEach((preset, variant) => {
+                    const key = name + ':' + variant;
+                    if (buffers.has(key)) return;
+                    try { buffers.set(key, buildBuffer(audioContext, name, variant, preset)); } catch (_) {
+                        // One unsupported buffer must not prevent the remaining sound bank from loading.
+                    }
+                });
+            }
+            return buffers.size;
+        }
+
+        function chooseVariant(name, variants) {
+            if (variants.length === 1) return 0;
+            if (name === 'footstep') {
+                const next = ((lastVariant.get(name) ?? 1) + 1) % variants.length;
+                lastVariant.set(name, next);
+                return next;
+            }
+            const value = Number(random());
+            const selected = Math.floor(clamp(value, 0, 0.999999) * variants.length);
+            const previous = lastVariant.get(name);
+            const next = selected === previous ? (selected + 1) % variants.length : selected;
+            lastVariant.set(name, next);
+            return next;
+        }
+
+        function play(name, playOptions = {}) {
+            const variants = PRESETS[name];
+            if (!variants) return false;
+            const audioContext = getContext();
+            if (!audioContext) return false;
+            if (!buffers.size) preload();
+
+            const now = audioContext.currentTime || 0;
+            if (now - (lastPlayedAt.get(name) ?? -Infinity) < (cooldowns[name] || 0)) return false;
+            if (activeSources.size >= maxVoices) return false;
+            const variant = Number.isInteger(playOptions.variant)
+                ? Math.max(0, Math.min(variants.length - 1, playOptions.variant))
+                : chooseVariant(name, variants);
+            const buffer = buffers.get(name + ':' + variant);
+            if (!buffer) return false;
+
+            try {
+                if (audioContext.state === 'suspended' && typeof audioContext.resume === 'function') {
+                    const result = audioContext.resume();
+                    if (result && typeof result.catch === 'function') result.catch(() => {});
+                }
+                const source = audioContext.createBufferSource();
+                const gain = audioContext.createGain();
+                source.buffer = buffer;
+                gain.gain.value = volume * variants[variant].gain * clamp(playOptions.gain ?? 1, 0, 1.5);
+                source.connect(gain);
+                gain.connect(masterGain || audioContext.destination);
+                source.onended = () => {
+                    activeSources.delete(source);
+                    try { source.disconnect(); gain.disconnect(); } catch (_) { /* already disconnected */ }
+                };
+                activeSources.add(source);
+                lastPlayedAt.set(name, now);
+                source.start(0);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function stopAll() {
+            for (const source of Array.from(activeSources)) {
+                try { source.stop(); } catch (_) { /* source may have ended */ }
+            }
+            activeSources.clear();
+        }
+
+        return Object.freeze({
+            preload,
+            play,
+            stopAll,
+            setVolume(value) {
+                volume = clamp(value, 0, 1);
+                if (masterGain) masterGain.gain.value = volume;
+                return volume;
+            },
+            getState() {
+                return { loadedSounds: buffers.size, activeVoices: activeSources.size, volume, available: !!getContext() };
+            }
+        });
+    }
+
+    const api = { createSoundEffectsManager, soundNames: Object.freeze(Object.keys(PRESETS)) };
+    root.BlackKnightSfx = api;
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
