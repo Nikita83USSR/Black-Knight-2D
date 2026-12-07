@@ -330,7 +330,7 @@ assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.bou
 assert.match(main, /vMapUv = masonryWorldAxes \/ uReliefWorldUvRepeat/);
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
 assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
-assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\\s\\S]*?courses \* 2/);
+assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.doesNotMatch(main, /contourTexture\.offset\.set/);
 assert.doesNotMatch(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
