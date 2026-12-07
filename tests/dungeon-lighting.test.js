@@ -64,6 +64,9 @@ assert.match(source, /depthWrite: false/);
 
 assert.match(source, /options\.floorGrid/);
 assert.match(source, /floorTiles\.push\(\[tileX, tileY\]\)/);
+assert.match(source, /const dungeonMaskCameraState = new Float64Array\(32\)/);
+assert.match(source, /if \(unchanged\) return/);
+assert.match(source, /dungeonMaskCacheValid = false/);
 assert.match(source, /new THREE\.CanvasTexture\(dungeonMaskCanvas\)/);
 assert.match(source, /context\.lineWidth = wallThickness \* Math\.max/);
 assert.match(source, /dungeonMaskTexture\.needsUpdate = true/);
