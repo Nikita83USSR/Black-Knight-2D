@@ -1608,7 +1608,7 @@ const BLOOD_PUDDLE_HEIGHT = 0.172;
 // Wall stains sit just above the raised upper-wall joint stones so the trim
 // cannot depth-occlude the blood painted onto the wall face.
 const BLOOD_WALL_STAIN_HEIGHT =
-    WALL_DIVIDER_LIFT + UPPER_WALL_EDGE_CROWN_HEIGHT + 0.02;
+    WALL_DIVIDER_LIFT + UPPER_WALL_EDGE_CROWN_HEIGHT + 0.06;
 
 const bloodPuddlePositions = new Float32Array(
     MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 3
@@ -1683,6 +1683,12 @@ const bloodPuddleMaterial = new THREE.MeshBasicMaterial({
     opacity: 1,
     depthTest: true,
     depthWrite: false,
+    // Upper-wall blood shares a batch with floor stains. Bias the transparent
+    // pass toward the camera so the two raised masonry trims cannot depth-occlude
+    // the wall drips; depth testing remains enabled for actual scene geometry.
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
     side: THREE.DoubleSide,
     toneMapped: false
 });
