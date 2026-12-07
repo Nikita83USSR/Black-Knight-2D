@@ -732,17 +732,7 @@ function buildDungeonScene() {
             if (wallDepth > 0) {
                 const texture = dungeonTextures.wall.clone();
                 texture.wrapS = THREE.RepeatWrapping;
-                texture.wrapT = THREE.ClampToEdgeWrapping;
-                const textureDepthRatio = wallDepth / TOP_WALL_DEPTH_LIMIT;
-                // Extend each end by half the divider thickness. This
-                // reaches the square corner joint without leaving a hairline gap.
-                texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);
-                // Keep the original tile phase aligned to the grid boundary
-                // after extending the geometry equally at both ends.
-                texture.offset.set(
-                    1 - (WALL_DIVIDER_DEPTH / 2) / TILE_SIZE,
-                    1 - textureDepthRatio
-                );
+                // World-space UVs keep stone courses continuous across adjacent wall runs.
                 texture.needsUpdate = true;
 
                 // Lay the masonry face onto the floor so it extends down
@@ -803,11 +793,6 @@ function buildDungeonScene() {
             // square corner caps close both joints without a stepped edge.
             const contourTexture = dungeonTextures.divider.clone();
             contourTexture.wrapS = THREE.RepeatWrapping;
-            contourTexture.repeat.set(joinedWallLength / TILE_SIZE, 1);
-            contourTexture.offset.set(
-                1 - (WALL_DIVIDER_DEPTH / 2) / TILE_SIZE,
-                0
-            );
             contourTexture.needsUpdate = true;
 
             const contourGeometry = new THREE.PlaneGeometry(
@@ -854,7 +839,6 @@ function buildDungeonScene() {
         }
         const texture = dungeonTextures.divider.clone();
         texture.wrapS = THREE.RepeatWrapping;
-        texture.repeat.set(run.length / TILE_SIZE, 1);
         texture.needsUpdate = true;
 
         const geometry = new THREE.PlaneGeometry(run.length, WALL_DIVIDER_DEPTH);
