@@ -101,6 +101,12 @@ assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
 assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
 assert.match(reflectionSource, /function inspectCapture\(\)/);
 assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.56/);
+assert.match(main, /uReliefWallLighting/);
+assert.match(main, /reliefWallFacingNormal = normalize\(vec3\(reliefTangentNormal\.x, reliefTangentNormal\.y, -reliefTangentNormal\.z\)\)/);
+assert.match(main, /wallFacingResponse = max\(-floorLightDirection\.z, 0\.0\)/);
+assert.match(main, /getTorchReflectionAnchor\(anchor\)/);
+assert.match(main, /kind: 'torch'/);
+assert.match(reflectionSource, /function inspectCategoryCapture\(kind\)/);
 assert.match(reflectionSource, /vBloodReflectionMask/);
 assert.match(reflectionSource, /maskAttribute/);
 
@@ -441,7 +447,7 @@ assert.match(main, /uReliefLightFlickers/);
 assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
-assert.match(main, /\|black-knight-surface-relief-v7/);
+assert.match(main, /\|black-knight-surface-relief-v8-wall-facing-light/);
 assert.match(main, /const WATER_REFLECTION_SOURCE_LAYOUT = Object\.freeze\(\[/);
 assert.equal((main.match(/intensity: 0\.\d+ \}\)/g) || []).length, 4,
     'the water system must use exactly four virtual sources above the camera');
