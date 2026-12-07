@@ -75,6 +75,10 @@ assertPixelBuffer(wall);
 assertPixelBuffer(wallHeight);
 assertPixelBuffer(wallNormal);
 assertPixelBuffer(divider);
+assert.deepEqual(divider.data, createWallDividerPixels(12345).data,
+    'rounded contour brick variation must be deterministic for a dungeon seed');
+assert.notDeepEqual(divider.data, createWallDividerPixels(54321).data,
+    'rounded contour bricks must keep individual seed-driven shapes and wear');
 assertPixelBuffer(dividerHeight);
 assertPixelBuffer(dividerNormal);
 assertPixelBuffer(corner);
