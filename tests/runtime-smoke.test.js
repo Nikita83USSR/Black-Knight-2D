@@ -454,7 +454,7 @@ assert.match(main, /uReliefLightFlickers/);
 assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
-assert.match(main, /\|black-knight-surface-relief-v9-soft-wet-stone-half/);
+assert.match(main, /\|black-knight-surface-relief-v10-upper-wall-wet-reflection/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29, 0\.0, 0\.15/);
 assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength, 0\.0, 0\.28/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(worldXZ \* 0\.018/);
