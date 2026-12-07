@@ -753,7 +753,7 @@
                 const localY = (sampleY - centerY) / Math.max(1, stone.height);
                 const broadHash = hash32(Math.floor((sampleX - offsetX) / 9),
                     Math.floor(sampleY / 9), stone.hash ^ 0x6d2b79f5);
-                const fineHash = hash32(px, py, stone.hash ^ 0x1f123bb5);
+                const fineHash = hash32(Math.floor(sampleX - offsetX), Math.floor(sampleY), stone.hash ^ 0x1f123bb5);
                 const broadNoise = ((broadHash >>> 7) % 13) - 6;
                 const fineNoise = ((fineHash >>> 5) % 7) - 3;
                 const wearPatch = ((broadHash >>> 17) % 17) === 0 ? -7 : 0;
@@ -1005,7 +1005,11 @@
             for (let x = 0; x < width; x++) {
                 const offset = (y * width + x) * 4;
                 const surfaceHeight = heightData[offset];
-                const grain = hash32(x >> 2, y >> 2, seed ^ salt);
+                const grain = hash32(
+                    heightData[offset] >> 2,
+                    heightData[offset] >> 1,
+                    seed ^ salt
+                );
                 let roughness = surfaceHeight < 80
                     ? 246
                     : surfaceHeight < 145
