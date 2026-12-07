@@ -107,6 +107,9 @@
                 appendVectorState(values, source.position, ['x', 'y', 'z']);
                 appendVectorState(values, source.quaternion, ['x', 'y', 'z', 'w']);
                 appendVectorState(values, source.scale, ['x', 'y', 'z']);
+                if (Array.isArray(source.matrixWorld?.elements)) {
+                    values.push(...source.matrixWorld.elements);
+                }
                 values.push(
                     source.visible === false ? 0 : 1,
                     Number.isFinite(source.renderOrder) ? source.renderOrder : 0,
