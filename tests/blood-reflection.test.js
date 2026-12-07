@@ -256,7 +256,7 @@ const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
 const sharedSurfaceVirtualCeilingHeightUniform = { value: 640 };
 const sharedSurfaceCameraDirectionUniform = { value: new Vector3(0, -0.86, -0.5) };
 const sharedSurfaceCameraCenterUniform = { value: new Vector2(300, 240) };
-const sharedSurfaceParallaxUniform = { value: 0.58 };
+const sharedSurfaceParallaxUniform = { value: 0.30 };
 const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(sharedSurfaceMaterial, {
     sharedSurfaceReflection: {

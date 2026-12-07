@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=unified-water-reflection-07/);
+assert.match(html, /main\.js\?v=unified-water-reflection-08/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -245,7 +245,7 @@ assert.match(main, /createBloodPuddles\(landedBloodCircles,/);
 assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
 assert.doesNotMatch(main, /createBloodStainTexture|collectMergeBatch|BLOOD_BLOB_BATCH/);
 assert.doesNotMatch(html, /blood-stains\.js/);
-assert.match(html, /blood-reflection\.js\?v=shared-water-reflection-06/);
+assert.match(html, /blood-reflection\.js\?v=shared-water-reflection-07/);
 assert.match(reflectionSource, /function captureObjectState\(/);
 assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
@@ -575,7 +575,7 @@ assert.match(main, /virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCe
 assert.match(main, /cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform/);
 assert.match(main, /cameraCenterUniform: unifiedWaterReflectionCameraCenterUniform/);
 assert.match(main, /parallaxUniform: unifiedWaterReflectionParallaxUniform/);
-assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{\s*value: 0\.58\s*\}/);
+assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{\s*value: 0\.30\s*\}/);
 assert.match(main, /unifiedWaterReflectionCameraCenterUniform\.value\.set\([\s\S]*?gameState\.camera\.y/);
 assert.match(main, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraCenter \* \(1\.0 - uWaterUnifiedParallax\)/);
 assert.match(main, /virtualCeilingWorldXZ = worldXZ \+ virtualCeilingRay\.xz \* virtualCeilingDistance/);

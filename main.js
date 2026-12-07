@@ -309,7 +309,8 @@ const unifiedWaterReflectionCameraCenterUniform = {
     value: new THREE.Vector2()
 };
 const unifiedWaterReflectionParallaxUniform = {
-    value: 0.58
+    // The virtual ceiling follows 30% of the floor's camera movement.
+    value: 0.30
 };
 const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
     Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),

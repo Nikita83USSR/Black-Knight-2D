@@ -402,7 +402,7 @@
                 shader.uniforms.bloodUnifiedCameraCenter =
                     sharedSurfaceReflection.cameraCenterUniform || { value: { x: 0, y: 0 } };
                 shader.uniforms.bloodUnifiedParallax =
-                    sharedSurfaceReflection.parallaxUniform || { value: 0.58 };
+                    sharedSurfaceReflection.parallaxUniform || { value: 0.30 };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
