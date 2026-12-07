@@ -339,6 +339,7 @@ const floorNormalLightVectors = Array.from(
 const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
 const floorNormalLightCount = { value: 0 };
 const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
+const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 4;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
@@ -362,12 +363,51 @@ function createDividerRunUvMapping(run) {
     };
 }
 
+function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const tilesPerTexture = globalThis.DungeonTextures.wallEdgePattern.tilesPerTexture;
+    const length = run.length;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + tileOffset,
+            bandStartZ
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_EDGE_BAND_WIDTH
+        )
+    };
+}
+
+// A shallow five-point crown makes the joint stones catch light as a real
+// raised course; the generated normal map adds independent stone-level relief.
+function createRaisedUpperWallEdgeGeometry(length) {
+    const geometry = new THREE.PlaneGeometry(length, WALL_EDGE_BAND_WIDTH, 1, 4);
+    geometry.rotateX(-Math.PI / 2);
+    const positions = geometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index++) {
+        const across = Math.min(
+            1,
+            Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
+        );
+        positions.setY(index, 0.14 * (1 - across * across));
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
 // The upper wall is a textured ground-facing strip extending down from
 // the top contour. Its projected depth is 4/3 of the visible character height.
 const TOP_WALL_DEPTH_LIMIT =
     PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
 const upperWallSegments = [];
 if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
+    !dungeonTextures.wallEdge || !dungeonTextures.wallEdgeNormal ||
+    !dungeonTextures.wallEdgeRoughness ||
+    !globalThis.DungeonTextures.wallEdgePattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.wallEdgePattern?.tilesPerTexture ||
     !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
     !globalThis.DungeonTextures.dividerPattern?.tilesPerTexture ||
     !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
@@ -870,6 +910,71 @@ function buildDungeonScene() {
             };
             registerDungeonReliefMesh(contour, contourMaterials);
             scene.add(contour);
+
+            const addUpperWallEdgeRow = (side, bandStartZ, tileOffset = 0) => {
+                const edgeUvMapping = createUpperWallEdgeUvMapping(
+                    run, bandStartZ, tileOffset
+                );
+                const edgeTexture = dungeonTextures.wallEdge.clone();
+                edgeTexture.wrapS = THREE.RepeatWrapping;
+                edgeTexture.wrapT = THREE.ClampToEdgeWrapping;
+                edgeTexture.needsUpdate = true;
+                const edgeGeometry = createRaisedUpperWallEdgeGeometry(
+                    edgeUvMapping.length
+                );
+                const edgeBaseMaterial = new THREE.MeshBasicMaterial({
+                    map: edgeTexture,
+                    color: 0xffffff,
+                    side: THREE.DoubleSide,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -2
+                });
+                const edgeMaterials = createDungeonReliefMaterialPair(
+                    edgeBaseMaterial,
+                    dungeonTextures.wallEdgeNormal,
+                    dungeonTextures.wallEdgeRoughness,
+                    'horizontal',
+                    'wall',
+                    'divider',
+                    edgeUvMapping
+                );
+                const edgeRow = new THREE.Mesh(
+                    edgeGeometry,
+                    edgeMaterials.normalMapped
+                );
+                edgeRow.name = 'Upper wall ' + side + ' joint stone row ' +
+                    run.startTile + '-' + run.endTile;
+                edgeRow.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.05;
+                edgeRow.position.set(
+                    centerX,
+                    WALL_DIVIDER_LIFT,
+                    bandStartZ + WALL_EDGE_BAND_WIDTH / 2
+                );
+                edgeRow.userData.wallRun = {
+                    side: 'top-' + side + '-joint',
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    bandWidth: WALL_EDGE_BAND_WIDTH
+                };
+                registerDungeonReliefMesh(edgeRow, edgeMaterials);
+                scene.add(edgeRow);
+            };
+
+            if (wallDepth >= WALL_EDGE_BAND_WIDTH * 2) {
+                const contourSideBandStart =
+                    run.boundary + WALL_DIVIDER_DEPTH / 2;
+                const floorSideBandStart =
+                    wallFaceEnd - WALL_EDGE_BAND_WIDTH;
+                addUpperWallEdgeRow('contour', contourSideBandStart);
+                // Shift by one complete tile segment so the floor-side course
+                // gets a different sequence while keeping every end joint whole.
+                addUpperWallEdgeRow(
+                    'floor',
+                    floorSideBandStart,
+                    run.length / Math.max(1, run.endTile - run.startTile)
+                );
+            }
 
             // The side dividers join the upper face at its visible top corners.
             registerCorner(run.startTile * TILE_SIZE, run.boundary);

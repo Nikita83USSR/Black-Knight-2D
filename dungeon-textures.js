@@ -17,6 +17,14 @@
         depthOverCharacter: WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER
     });
 
+    const WALL_EDGE_PATTERN = Object.freeze({
+        bricksPerTile: 2,
+        tilesPerTexture: 16,
+        courses: 1,
+        textureWidth: 2048,
+        textureHeight: 36
+    });
+
     const DIVIDER_PATTERN = Object.freeze({
         bricksPerTile: 3,
         tilesPerTexture: 8,
@@ -1165,6 +1173,23 @@
         palette: STONE_TONE_PALETTES.wall,
         mortar: [39, 41, 45]
     });
+    const WALL_EDGE_MASONRY_PROFILE = Object.freeze({
+        averageCourseHeight: WALL_EDGE_PATTERN.textureHeight,
+        averageStoneWidth: WALL_EDGE_PATTERN.textureWidth /
+            (WALL_EDGE_PATTERN.tilesPerTexture * WALL_EDGE_PATTERN.bricksPerTile),
+        bricksPerTile: WALL_EDGE_PATTERN.bricksPerTile,
+        tilesPerTexture: WALL_EDGE_PATTERN.tilesPerTexture,
+        salt: 0x71a4c82d,
+        cornerRounding: 0.19,
+        cornerInsets: Object.freeze({
+            horizontalMin: 0.4,
+            horizontalRange: 0.55,
+            verticalMin: 0.25,
+            verticalRange: 0.5
+        }),
+        palette: STONE_TONE_PALETTES.wall,
+        mortar: [35, 37, 41]
+    });
     const DIVIDER_MASONRY_PROFILE = Object.freeze({
         averageCourseHeight: DIVIDER_PATTERN.textureHeight / DIVIDER_PATTERN.courses,
         averageStoneWidth: DIVIDER_PATTERN.textureWidth /
@@ -1193,6 +1218,20 @@
 
     function createFloorNormalPixels(seed = 0) {
         return createNormalPixels(createFloorHeightPixels(seed), 2.75);
+    }
+
+    function createWallEdgePixels(seed = 0) {
+        return createCourseSurfacePixels(
+            WALL_EDGE_PATTERN.textureWidth, WALL_EDGE_PATTERN.textureHeight,
+            seed, WALL_EDGE_MASONRY_PROFILE, 'color'
+        );
+    }
+
+    function createWallEdgeHeightPixels(seed = 0) {
+        return createCourseSurfacePixels(
+            WALL_EDGE_PATTERN.textureWidth, WALL_EDGE_PATTERN.textureHeight,
+            seed, WALL_EDGE_MASONRY_PROFILE, 'height'
+        );
     }
 
     function createWallDividerPixels(seed = 0) {
@@ -1336,6 +1375,12 @@
         });
     }
 
+    function createWallEdgeMaterialMaps(seed = 0) {
+        return createSurfaceMaterialMaps(createWallEdgeHeightPixels(seed), seed, {
+            salt: 0x71a4c82d
+        });
+    }
+
     function createDividerMaterialMaps(seed = 0) {
         return createSurfaceMaterialMaps(createDividerHeightPixels(seed), seed, {
             salt: 0x3a6d2f19
@@ -1450,6 +1495,10 @@
         return createNormalPixels(createWallHeightPixels(seed), 2.65);
     }
 
+    function createWallEdgeNormalPixels(seed = 0) {
+        return createNormalPixels(createWallEdgeHeightPixels(seed), 2.75);
+    }
+
     function createDividerNormalPixels(seed = 0) {
         return createNormalPixels(createDividerHeightPixels(seed), 2.4);
     }
@@ -1478,6 +1527,7 @@
         }
         const floorMaterialMaps = createFloorMaterialMaps(seed);
         const wallMaterialMaps = createWallMaterialMaps(seed);
+        const wallEdgeMaterialMaps = createWallEdgeMaterialMaps(seed);
         const dividerMaterialMaps = createDividerMaterialMaps(seed);
         const cornerMaterialMaps = createCornerMaterialMaps(seed);
         const wallNormal = toTexture(
@@ -1485,6 +1535,15 @@
         );
         const wallRoughness = toTexture(
             THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
+        );
+        const wallEdgeHeight = toTexture(
+            THREE, createWallEdgeHeightPixels(seed), THREE.NoColorSpace
+        );
+        const wallEdgeNormal = toTexture(
+            THREE, createWallEdgeNormalPixels(seed), THREE.NoColorSpace
+        );
+        const wallEdgeRoughness = toTexture(
+            THREE, wallEdgeMaterialMaps.roughness, THREE.NoColorSpace
         );
         const dividerNormal = toTexture(
             THREE, createDividerNormalPixels(seed), THREE.NoColorSpace
@@ -1497,6 +1556,16 @@
         for (const texture of [wallNormal, wallRoughness]) {
             texture.wrapS = THREE.RepeatWrapping;
             texture.wrapT = THREE.RepeatWrapping;
+            texture.needsUpdate = true;
+        }
+        const wallEdge = toTexture(THREE, createWallEdgePixels(seed));
+        // The joint course is a single row; clamp its vertical map edges so
+        // relief never wraps into a phantom second course.
+        for (const texture of [
+            wallEdge, wallEdgeHeight, wallEdgeNormal, wallEdgeRoughness
+        ]) {
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.needsUpdate = true;
         }
         for (const texture of [dividerNormal, dividerRoughness]) {
@@ -1513,6 +1582,10 @@
             wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
             wallNormal,
             wallRoughness,
+            wallEdge,
+            wallEdgeHeight,
+            wallEdgeNormal,
+            wallEdgeRoughness,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
             dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
             dividerNormal,
@@ -1533,6 +1606,9 @@
         createWallPixels,
         createWallHeightPixels,
         createWallNormalPixels,
+        createWallEdgePixels,
+        createWallEdgeHeightPixels,
+        createWallEdgeNormalPixels,
         createWallDividerPixels,
         createDividerHeightPixels,
         createDividerNormalPixels,
@@ -1541,6 +1617,7 @@
         createCornerNormalPixels,
         createFloorMaterialMaps,
         createWallMaterialMaps,
+        createWallEdgeMaterialMaps,
         createDividerMaterialMaps,
         createCornerMaterialMaps,
         sampleWorldWetness,
@@ -1549,6 +1626,7 @@
         createDungeonTextures,
         floorPattern: FLOOR_PATTERN,
         wallPattern: WALL_PATTERN,
+        wallEdgePattern: WALL_EDGE_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
         cornerPattern: CORNER_PATTERN
     };

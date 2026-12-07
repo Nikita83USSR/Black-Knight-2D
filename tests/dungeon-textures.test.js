@@ -7,6 +7,9 @@ const {
     createWallPixels,
     createWallHeightPixels,
     createWallNormalPixels,
+    createWallEdgePixels,
+    createWallEdgeHeightPixels,
+    createWallEdgeNormalPixels,
     createWallDividerPixels,
     createDividerHeightPixels,
     createDividerNormalPixels,
@@ -15,6 +18,7 @@ const {
     createCornerNormalPixels,
     createFloorMaterialMaps,
     createWallMaterialMaps,
+    createWallEdgeMaterialMaps,
     createDividerMaterialMaps,
     createCornerMaterialMaps,
     sampleWorldWetness,
@@ -22,6 +26,7 @@ const {
     createDungeonTextures,
     floorPattern,
     wallPattern,
+    wallEdgePattern,
     dividerPattern,
     cornerPattern
 } = require('../dungeon-textures.js');
@@ -41,6 +46,9 @@ const floorNormal = createFloorNormalPixels(12345);
 const wall = createWallPixels(12345);
 const wallHeight = createWallHeightPixels(12345);
 const wallNormal = createWallNormalPixels(12345);
+const wallEdge = createWallEdgePixels(12345);
+const wallEdgeHeight = createWallEdgeHeightPixels(12345);
+const wallEdgeNormal = createWallEdgeNormalPixels(12345);
 const divider = createWallDividerPixels(12345);
 const dividerHeight = createDividerHeightPixels(12345);
 const dividerNormal = createDividerNormalPixels(12345);
@@ -49,6 +57,7 @@ const cornerHeight = createCornerHeightPixels(12345);
 const cornerNormal = createCornerNormalPixels(12345);
 const floorMaterialMaps = createFloorMaterialMaps(12345);
 const wallMaterialMaps = createWallMaterialMaps(12345);
+const wallEdgeMaterialMaps = createWallEdgeMaterialMaps(12345);
 const dividerMaterialMaps = createDividerMaterialMaps(12345);
 const cornerMaterialMaps = createCornerMaterialMaps(12345);
 assertPixelBuffer(floor);
@@ -74,6 +83,15 @@ assert.ok(floorNormal.data.some((value, index) => index % 4 === 0 && value !== 1
 assertPixelBuffer(wall);
 assertPixelBuffer(wallHeight);
 assertPixelBuffer(wallNormal);
+assertPixelBuffer(wallEdge);
+assertPixelBuffer(wallEdgeHeight);
+assertPixelBuffer(wallEdgeNormal);
+assert.deepEqual(wallEdge.data, createWallEdgePixels(12345).data,
+    'edge stones must be deterministic for a dungeon seed');
+assert.notDeepEqual(wallEdge.data, createWallEdgePixels(54321).data,
+    'edge stone shapes must vary with the dungeon seed');
+assert.deepEqual(wallEdgeHeight.data, createWallEdgeHeightPixels(12345).data);
+assert.deepEqual(wallEdgeNormal.data, createWallEdgeNormalPixels(12345).data);
 assertPixelBuffer(divider);
 assert.deepEqual(divider.data, createWallDividerPixels(12345).data,
     'rounded contour brick variation must be deterministic for a dungeon seed');
@@ -87,6 +105,7 @@ assertPixelBuffer(cornerNormal);
 for (const [name, maps, base] of [
     ['floor', floorMaterialMaps, floor],
     ['wall', wallMaterialMaps, wall],
+    ['wallEdge', wallEdgeMaterialMaps, wallEdge],
     ['divider', dividerMaterialMaps, divider],
     ['corner', cornerMaterialMaps, corner]
 ]) {
@@ -105,8 +124,9 @@ for (const [name, maps, base] of [
     assert.deepEqual(maps.roughness.data,
         (name === 'floor' ? createFloorMaterialMaps(12345)
             : name === 'wall' ? createWallMaterialMaps(12345)
-                : name === 'divider' ? createDividerMaterialMaps(12345)
-                    : createCornerMaterialMaps(12345)).roughness.data,
+                : name === 'wallEdge' ? createWallEdgeMaterialMaps(12345)
+                    : name === 'divider' ? createDividerMaterialMaps(12345)
+                        : createCornerMaterialMaps(12345)).roughness.data,
         name + ' roughness map must be deterministic for a seed');
 }
 assert.equal(sampleWorldWetness(77, 7, 12345),
@@ -206,7 +226,8 @@ function countReliefNormalPixels(map, threshold = 7) {
     return count;
 }
 for (const [name, map] of [
-    ['floor', floorNormal], ['upper wall', wallNormal], ['contour', dividerNormal]
+    ['floor', floorNormal], ['upper wall', wallNormal],
+    ['upper wall joint row', wallEdgeNormal], ['contour', dividerNormal]
 ]) {
     assert.ok(countReliefNormalPixels(map) > map.width * map.height * 0.025,
         name + ' normal map must contain broad, visible relief instead of a flat image');
@@ -391,6 +412,32 @@ for (let tileIndex = 1; tileIndex < dividerPattern.tilesPerTexture; tileIndex++)
         'every tile boundary must be a mortar joint, never a cut half-brick'
     );
 }
+assert.deepEqual(wallEdgePattern, {
+    bricksPerTile: 2,
+    tilesPerTexture: 16,
+    courses: 1,
+    textureWidth: 2048,
+    textureHeight: 36
+});
+assert.equal(wallEdge.width, wallEdgePattern.textureWidth);
+assert.equal(wallEdge.height, wallEdgePattern.textureHeight);
+assert.equal(wallEdgeHeight.width, wallEdge.width);
+assert.equal(wallEdgeHeight.height, wallEdge.height);
+assert.equal(wallEdgeNormal.width, wallEdge.width);
+assert.equal(wallEdgeNormal.height, wallEdge.height);
+for (let tileIndex = 1; tileIndex < wallEdgePattern.tilesPerTexture; tileIndex++) {
+    const jointX = Math.round(
+        wallEdge.width * tileIndex / wallEdgePattern.tilesPerTexture
+    );
+    const jointOffset = (
+        Math.floor(wallEdge.height / 2) * wallEdge.width + jointX
+    ) * 4;
+    assert.deepEqual(
+        Array.from(wallEdge.data.slice(jointOffset, jointOffset + 3)),
+        [35, 37, 41],
+        'each edge-row tile boundary must be a complete mortar joint'
+    );
+}
 assert.equal(corner.width, 21);
 assert.equal(corner.height, 21);
 assert.equal(corner.width, cornerPattern.textureWidth);
@@ -424,7 +471,8 @@ assert.deepEqual(Object.keys(textures).sort(), [
     'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness',
     'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness',
     'floor', 'floorHeight', 'floorNormal', 'floorRoughness',
-    'wall', 'wallHeight', 'wallNormal', 'wallRoughness'
+    'wall', 'wallEdge', 'wallEdgeHeight', 'wallEdgeNormal',
+    'wallEdgeRoughness', 'wallHeight', 'wallNormal', 'wallRoughness'
 ]);
 for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.colorSpace,
@@ -434,12 +482,14 @@ for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    const dividerSingleCourseMap =
-        name === 'dividerNormal' || name === 'dividerRoughness';
+    const singleCourseMap = [
+        'dividerNormal', 'dividerRoughness',
+        'wallEdge', 'wallEdgeHeight', 'wallEdgeNormal', 'wallEdgeRoughness'
+    ].includes(name);
     assert.equal(texture.wrapT,
-        dividerSingleCourseMap ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
-        dividerSingleCourseMap
-            ? 'single-course contour maps must clamp vertically to avoid a second row'
+        singleCourseMap ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
+        singleCourseMap
+            ? 'single-course masonry maps must clamp vertically to avoid a phantom second row'
             : 'this world-space masonry map must repeat in both axes');
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
