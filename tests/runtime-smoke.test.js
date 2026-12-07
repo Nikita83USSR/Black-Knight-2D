@@ -603,6 +603,13 @@ assert.ok(texturesSource.includes('function writeFractureColor'));
 assert.ok(texturesSource.includes('applyPathHeight(path, 112'), 'major fractures must cut deeply into the height map');
 assert.ok(texturesSource.includes('function createIrregularCourseLayout'));
 assert.ok(texturesSource.includes('function createStonePolygon'));
+assert.ok(texturesSource.includes('function createRoundedStonePolygon'),
+    'contour bricks must use softly rounded individual silhouettes');
+assert.ok(texturesSource.includes('cornerRounding: 0.22'),
+    'rounded corners must be scoped to the contour masonry profile');
+assert.ok(texturesSource.includes('profile.cornerRounding')
+    && texturesSource.includes('createRoundedStonePolygon('),
+    'the floor and upper wall must keep their existing stone silhouette generator');
 assert.ok(texturesSource.includes('function applyStoneNotch'));
 assert.ok(texturesSource.includes('distanceToPolygonEdge'));
 assert.ok(texturesSource.includes('function createCourseSurfacePixels'), 'stone color and height must use the same irregular course layout');
