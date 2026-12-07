@@ -792,7 +792,7 @@ assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /audio-manager\.js\?v=voice-events-01/);
-assert.match(html, /sfx-manager\.js\?v=procedural-sfx-01/);
+assert.match(html, /sfx-manager\.js\?v=procedural-sfx-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
