@@ -769,6 +769,9 @@ const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
 const knightAudio = require('../audio-manager.js');
 assert.equal(typeof knightAudio.createAudioManager, 'function');
+const gameSfx = require('../sfx-manager.js');
+assert.equal(typeof gameSfx.createSoundEffectsManager, 'function');
+assert.ok(gameSfx.soundNames.includes('itemPickup'));
 
 assert.doesNotMatch(html, /<link rel="preload"[^>]*music\/0\.mp3/,
     'the JS audio player owns preload; avoid the redundant unsupported browser hint');
@@ -789,12 +792,24 @@ assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /audio-manager\.js\?v=voice-events-01/);
+assert.match(html, /sfx-manager\.js\?v=procedural-sfx-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
     'the knight intro recording must play when a new game starts');
 assert.match(main, /knightAudio\.playRandomKill\(\)/);
+assert.match(main, /gameSfx\.play\('swordSwing'\)/);
+assert.match(main, /gameSfx\.play\('swordImpact'\)/);
+assert.match(main, /gameSfx\.play\('skeletonHit'\)/);
+assert.match(main, /gameSfx\.play\('skeletonDeath'\)/);
+assert.match(main, /gameSfx\.play\('playerHurt'\)/);
+assert.match(main, /gameSfx\.play\('footstep'\)/);
+assert.match(main, /gameSfx\.play\('menuOpen'\)/);
+assert.match(main, /gameSfx\.play\('menuHover'\)/);
+assert.match(main, /gameSfx\.play\('menuConfirm'\)/);
+assert.match(main, /gameSfx\.play\('menuBack'\)/);
+assert.match(main, /blackknight:item-pickup/);
 assert.match(main, /knightAudio\.play\(damage\.killed \? 'playerDeath' : 'playerDamage'\)/);
 
 const atlasManifest = JSON.parse(fs.readFileSync(path.join(root, 'Black_knight_in_black_st-Idle.json'), 'utf8'));
