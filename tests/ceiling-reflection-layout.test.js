@@ -7,7 +7,7 @@ assert.deepEqual(cell(2,5),[1,4,4,4]);assert.deepEqual(cell(6,6),[3.5,5,9,-1]);a
 const sq=layout.getRoomUv(0,2,4,4,1456/720);assert.equal(sq.orientation,'square');assert.ok(sq.u>.24&&sq.u<.26);assert.equal(sq.v,.5);
 const wide=layout.getRoomUv(3,2,12,4,1456/720);assert.equal(wide.orientation,'horizontal');assert.deepEqual({u:wide.u,v:wide.v},{u:.25,v:.5});
 const tall=layout.getRoomUv(2,6,4,12,1456/720);assert.equal(tall.orientation,'vertical');assert.deepEqual({u:tall.u,v:tall.v},{u:.5,v:.5});
-const moved=layout.getRoomUv(6,2,12,4,1456/720,12,2);assert.equal(moved.u,.15,'parallax offset scales with the smaller texture');
+const moved=layout.getRoomUv(6,2,12,4,1456/720,12,2);assert.ok(Math.abs(moved.u-.15)<1e-9,'parallax offset scales with the smaller texture');
 assert.equal(layout.getRoomUv(0,2,12,4,1456/720,12,2).u,0,'movement stops at the left image edge');
 assert.equal(layout.getRoomUv(12,2,12,4,1456/720,0,2).u,1,'movement stops at the right image edge');
 const h=layout.getCorridorUv(8,6.5,[3.5,5,9,-1]);assert.deepEqual({u:h.u,v:h.v},{u:.5,v:.5});
