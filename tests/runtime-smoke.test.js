@@ -790,7 +790,7 @@ assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /audio-manager\.js\?v=voice-events-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
-assert.match(main, /dungeonIntro: 'смерть\.mp3'/);
+assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
     'the knight intro recording must play when a new game starts');
