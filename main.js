@@ -101,16 +101,22 @@ function startMenuMusicFromGesture() {
 function enterMainMenuFromGesture(event) {
     if (introDismissed) return;
     introDismissed = true;
-    inputControls.requestImmersiveMode();
 
-    document.removeEventListener('pointerdown', enterMainMenuFromGesture, true);
+    // Request fullscreen synchronously from the original trusted touch/click.
+    // Some Android WebViews do not reliably dispatch Pointer Events for a
+    // full-screen button, so touchstart and the semantic click are fallbacks.
+    if (event.isTrusted !== false) inputControls.requestImmersiveMode();
+
+    introScreen.removeEventListener('pointerdown', enterMainMenuFromGesture);
+    introScreen.removeEventListener('touchstart', enterMainMenuFromGesture);
+    introScreen.removeEventListener('click', enterMainMenuFromGesture);
     document.removeEventListener('keydown', enterMainMenuFromGesture, true);
 
-    if (event.type === 'keydown') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-    }
-    if (event.type === 'pointerdown') {
+    if (event.type !== 'keydown') {
+        if (event.cancelable) event.preventDefault();
+        event.stopPropagation();
+        if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    } else {
         event.preventDefault();
         event.stopImmediatePropagation();
     }
@@ -129,10 +135,12 @@ function startGameMusic() {
     return gameMusicPlayer.start();
 }
 
-document.addEventListener('pointerdown', enterMainMenuFromGesture, {
-    capture: true,
-    passive: false
-});
+// Bind directly to the visible intro button. Pointer Events are preferred;
+// Touch Events and click cover Android browsers/WebViews with inconsistent
+// pointer dispatch. A guard inside the handler makes these mutually exclusive.
+introScreen.addEventListener('pointerdown', enterMainMenuFromGesture, { passive: false });
+introScreen.addEventListener('touchstart', enterMainMenuFromGesture, { passive: false });
+introScreen.addEventListener('click', enterMainMenuFromGesture, { passive: false });
 document.addEventListener('keydown', enterMainMenuFromGesture, true);
 
 // The world is deliberately larger than the viewport so exploration matters.
