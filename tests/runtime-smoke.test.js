@@ -463,7 +463,7 @@ assert.ok(main.includes('reliefAmbientLightDirection = normalize(vec3(-0.42, 0.7
 assert.ok(main.includes('reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18)'));
 assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
-assert.match(main, /\|black-knight-surface-relief-v12-dry-relief-key/);
+assert.match(main, /\|black-knight-surface-relief-v13-world-masonry-uv/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29, 0\.0, 0\.15/);
 assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength, 0\.0, 0\.28/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(worldXZ \* 0\.018/);
