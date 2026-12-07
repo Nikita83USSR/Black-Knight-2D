@@ -573,7 +573,7 @@ function createDungeonReliefMaterialPair(
                     '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
                     '    float wetSpecular = torchSpecular * surfaceWetness * 0.36;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
-                    '    float wallHalfCosine = max(dot(reliefWallBaseNormal, reliefHalfDirection), 0.0);',
+                    '    float wallHalfCosine = max(dot(reliefWorldNormal, reliefHalfDirection), 0.0);',
                     '    float wallWetExponent = mix(10.0, 3.0, clamp(surfaceWetness, 0.0, 1.0));',
                     '    float wallWetSpecular = pow(wallHalfCosine, wallWetExponent) * surfaceWetness * 0.72;',
                     '    float wallSpecular = (torchSpecular * 0.06 + wallWetSpecular) * (1.0 - surfaceRoughness * 0.25);',
