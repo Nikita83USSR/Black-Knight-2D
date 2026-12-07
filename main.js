@@ -23,6 +23,8 @@ const GRID_WIDTH = 96;
 const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const ceilingReflectionLayout = globalThis.BlackKnightCeilingReflectionLayout;
+if (!ceilingReflectionLayout?.buildLayoutMap) throw new Error('Ceiling reflection layout module was not loaded.');
 const dungeonDecoration = globalThis.DungeonDecoration;
 const torchAnimation = globalThis.BlackKnightTorchAnimation;
 if (!torchAnimation?.createMotionProfile) {
@@ -308,6 +310,22 @@ const unifiedWaterReflectionCameraDirectionUniform = {
 const unifiedWaterReflectionCameraCenterUniform = {
     value: new THREE.Vector2()
 };
+function loadCeilingReflectionTexture(url) {
+    const texture = new THREE.TextureLoader().load(url);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    return texture;
+}
+const ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720;
+const unifiedRoomCeilingTexture = loadCeilingReflectionTexture('assets/room.jpg?v=ceiling-textures-01');
+const unifiedCorridorCeilingTexture = loadCeilingReflectionTexture('assets/corridor.jpg?v=ceiling-textures-01');
+const unifiedWaterReflectionCeilingGridSizeUniform = { value: new THREE.Vector2(GRID_WIDTH, GRID_HEIGHT) };
+const unifiedWaterReflectionCeilingTileSizeUniform = { value: TILE_SIZE };
+const unifiedWaterReflectionRoomTextureAspectUniform = { value: ROOM_CEILING_TEXTURE_ASPECT };
 const unifiedWaterReflectionParallaxUniform = {
     // The virtual ceiling follows 30% of the floor's camera movement.
     value: 0.30
@@ -321,6 +339,20 @@ const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
 const waterReflectionSourceVectors = WATER_REFLECTION_SOURCE_LAYOUT.map(
     () => new THREE.Vector4()
 );
+const unifiedWaterReflectionLayoutData = ceilingReflectionLayout.buildLayoutMap(
+    gameState.grid, gameState.rooms, gameState.connections, GRID_WIDTH, GRID_HEIGHT
+);
+const unifiedWaterReflectionLayoutMapTexture = new THREE.DataTexture(
+    unifiedWaterReflectionLayoutData, GRID_WIDTH, GRID_HEIGHT, THREE.RGBAFormat, THREE.FloatType
+);
+unifiedWaterReflectionLayoutMapTexture.magFilter = THREE.NearestFilter;
+unifiedWaterReflectionLayoutMapTexture.minFilter = THREE.NearestFilter;
+unifiedWaterReflectionLayoutMapTexture.wrapS = THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionLayoutMapTexture.wrapT = THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionLayoutMapTexture.generateMipmaps = false;
+unifiedWaterReflectionLayoutMapTexture.flipY = false;
+unifiedWaterReflectionLayoutMapTexture.colorSpace = THREE.NoColorSpace;
+unifiedWaterReflectionLayoutMapTexture.needsUpdate = true;
 const waterReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
 for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
     for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
@@ -1630,6 +1662,12 @@ bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
     maskAttribute: 'bloodPuddleReflection',
     sharedSurfaceReflection: {
         texture: dungeonTextures.floor,
+        roomTexture: unifiedRoomCeilingTexture,
+        corridorTexture: unifiedCorridorCeilingTexture,
+        layoutMap: unifiedWaterReflectionLayoutMapTexture,
+        gridSizeUniform: unifiedWaterReflectionCeilingGridSizeUniform,
+        tileSizeUniform: unifiedWaterReflectionCeilingTileSizeUniform,
+        roomTextureAspectUniform: unifiedWaterReflectionRoomTextureAspectUniform,
         enabledUniform: unifiedWaterReflectionEnabledUniform,
         timeUniform: waterReflectionTimeUniform,
         worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
@@ -2540,6 +2578,12 @@ function createWaterReflectionOverlay() {
             uWaterObjectReflectionMap: { value: bloodReflectionSystem.texture },
             uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix },
             uWaterUnifiedSurfaceMap: { value: dungeonTextures.floor },
+            uWaterUnifiedRoomCeilingMap: { value: unifiedRoomCeilingTexture },
+            uWaterUnifiedCorridorCeilingMap: { value: unifiedCorridorCeilingTexture },
+            uWaterUnifiedLayoutMap: { value: unifiedWaterReflectionLayoutMapTexture },
+            uWaterUnifiedCeilingGridSize: unifiedWaterReflectionCeilingGridSizeUniform,
+            uWaterUnifiedCeilingTileSize: unifiedWaterReflectionCeilingTileSizeUniform,
+            uWaterUnifiedRoomTextureAspect: unifiedWaterReflectionRoomTextureAspectUniform,
             uWaterUnifiedSurfaceEnabled: unifiedWaterReflectionEnabledUniform,
             uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform,
             uWaterUnifiedVirtualCeilingHeight: unifiedWaterReflectionVirtualCeilingHeightUniform,
@@ -2564,6 +2608,12 @@ function createWaterReflectionOverlay() {
             'uniform vec2 uWaterFloorWorldRepeat;',
             'uniform sampler2D uWaterObjectReflectionMap;',
             'uniform sampler2D uWaterUnifiedSurfaceMap;',
+            'uniform sampler2D uWaterUnifiedRoomCeilingMap;',
+            'uniform sampler2D uWaterUnifiedCorridorCeilingMap;',
+            'uniform sampler2D uWaterUnifiedLayoutMap;',
+            'uniform vec2 uWaterUnifiedCeilingGridSize;',
+            'uniform float uWaterUnifiedCeilingTileSize;',
+            'uniform float uWaterUnifiedRoomTextureAspect;',
             'uniform float uWaterUnifiedSurfaceEnabled;',
             'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
             'uniform float uWaterUnifiedVirtualCeilingHeight;',
@@ -2610,6 +2660,43 @@ function createWaterReflectionOverlay() {
             '    float detail = waterReflectionNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
             '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
             '    return smoothstep(0.52, 0.65, field);',
+            '}',
+            'vec3 blurUnifiedCeilingTexture(sampler2D ceilingMap, vec2 uv) {',
+            '    vec2 sampleUv = clamp(uv, vec2(0.001), vec2(0.999));',
+            '    vec2 blurOffset = vec2(0.0021, 0.0016);',
+            '    vec3 blurred = texture2D(ceilingMap, sampleUv).rgb * 0.52;',
+            '    blurred += texture2D(ceilingMap, sampleUv + vec2(blurOffset.x, 0.0)).rgb * 0.12;',
+            '    blurred += texture2D(ceilingMap, sampleUv - vec2(blurOffset.x, 0.0)).rgb * 0.12;',
+            '    blurred += texture2D(ceilingMap, sampleUv + vec2(0.0, blurOffset.y)).rgb * 0.12;',
+            '    blurred += texture2D(ceilingMap, sampleUv - vec2(0.0, blurOffset.y)).rgb * 0.12;',
+            '    return blurred;',
+            '}',
+            'vec3 sampleUnifiedCeiling(vec2 worldXZ) {',
+            '    vec2 gridPosition = worldXZ / max(uWaterUnifiedCeilingTileSize, 1.0);',
+            '    vec2 layoutUv = clamp(gridPosition / uWaterUnifiedCeilingGridSize, vec2(0.001), vec2(0.999));',
+            '    vec4 layout = texture2D(uWaterUnifiedLayoutMap, layoutUv);',
+            '    if (layout.a > 0.0) {',
+            '        vec2 localPosition = gridPosition - layout.rg;',
+            '        float roomAspect = layout.b / max(layout.a, 1.0);',
+            '        vec2 roomUv;',
+            '        if (roomAspect > 1.15) {',
+            '            roomUv = localPosition / vec2(max(layout.b, 1.0), max(layout.a, 1.0));',
+            '        } else if (roomAspect < 0.85) {',
+            '            roomUv = vec2(localPosition.y / max(layout.a, 1.0), 1.0 - localPosition.x / max(layout.b, 1.0));',
+            '        } else {',
+            '            roomUv = vec2(0.5 + (localPosition.x - layout.b * 0.5) / max(layout.a, 1.0) / max(uWaterUnifiedRoomTextureAspect, 0.001), localPosition.y / max(layout.a, 1.0));',
+            '        }',
+            '        return blurUnifiedCeilingTexture(uWaterUnifiedRoomCeilingMap, roomUv);',
+            '    }',
+            '    if (layout.a < 0.0) {',
+            '        float runLength = max(layout.b, 1.0);',
+            '        vec2 corridorUv = layout.a > -1.5',
+            '            ? vec2((gridPosition.x - layout.r) / runLength, (gridPosition.y - layout.g) / 3.0)',
+            '            : vec2((gridPosition.y - layout.g) / runLength, (gridPosition.x - layout.r) / 3.0);',
+            '        return blurUnifiedCeilingTexture(uWaterUnifiedCorridorCeilingMap, corridorUv);',
+            '    }',
+            '    vec2 fallbackUv = fract(worldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0)));',
+            '    return blurUnifiedCeilingTexture(uWaterUnifiedSurfaceMap, fallbackUv);',
             '}',
             'void main() {',
             '    if (uWaterReflectionEnabled < 0.5 || uWaterSurfaceMapsEnabled < 0.5) discard;',
@@ -2672,15 +2759,8 @@ function createWaterReflectionOverlay() {
             '        float virtualCeilingDistance = (uWaterUnifiedVirtualCeilingHeight - vWaterWorldPosition.y) / max(virtualCeilingRay.y, 0.001);',
             '        vec2 virtualCeilingWorldXZ = worldXZ + virtualCeilingRay.xz * virtualCeilingDistance;',
             '        vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraCenter * (1.0 - uWaterUnifiedParallax);',
-            '        vec2 sharedSurfaceUv = parallaxCeilingWorldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
             '        vec2 sharedSurfaceRipple = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
-            '        vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);',
-            '        vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);',
-            '        vec3 sharedSurfaceBlur = texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv).rgb * 0.52;',
-            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.12;',
-            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.12;',
-            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.12;',
-            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.12;',
+            '        vec3 sharedSurfaceBlur = sampleUnifiedCeiling(parallaxCeilingWorldXZ + sharedSurfaceRipple * 120.0);',
             '        unifiedSurfaceReflectionStrength = wetness * 0.52;',
             '        unifiedSurfaceReflectionColor = max(sharedSurfaceBlur - vec3(0.016, 0.018, 0.021), vec3(0.0)) * vec3(2.3, 2.3, 2.3);',
             '    }',

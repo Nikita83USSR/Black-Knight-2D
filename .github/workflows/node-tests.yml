@@ -31,6 +31,7 @@ jobs:
           node --check monster-spawning.js
           node --check monster-animation.js
           node --check menu-renderer.js
+          node --check ceiling-reflection-layout.js
           node --check dungeon-generator.js
           node --check dungeon-decoration.js
           node --check torch-animation.js
@@ -42,6 +43,7 @@ jobs:
           node --check player-animation.js
       - name: Run regression tests
         run: |
+          node tests/ceiling-reflection-layout.test.js
           node tests/dungeon-generator.test.js
           node tests/wall-navigation.test.js
           node tests/dungeon-decoration.test.js
