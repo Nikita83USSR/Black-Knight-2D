@@ -74,6 +74,18 @@
             throw new Error('DungeonLighting received an empty walkable floor grid.');
         }
 
+        // Keep the static tile silhouette as a native path. Each frame only
+        // applies the current camera transform instead of issuing thousands
+        // of JavaScript path commands for the same floor cells.
+        const floorMaskPath = typeof root.Path2D === 'function'
+            ? new root.Path2D()
+            : null;
+        if (floorMaskPath) {
+            for (const [tileX, tileY] of floorTiles) {
+                floorMaskPath.rect(tileX, tileY, 1, 1);
+            }
+        }
+
         const lightMaskCanvas = root.document.createElement('canvas');
         const lightMaskContext = lightMaskCanvas.getContext('2d', { alpha: false });
         const dungeonMaskCanvas = root.document.createElement('canvas');
@@ -247,12 +259,16 @@
         const floorOriginProjected = new THREE.Vector3();
         const floorXProjected = new THREE.Vector3();
         const floorZProjected = new THREE.Vector3();
+        const dungeonMaskCameraState = new Float64Array(32);
+        let dungeonMaskCacheValid = false;
+        let dungeonMaskViewWidth = 0;
+        let dungeonMaskViewHeight = 0;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
         let shadowCasters = [];
         const registeredCharacters = new Map();
-        const shadowSilhouettes = new WeakMap();
+        const shadowSilhouettesByImage = new WeakMap();
 
         function resizeLightMask(viewWidth, viewHeight) {
             const aspect = viewWidth / viewHeight;
@@ -274,6 +290,7 @@
                 lightMaskTexture.needsUpdate = true;
                 dungeonMaskTexture.needsUpdate = true;
                 shadowMaskTexture.needsUpdate = true;
+                dungeonMaskCacheValid = false;
             }
         }
 
@@ -297,6 +314,22 @@
         }
 
         function drawDungeonMask(viewWidth, viewHeight) {
+            const worldElements = camera.matrixWorld.elements;
+            const projectionElements = camera.projectionMatrix.elements;
+            if (dungeonMaskCacheValid &&
+                dungeonMaskViewWidth === viewWidth &&
+                dungeonMaskViewHeight === viewHeight) {
+                let unchanged = true;
+                for (let index = 0; index < 16; index++) {
+                    if (dungeonMaskCameraState[index] !== worldElements[index] ||
+                        dungeonMaskCameraState[index + 16] !== projectionElements[index]) {
+                        unchanged = false;
+                        break;
+                    }
+                }
+                if (unchanged) return;
+            }
+
             const width = dungeonMaskCanvas.width;
             const height = dungeonMaskCanvas.height;
             const context = dungeonMaskContext;
@@ -306,8 +339,8 @@
             context.fillRect(0, 0, width, height);
 
             // An orthographic camera maps the floor plane linearly. Project the
-            // origin and the two tile axes once, then reuse those vectors for
-            // every walkable cell in the procedural grid.
+            // origin and the two tile axes once, then transform the cached floor
+            // path into screen space for this camera position.
             floorOriginProjected.copy(floorOriginWorld).project(camera);
             floorXProjected.copy(floorXWorld).project(camera).sub(floorOriginProjected);
             floorZProjected.copy(floorZWorld).project(camera).sub(floorOriginProjected);
@@ -319,19 +352,37 @@
             const zStepX = floorZProjected.x * width * 0.5;
             const zStepY = -floorZProjected.y * height * 0.5;
 
-            context.beginPath();
-            for (const [tileX, tileY] of floorTiles) {
-                const x = baseX + tileX * xStepX + tileY * zStepX;
-                const y = baseY + tileX * xStepY + tileY * zStepY;
-                context.moveTo(x, y);
-                context.lineTo(x + xStepX, y + xStepY);
-                context.lineTo(x + xStepX + zStepX, y + xStepY + zStepY);
-                context.lineTo(x + zStepX, y + zStepY);
-                context.closePath();
+            let projectedPath = null;
+            if (floorMaskPath && typeof root.DOMMatrix === 'function') {
+                try {
+                    projectedPath = new root.Path2D();
+                    projectedPath.addPath(
+                        floorMaskPath,
+                        new root.DOMMatrix([
+                            xStepX, xStepY, zStepX, zStepY, baseX, baseY
+                        ])
+                    );
+                } catch (error) {
+                    projectedPath = null;
+                }
             }
 
             context.fillStyle = '#ffffff';
-            context.fill('nonzero');
+            if (projectedPath) {
+                context.fill(projectedPath, 'nonzero');
+            } else {
+                context.beginPath();
+                for (const [tileX, tileY] of floorTiles) {
+                    const x = baseX + tileX * xStepX + tileY * zStepX;
+                    const y = baseY + tileX * xStepY + tileY * zStepY;
+                    context.moveTo(x, y);
+                    context.lineTo(x + xStepX, y + xStepY);
+                    context.lineTo(x + xStepX + zStepX, y + xStepY + zStepY);
+                    context.lineTo(x + zStepX, y + zStepY);
+                    context.closePath();
+                }
+                context.fill('nonzero');
+            }
 
             // Expand the walkable silhouette by the actual divider thickness.
             // This keeps light on the contour itself while stopping it just
@@ -343,9 +394,19 @@
             ) / tileSize;
             context.lineJoin = 'miter';
             context.strokeStyle = '#ffffff';
-            if (context.lineWidth > 0) context.stroke();
+            if (context.lineWidth > 0) {
+                if (projectedPath) context.stroke(projectedPath);
+                else context.stroke();
+            }
 
             dungeonMaskTexture.needsUpdate = true;
+            for (let index = 0; index < 16; index++) {
+                dungeonMaskCameraState[index] = worldElements[index];
+                dungeonMaskCameraState[index + 16] = projectionElements[index];
+            }
+            dungeonMaskViewWidth = viewWidth;
+            dungeonMaskViewHeight = viewHeight;
+            dungeonMaskCacheValid = true;
         }
 
         function getShadowSilhouette(caster) {
@@ -360,78 +421,79 @@
                 return null;
             }
 
-            let cached = shadowSilhouettes.get(caster);
-            if (!cached || cached.image !== image) {
-                const canvas = root.document.createElement('canvas');
-                cached = {
-                    image, canvas, context: canvas.getContext('2d'),
-                    key: '', bottomPaddingRatio: 0
-                };
-                if (!cached.context) return null;
-                shadowSilhouettes.set(caster, cached);
-            }
-            if (cached.canvas.width !== frame.w || cached.canvas.height !== frame.h) {
-                cached.canvas.width = frame.w;
-                cached.canvas.height = frame.h;
-                cached.context = cached.canvas.getContext('2d');
-                if (!cached.context) return null;
-                cached.key = '';
+            // Every character using the same atlas frame has an identical
+            // silhouette. Share its canvas across casters instead of reading
+            // and rebuilding the same alpha mask once per character.
+            let imageCache = shadowSilhouettesByImage.get(image);
+            if (!imageCache) {
+                imageCache = new Map();
+                shadowSilhouettesByImage.set(image, imageCache);
             }
 
             const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
-            if (cached.key !== frameKey) {
-                const context = cached.context;
-                context.clearRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'source-over';
-                context.globalAlpha = 1;
-                context.drawImage(
-                    image,
-                    frame.x, frame.y, frame.w, frame.h,
-                    0, 0, frame.w, frame.h
-                );
+            const existing = imageCache.get(frameKey);
+            if (existing) return existing;
 
-                // Atlas cells may have transparent padding below the feet.
-                // Read it once per animation frame so the visible silhouette
-                // starts exactly at the ground anchor when the shadow is drawn.
-                cached.bottomPaddingRatio = 0;
-                try {
-                    const pixels = context.getImageData(0, 0, frame.w, frame.h).data;
-                    let lastVisibleRow = -1;
-                    for (let y = frame.h - 1; y >= 0 && lastVisibleRow < 0; y--) {
-                        const rowOffset = y * frame.w * 4;
-                        for (let x = 0; x < frame.w; x++) {
-                            if (pixels[rowOffset + x * 4 + 3] > 8) {
-                                lastVisibleRow = y;
-                                break;
-                            }
+            const canvas = root.document.createElement('canvas');
+            canvas.width = frame.w;
+            canvas.height = frame.h;
+            const context = canvas.getContext('2d');
+            if (!context) return null;
+
+            const cached = {
+                image,
+                canvas,
+                bottomPaddingRatio: 0
+            };
+            context.clearRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1;
+            context.drawImage(
+                image,
+                frame.x, frame.y, frame.w, frame.h,
+                0, 0, frame.w, frame.h
+            );
+
+            // Atlas cells may have transparent padding below the feet.
+            // Read the alpha edge only once for each unique atlas frame.
+            try {
+                const pixels = context.getImageData(0, 0, frame.w, frame.h).data;
+                let lastVisibleRow = -1;
+                for (let y = frame.h - 1; y >= 0 && lastVisibleRow < 0; y--) {
+                    const rowOffset = y * frame.w * 4;
+                    for (let x = 0; x < frame.w; x++) {
+                        if (pixels[rowOffset + x * 4 + 3] > 8) {
+                            lastVisibleRow = y;
+                            break;
                         }
                     }
-                    if (lastVisibleRow >= 0) {
-                        cached.bottomPaddingRatio =
-                            (frame.h - lastVisibleRow - 1) / frame.h;
-                    }
-                } catch (error) {
-                    // Retain zero offset if browser pixel readback is unavailable.
                 }
-
-                // Preserve the exact alpha silhouette of the displayed atlas
-                // frame, tint it black, then fade its far end into the floor.
-                context.globalCompositeOperation = 'source-in';
-                context.fillStyle = '#000000';
-                context.fillRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'destination-in';
-                const fade = context.createLinearGradient(0, 0, 0, frame.h);
-                fade.addColorStop(0, 'rgba(255,255,255,0.02)');
-                fade.addColorStop(0.14, 'rgba(255,255,255,0.12)');
-                fade.addColorStop(0.38, 'rgba(255,255,255,0.40)');
-                fade.addColorStop(0.65, 'rgba(255,255,255,0.72)');
-                fade.addColorStop(0.88, 'rgba(255,255,255,0.92)');
-                fade.addColorStop(1, 'rgba(255,255,255,1.0)');
-                context.fillStyle = fade;
-                context.fillRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'source-over';
-                cached.key = frameKey;
+                if (lastVisibleRow >= 0) {
+                    cached.bottomPaddingRatio =
+                        (frame.h - lastVisibleRow - 1) / frame.h;
+                }
+            } catch (error) {
+                // Retain zero offset if browser pixel readback is unavailable.
             }
+
+            // Preserve the exact alpha silhouette, tint it black, then fade
+            // its far end into the floor.
+            context.globalCompositeOperation = 'source-in';
+            context.fillStyle = '#000000';
+            context.fillRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'destination-in';
+            const fade = context.createLinearGradient(0, 0, 0, frame.h);
+            fade.addColorStop(0, 'rgba(255,255,255,0.02)');
+            fade.addColorStop(0.14, 'rgba(255,255,255,0.12)');
+            fade.addColorStop(0.38, 'rgba(255,255,255,0.40)');
+            fade.addColorStop(0.65, 'rgba(255,255,255,0.72)');
+            fade.addColorStop(0.88, 'rgba(255,255,255,0.92)');
+            fade.addColorStop(1, 'rgba(255,255,255,1.0)');
+            context.fillStyle = fade;
+            context.fillRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'source-over';
+
+            imageCache.set(frameKey, cached);
             return cached;
         }
 

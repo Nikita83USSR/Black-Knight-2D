@@ -104,6 +104,8 @@ const MOBILE_RENDER_PROFILE = Object.freeze({
 });
 const MOBILE_PERF_DEBUG =
     new URLSearchParams(window.location.search).get('mobilePerf') === '1';
+const GRAPHICS_DIAGNOSTICS_ENABLED = MOBILE_PERF_DEBUG ||
+    new URLSearchParams(window.location.search).get('perf') === '1';
 let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
@@ -312,22 +314,34 @@ renderer.setPixelRatio(activeRenderPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-if (MOBILE_PERF_DEBUG && mobileRenderProfileEnabled) {
+if (GRAPHICS_DIAGNOSTICS_ENABLED) {
     const gl = renderer.getContext();
-    const debugRendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
-    console.info('[MobilePerf] WebGL device', {
-        webglVersion: gl.getParameter(gl.VERSION),
-        shadingLanguageVersion: gl.getParameter(gl.SHADING_LANGUAGE_VERSION),
+    let debugRendererInfo = null;
+    try {
+        debugRendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    } catch (error) {
+        // Browser privacy policies may block optional renderer details.
+    }
+    const safeGlParameter = parameter => {
+        try { return gl.getParameter(parameter); } catch (error) { return null; }
+    };
+    console.info('[Black Knight Perf] WebGL device', {
+        webglVersion: safeGlParameter(gl.VERSION),
+        shadingLanguageVersion: safeGlParameter(gl.SHADING_LANGUAGE_VERSION),
         renderer: debugRendererInfo
-            ? gl.getParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL)
-            : gl.getParameter(gl.RENDERER),
+            ? safeGlParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL)
+            : safeGlParameter(gl.RENDERER),
         vendor: debugRendererInfo
-            ? gl.getParameter(debugRendererInfo.UNMASKED_VENDOR_WEBGL)
-            : gl.getParameter(gl.VENDOR),
+            ? safeGlParameter(debugRendererInfo.UNMASKED_VENDOR_WEBGL)
+            : safeGlParameter(gl.VENDOR),
+        webgl2: Boolean(renderer.capabilities.isWebGL2),
         contextAttributes: gl.getContextAttributes?.() ?? null,
         devicePixelRatio: window.devicePixelRatio || 1,
         renderPixelRatio: activeRenderPixelRatio,
-        drawingBuffer: [canvas.width, canvas.height]
+        drawingBuffer: [canvas.width, canvas.height],
+        maxTextureSize: safeGlParameter(gl.MAX_TEXTURE_SIZE),
+        gpuTimerSupported: Boolean(gl.getExtension('EXT_disjoint_timer_query_webgl2')),
+        mobileProfile: mobileRenderProfileEnabled
     });
 }
 
@@ -1569,7 +1583,8 @@ const pendingBloodBlobs = [];
 let bloodBlobFlushRemainingMs = 0;
 
 const BLOOD_PERF_ENABLED =
-    new URLSearchParams(window.location.search).get('bloodPerf') === '1';
+    new URLSearchParams(window.location.search).get('bloodPerf') === '1' ||
+    new URLSearchParams(window.location.search).get('perf') === '1';
 const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 let bloodDropsVisible = true;
@@ -1585,7 +1600,10 @@ let bloodPerfCurrentFrameTimestamp = 0;
 let bloodPerfPreviousFrameTimestamp = 0;
 let bloodPerfCurrentFrameIntervalMs = 0;
 let bloodPerfLastFrameUpdateCpuMs = 0;
+let bloodPerfLastFrameLightingCpuMs = 0;
 let bloodPerfLastFrameBloodEffectsCpuMs = 0;
+const bloodPerfFrameIntervals = [];
+let bloodPerfLastSummaryAt = 0;
 let bloodPerfLastFrameBloodEffectsBreakdown = null;
 let bloodPerfLastFrameReflectionCpuMs = 0;
 let bloodPerfLastFrameRenderCpuMs = 0;
@@ -3721,11 +3739,15 @@ function update(timestamp) {
     updateTorchFixtures(dt);
     updateWaterReflectionSources();
     updateFloorNormalLights();
+    const lightingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     dungeonLighting.update(
         torchAnimationClock,
         window.innerWidth / ACTIVE_CAMERA_ZOOM,
         window.innerHeight / ACTIVE_CAMERA_ZOOM
     );
+    if (BLOOD_PERF_ENABLED) {
+        bloodPerfLastFrameLightingCpuMs = performance.now() - lightingStart;
+    }
     updateCombatDebug();
     // Portal detection uses the player's center, not the top-left corner.
     if (gameState.portal) {
@@ -4125,6 +4147,39 @@ function gameLoop(timestamp) {
             ? timestamp - bloodPerfPreviousFrameTimestamp
             : 0;
         bloodPerfCurrentFrameIntervalMs = frameIntervalMs;
+        if (gameState.running && frameIntervalMs > 0) {
+            bloodPerfFrameIntervals.push(frameIntervalMs);
+            if (bloodPerfFrameIntervals.length > 600) bloodPerfFrameIntervals.shift();
+            if (timestamp - bloodPerfLastSummaryAt >= 5000) {
+                const samples = bloodPerfFrameIntervals.slice().sort((a, b) => a - b);
+                const averageFrameMs = samples.length
+                    ? samples.reduce((sum, value) => sum + value, 0) / samples.length
+                    : 0;
+                const p95Index = Math.max(0, Math.ceil(samples.length * 0.95) - 1);
+                console.info('[Black Knight Perf] 5s frame summary', {
+                    averageFps: averageFrameMs > 0
+                        ? Math.round(1000 / averageFrameMs * 10) / 10
+                        : 0,
+                    p95FrameMs: samples.length
+                        ? Math.round(samples[p95Index] * 10) / 10
+                        : 0,
+                    worstFrameMs: samples.length
+                        ? Math.round(samples[samples.length - 1] * 10) / 10
+                        : 0,
+                    samples: samples.length,
+                    updateCpuMs: Math.round(bloodPerfLastFrameUpdateCpuMs * 100) / 100,
+                    lightingCpuMs: Math.round(bloodPerfLastFrameLightingCpuMs * 100) / 100,
+                    reflectionCpuMs: Math.round(bloodPerfLastFrameReflectionCpuMs * 100) / 100,
+                    mainRenderCpuMs: Math.round(bloodPerfLastFrameRenderCpuMs * 100) / 100,
+                    mainRenderGpuMs: bloodPerfLastFrameRenderGpuMs,
+                    drawCalls: renderer.info.render.calls,
+                    triangles: renderer.info.render.triangles,
+                    shaderPrograms: renderer.info.programs?.length ?? 0
+                });
+                bloodPerfFrameIntervals.length = 0;
+                bloodPerfLastSummaryAt = timestamp;
+            }
+        }
         const gpuMeasurement = bloodGpuTimer?.poll() ?? null;
         if (gpuMeasurement) {
             bloodPerfLastFrameRenderGpuMs = gpuMeasurement.gpuMs;
@@ -4136,6 +4191,7 @@ function gameLoop(timestamp) {
             console.warn('[BloodPerf] long frame', {
                 frameIntervalMs,
                 previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+                previousLightingCpuMs: bloodPerfLastFrameLightingCpuMs,
                 previousBloodEffectsCpuMs: bloodPerfLastFrameBloodEffectsCpuMs,
                 previousBloodEffectsStages: bloodPerfLastFrameBloodEffectsBreakdown,
                 previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
