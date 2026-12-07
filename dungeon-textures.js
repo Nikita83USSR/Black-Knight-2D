@@ -1,49 +1,28 @@
 (function attachDungeonTextures(root) {
     const WORLD_SCALE = root.BlackKnightWorldScale;
     if (!WORLD_SCALE) throw new Error('Character-based world scale must load before dungeon textures.');
-    const WALL_PATTERN = (() => {
-        const bricksPerTile = 3;
-        const targetScreenRatio = 2;
-        const brickWorldWidth = WORLD_SCALE.CHARACTER_WORLD_SIZE / bricksPerTile;
-        const brickWorldHeight = brickWorldWidth / targetScreenRatio;
-        // Visible artwork is 64 source pixels at 2x = 128 screen pixels.
-        // Atlas padding is transparent and must not inflate world dimensions.
-        const minimumWallScreenHeight =
-            WORLD_SCALE.CHARACTER_ARTWORK_SIZE *
-            WORLD_SCALE.PIXEL_ART_SCALE *
-            WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER;
-        const brickScreenHeight = brickWorldHeight * WORLD_SCALE.CAMERA_ZOOM;
-        const courses = Math.ceil(minimumWallScreenHeight / brickScreenHeight - 1e-9);
-        const textureWidth = Math.round(
-            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM
-        );
-        const textureHeight = Math.round(
-            textureWidth / bricksPerTile / targetScreenRatio * courses
-        );
-        return Object.freeze({
-            bricksPerTile,
-            courses,
-            textureWidth,
-            textureHeight,
-            targetScreenRatio,
-            depthOverCharacter: WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER
-        });
-    })();
+    const FLOOR_PATTERN = Object.freeze({
+        textureWidth: 1024,
+        textureHeight: 1024,
+        averageCourseHeight: 72,
+        averageStoneWidth: 82
+    });
 
-    const DIVIDER_PATTERN = (() => {
-        const bricksPerTile = 3;
-        const targetScreenRatio = 2;
-        const textureWidth = Math.round(
-            WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM
-        );
-        const textureHeight = Math.round(textureWidth / bricksPerTile / targetScreenRatio);
-        return Object.freeze({
-            bricksPerTile,
-            textureWidth,
-            textureHeight,
-            targetScreenRatio
-        });
-    })();
+    const WALL_PATTERN = Object.freeze({
+        bricksPerTile: 3,
+        courses: 8,
+        textureWidth: 2048,
+        textureHeight: 512,
+        targetScreenRatio: 2,
+        depthOverCharacter: WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER
+    });
+
+    const DIVIDER_PATTERN = Object.freeze({
+        bricksPerTile: 3,
+        textureWidth: 1024,
+        textureHeight: 21,
+        targetScreenRatio: 2
+    });
 
     const CORNER_PATTERN = Object.freeze({
         textureWidth: DIVIDER_PATTERN.textureHeight,
@@ -503,144 +482,455 @@
         }
     }
 
-    // Visible flagstone floor: staggered stone slabs, dark joints and
-    // restrained edge highlights. The pattern tiles seamlessly at 128x128.
-    function createFloorPixels(seed = 0) {
-        const width = 128;
-        const height = 128;
-        const columns = 3;
-        const rows = 3;
-        const brickWidth = width / columns;
-        const courseHeight = height / rows;
-        const mortar = [34, 36, 40];
-        const data = createPixels(width, height, mortar);
+    function createStonePolygon(x, y, width, height, random) {
+        const insetLeft = 1.5 + random() * 2.5;
+        const insetRight = 1.5 + random() * 2.5;
+        const insetTop = 1.5 + random() * 2.5;
+        const insetBottom = 1.5 + random() * 2.5;
+        const left = x + insetLeft;
+        const right = x + width - insetRight;
+        const top = y + insetTop;
+        const bottom = y + height - insetBottom;
+        const points = [
+            { x: left + random() * 3, y: top + (random() - 0.5) * 2 },
+            { x: x + width * (0.24 + random() * 0.08), y: top + (random() - 0.5) * 4 },
+            { x: x + width * (0.60 + random() * 0.10), y: top + (random() - 0.5) * 4 },
+            { x: right - random() * 2, y: top + (random() - 0.5) * 3 },
+            { x: right + (random() - 0.5) * 3, y: y + height * (0.28 + random() * 0.16) },
+            { x: right + (random() - 0.5) * 3, y: y + height * (0.66 + random() * 0.12) },
+            { x: right - random() * 2, y: bottom + (random() - 0.5) * 3 },
+            { x: x + width * (0.58 + random() * 0.09), y: bottom + (random() - 0.5) * 4 },
+            { x: x + width * (0.22 + random() * 0.09), y: bottom + (random() - 0.5) * 4 },
+            { x: left + (random() - 0.5) * 3, y: y + height * (0.56 + random() * 0.16) }
+        ];
 
-        for (let row = 0; row < rows; row++) {
-            const stagger = row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col < columns + 2; col++) {
-                const wrappedColumn = (col % columns + columns) % columns;
-                const hash = hash32(wrappedColumn, row, seed);
-                const shade = stoneShade(hash, STONE_TONE_PALETTES.floor);
-                const x = col * brickWidth + stagger + 2;
-                const y = row * courseHeight + 2;
-                const stoneWidth = brickWidth - 4;
-                const stoneHeight = courseHeight - 4;
-
-                rect(data, width, height, x, y, stoneWidth, stoneHeight,
-                    [shade, shade + 1, shade + 4]);
-                rect(data, width, height, x, y, stoneWidth, 2,
-                    [shade + 12, shade + 13, shade + 16]);
-                rect(data, width, height, x, y, 2, stoneHeight,
-                    [shade + 7, shade + 8, shade + 11]);
-                rect(data, width, height, x, y + stoneHeight - 2, stoneWidth, 2,
-                    [shade - 15, shade - 14, shade - 11]);
-                rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight,
-                    [shade - 9, shade - 8, shade - 5]);
-
-                writeStoneColorDetails(data, width, height, x, y, stoneWidth, stoneHeight, hash, shade);
-            }
-        }
-        return { width, height, data };
+        const angle = (random() - 0.5) * 0.075;
+        const cosine = Math.cos(angle);
+        const sine = Math.sin(angle);
+        const centerX = x + width * 0.5;
+        const centerY = y + height * 0.5;
+        return points.map(point => {
+            const dx = point.x - centerX;
+            const dy = point.y - centerY;
+            return {
+                x: centerX + dx * cosine - dy * sine,
+                y: centerY + dx * sine + dy * cosine
+            };
+        });
     }
 
+    function applyStoneNotch(polygon, hash) {
+        if (!polygon || polygon.length < 6) return polygon;
+        const random = createStoneRandom(hash ^ 0x713b4a21);
+        const edgeIndex = Math.floor(random() * polygon.length);
+        const start = polygon[edgeIndex];
+        const end = polygon[(edgeIndex + 1) % polygon.length];
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 7) return polygon;
 
-    // Height follows the actual flagstone layout instead of sampling albedo brightness.
-    // Mortar is recessed, a narrow bevel leads into each stone, and the inner face is raised.
-    function createFloorHeightPixels(seed = 0) {
-        const width = 128;
-        const height = 128;
-        const columns = 3;
-        const rows = 3;
-        const brickWidth = width / columns;
-        const courseHeight = height / rows;
-        const data = createPixels(width, height, [30, 30, 30]);
-
-        for (let row = 0; row < rows; row++) {
-            const stagger = row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col < columns + 2; col++) {
-                const wrappedColumn = (col % columns + columns) % columns;
-                const hash = hash32(wrappedColumn, row, seed);
-                const x = col * brickWidth + stagger + 2;
-                const y = row * courseHeight + 2;
-                const stoneWidth = brickWidth - 4;
-                const stoneHeight = courseHeight - 4;
-
-                rect(data, width, height, x, y, stoneWidth, stoneHeight,
-                    [92, 92, 92]);
-                rect(data, width, height, x + 1, y + 1,
-                    stoneWidth - 2, stoneHeight - 2, [150, 150, 150]);
-                rect(data, width, height, x + 3, y + 3,
-                    stoneWidth - 6, stoneHeight - 6, [208, 208, 208]);
-
-                writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, 207);
-            }
-        }
-        return { width, height, data };
-    }
-
-    // Tangent-space normals are derived from the height field with wrapped
-    // neighbours so the repeating 128x128 tile has no artificial seam.
-    function createFloorNormalPixels(seed = 0) {
-        const heightMap = createFloorHeightPixels(seed);
-        const { width, height, data: source } = heightMap;
-        const output = createPixels(width, height, [128, 128, 255]);
-        const heightScale = 2.75;
-        const sample = (x, y) => {
-            const wrappedX = (x + width) % width;
-            const wrappedY = (y + height) % height;
-            return source[(wrappedY * width + wrappedX) * 4] / 255;
+        const tangent = { x: dx / length, y: dy / length };
+        // The generated polygon is clockwise in screen coordinates.
+        const inward = { x: -tangent.y, y: tangent.x };
+        const centerT = 0.34 + random() * 0.32;
+        const halfT = 0.09 + random() * 0.08;
+        const firstT = Math.max(0.08, centerT - halfT);
+        const lastT = Math.min(0.92, centerT + halfT);
+        const depth = 2.5 + random() * 3.5;
+        const pointAt = t => ({
+            x: start.x + dx * t,
+            y: start.y + dy * t
+        });
+        const first = pointAt(firstT);
+        const last = pointAt(lastT);
+        const firstLip = {
+            x: first.x + inward.x * depth * (0.25 + random() * 0.3),
+            y: first.y + inward.y * depth * (0.25 + random() * 0.3)
         };
+        const deepPoint = {
+            x: (first.x + last.x) * 0.5 + inward.x * depth * (1.0 + random() * 0.35) +
+                tangent.x * (random() - 0.5) * depth * 0.45,
+            y: (first.y + last.y) * 0.5 + inward.y * depth * (1.0 + random() * 0.35) +
+                tangent.y * (random() - 0.5) * depth * 0.45
+        };
+        const lastLip = {
+            x: last.x + inward.x * depth * (0.3 + random() * 0.25),
+            y: last.y + inward.y * depth * (0.3 + random() * 0.25)
+        };
+        const result = [];
+        for (let index = 0; index < polygon.length; index++) {
+            result.push(polygon[index]);
+            if (index === edgeIndex) {
+                result.push(first, firstLip, deepPoint, lastLip, last);
+            }
+        }
+        return result;
+    }
 
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-                const slopeX = (sample(x + 1, y) - sample(x - 1, y)) * heightScale;
-                const slopeY = (sample(x, y + 1) - sample(x, y - 1)) * heightScale;
-                let nx = -slopeX;
-                let ny = -slopeY;
-                let nz = 1;
-                const length = Math.hypot(nx, ny, nz) || 1;
-                nx /= length;
-                ny /= length;
-                nz /= length;
-                pixel(output, width, height, x, y, [
-                    Math.round((nx * 0.5 + 0.5) * 255),
-                    Math.round((ny * 0.5 + 0.5) * 255),
-                    Math.round((nz * 0.5 + 0.5) * 255)
+    function createPolygonFracturePaths(polygon, hash) {
+        if (!polygon || polygon.length < 6) return [];
+        const random = createStoneRandom(hash ^ 0x4f1bbcdc);
+        const center = polygon.reduce(
+            (sum, point) => ({ x: sum.x + point.x / polygon.length, y: sum.y + point.y / polygon.length }),
+            { x: 0, y: 0 }
+        );
+        const angle = random() * Math.PI;
+        const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+        const intersections = [];
+
+        for (let index = 0; index < polygon.length; index++) {
+            const a = polygon[index];
+            const b = polygon[(index + 1) % polygon.length];
+            const edge = { x: b.x - a.x, y: b.y - a.y };
+            const denominator = direction.x * edge.y - direction.y * edge.x;
+            if (Math.abs(denominator) < 1e-5) continue;
+            const relative = { x: a.x - center.x, y: a.y - center.y };
+            const alongLine = (relative.x * edge.y - relative.y * edge.x) / denominator;
+            const alongEdge = (relative.x * direction.y - relative.y * direction.x) / denominator;
+            if (alongEdge < -1e-5 || alongEdge > 1.00001) continue;
+            intersections.push({
+                distance: alongLine,
+                point: {
+                    x: center.x + direction.x * alongLine,
+                    y: center.y + direction.y * alongLine
+                }
+            });
+        }
+
+        intersections.sort((first, second) => first.distance - second.distance);
+        if (intersections.length < 2) return [];
+        const start = intersections[0].point;
+        const end = intersections[intersections.length - 1].point;
+        const paths = [
+            createIrregularStonePath(start, end, random, 1.2 + random() * 2.0)
+        ];
+
+        if (random() < 0.34 && paths[0].length > 7) {
+            const main = paths[0];
+            const origin = main[Math.floor(main.length * (0.25 + random() * 0.5))];
+            const branchAngle = angle + (random() < 0.5 ? -1 : 1) *
+                (0.58 + random() * 0.85);
+            const branchLength = 5 + random() * Math.min(12, Math.max(5, Math.min(
+                ...polygon.map(point => Math.hypot(point.x - center.x, point.y - center.y))
+            ) * 0.65));
+            const branchEnd = {
+                x: origin.x + Math.cos(branchAngle) * branchLength,
+                y: origin.y + Math.sin(branchAngle) * branchLength
+            };
+            paths.push(createIrregularStonePath(origin, branchEnd, random, 1.0 + random()));
+        }
+        return paths;
+    }
+
+    function createPolygonShortCrack(polygon, hash) {
+        if (!polygon || polygon.length < 6) return null;
+        const random = createStoneRandom(hash ^ 0x6d2b79f5);
+        const center = polygon.reduce(
+            (sum, point) => ({ x: sum.x + point.x / polygon.length, y: sum.y + point.y / polygon.length }),
+            { x: 0, y: 0 }
+        );
+        for (let attempt = 0; attempt < 8; attempt++) {
+            const start = {
+                x: center.x + (random() - 0.5) * 5,
+                y: center.y + (random() - 0.5) * 5
+            };
+            const angle = random() * Math.PI * 2;
+            const length = 4 + random() * 11;
+            const end = {
+                x: start.x + Math.cos(angle) * length,
+                y: start.y + Math.sin(angle) * length
+            };
+            if (isPointInPolygon(end.x, end.y, polygon)) {
+                return createIrregularStonePath(start, end, random, 0.8 + random() * 1.3);
+            }
+        }
+        return null;
+    }
+
+    function isPointInPolygon(x, y, polygon) {
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const a = polygon[i];
+            const b = polygon[j];
+            const crosses = (a.y > y) !== (b.y > y) &&
+                x < (b.x - a.x) * (y - a.y) / ((b.y - a.y) || 1e-9) + a.x;
+            if (crosses) inside = !inside;
+        }
+        return inside;
+    }
+
+    function distanceToPolygonEdge(x, y, polygon) {
+        let minimumSquared = Infinity;
+        let nearestNormal = { x: 0, y: -1 };
+        for (let index = 0; index < polygon.length; index++) {
+            const a = polygon[index];
+            const b = polygon[(index + 1) % polygon.length];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const lengthSquared = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
+            const nearestX = a.x + dx * t;
+            const nearestY = a.y + dy * t;
+            const deltaX = x - nearestX;
+            const deltaY = y - nearestY;
+            const squared = deltaX * deltaX + deltaY * deltaY;
+            if (squared < minimumSquared) {
+                minimumSquared = squared;
+                const length = Math.hypot(dx, dy) || 1;
+                nearestNormal = { x: dy / length, y: -dx / length };
+            }
+        }
+        return { distance: Math.sqrt(minimumSquared), normal: nearestNormal };
+    }
+
+    function createIrregularCourseLayout(width, height, seed, profile) {
+        const random = createStoneRandom(seed ^ profile.salt);
+        const rowCount = Math.max(1, Math.round(height / profile.averageCourseHeight));
+        const rowWeights = Array.from({ length: rowCount }, () => 0.78 + random() * 0.44);
+        const rowWeightSum = rowWeights.reduce((sum, value) => sum + value, 0);
+        const stones = [];
+        let y = 0;
+
+        for (let row = 0; row < rowCount; row++) {
+            const rowHeight = row === rowCount - 1
+                ? height - y
+                : height * rowWeights[row] / rowWeightSum;
+            const stoneCount = Math.max(2, Math.round(width / profile.averageStoneWidth));
+            const weights = Array.from({ length: stoneCount }, () => 0.68 + random() * 0.64);
+            const weightSum = weights.reduce((sum, value) => sum + value, 0);
+            const rowOffset = random() * profile.averageStoneWidth;
+            let x = rowOffset;
+
+            for (let column = 0; column < stoneCount; column++) {
+                const stoneWidth = width * weights[column] / weightSum;
+                const stoneHash = hash32(row + 17, column + 29, seed ^ profile.salt);
+                const stoneRandom = createStoneRandom(stoneHash);
+                let polygon = createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
+                const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
+                if (featureLayout.chips.length) {
+                    polygon = applyStoneNotch(polygon, stoneHash);
+                }
+                const fracturePaths = featureLayout.fracture
+                    ? createPolygonFracturePaths(polygon, stoneHash)
+                    : [];
+                const crackPath = !fracturePaths.length && featureLayout.crack
+                    ? createPolygonShortCrack(polygon, stoneHash)
+                    : null;
+                stones.push({
+                    x, y, width: stoneWidth, height: rowHeight,
+                    polygon, hash: stoneHash,
+                    shade: stoneShade(stoneHash, profile.palette),
+                    pits: featureLayout.pits,
+                    fracturePaths,
+                    crackPath
+                });
+                x += stoneWidth;
+            }
+            y += rowHeight;
+        }
+        return { width, height, stones };
+    }
+
+    function drawCourseStone(data, width, height, stone, offsetX, mode, seed) {
+        const polygon = stone.polygon.map(point => ({ x: point.x + offsetX, y: point.y }));
+        const minimumX = Math.max(0, Math.floor(Math.min(...polygon.map(point => point.x))));
+        const maximumX = Math.min(width - 1, Math.ceil(Math.max(...polygon.map(point => point.x))));
+        const minimumY = Math.max(0, Math.floor(Math.min(...polygon.map(point => point.y))));
+        const maximumY = Math.min(height - 1, Math.ceil(Math.max(...polygon.map(point => point.y))));
+        const tiltX = ((stone.hash >>> 4) % 19) - 9;
+        const tiltY = ((stone.hash >>> 10) % 19) - 9;
+        const centerX = stone.x + stone.width * 0.5;
+        const centerY = stone.y + stone.height * 0.5;
+
+        for (let py = minimumY; py <= maximumY; py++) {
+            for (let px = minimumX; px <= maximumX; px++) {
+                const sampleX = px + 0.5;
+                const sampleY = py + 0.5;
+                if (!isPointInPolygon(sampleX, sampleY, polygon)) continue;
+                const edge = distanceToPolygonEdge(sampleX, sampleY, polygon);
+                const localX = (sampleX - (centerX + offsetX)) / Math.max(1, stone.width);
+                const localY = (sampleY - centerY) / Math.max(1, stone.height);
+                const broadHash = hash32(Math.floor((sampleX - offsetX) / 9),
+                    Math.floor(sampleY / 9), stone.hash ^ 0x6d2b79f5);
+                const fineHash = hash32(px, py, stone.hash ^ 0x1f123bb5);
+                const broadNoise = ((broadHash >>> 7) % 13) - 6;
+                const fineNoise = ((fineHash >>> 5) % 7) - 3;
+                const wearPatch = ((broadHash >>> 17) % 17) === 0 ? -7 : 0;
+                const edgeDistance = edge.distance;
+
+                if (mode === 'height') {
+                    let value;
+                    if (edgeDistance < 0.85) {
+                        value = 35 + edgeDistance * 10;
+                    } else if (edgeDistance < 5.0) {
+                        const bevel = (edgeDistance - 0.85) / 4.15;
+                        value = 46 + bevel * 145 + broadNoise * 0.35;
+                    } else {
+                        value = 196 + tiltX * localX + tiltY * localY +
+                            broadNoise * 0.55 + fineNoise * 0.65 + wearPatch * 0.2;
+                    }
+                    value = Math.max(0, Math.min(255, Math.round(value)));
+                    pixel(data, width, height, px, py, [value, value, value]);
+                    continue;
+                }
+
+                const shade = stone.shade;
+                let variation = broadNoise + fineNoise + wearPatch;
+                if (edgeDistance < 1.0) variation -= 18;
+                else if (edgeDistance < 4.8) {
+                    const bevel = 1 - (edgeDistance - 1.0) / 3.8;
+                    const lightFacing = Math.max(0, -edge.normal.x * 0.35 - edge.normal.y * 0.55);
+                    variation += (1 - bevel) * 5 - bevel * 9 + lightFacing * 8;
+                }
+                const pores = (fineHash & 1023) === 0 ? -12 : 0;
+                variation += pores;
+                const red = Math.max(12, Math.min(255, shade + variation - 1));
+                const green = Math.max(12, Math.min(255, shade + variation));
+                const blue = Math.max(12, Math.min(255, shade + variation + 4));
+                pixel(data, width, height, px, py, [
+                    Math.round(red), Math.round(green), Math.round(blue)
                 ]);
             }
         }
-        return { width, height, data: output };
+
+        const pathShift = path => path?.map(point => ({ x: point.x + offsetX, y: point.y })) || null;
+        if (mode === 'color') {
+            for (const pit of stone.pits) {
+                const pitX = stone.x + pit.x + offsetX;
+                const pitY = stone.y + pit.y;
+                for (let dy = -pit.radius; dy <= pit.radius; dy++) {
+                    for (let dx = -pit.radius; dx <= pit.radius; dx++) {
+                        const distance = Math.hypot(dx, dy);
+                        if (distance > pit.radius + 0.35) continue;
+                        const x = Math.round(pitX) + dx;
+                        const y = Math.round(pitY) + dy;
+                        if (x < 0 || y < 0 || x >= width || y >= height ||
+                            !isPointInPolygon(x + 0.5, y + 0.5, polygon)) continue;
+                        const shade = stone.shade;
+                        const dark = distance < 0.65 ? 31 : 0;
+                        pixel(data, width, height, x, y, [
+                            Math.max(12, shade - 20 - dark),
+                            Math.max(14, shade - 18 - dark),
+                            Math.max(17, shade - 14 - dark)
+                        ]);
+                    }
+                }
+            }
+            if (stone.crackPath) {
+                writeStonePathColor(data, width, height, pathShift(stone.crackPath), stone.shade, 42, stone.hash);
+            }
+            if (stone.fracturePaths.length) {
+                stone.fracturePaths.forEach((path, index) => {
+                    writeStonePathColor(data, width, height, pathShift(path), stone.shade, 62, stone.hash + index * 97);
+                });
+            }
+        } else {
+            for (const pit of stone.pits) {
+                const pitX = stone.x + pit.x + offsetX;
+                const pitY = stone.y + pit.y;
+                for (let dy = -pit.radius; dy <= pit.radius; dy++) {
+                    for (let dx = -pit.radius; dx <= pit.radius; dx++) {
+                        const distance = Math.hypot(dx, dy);
+                        if (distance > pit.radius + 0.35) continue;
+                        const x = Math.round(pitX) + dx;
+                        const y = Math.round(pitY) + dy;
+                        if (x < 0 || y < 0 || x >= width || y >= height ||
+                            !isPointInPolygon(x + 0.5, y + 0.5, polygon)) continue;
+                        const depression = Math.round((1 - distance / (pit.radius + 0.35)) * 34);
+                        const offset = (y * width + x) * 4;
+                        const value = Math.max(18, data[offset] - depression);
+                        pixel(data, width, height, x, y, [value, value, value]);
+                    }
+                }
+            }
+            const applyPathHeight = (path, depth, pathHash) => {
+                if (!path) return;
+                const shifted = pathShift(path);
+                const preferredSide = (pathHash & 1) === 0 ? 1 : -1;
+                for (let index = 0; index < shifted.length; index++) {
+                    const pointOnCrack = shifted[index];
+                    const previous = shifted[Math.max(0, index - 1)];
+                    const next = shifted[Math.min(shifted.length - 1, index + 1)];
+                    const tangentX = next.x - previous.x;
+                    const tangentY = next.y - previous.y;
+                    const length = Math.hypot(tangentX, tangentY) || 1;
+                    const sideX = Math.round((-tangentY / length) * preferredSide);
+                    const sideY = Math.round((tangentX / length) * preferredSide);
+                    adjustStoneHeight(data, width, height,
+                        pointOnCrack.x, pointOnCrack.y, -depth);
+                    if ((index & 1) === 0) {
+                        adjustStoneHeight(data, width, height,
+                            pointOnCrack.x + sideX, pointOnCrack.y + sideY,
+                            Math.max(7, Math.round(depth * 0.10)));
+                    }
+                }
+            };
+            applyPathHeight(stone.crackPath, 48, stone.hash);
+            stone.fracturePaths.forEach((path, index) =>
+                applyPathHeight(path, 112, stone.hash + index * 97));
+        }
     }
 
-    // A single, even course of bricks for the temporary flat floor divider.
-    // Its aspect ratio matches the projected strip; no vertical wall is built.
-    function createWallDividerPixels(seed = 0) {
-        const width = DIVIDER_PATTERN.textureWidth;
-        const height = DIVIDER_PATTERN.textureHeight;
-        const columns = DIVIDER_PATTERN.bricksPerTile;
-        const brickWidth = width / columns;
-        const mortar = [43, 45, 48];
-        const data = createPixels(width, height, mortar);
-
-        for (let col = 0; col < columns; col++) {
-            const hash = hash32(col, 0, seed);
-            const shade = stoneShade(hash, STONE_TONE_PALETTES.divider);
-            const x = Math.round(col * brickWidth) + 2;
-            const right = Math.round((col + 1) * brickWidth) - 2;
-            const brickTop = 2;
-            const brickHeight = height - 4;
-            const base = [shade, shade + 1, shade + 3];
-            rect(data, width, height, x, brickTop, right - x, brickHeight, base);
-            rect(data, width, height, x, brickTop, right - x, 2,
-                [shade + 14, shade + 15, shade + 17]);
-            rect(data, width, height, x, height - 4, right - x, 2,
-                [shade - 20, shade - 19, shade - 17]);
-            writeStoneColorDetails(data, width, height, x, brickTop, right - x, brickHeight, hash, shade);
+    function createCourseSurfacePixels(width, height, seed, profile, mode) {
+        const background = mode === 'height' ? [28, 28, 28] : profile.mortar;
+        const data = createPixels(width, height, background);
+        const layout = createIrregularCourseLayout(width, height, seed, profile);
+        for (const stone of layout.stones) {
+            for (const offsetX of [-width, 0, width]) {
+                drawCourseStone(data, width, height, stone, offsetX, mode, seed);
+            }
         }
         return { width, height, data };
     }
 
-    // Square stone caps close divider endpoints and make all corner joins clean.
+    const FLOOR_MASONRY_PROFILE = Object.freeze({
+        averageCourseHeight: FLOOR_PATTERN.averageCourseHeight,
+        averageStoneWidth: FLOOR_PATTERN.averageStoneWidth,
+        salt: 0x3c6ef372,
+        palette: STONE_TONE_PALETTES.floor,
+        mortar: [31, 33, 37]
+    });
+    const WALL_MASONRY_PROFILE = Object.freeze({
+        averageCourseHeight: 21,
+        averageStoneWidth: 78,
+        salt: 0x2c9277b5,
+        palette: STONE_TONE_PALETTES.wall,
+        mortar: [39, 41, 45]
+    });
+    const DIVIDER_MASONRY_PROFILE = Object.freeze({
+        averageCourseHeight: DIVIDER_PATTERN.textureHeight,
+        averageStoneWidth: 78,
+        salt: 0x3a6d2f19,
+        palette: STONE_TONE_PALETTES.divider,
+        mortar: [38, 40, 44]
+    });
+
+    function createFloorPixels(seed = 0) {
+        return createCourseSurfacePixels(
+            FLOOR_PATTERN.textureWidth, FLOOR_PATTERN.textureHeight,
+            seed, FLOOR_MASONRY_PROFILE, 'color'
+        );
+    }
+
+    function createFloorHeightPixels(seed = 0) {
+        return createCourseSurfacePixels(
+            FLOOR_PATTERN.textureWidth, FLOOR_PATTERN.textureHeight,
+            seed, FLOOR_MASONRY_PROFILE, 'height'
+        );
+    }
+
+    function createFloorNormalPixels(seed = 0) {
+        return createNormalPixels(createFloorHeightPixels(seed), 2.75);
+    }
+
+    function createWallDividerPixels(seed = 0) {
+        return createCourseSurfacePixels(
+            DIVIDER_PATTERN.textureWidth, DIVIDER_PATTERN.textureHeight,
+            seed, DIVIDER_MASONRY_PROFILE, 'color'
+        );
+    }
+
     function createWallCornerPixels(seed = 0) {
         const width = CORNER_PATTERN.textureWidth;
         const height = CORNER_PATTERN.textureHeight;
@@ -666,95 +956,25 @@
         return { width, height, data };
     }
 
-    // One obvious, repeating grey-brick pattern: dark joints, regular courses,
-    // staggered blocks. No directional shading, gradients, fades or overlays.
     function createWallPixels(seed = 0) {
-        const width = WALL_PATTERN.textureWidth;
-        const height = WALL_PATTERN.textureHeight;
-        const columns = WALL_PATTERN.bricksPerTile;
-        const rows = WALL_PATTERN.courses;
-        const brickWidth = width / columns;
-        const courseHeight = height / rows;
-        const mortar = [43, 45, 48];
-        const data = createPixels(width, height, mortar);
-
-        for (let row = 0; row < rows; row++) {
-            const stagger = row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col < columns + 2; col++) {
-                const hash = hash32((col % columns + columns) % columns, row, seed);
-                const shade = stoneShade(hash, STONE_TONE_PALETTES.wall);
-                const x = col * brickWidth + stagger + 2;
-                const y = row * courseHeight + 2;
-                const base = [shade, shade + 1, shade + 3];
-                rect(data, width, height, x, y, brickWidth - 4, courseHeight - 4, base);
-                rect(data, width, height, x, y, brickWidth - 4, 2,
-                    [shade + 15, shade + 16, shade + 18]);
-                rect(data, width, height, x, y + courseHeight - 4, brickWidth - 4, 2,
-                    [shade - 22, shade - 21, shade - 19]);
-                writeStoneColorDetails(
-                    data, width, height, x, y, brickWidth - 4, courseHeight - 4, hash, shade
-                );
-                if ((hash & 7) === 1) {
-                    pixel(data, width, height, x + 8 + (hash % 24),
-                        y + 7 + ((hash >>> 5) % 5), [shade + 7, shade + 8, shade + 10]);
-                }
-            }
-        }
-        return { width, height, data };
+        return createCourseSurfacePixels(
+            WALL_PATTERN.textureWidth, WALL_PATTERN.textureHeight,
+            seed, WALL_MASONRY_PROFILE, 'color'
+        );
     }
 
-    // Height fields mirror the actual wall/divider/corner brick layouts.
-    // Mortar is recessed; brick faces and their bevels occupy distinct levels.
     function createWallHeightPixels(seed = 0) {
-        const width = WALL_PATTERN.textureWidth;
-        const height = WALL_PATTERN.textureHeight;
-        const columns = WALL_PATTERN.bricksPerTile;
-        const rows = WALL_PATTERN.courses;
-        const brickWidth = width / columns;
-        const courseHeight = height / rows;
-        const data = createPixels(width, height, [22, 22, 22]);
-
-        for (let row = 0; row < rows; row++) {
-            const stagger = row % 2 ? brickWidth / 2 : 0;
-            for (let col = -2; col < columns + 2; col++) {
-                const hash = hash32((col % columns + columns) % columns, row, seed);
-                const shade = 148 + hash % 9;
-                const x = col * brickWidth + stagger + 2;
-                const y = row * courseHeight + 2;
-                const stoneWidth = brickWidth - 4;
-                const stoneHeight = courseHeight - 4;
-                rect(data, width, height, x, y, stoneWidth, stoneHeight, [shade, shade, shade]);
-                rect(data, width, height, x, y, stoneWidth, 2, [218, 218, 218]);
-                rect(data, width, height, x, y, 2, stoneHeight, [190, 190, 190]);
-                rect(data, width, height, x, y + stoneHeight - 2, stoneWidth, 2, [86, 86, 86]);
-                rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight, [112, 112, 112]);
-                writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, 159 + (hash % 11));
-            }
-        }
-        return { width, height, data };
+        return createCourseSurfacePixels(
+            WALL_PATTERN.textureWidth, WALL_PATTERN.textureHeight,
+            seed, WALL_MASONRY_PROFILE, 'height'
+        );
     }
 
     function createDividerHeightPixels(seed = 0) {
-        const width = DIVIDER_PATTERN.textureWidth;
-        const height = DIVIDER_PATTERN.textureHeight;
-        const columns = DIVIDER_PATTERN.bricksPerTile;
-        const brickWidth = width / columns;
-        const data = createPixels(width, height, [20, 20, 20]);
-        for (let col = 0; col < columns; col++) {
-            const hash = hash32(col, 0, seed);
-            const shade = 148 + hash % 9;
-            const x = Math.round(col * brickWidth) + 2;
-            const right = Math.round((col + 1) * brickWidth) - 2;
-            const brickTop = 2;
-            const brickHeight = height - 4;
-            rect(data, width, height, x, brickTop, right - x, brickHeight, [shade, shade, shade]);
-            rect(data, width, height, x, brickTop, right - x, 2, [220, 220, 220]);
-            rect(data, width, height, x, brickTop, 2, brickHeight, [184, 184, 184]);
-            rect(data, width, height, x, height - 4, right - x, 2, [84, 84, 84]);
-            rect(data, width, height, right - 2, brickTop, 2, brickHeight, [110, 110, 110]);
-            writeStoneFaceHeight(data, width, height, x, brickTop, right - x, brickHeight, hash, 159 + (hash % 11));
-        }
-        return { width, height, data };
+        return createCourseSurfacePixels(
+            DIVIDER_PATTERN.textureWidth, DIVIDER_PATTERN.textureHeight,
+            seed, DIVIDER_MASONRY_PROFILE, 'height'
+        );
     }
 
     function createCornerHeightPixels(seed = 0) {
