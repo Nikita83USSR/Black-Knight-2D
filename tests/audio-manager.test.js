@@ -25,21 +25,21 @@ const audio = createAudioManager({
     basePath: 'assets/', volume: 0.9, random: () => 0,
     audioFactory: src => { const clip = new FakeAudio(src); created.push(clip); return clip; },
     files: {
-        dungeonIntro: 'смерть.mp3', playerDamage: 'черт.mp3', playerDeath: 'смерть.mp3',
+        dungeonIntro: 'Голос по описанию.mp3', playerDamage: 'черт.mp3', playerDeath: 'смерть.mp3',
         enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
     }
 });
-assert.equal(audio.preload(), 5, 'intro/death share one preloaded clip');
-assert.equal(created.length, 5);
+assert.equal(audio.preload(), 6, 'intro and death use separate preloaded clips');
+assert.equal(created.length, 6);
 assert.ok(created.every(clip => clip.preload === 'auto' && clip.loadCalls === 1));
 const clip = file => created.find(item => item.src === 'assets/' + file);
 
 assert.equal(audio.play('dungeonIntro'), true);
-assert.equal(clip('смерть.mp3').playCalls, 1);
+assert.equal(clip('Голос по описанию.mp3').playCalls, 1);
 assert.equal(audio.getState().activeEvent, 'dungeonIntro');
 assert.equal(audio.playRandomKill(), false, 'kill voice cannot cut the intro');
 
-clip('смерть.mp3').finish();
+clip('Голос по описанию.mp3').finish();
 assert.equal(audio.playRandomKill(), true);
 assert.equal(audio.getState().activeFile, 'на.mp3');
 clip('на.mp3').finish();
@@ -55,7 +55,7 @@ assert.equal(audio.play('playerDeath'), true);
 assert.equal(audio.getState().activeEvent, 'playerDeath');
 assert.equal(audio.getState().activeFile, 'смерть.mp3');
 assert.equal(clip('черт.mp3').paused, true);
-assert.equal(clip('смерть.mp3').playCalls, 2);
+assert.equal(clip('смерть.mp3').playCalls, 1);
 assert.equal(audio.stop(), true);
 assert.equal(audio.getState().activeEvent, null);
 console.log('PASS: Black Knight voice preload, priority, kill variation and death voice.');
