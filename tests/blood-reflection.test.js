@@ -167,6 +167,7 @@ let reflectedRenderCount = 0;
 let capturedScene = null;
 let capturedCharacter = null;
 let expectedReflectedChildren = 1;
+let clearAlpha = 0.75;
 const renderer = {
     clippingPlanes: initialClippingPlanes,
     localClippingEnabled: true,
@@ -175,8 +176,12 @@ const renderer = {
     getDrawingBufferSize(size) { size.x = 800; size.y = 600; return size; },
     getRenderTarget() { return this.currentTarget; },
     setRenderTarget(target) { this.currentTarget = target; },
+    getClearAlpha() { return clearAlpha; },
+    setClearAlpha(value) { clearAlpha = value; },
     clear() {},
     render(renderedScene, renderedCamera) {
+        assert.equal(clearAlpha, 0,
+            'the reflection target must preserve transparent pixels outside sprite silhouettes');
         assert.notEqual(renderedScene, sourceScene);
         assert.equal(renderedCamera, camera,
             'the reflection uses the main camera after explicitly flipping the billboard around its feet');
@@ -201,6 +206,7 @@ const reflection = bloodReflection.create(THREE, renderer, sourceScene, camera, 
 assert.equal(typeof reflection.render, 'function');
 assert.equal(typeof reflection.applyTo, 'function');
 assert.equal(typeof reflection.registerObject, 'function');
+assert.equal(typeof reflection.inspectCapture, 'function');
 assert.equal(reflection.texture.colorSpace, 'srgb');
 
 const reflectedKnight = reflection.registerObject(knight);
@@ -245,6 +251,8 @@ assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v5-feet-mask-
 
 assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);
+assert.equal(clearAlpha, 0.75,
+    'the main scene clear alpha must be restored after the offscreen capture');
 assert.equal(capturedScene.children[0], reflectedKnight);
 assert.equal(capturedCharacter.position.x, 7);
 assert.equal(capturedCharacter.position.y, -32,
