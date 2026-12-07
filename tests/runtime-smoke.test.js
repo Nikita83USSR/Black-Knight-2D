@@ -236,7 +236,7 @@ assert.match(main, /createBloodPuddles\(landedBloodCircles,/);
 assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
 assert.doesNotMatch(main, /createBloodStainTexture|collectMergeBatch|BLOOD_BLOB_BATCH/);
 assert.doesNotMatch(html, /blood-stains\.js/);
-assert.match(html, /blood-reflection\.js\?v=surface-mask-01/);
+assert.match(html, /blood-reflection\.js\?v=soft-water-reflections-01/);
 assert.match(reflectionSource, /function captureObjectState\(/);
 assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
