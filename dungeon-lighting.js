@@ -268,7 +268,7 @@
         let sources = [];
         let shadowCasters = [];
         const registeredCharacters = new Map();
-        const shadowSilhouettes = new WeakMap();
+        const shadowSilhouettesByImage = new WeakMap();
 
         function resizeLightMask(viewWidth, viewHeight) {
             const aspect = viewWidth / viewHeight;
@@ -421,78 +421,79 @@
                 return null;
             }
 
-            let cached = shadowSilhouettes.get(caster);
-            if (!cached || cached.image !== image) {
-                const canvas = root.document.createElement('canvas');
-                cached = {
-                    image, canvas, context: canvas.getContext('2d'),
-                    key: '', bottomPaddingRatio: 0
-                };
-                if (!cached.context) return null;
-                shadowSilhouettes.set(caster, cached);
-            }
-            if (cached.canvas.width !== frame.w || cached.canvas.height !== frame.h) {
-                cached.canvas.width = frame.w;
-                cached.canvas.height = frame.h;
-                cached.context = cached.canvas.getContext('2d');
-                if (!cached.context) return null;
-                cached.key = '';
+            // Every character using the same atlas frame has an identical
+            // silhouette. Share its canvas across casters instead of reading
+            // and rebuilding the same alpha mask once per character.
+            let imageCache = shadowSilhouettesByImage.get(image);
+            if (!imageCache) {
+                imageCache = new Map();
+                shadowSilhouettesByImage.set(image, imageCache);
             }
 
             const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
-            if (cached.key !== frameKey) {
-                const context = cached.context;
-                context.clearRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'source-over';
-                context.globalAlpha = 1;
-                context.drawImage(
-                    image,
-                    frame.x, frame.y, frame.w, frame.h,
-                    0, 0, frame.w, frame.h
-                );
+            const existing = imageCache.get(frameKey);
+            if (existing) return existing;
 
-                // Atlas cells may have transparent padding below the feet.
-                // Read it once per animation frame so the visible silhouette
-                // starts exactly at the ground anchor when the shadow is drawn.
-                cached.bottomPaddingRatio = 0;
-                try {
-                    const pixels = context.getImageData(0, 0, frame.w, frame.h).data;
-                    let lastVisibleRow = -1;
-                    for (let y = frame.h - 1; y >= 0 && lastVisibleRow < 0; y--) {
-                        const rowOffset = y * frame.w * 4;
-                        for (let x = 0; x < frame.w; x++) {
-                            if (pixels[rowOffset + x * 4 + 3] > 8) {
-                                lastVisibleRow = y;
-                                break;
-                            }
+            const canvas = root.document.createElement('canvas');
+            canvas.width = frame.w;
+            canvas.height = frame.h;
+            const context = canvas.getContext('2d');
+            if (!context) return null;
+
+            const cached = {
+                image,
+                canvas,
+                bottomPaddingRatio: 0
+            };
+            context.clearRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1;
+            context.drawImage(
+                image,
+                frame.x, frame.y, frame.w, frame.h,
+                0, 0, frame.w, frame.h
+            );
+
+            // Atlas cells may have transparent padding below the feet.
+            // Read the alpha edge only once for each unique atlas frame.
+            try {
+                const pixels = context.getImageData(0, 0, frame.w, frame.h).data;
+                let lastVisibleRow = -1;
+                for (let y = frame.h - 1; y >= 0 && lastVisibleRow < 0; y--) {
+                    const rowOffset = y * frame.w * 4;
+                    for (let x = 0; x < frame.w; x++) {
+                        if (pixels[rowOffset + x * 4 + 3] > 8) {
+                            lastVisibleRow = y;
+                            break;
                         }
                     }
-                    if (lastVisibleRow >= 0) {
-                        cached.bottomPaddingRatio =
-                            (frame.h - lastVisibleRow - 1) / frame.h;
-                    }
-                } catch (error) {
-                    // Retain zero offset if browser pixel readback is unavailable.
                 }
-
-                // Preserve the exact alpha silhouette of the displayed atlas
-                // frame, tint it black, then fade its far end into the floor.
-                context.globalCompositeOperation = 'source-in';
-                context.fillStyle = '#000000';
-                context.fillRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'destination-in';
-                const fade = context.createLinearGradient(0, 0, 0, frame.h);
-                fade.addColorStop(0, 'rgba(255,255,255,0.02)');
-                fade.addColorStop(0.14, 'rgba(255,255,255,0.12)');
-                fade.addColorStop(0.38, 'rgba(255,255,255,0.40)');
-                fade.addColorStop(0.65, 'rgba(255,255,255,0.72)');
-                fade.addColorStop(0.88, 'rgba(255,255,255,0.92)');
-                fade.addColorStop(1, 'rgba(255,255,255,1.0)');
-                context.fillStyle = fade;
-                context.fillRect(0, 0, frame.w, frame.h);
-                context.globalCompositeOperation = 'source-over';
-                cached.key = frameKey;
+                if (lastVisibleRow >= 0) {
+                    cached.bottomPaddingRatio =
+                        (frame.h - lastVisibleRow - 1) / frame.h;
+                }
+            } catch (error) {
+                // Retain zero offset if browser pixel readback is unavailable.
             }
+
+            // Preserve the exact alpha silhouette, tint it black, then fade
+            // its far end into the floor.
+            context.globalCompositeOperation = 'source-in';
+            context.fillStyle = '#000000';
+            context.fillRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'destination-in';
+            const fade = context.createLinearGradient(0, 0, 0, frame.h);
+            fade.addColorStop(0, 'rgba(255,255,255,0.02)');
+            fade.addColorStop(0.14, 'rgba(255,255,255,0.12)');
+            fade.addColorStop(0.38, 'rgba(255,255,255,0.40)');
+            fade.addColorStop(0.65, 'rgba(255,255,255,0.72)');
+            fade.addColorStop(0.88, 'rgba(255,255,255,0.92)');
+            fade.addColorStop(1, 'rgba(255,255,255,1.0)');
+            context.fillStyle = fade;
+            context.fillRect(0, 0, frame.w, frame.h);
+            context.globalCompositeOperation = 'source-over';
+
+            imageCache.set(frameKey, cached);
             return cached;
         }
 
