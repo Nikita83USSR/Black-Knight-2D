@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
+assert.match(html, /main\.js\?v=stone-relief-03/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -164,13 +164,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
+assert.match(html, /main\.js\?v=stone-relief-03/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
+assert.match(html, /main\.js\?v=stone-relief-03/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -255,7 +255,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
-assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
+assert.match(html, /main\.js\?v=stone-relief-03/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
@@ -419,6 +419,8 @@ assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-surface relief must be enabled by default and switchable by URL');
 assert.match(main, /get\('surfaceMaps'\) !== '0'/,
     'roughness and wetness maps must be enabled by default and switchable by URL');
+assert.ok(main.includes('const floorTileTonePalette = [0.96, 1.01, 1.04];'));
+assert.ok(main.includes('floorTileTonePalette[hash % floorTileTonePalette.length]'));
 assert.match(main, /uReliefNormalMap/);
 assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
@@ -454,7 +456,7 @@ assert.match(main, /uReliefLightFlickers/);
 assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
-assert.match(main, /\|black-knight-surface-relief-v10-upper-wall-wet-reflection/);
+assert.match(main, /\|black-knight-surface-relief-v11-uneven-stone-relief/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29, 0\.0, 0\.15/);
 assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength, 0\.0, 0\.28/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(worldXZ \* 0\.018/);
@@ -550,6 +552,35 @@ assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(typeof textures.createWallDividerPixels, 'function');
 assert.equal(typeof textures.createWallCornerPixels, 'function');
 assert.equal(typeof textures.sampleWorldWetness, 'function');
+assert.deepEqual(textures.stoneTonePalettes.floor, [54, 62, 68]);
+assert.deepEqual(textures.stoneTonePalettes.wall, [106, 114, 121]);
+assert.deepEqual(textures.stoneTonePalettes.divider, [102, 110, 117]);
+assert.deepEqual(textures.stoneTonePalettes.corner, [101, 109, 116]);
+assert.ok(texturesSource.includes('function writeStoneFaceHeight'));
+assert.ok(texturesSource.includes('const tiltX = ((hash >>> 4) % 25) - 12;'));
+assert.ok(texturesSource.includes('depression = Math.round((1 - distance / (radius + 0.001)) * 38)'));
+assert.ok(texturesSource.includes('function writeStoneColorDetails'));
+assert.ok(texturesSource.includes('features.crack'));
+const countDistinctHeightValues = map => {
+    const values = new Set();
+    for (let offset = 0; offset < map.data.length; offset += 4) values.add(map.data[offset]);
+    return values.size;
+};
+assert.ok(countDistinctHeightValues(textures.createFloorHeightPixels(31)) > 30,
+    'floor height map must contain individual bevel, tilt, pit and crack levels');
+assert.ok(countDistinctHeightValues(textures.createWallHeightPixels(31)) > 30,
+    'upper wall height map must contain individual bevel, tilt, pit and crack levels');
+assert.ok(countDistinctHeightValues(textures.createDividerHeightPixels(31)) > 20,
+    'wall contour height map must contain non-flat stone relief');
+const wallNormals = textures.createWallNormalPixels(31).data;
+let variedWallNormalPixels = 0;
+for (let offset = 0; offset < wallNormals.length; offset += 4) {
+    if (Math.abs(wallNormals[offset] - 128) + Math.abs(wallNormals[offset + 1] - 128) > 10) {
+        variedWallNormalPixels++;
+    }
+}
+assert.ok(variedWallNormalPixels > 100,
+    'uneven wall stones must change the normal map and local light response');
 assert.equal(textures.cornerPattern.textureWidth, 21);
 assert.equal(textures.cornerPattern.textureHeight, 21);
 assert.equal(textures.wallPattern.bricksPerTile, 3);
@@ -570,10 +601,10 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
-assert.match(html, /dungeon-textures\.js\?v=world-wetness-02/);
+assert.match(html, /dungeon-textures\.js\?v=stone-relief-03/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=upper-wall-wet-reflection-01/);
+assert.match(html, /main\.js\?v=stone-relief-03/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
