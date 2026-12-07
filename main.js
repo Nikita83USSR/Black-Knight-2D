@@ -1681,7 +1681,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             'float bloodGlossSharpLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 68.0, 2.0))',
             '    * smoothstep(0.12, 0.25, vBloodPuddleUv.x)',
             '    * (1.0 - smoothstep(0.64, 0.82, vBloodPuddleUv.x));',
-            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss * 0.8, 0.0, 0.94);',
+            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss, 0.0, 0.94);',
             'vec3 bloodGlossColor = mix(vec3(1.0, 0.58, 0.61), vec3(1.0, 0.91, 0.88), clamp(bloodGlossSharpLine * 0.85 + bloodGlossSpot * 0.35, 0.0, 1.0));',
             'diffuseColor.rgb = mix(diffuseColor.rgb, bloodGlossColor, bloodGlossStrength);',
             'diffuseColor.a *= vBloodPuddleOpacity;',
@@ -1691,7 +1691,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
 };
 const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
 bloodPuddleMaterial.customProgramCacheKey = function () {
-    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v4-subtle';
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v3';
 };
 bloodPuddleMaterial.needsUpdate = true;
 
@@ -2647,7 +2647,7 @@ function createWaterReflectionOverlay() {
             '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
             '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
             '    }',
-            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.29, 0.0, 0.15);',
+            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.232, 0.0, 0.12);',
             '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
             '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
             '    float rippleNoise = waterReflectionNoise(unevenEffectWorldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
@@ -2662,7 +2662,7 @@ function createWaterReflectionOverlay() {
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(softOffset.x, 0.0)) * 0.18;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(0.0, softOffset.y)) * 0.18;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.18;',
-            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.28;',
+            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.336;',
             '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.76, 0.72, 0.74) + vec3(0.018, 0.020, 0.024);',
             '    float unifiedSurfaceReflectionStrength = 0.0;',
             '    vec3 unifiedSurfaceReflectionColor = vec3(0.0);',
@@ -2680,7 +2680,7 @@ function createWaterReflectionOverlay() {
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;',
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
             '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
-            '        unifiedSurfaceReflectionStrength = wetness * 0.32;',
+            '        unifiedSurfaceReflectionStrength = wetness * 0.384;',
             '        unifiedSurfaceReflectionColor = sharedSurfaceBlur * vec3(0.92, 0.96, 1.0) + vec3(0.035, 0.040, 0.050);',
             '    }',
             '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength + unifiedSurfaceReflectionStrength, 0.0, 0.40);',
