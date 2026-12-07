@@ -2,10 +2,15 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#090305">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Black Knight</title>
-    <link rel="stylesheet" href="style.css?v=f3-reflection-tuning-01">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="assets/knight.png">
+    <link rel="stylesheet" href="style.css?v=mobile-controls-01">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -153,15 +158,57 @@
                     <button id="settings-btn" class="menu-action" type="button">НАСТРОЙКИ</button>
                 </nav>
 
-                <nav id="settings-screen" class="menu-actions hidden" aria-label="Настройки">
+                <nav id="settings-screen" class="menu-actions settings-screen hidden" aria-label="Настройки">
+                    <div class="settings-content">
+                        <div class="settings-heading">
+                            <span>НАСТРОЙКА УПРАВЛЕНИЯ</span>
+                            <strong>МОБИЛЬНЫЙ СТИК</strong>
+                        </div>
+                        <p class="settings-description">Настройте положение и ощущение джойстика под свою руку.</p>
+
+                        <label class="settings-range" for="stick-position-x">
+                            <span>Положение по горизонтали <output id="stick-position-x-value">9%</output></span>
+                            <input id="stick-position-x" type="range" min="4" max="42" step="1" value="9">
+                        </label>
+                        <label class="settings-range" for="stick-position-y">
+                            <span>Положение по вертикали <output id="stick-position-y-value">7%</output></span>
+                            <input id="stick-position-y" type="range" min="3" max="24" step="1" value="7">
+                        </label>
+                        <label class="settings-range" for="stick-size">
+                            <span>Размер стика <output id="stick-size-value">152 px</output></span>
+                            <input id="stick-size" type="range" min="120" max="188" step="2" value="152">
+                        </label>
+                        <label class="settings-range" for="stick-opacity">
+                            <span>Прозрачность <output id="stick-opacity-value">78%</output></span>
+                            <input id="stick-opacity" type="range" min="35" max="100" step="1" value="78">
+                        </label>
+
+                        <p class="settings-gamepad-hint">Геймпад: левый стик или крестовина — движение, A / ✕ — удар.</p>
+                    </div>
+                    <button id="reset-stick-settings" class="settings-reset" type="button">ПО УМОЛЧАНИЮ</button>
                     <button id="back-btn" class="menu-action" type="button">НАЗАД</button>
                 </nav>
             </section>
 
+            <div id="mobile-controls" class="mobile-controls" hidden aria-hidden="true">
+                <div id="movement-joystick" class="movement-joystick" role="group" aria-label="Джойстик движения">
+                    <span class="joystick-track" aria-hidden="true"></span>
+                    <span id="joystick-knob" class="joystick-knob" aria-hidden="true"></span>
+                </div>
+                <button id="mobile-attack-button" class="mobile-attack-button" type="button" aria-label="Удар">
+                    <svg viewBox="0 0 64 64" aria-hidden="true">
+                        <path d="M43 8 56 5 53 18 27 45 19 37 43 8Z"></path>
+                        <path d="m16 40 8 8m-13-3 8 8m-9 3 11-11"></path>
+                        <path d="m22 34 8 8"></path>
+                    </svg>
+                    <span>УДАР</span>
+                </button>
+            </div>
+
             <button id="intro-screen" class="intro-screen" type="button"
-                aria-label="Нажмите любую клавишу, чтобы открыть главное меню">
+                aria-label="Нажмите, чтобы открыть главное меню">
                 <span class="intro-brand">BLACK KNIGHT</span>
-                <span class="intro-prompt">НАЖМИТЕ ЛЮБУЮ КЛАВИШУ</span>
+                <span id="intro-prompt" class="intro-prompt">НАЖМИТЕ ЛЮБУЮ КЛАВИШУ</span>
             </button>
         </div>
     </div>
@@ -179,12 +226,13 @@
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
     <script src="dungeon-textures.js?v=upper-wall-joint-stone-row-01"></script>
     <script src="player-animation.js?v=attack-combo-02"></script>
+    <script src="input-controls.js?v=mobile-control-runtime-01"></script>
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
     <script src="blood-reflection.js?v=f3-reflection-tuning-01"></script>
-    <script type="module" src="main.js?v=wall-blood-over-both-trims-02"></script>
+    <script type="module" src="main.js?v=mobile-controls-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
