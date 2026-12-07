@@ -5,7 +5,7 @@ assert.deepEqual(controls.sanitizeSettings(), {
     positionX: 9,
     positionY: 7,
     size: 152,
-    opacity: 78
+    opacity: 68
 });
 assert.deepEqual(controls.sanitizeSettings({
     positionX: -50, positionY: 100, size: 500, opacity: 0
@@ -23,6 +23,9 @@ assert.deepEqual(controls.sanitizeSettings({
     size: 168,
     opacity: 92
 });
+
+assert.equal(controls.sanitizeSettings({ opacity: 100 }).opacity, 85,
+    'the controls remain semi-transparent even at the maximum setting');
 
 assert.deepEqual(controls.normalizeMovement(0, 0), { x: 0, y: 0 });
 assert.deepEqual(controls.normalizeMovement(0.05, 0.02, 0.12), { x: 0, y: 0 });
