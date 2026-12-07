@@ -157,7 +157,7 @@
         const touchCapable = finiteNumber(nav.maxTouchPoints) > 0 ||
             coarsePointer || Boolean(win && ('ontouchstart' in win));
         const userAgent = String(nav.userAgent || '');
-        const isMobileDevice = /Android.*Mobile|iPhone|iPod|Windows Phone|Mobile/i.test(userAgent) ||
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(userAgent) ||
             (touchCapable && Math.min(
                 finiteNumber(win && win.innerWidth, 0),
                 finiteNumber(win && win.innerHeight, 0)
@@ -517,8 +517,14 @@
             doc.addEventListener('visibilitychange', () => {
                 if (doc.hidden) resetStickVisual();
             });
-            doc.addEventListener('fullscreenchange', refreshLayout);
-            doc.addEventListener('webkitfullscreenchange', refreshLayout);
+            const handleFullscreenChange = () => {
+                refreshLayout();
+                if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+                    hideImmersiveHint();
+                }
+            };
+            doc.addEventListener('fullscreenchange', handleFullscreenChange);
+            doc.addEventListener('webkitfullscreenchange', handleFullscreenChange);
         }
 
         applySettings();
