@@ -249,7 +249,7 @@ assert.match(main, /createBloodPuddles\(landedBloodCircles,/);
 assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
 assert.doesNotMatch(main, /createBloodStainTexture|collectMergeBatch|BLOOD_BLOB_BATCH/);
 assert.doesNotMatch(html, /blood-stains\.js/);
-assert.match(html, /blood-reflection\.js\?v=ceiling-texture-layout-02/);
+assert.match(html, /blood-reflection\.js\?v=ceiling-texture-layout-03/);
 assert.match(reflectionSource, /function captureObjectState\(/);
 assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
