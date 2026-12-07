@@ -815,6 +815,25 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
+assert.match(html, /input-controls\.js\?v=mobile-control-runtime-01/);
+assert.match(html, /id="mobile-controls"/);
+assert.match(html, /id="movement-joystick"/);
+assert.match(html, /id="mobile-attack-button"/);
+assert.match(html, /id="stick-position-x"/);
+assert.match(html, /id="stick-position-y"/);
+assert.match(html, /id="stick-size"/);
+assert.match(html, /id="stick-opacity"/);
+assert.match(html, /manifest\.webmanifest/);
+assert.match(main, /BlackKnightInputControls/);
+assert.match(main, /inputControls\.requestImmersiveMode\(\)/);
+assert.match(main, /inputControls\.setGameplayActive\(true\)/);
+assert.match(main, /inputControls\.update\(dt\)/);
+assert.match(main, /inputControls\.consumeAttackPress\(\)/);
+assert.match(main, /p\.vx = inputMovement\.x/);
+assert.match(main, /p\.vy = inputMovement\.y/);
+assert.match(css, /\.movement-joystick/);
+assert.match(css, /\.mobile-attack-button/);
+
 const skeletonManifest = JSON.parse(fs.readFileSync(
     path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'
 ));
