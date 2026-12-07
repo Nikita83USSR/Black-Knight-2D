@@ -257,6 +257,8 @@ assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /main\.js\?v=unified-water-reflection-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
+assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
+    'F3 debug panel must stay above the main menu but below the intro screen');
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
 assert.match(main, /wallThickness: WALL_DIVIDER_DEPTH/);

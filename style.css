@@ -333,7 +333,7 @@ body {
 /* F3 combat/debug overlay. */
 .debug-panel {
     position: absolute;
-    z-index: 30;
+    z-index: 120;
     top: 14px;
     right: 14px;
     display: flex;
