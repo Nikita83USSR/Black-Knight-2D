@@ -431,7 +431,7 @@ function createInstances(geometry, material, entries, name) {
 
 function createDungeonReliefMaterialPair(
     legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal',
-    lightingSurface = 'floor'
+    lightingSurface = 'floor', uvLayout = 'floor'
 ) {
     const reliefMaterial = legacyMaterial.clone();
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
@@ -454,11 +454,24 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefWallLighting = {
             value: lightingSurface === 'wall' ? 1 : 0
         };
+        const uvLayouts = { floor: 0, wall: 1, divider: 2, corner: 3 };
+        const uvRepeats = {
+            floor: new THREE.Vector2(TILE_SIZE * 8, TILE_SIZE * 8),
+            wall: new THREE.Vector2(TILE_SIZE * 16, TILE_SIZE * 4),
+            divider: new THREE.Vector2(TILE_SIZE * 8, WALL_DIVIDER_DEPTH),
+            corner: new THREE.Vector2(1, 1)
+        };
+        shader.uniforms.uReliefWorldUvLayout = {
+            value: uvLayouts[uvLayout] ?? uvLayouts.floor
+        };
+        shader.uniforms.uReliefWorldUvRepeat = {
+            value: uvRepeats[uvLayout] || uvRepeats.floor
+        };
 
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\nvarying vec3 vReliefWorldPosition;'
+                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform vec2 uReliefWorldUvRepeat;'
             )
             .replace(
                 '#include <project_vertex>',
@@ -469,7 +482,14 @@ function createDungeonReliefMaterialPair(
                     '    reliefWorldPosition = instanceMatrix * reliefWorldPosition;',
                     '#endif',
                     'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
-                    'vReliefWorldPosition = reliefWorldPosition.xyz;'
+                    'vReliefWorldPosition = reliefWorldPosition.xyz;',
+                    '#ifdef USE_MAP',
+                    'if (uReliefWorldUvLayout < 2.5) {',
+                    '    vec2 masonryWorldAxes = vec2(reliefWorldPosition.x, reliefWorldPosition.z);',
+                    '    if (uReliefWorldUvLayout > 1.5) masonryWorldAxes = mix(masonryWorldAxes, masonryWorldAxes.yx, uReliefSurfaceOrientation);',
+                    '    vMapUv = masonryWorldAxes / uReliefWorldUvRepeat;',
+                    '}',
+                    '#endif'
                 ].join('\n')
             );
 
@@ -618,7 +638,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v12-dry-relief-key';
+        return previousKey + '|black-knight-surface-relief-v13-world-masonry-uv';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -629,8 +649,7 @@ function createDungeonFloorMaterials() {
     const legacyMaterial = new THREE.MeshBasicMaterial({
         map: dungeonTextures.floor,
         color: 0xffffff,
-        // Per-tile tints come from InstancedMesh.instanceColor via setColorAt().
-        // PlaneGeometry has no vertex-color attribute, so do not enable vertexColors.
+        // Albedo and relief maps use continuous world-space UVs across tile instances.
         vertexColors: false
     });
     return createDungeonReliefMaterialPair(
@@ -650,21 +669,15 @@ function registerDungeonReliefMesh(mesh, materials) {
 
 function buildDungeonScene() {
     const floorEntries = [];
-    const floorTileTonePalette = [0.96, 1.01, 1.04];
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
         for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
             if (gameState.grid[tileY][tileX] !== 1) continue;
             const px = tileX * TILE_SIZE;
             const pz = tileY * TILE_SIZE;
-            const hash = (Math.imul(tileX + 11, 374761393) ^
-                Math.imul(tileY + 7, 668265263) ^ gameState.dungeonSeed) >>> 0;
-            const tone = floorTileTonePalette[hash % floorTileTonePalette.length] +
-                (((hash >>> 8) % 5) - 2) * 0.003;
             floorEntries.push({
                 x: px + TILE_SIZE / 2,
                 y: 0,
-                z: pz + TILE_SIZE / 2,
-                color: new THREE.Color(tone, tone, tone)
+                z: pz + TILE_SIZE / 2
             });
         }
     }
@@ -746,6 +759,7 @@ function buildDungeonScene() {
                     dungeonTextures.wallNormal,
                     dungeonTextures.wallRoughness,
                     'horizontal',
+                    'wall',
                     'wall'
                 );
                 const wall = new THREE.Mesh(
@@ -812,7 +826,9 @@ function buildDungeonScene() {
                 contourBaseMaterial,
                 dungeonTextures.dividerNormal,
                 dungeonTextures.dividerRoughness,
-                'horizontal'
+                'horizontal',
+                'floor',
+                'divider'
             );
             const contour = new THREE.Mesh(
                 contourGeometry,
@@ -857,7 +873,9 @@ function buildDungeonScene() {
             dividerBaseMaterial,
             dungeonTextures.dividerNormal,
             dungeonTextures.dividerRoughness,
-            horizontal ? 'horizontal' : 'vertical'
+            horizontal ? 'horizontal' : 'vertical',
+            'floor',
+            'divider'
         );
         const wall = new THREE.Mesh(
             geometry,
@@ -899,7 +917,9 @@ function buildDungeonScene() {
         cornerBaseMaterial,
         dungeonTextures.cornerNormal,
         dungeonTextures.cornerRoughness,
-        'horizontal'
+        'horizontal',
+        'floor',
+        'corner'
     );
     for (const point of cornerPoints.values()) {
         const corner = new THREE.Mesh(
