@@ -99,166 +99,297 @@
         return base + ((hash >>> 12) % 5) - 2;
     }
 
-    function createStoneFracturePaths(x, y, width, height, hash) {
-        const horizontal = width >= height;
-        const majorStart = horizontal ? x + 4 : y + 4;
-        const majorEnd = (horizontal ? x + width : y + height) - 5;
-        const majorSpan = Math.max(1, majorEnd - majorStart);
-        const minorStart = horizontal ? y : x;
-        const minorLength = horizontal ? height : width;
-        const startRatio = 0.28 + ((hash >>> 8) & 15) * 0.01;
-        const startMinor = minorStart + Math.round(minorLength * startRatio);
-        const driftScale = 0.18 + ((hash >>> 16) & 7) * 0.035;
-        const drift = Math.max(2, Math.round((minorLength - 8) * driftScale));
-        const driftDirection = (hash & 0x40000000) === 0 ? -1 : 1;
-        const endMinor = Math.max(
-            minorStart + 4,
-            Math.min(minorStart + minorLength - 5, startMinor + drift * driftDirection)
-        );
-        const mainPath = [];
+    function createStoneRandom(seed) {
+        let state = seed >>> 0;
+        return function nextRandom() {
+            state = (state + 0x6d2b79f5) >>> 0;
+            let value = state;
+            value = Math.imul(value ^ (value >>> 15), value | 1);
+            value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+            return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+        };
+    }
 
-        for (let step = 0; step <= majorSpan; step++) {
-            const progress = step / majorSpan;
-            const baseMinor = startMinor + (endMinor - startMinor) * progress;
-            const jitter = step % 3 === 0
-                ? ((hash >>> ((step % 6) * 4)) & 3) - 1
-                : 0;
-            const minor = Math.max(
-                minorStart + 3,
-                Math.min(minorStart + minorLength - 4, Math.round(baseMinor + jitter))
-            );
-            mainPath.push(horizontal
-                ? { x: majorStart + step, y: minor }
-                : { x: minor, y: majorStart + step });
+    function appendStoneLine(points, start, end) {
+        let x = Math.round(start.x);
+        let y = Math.round(start.y);
+        const targetX = Math.round(end.x);
+        const targetY = Math.round(end.y);
+        const dx = Math.abs(targetX - x);
+        const sx = x < targetX ? 1 : -1;
+        const dy = -Math.abs(targetY - y);
+        const sy = y < targetY ? 1 : -1;
+        let error = dx + dy;
+
+        while (true) {
+            const previous = points[points.length - 1];
+            if (!previous || previous.x !== x || previous.y !== y) {
+                points.push({ x, y });
+            }
+            if (x === targetX && y === targetY) break;
+            const doubledError = error * 2;
+            if (doubledError >= dy) {
+                error += dy;
+                x += sx;
+            }
+            if (doubledError <= dx) {
+                error += dx;
+                y += sy;
+            }
+        }
+    }
+
+    function createIrregularStonePath(start, end, random, amplitude = 1.7) {
+        const deltaX = end.x - start.x;
+        const deltaY = end.y - start.y;
+        const length = Math.hypot(deltaX, deltaY);
+        const segments = Math.max(2, Math.min(18, Math.ceil(length / (2.8 + random() * 1.4))));
+        const normalX = length > 0 ? -deltaY / length : 0;
+        const normalY = length > 0 ? deltaX / length : 1;
+        const points = [];
+        let previous = start;
+
+        for (let index = 1; index <= segments; index++) {
+            const progress = index / segments;
+            const envelope = Math.sin(progress * Math.PI);
+            const offset = index === segments
+                ? 0
+                : (random() * 2 - 1) * amplitude * envelope;
+            const next = {
+                x: start.x + deltaX * progress + normalX * offset,
+                y: start.y + deltaY * progress + normalY * offset
+            };
+            appendStoneLine(points, previous, next);
+            previous = next;
+        }
+        return points;
+    }
+
+    function createStoneFracturePaths(x, y, width, height, hash) {
+        const random = createStoneRandom(hash ^ 0x4f1bbcdc);
+        const inset = 1.5;
+        const left = x + inset;
+        const right = x + width - 1 - inset;
+        const top = y + inset;
+        const bottom = y + height - 1 - inset;
+        const center = {
+            x: left + (right - left) * (0.28 + random() * 0.44),
+            y: top + (bottom - top) * (0.28 + random() * 0.44)
+        };
+        const angle = random() * Math.PI;
+        const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+        let minimum = -Infinity;
+        let maximum = Infinity;
+
+        for (const [position, delta, low, high] of [
+            [center.x, direction.x, left, right],
+            [center.y, direction.y, top, bottom]
+        ]) {
+            if (Math.abs(delta) < 0.0001) continue;
+            const first = (low - position) / delta;
+            const second = (high - position) / delta;
+            minimum = Math.max(minimum, Math.min(first, second));
+            maximum = Math.min(maximum, Math.max(first, second));
         }
 
+        const start = {
+            x: center.x + direction.x * minimum,
+            y: center.y + direction.y * minimum
+        };
+        const end = {
+            x: center.x + direction.x * maximum,
+            y: center.y + direction.y * maximum
+        };
+        const mainPath = createIrregularStonePath(start, end, random, 1.5 + random() * 1.8);
         const paths = [mainPath];
-        if (((hash >>> 25) & 1) === 1 && mainPath.length > 8) {
-            const branchIndex = Math.floor(mainPath.length *
-                (0.34 + ((hash >>> 20) & 7) * 0.045));
-            const origin = mainPath[Math.min(mainPath.length - 2, branchIndex)];
-            const branchLength = Math.min(8, Math.max(4, Math.floor(minorLength * 0.28)));
-            const branchDirection = (hash & 0x00800000) === 0 ? -1 : 1;
-            const branch = [];
-            for (let step = 0; step <= branchLength; step++) {
-                const offset = step * branchDirection;
-                const mainAxis = horizontal ? origin.x + offset : origin.y + offset;
-                const minorAxis = (horizontal ? origin.y : origin.x) +
-                    step * ((hash & 0x01000000) === 0 ? -1 : 1);
-                const minMajor = majorStart + 1;
-                const maxMajor = majorEnd - 1;
-                const minMinor = minorStart + 3;
-                const maxMinor = minorStart + minorLength - 4;
-                const safeMajor = Math.max(minMajor, Math.min(maxMajor, mainAxis));
-                const safeMinor = Math.max(minMinor, Math.min(maxMinor, minorAxis));
-                branch.push(horizontal
-                    ? { x: safeMajor, y: safeMinor }
-                    : { x: safeMinor, y: safeMajor });
+
+        if (random() < 0.34 && mainPath.length > 7) {
+            const branchIndex = Math.floor(mainPath.length * (0.24 + random() * 0.52));
+            const origin = mainPath[branchIndex];
+            const mainAngle = Math.atan2(direction.y, direction.x);
+            const branchAngle = mainAngle +
+                (random() < 0.5 ? -1 : 1) * (0.62 + random() * 0.75);
+            const branchLength = Math.min(
+                Math.min(width, height) * (0.34 + random() * 0.18),
+                5 + random() * 8
+            );
+            const branchEnd = {
+                x: Math.max(left, Math.min(right,
+                    origin.x + Math.cos(branchAngle) * branchLength)),
+                y: Math.max(top, Math.min(bottom,
+                    origin.y + Math.sin(branchAngle) * branchLength))
+            };
+            if (Math.hypot(branchEnd.x - origin.x, branchEnd.y - origin.y) >= 3) {
+                paths.push(createIrregularStonePath(
+                    origin, branchEnd, random, 1.1 + random() * 1.1
+                ));
             }
-            paths.push(branch);
         }
         return paths;
     }
 
+    function createStoneChip(x, y, width, height, random) {
+        const edge = Math.floor(random() * 4);
+        const alongLength = edge < 2 ? width : height;
+        const span = Math.min(alongLength - 8, 3 + Math.floor(random() * 5));
+        if (span < 3) return null;
+
+        const start = 4 + Math.floor(random() * Math.max(1, alongLength - span - 8));
+        const peak = Math.floor(random() * (span + 1));
+        const cut = [];
+        const rim = [];
+
+        for (let index = 0; index <= span; index++) {
+            const distanceFromPeak = Math.abs(index - peak);
+            const irregularTaper = Math.max(0.18, 1 - distanceFromPeak / (span * 0.78 + 1));
+            let depth = 1 + Math.floor(random() * 2 + irregularTaper * (1 + random() * 2));
+            if (index === peak) depth += 1 + Math.floor(random() * 2);
+            if (random() < 0.18) depth = Math.max(1, depth - 1);
+            depth = Math.min(5, depth);
+
+            const along = start + index;
+            for (let inward = 0; inward < depth; inward++) {
+                let pointOnCut;
+                let pointOnRim;
+                if (edge === 0) {
+                    pointOnCut = { x: x + along, y: y + 1 + inward };
+                    pointOnRim = { x: x + along, y: y + 1 + depth };
+                } else if (edge === 1) {
+                    pointOnCut = { x: x + along, y: y + height - 2 - inward };
+                    pointOnRim = { x: x + along, y: y + height - 2 - depth };
+                } else if (edge === 2) {
+                    pointOnCut = { x: x + 1 + inward, y: y + along };
+                    pointOnRim = { x: x + 1 + depth, y: y + along };
+                } else {
+                    pointOnCut = { x: x + width - 2 - inward, y: y + along };
+                    pointOnRim = { x: x + width - 2 - depth, y: y + along };
+                }
+                cut.push(pointOnCut);
+                if (inward === depth - 1 && random() > 0.22) rim.push(pointOnRim);
+            }
+        }
+        return { pixels: cut, rim };
+    }
+
     function getStoneFeatureLayout(x, y, width, height, hash) {
-        // Floor stone coordinates can be fractional because the 128px tile is split
-        // into three columns. Feature geometry must use the same integer pixel grid.
+        // Keep feature decisions independent of the repeating masonry grid.
         const stoneX = Math.floor(x);
         const stoneY = Math.floor(y);
         const stoneWidth = Math.max(1, Math.ceil(x + width) - stoneX);
         const stoneHeight = Math.max(1, Math.ceil(y + height) - stoneY);
-        const pitCount = 1 + ((hash >>> 3) & 1);
+        const featureSeed = hash32(
+            Math.round(stoneWidth),
+            Math.round(stoneHeight),
+            hash ^ 0xa511e9b3
+        );
+        const random = createStoneRandom(featureSeed);
+        const pitCount = random() < 0.07 ? 1 : 0;
         const pits = [];
-        const usableWidth = Math.max(1, Math.floor(stoneWidth - 12));
-        const usableHeight = Math.max(1, Math.floor(stoneHeight - 12));
+
         for (let index = 0; index < pitCount; index++) {
+            const usableWidth = Math.max(1, Math.floor(stoneWidth - 12));
+            const usableHeight = Math.max(1, Math.floor(stoneHeight - 12));
             pits.push({
-                x: Math.floor(stoneX + 6 + ((hash >>> (index * 7 + 2)) % usableWidth)),
-                y: Math.floor(stoneY + 6 + ((hash >>> (index * 7 + 9)) % usableHeight)),
-                radius: 1 + ((hash >>> (index * 5 + 16)) & 1)
+                x: Math.floor(stoneX + 6 + random() * usableWidth),
+                y: Math.floor(stoneY + 6 + random() * usableHeight),
+                radius: random() < 0.72 ? 1 : 2
             });
         }
 
-        const chips = [];
-        const chipCount = stoneWidth >= 14 && stoneHeight >= 12
-            ? ((hash % 9) === 0 ? (((hash >>> 8) % 31) === 0 ? 2 : 1) : 0)
-            : 0;
-        for (let index = 0; index < chipCount; index++) {
-            const chipHash = hash32(index + 7, (hash >>> 3) + index * 13, hash ^ 0x1f123bb5);
-            const edge = chipHash & 3;
-            const horizontalEdge = edge < 2;
-            const alongLength = horizontalEdge ? stoneWidth : stoneHeight;
-            const span = 3 + ((chipHash >>> 5) & 3);
-            const halfSpan = Math.floor(span / 2);
-            const minCenter = 4 + halfSpan;
-            const maxCenter = Math.max(minCenter, alongLength - 4 - halfSpan);
-            const center = (horizontalEdge ? stoneX : stoneY) + minCenter +
-                ((chipHash >>> 11) % Math.max(1, maxCenter - minCenter + 1));
-            const depth = 2 + ((chipHash >>> 17) & 3);
-            const pixels = [];
-            const rim = [];
-
-            for (let offset = -halfSpan; offset <= halfSpan; offset++) {
-                const profile = Math.max(1, depth - Math.floor(Math.abs(offset) * 0.55) +
-                    ((chipHash >>> ((Math.abs(offset) % 4) * 3)) & 1));
-                for (let distance = 0; distance < profile; distance++) {
-                    if (edge === 0) pixels.push({ x: center + offset, y: stoneY + 3 + distance });
-                    else if (edge === 1) pixels.push({ x: center + offset, y: stoneY + stoneHeight - 4 - distance });
-                    else if (edge === 2) pixels.push({ x: stoneX + 3 + distance, y: center + offset });
-                    else pixels.push({ x: stoneX + stoneWidth - 4 - distance, y: center + offset });
-                }
-                if (edge === 0) rim.push({ x: center + offset, y: stoneY + 3 + profile });
-                else if (edge === 1) rim.push({ x: center + offset, y: stoneY + stoneHeight - 4 - profile });
-                else if (edge === 2) rim.push({ x: stoneX + 3 + profile, y: center + offset });
-                else rim.push({ x: stoneX + stoneWidth - 4 - profile, y: center + offset });
-            }
-            chips.push({ pixels, rim });
-        }
-
+        const damageRoll = random();
+        let fracture = null;
         let crack = null;
-        if ((hash & 15) === 0 && stoneWidth >= 16 && stoneHeight >= 14) {
-            const maxLength = Math.max(3, Math.min(11, Math.floor(stoneWidth - 10)));
-            crack = {
-                x: Math.floor(stoneX + 5 + ((hash >>> 10) % Math.max(1, Math.floor(stoneWidth - maxLength - 7)))),
-                y: Math.floor(stoneY + 5 + ((hash >>> 17) % Math.max(1, Math.floor(stoneHeight - 10)))),
-                length: 3 + ((hash >>> 22) % Math.max(1, maxLength - 2)),
-                slope: (hash & 0x1000000) === 0 ? -1 : 1,
-                bend: (hash >>> 25) & 1
+        const canCrack = stoneWidth >= 16 && stoneHeight >= 14;
+
+        if (canCrack && damageRoll < 0.022) {
+            fracture = {
+                paths: createStoneFracturePaths(
+                    stoneX, stoneY, stoneWidth, stoneHeight, featureSeed
+                )
             };
-            crack.length = Math.min(crack.length, maxLength);
+        } else if (canCrack && damageRoll < 0.067) {
+            const start = {
+                x: stoneX + stoneWidth * (0.18 + random() * 0.64),
+                y: stoneY + stoneHeight * (0.18 + random() * 0.64)
+            };
+            const angle = random() * Math.PI * 2;
+            const length = Math.min(
+                4 + random() * 8,
+                Math.min(stoneWidth, stoneHeight) * (0.32 + random() * 0.12)
+            );
+            const end = {
+                x: Math.max(stoneX + 3, Math.min(stoneX + stoneWidth - 4,
+                    start.x + Math.cos(angle) * length)),
+                y: Math.max(stoneY + 3, Math.min(stoneY + stoneHeight - 4,
+                    start.y + Math.sin(angle) * length))
+            };
+            crack = createIrregularStonePath(start, end, random, 1.0 + random() * 1.1);
         }
 
-        const fracture = stoneWidth >= 16 && stoneHeight >= 14 && ((hash >>> 4) % 13) === 6
-            ? { paths: createStoneFracturePaths(stoneX, stoneY, stoneWidth, stoneHeight, hash ^ 0x4f1bbcdc) }
-            : null;
+        const chips = [];
+        if (!fracture && !crack && stoneWidth >= 14 && stoneHeight >= 12 &&
+            random() < 0.008) {
+            const chip = createStoneChip(
+                stoneX, stoneY, stoneWidth, stoneHeight, random
+            );
+            if (chip) chips.push(chip);
+        }
+
         return { pits, chips, crack, fracture };
     }
 
-    function writeFractureColor(data, width, height, fracture, shade) {
-        if (!fracture) return;
-        for (const path of fracture.paths) {
-            for (let index = 0; index < path.length; index++) {
-                const pointOnCrack = path[index];
-                const previous = path[Math.max(0, index - 1)];
-                const next = path[Math.min(path.length - 1, index + 1)];
-                const horizontal = Math.abs(next.x - previous.x) >=
-                    Math.abs(next.y - previous.y);
-                pixel(data, width, height, pointOnCrack.x, pointOnCrack.y,
-                    [Math.max(12, shade - 53), Math.max(14, shade - 51), Math.max(17, shade - 47)]);
-                if ((index & 1) === 0) {
-                    pixel(data, width, height,
-                        pointOnCrack.x + (horizontal ? 0 : 1),
-                        pointOnCrack.y + (horizontal ? 1 : 0),
-                        [shade - 22, shade - 21, shade - 18]);
-                }
-                if (index % 4 === 0) {
-                    pixel(data, width, height,
-                        pointOnCrack.x + (horizontal ? 0 : -1),
-                        pointOnCrack.y + (horizontal ? -1 : 0),
-                        [shade + 7, shade + 8, shade + 10]);
-                }
+    function adjustStoneHeight(data, width, height, x, y, amount) {
+        const px = Math.round(x);
+        const py = Math.round(y);
+        if (px < 0 || py < 0 || px >= width || py >= height) return;
+        const offset = (py * width + px) * 4;
+        const value = Math.max(18, Math.min(255, data[offset] + amount));
+        pixel(data, width, height, px, py, [value, value, value]);
+    }
+
+    function writeStonePathColor(data, width, height, path, shade, depth, hash) {
+        if (!path || path.length < 2) return;
+        const preferredSide = (hash & 1) === 0 ? 1 : -1;
+
+        for (let index = 0; index < path.length; index++) {
+            const pointOnCrack = path[index];
+            const previous = path[Math.max(0, index - 1)];
+            const next = path[Math.min(path.length - 1, index + 1)];
+            const tangentX = next.x - previous.x;
+            const tangentY = next.y - previous.y;
+            const length = Math.hypot(tangentX, tangentY) || 1;
+            const normalX = -tangentY / length;
+            const normalY = tangentX / length;
+            const sideX = Math.round(normalX * preferredSide);
+            const sideY = Math.round(normalY * preferredSide);
+            const oppositeX = -sideX;
+            const oppositeY = -sideY;
+
+            pixel(data, width, height, pointOnCrack.x, pointOnCrack.y, [
+                Math.max(10, shade - depth),
+                Math.max(12, shade - depth + 2),
+                Math.max(15, shade - depth + 5)
+            ]);
+            if ((index & 1) === 0) {
+                pixel(data, width, height,
+                    pointOnCrack.x + oppositeX,
+                    pointOnCrack.y + oppositeY,
+                    [Math.max(18, shade - 31), Math.max(20, shade - 29), Math.max(23, shade - 25)]);
+            }
+            if (index % 3 === 0) {
+                pixel(data, width, height,
+                    pointOnCrack.x + sideX,
+                    pointOnCrack.y + sideY,
+                    [shade + 9, shade + 10, shade + 12]);
             }
         }
+    }
+
+    function writeFractureColor(data, width, height, fracture, shade, hash) {
+        if (!fracture) return;
+        fracture.paths.forEach((path, index) => {
+            writeStonePathColor(data, width, height, path, shade, 58, hash + index * 97);
+        });
     }
 
     function writeStoneColorDetails(data, width, height, x, y, stoneWidth, stoneHeight, hash, shade) {
@@ -270,24 +401,17 @@
         }
         for (const chip of features.chips) {
             for (const pointOnChip of chip.pixels) {
-                pixel(data, width, height, pointOnChip.x, pointOnChip.y, [36, 38, 42]);
+                pixel(data, width, height, pointOnChip.x, pointOnChip.y, [28, 30, 34]);
             }
             for (const pointOnRim of chip.rim) {
                 pixel(data, width, height, pointOnRim.x, pointOnRim.y,
-                    [shade + 14, shade + 15, shade + 18]);
+                    [shade + 13, shade + 14, shade + 17]);
             }
         }
         if (features.crack) {
-            const crack = features.crack;
-            for (let step = 0; step < crack.length; step++) {
-                const px = crack.x + step;
-                const py = crack.y + Math.floor(step / 3) * crack.slope +
-                    ((step + crack.bend) % 2);
-                pixel(data, width, height, px, py, [shade - 28, shade - 27, shade - 24]);
-                pixel(data, width, height, px, py - 1, [shade + 5, shade + 6, shade + 9]);
-            }
+            writeStonePathColor(data, width, height, features.crack, shade, 45, hash);
         }
-        writeFractureColor(data, width, height, features.fracture, shade);
+        writeFractureColor(data, width, height, features.fracture, shade, hash);
     }
 
     function writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, baseHeight) {
@@ -322,72 +446,60 @@
                     const px = pit.x + dx;
                     const py = pit.y + dy;
                     if (px < 0 || py < 0 || px >= width || py >= height) continue;
-                    const offset = (py * width + px) * 4;
-                    const current = data[offset];
                     const depression = Math.round((1 - distance / (radius + 0.001)) * 38);
                     const rim = distance > pit.radius - 0.8 ? 7 : 0;
-                    const value = Math.max(0, Math.min(255, current - depression + rim));
-                    pixel(data, width, height, px, py, [value, value, value]);
+                    adjustStoneHeight(data, width, height, px, py, -depression + rim);
                 }
             }
         }
         for (const chip of features.chips) {
             for (const pointOnChip of chip.pixels) {
-                if (pointOnChip.x < 0 || pointOnChip.y < 0 ||
-                    pointOnChip.x >= width || pointOnChip.y >= height) continue;
-                const offset = (pointOnChip.y * width + pointOnChip.x) * 4;
-                const value = Math.max(28, data[offset] - 78);
-                pixel(data, width, height, pointOnChip.x, pointOnChip.y,
-                    [value, value, value]);
+                adjustStoneHeight(data, width, height,
+                    pointOnChip.x, pointOnChip.y, -82);
             }
             for (const pointOnRim of chip.rim) {
-                if (pointOnRim.x < 0 || pointOnRim.y < 0 ||
-                    pointOnRim.x >= width || pointOnRim.y >= height) continue;
-                const offset = (pointOnRim.y * width + pointOnRim.x) * 4;
-                const value = Math.min(255, data[offset] + 10);
-                pixel(data, width, height, pointOnRim.x, pointOnRim.y,
-                    [value, value, value]);
+                adjustStoneHeight(data, width, height,
+                    pointOnRim.x, pointOnRim.y, 13);
             }
         }
-        if (features.crack) {
-            const crack = features.crack;
-            for (let step = 0; step < crack.length; step++) {
-                const px = crack.x + step;
-                const py = crack.y + Math.floor(step / 3) * crack.slope +
-                    ((step + crack.bend) % 2);
-                if (px < 0 || py < 0 || px >= width || py >= height) continue;
-                const offset = (py * width + px) * 4;
-                const value = Math.max(20, data[offset] - 42);
-                pixel(data, width, height, px, py, [value, value, value]);
-            }
-        }
-        if (features.fracture) {
-            for (const path of features.fracture.paths) {
-                for (let index = 0; index < path.length; index++) {
-                    const pointOnCrack = path[index];
-                    const previous = path[Math.max(0, index - 1)];
-                    const next = path[Math.min(path.length - 1, index + 1)];
-                    const horizontal = Math.abs(next.x - previous.x) >=
-                        Math.abs(next.y - previous.y);
-                    const coreX = pointOnCrack.x;
-                    const coreY = pointOnCrack.y;
-                    if (coreX >= 0 && coreY >= 0 && coreX < width && coreY < height) {
-                        const offset = (coreY * width + coreX) * 4;
-                        const value = Math.max(18, data[offset] - 104);
-                        pixel(data, width, height, coreX, coreY, [value, value, value]);
-                    }
-                    if ((index & 1) === 0) {
-                        const grooveX = coreX + (horizontal ? 0 : 1);
-                        const grooveY = coreY + (horizontal ? 1 : 0);
-                        if (grooveX >= 0 && grooveY >= 0 &&
-                            grooveX < width && grooveY < height) {
-                            const offset = (grooveY * width + grooveX) * 4;
-                            const value = Math.max(32, data[offset] - 42);
-                            pixel(data, width, height, grooveX, grooveY, [value, value, value]);
-                        }
-                    }
+
+        const applyCrackHeight = (path, depth, pathHash) => {
+            if (!path || path.length < 2) return;
+            const preferredSide = (pathHash & 1) === 0 ? 1 : -1;
+            for (let index = 0; index < path.length; index++) {
+                const pointOnCrack = path[index];
+                const previous = path[Math.max(0, index - 1)];
+                const next = path[Math.min(path.length - 1, index + 1)];
+                const tangentX = next.x - previous.x;
+                const tangentY = next.y - previous.y;
+                const length = Math.hypot(tangentX, tangentY) || 1;
+                const normalX = -tangentY / length;
+                const normalY = tangentX / length;
+                const sideX = Math.round(normalX * preferredSide);
+                const sideY = Math.round(normalY * preferredSide);
+
+                adjustStoneHeight(data, width, height,
+                    pointOnCrack.x, pointOnCrack.y, -depth);
+                if ((index & 1) === 0) {
+                    adjustStoneHeight(data, width, height,
+                        pointOnCrack.x + sideX,
+                        pointOnCrack.y + sideY,
+                        Math.max(7, Math.round(depth * 0.12)));
+                }
+                if (index % 3 === 0) {
+                    adjustStoneHeight(data, width, height,
+                        pointOnCrack.x - sideX,
+                        pointOnCrack.y - sideY,
+                        -Math.round(depth * 0.22));
                 }
             }
+        };
+
+        applyCrackHeight(features.crack, 56, hash);
+        if (features.fracture) {
+            features.fracture.paths.forEach((path, index) => {
+                applyCrackHeight(path, 116, hash + index * 97);
+            });
         }
     }
 
