@@ -161,32 +161,38 @@
     }
 
     function getStoneFeatureLayout(x, y, width, height, hash) {
+        // Floor stone coordinates can be fractional because the 128px tile is split
+        // into three columns. Feature geometry must use the same integer pixel grid.
+        const stoneX = Math.floor(x);
+        const stoneY = Math.floor(y);
+        const stoneWidth = Math.max(1, Math.ceil(x + width) - stoneX);
+        const stoneHeight = Math.max(1, Math.ceil(y + height) - stoneY);
         const pitCount = 1 + ((hash >>> 3) & 1);
         const pits = [];
-        const usableWidth = Math.max(1, Math.floor(width - 12));
-        const usableHeight = Math.max(1, Math.floor(height - 12));
+        const usableWidth = Math.max(1, Math.floor(stoneWidth - 12));
+        const usableHeight = Math.max(1, Math.floor(stoneHeight - 12));
         for (let index = 0; index < pitCount; index++) {
             pits.push({
-                x: Math.floor(x + 6 + ((hash >>> (index * 7 + 2)) % usableWidth)),
-                y: Math.floor(y + 6 + ((hash >>> (index * 7 + 9)) % usableHeight)),
+                x: Math.floor(stoneX + 6 + ((hash >>> (index * 7 + 2)) % usableWidth)),
+                y: Math.floor(stoneY + 6 + ((hash >>> (index * 7 + 9)) % usableHeight)),
                 radius: 1 + ((hash >>> (index * 5 + 16)) & 1)
             });
         }
 
         const chips = [];
-        const chipCount = width >= 14 && height >= 12
+        const chipCount = stoneWidth >= 14 && stoneHeight >= 12
             ? ((hash % 9) === 0 ? (((hash >>> 8) % 31) === 0 ? 2 : 1) : 0)
             : 0;
         for (let index = 0; index < chipCount; index++) {
             const chipHash = hash32(index + 7, (hash >>> 3) + index * 13, hash ^ 0x1f123bb5);
             const edge = chipHash & 3;
             const horizontalEdge = edge < 2;
-            const alongLength = horizontalEdge ? width : height;
+            const alongLength = horizontalEdge ? stoneWidth : stoneHeight;
             const span = 3 + ((chipHash >>> 5) & 3);
             const halfSpan = Math.floor(span / 2);
             const minCenter = 4 + halfSpan;
             const maxCenter = Math.max(minCenter, alongLength - 4 - halfSpan);
-            const center = (horizontalEdge ? x : y) + minCenter +
+            const center = (horizontalEdge ? stoneX : stoneY) + minCenter +
                 ((chipHash >>> 11) % Math.max(1, maxCenter - minCenter + 1));
             const depth = 2 + ((chipHash >>> 17) & 3);
             const pixels = [];
@@ -196,25 +202,25 @@
                 const profile = Math.max(1, depth - Math.floor(Math.abs(offset) * 0.55) +
                     ((chipHash >>> ((Math.abs(offset) % 4) * 3)) & 1));
                 for (let distance = 0; distance < profile; distance++) {
-                    if (edge === 0) pixels.push({ x: center + offset, y: y + 3 + distance });
-                    else if (edge === 1) pixels.push({ x: center + offset, y: y + height - 4 - distance });
-                    else if (edge === 2) pixels.push({ x: x + 3 + distance, y: center + offset });
-                    else pixels.push({ x: x + width - 4 - distance, y: center + offset });
+                    if (edge === 0) pixels.push({ x: center + offset, y: stoneY + 3 + distance });
+                    else if (edge === 1) pixels.push({ x: center + offset, y: stoneY + stoneHeight - 4 - distance });
+                    else if (edge === 2) pixels.push({ x: stoneX + 3 + distance, y: center + offset });
+                    else pixels.push({ x: stoneX + stoneWidth - 4 - distance, y: center + offset });
                 }
-                if (edge === 0) rim.push({ x: center + offset, y: y + 3 + profile });
-                else if (edge === 1) rim.push({ x: center + offset, y: y + height - 4 - profile });
-                else if (edge === 2) rim.push({ x: x + 3 + profile, y: center + offset });
-                else rim.push({ x: x + width - 4 - profile, y: center + offset });
+                if (edge === 0) rim.push({ x: center + offset, y: stoneY + 3 + profile });
+                else if (edge === 1) rim.push({ x: center + offset, y: stoneY + stoneHeight - 4 - profile });
+                else if (edge === 2) rim.push({ x: stoneX + 3 + profile, y: center + offset });
+                else rim.push({ x: stoneX + stoneWidth - 4 - profile, y: center + offset });
             }
             chips.push({ pixels, rim });
         }
 
         let crack = null;
-        if ((hash & 15) === 0 && width >= 16 && height >= 14) {
-            const maxLength = Math.max(3, Math.min(11, Math.floor(width - 10)));
+        if ((hash & 15) === 0 && stoneWidth >= 16 && stoneHeight >= 14) {
+            const maxLength = Math.max(3, Math.min(11, Math.floor(stoneWidth - 10)));
             crack = {
-                x: Math.floor(x + 5 + ((hash >>> 10) % Math.max(1, Math.floor(width - maxLength - 7)))),
-                y: Math.floor(y + 5 + ((hash >>> 17) % Math.max(1, Math.floor(height - 10)))),
+                x: Math.floor(stoneX + 5 + ((hash >>> 10) % Math.max(1, Math.floor(stoneWidth - maxLength - 7)))),
+                y: Math.floor(stoneY + 5 + ((hash >>> 17) % Math.max(1, Math.floor(stoneHeight - 10)))),
                 length: 3 + ((hash >>> 22) % Math.max(1, maxLength - 2)),
                 slope: (hash & 0x1000000) === 0 ? -1 : 1,
                 bend: (hash >>> 25) & 1
@@ -222,8 +228,8 @@
             crack.length = Math.min(crack.length, maxLength);
         }
 
-        const fracture = width >= 16 && height >= 14 && ((hash >>> 4) % 13) === 6
-            ? { paths: createStoneFracturePaths(x, y, width, height, hash ^ 0x4f1bbcdc) }
+        const fracture = stoneWidth >= 16 && stoneHeight >= 14 && ((hash >>> 4) % 13) === 6
+            ? { paths: createStoneFracturePaths(stoneX, stoneY, stoneWidth, stoneHeight, hash ^ 0x4f1bbcdc) }
             : null;
         return { pits, chips, crack, fracture };
     }
