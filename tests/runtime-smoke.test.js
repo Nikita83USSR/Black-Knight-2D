@@ -189,7 +189,13 @@ assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 assert.match(html, /main\.js\?v=mobile-performance-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
+assert.ok(main.includes("get('perf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
+assert.match(main, /GRAPHICS_DIAGNOSTICS_ENABLED/);
+assert.match(main, /\[Black Knight Perf\] WebGL device/);
+assert.match(main, /\[Black Knight Perf\] 5s frame summary/);
+assert.match(main, /previousLightingCpuMs: bloodPerfLastFrameLightingCpuMs/);
+assert.match(main, /lightingCpuMs: Math\.round\(bloodPerfLastFrameLightingCpuMs/);
 assert.match(main, /let bloodDropsVisible = true/);
 assert.match(main, /let bloodStainsVisible = true/);
 assert.match(main, /getExtension\('EXT_disjoint_timer_query_webgl2'\)/);
