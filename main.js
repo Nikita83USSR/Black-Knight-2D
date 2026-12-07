@@ -934,7 +934,10 @@ playerSprite.userData.shadowAnchor = spriteFloorAnchor;
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
 scene.add(playerSprite);
 registerCharacterDepthEntry(playerSprite, spriteFloorAnchor);
-bloodReflectionSystem.registerObject(playerSprite);
+bloodReflectionSystem.registerObject(playerSprite, {
+    mode: 'billboard',
+    anchor: spriteFloorAnchor
+});
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
@@ -1050,7 +1053,10 @@ function createMonsterVisual(monster) {
 
     scene.add(sprite);
     registerCharacterDepthEntry(sprite, floorAnchor);
-    bloodReflectionSystem.registerObject(sprite);
+    bloodReflectionSystem.registerObject(sprite, {
+        mode: 'billboard',
+        anchor: floorAnchor
+    });
     dungeonLighting.registerCharacter(sprite);
     return visual;
 }
@@ -2276,20 +2282,27 @@ function createWaterReflectionOverlay() {
             uWaterSurfaceMapsEnabled: surfaceMaterialMapsEnabledUniform,
             uWaterReflectionEnabled: waterReflectionEnabledUniform,
             uWaterReflectionTime: waterReflectionTimeUniform,
-            uWaterReflectionSources: { value: waterReflectionSourceVectors }
+            uWaterReflectionSources: { value: waterReflectionSourceVectors },
+            uWaterObjectReflectionMap: { value: bloodReflectionSystem.texture },
+            uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix }
         },
         vertexShader: [
+            'uniform mat4 uWaterObjectReflectionMatrix;',
             'varying vec3 vWaterWorldPosition;',
+            'varying vec4 vWaterObjectReflectionCoord;',
             'void main() {',
             '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
             '    vWaterWorldPosition = worldPosition.xyz;',
+            '    vWaterObjectReflectionCoord = uWaterObjectReflectionMatrix * worldPosition;',
             '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
             '}'
         ].join('\n'),
         fragmentShader: [
             'uniform sampler2D uWaterFloorMask;',
             'uniform sampler2D uWaterFloorRoughness;',
+            'uniform sampler2D uWaterObjectReflectionMap;',
             'uniform float uWaterWetnessSeed;',
+            'varying vec4 vWaterObjectReflectionCoord;',
             'uniform float uWaterSurfaceMapsEnabled;',
             'uniform float uWaterReflectionEnabled;',
             'uniform float uWaterReflectionTime;',
@@ -2360,9 +2373,26 @@ function createWaterReflectionOverlay() {
             '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
             '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
             '    }',
-            '    float waterReflectionStrength = clamp(reflectedEnergy * wetness * 0.58, 0.0, 0.30);',
-            '    if (waterReflectionStrength < 0.003) discard;',
-            '    gl_FragColor = vec4(vec3(0.48, 0.56, 0.66), waterReflectionStrength);',
+            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.58, 0.0, 0.30);',
+            '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
+            '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
+            '    float rippleNoise = waterReflectionNoise(worldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
+            '    vec2 reflectionWarp = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0014;',
+            '    reflectionWarp += (rippleNoise - 0.5) * vec2(0.0018, 0.0012);',
+            '    vec2 softOffset = vec2(0.0015, 0.0011);',
+            '    vec2 sampleUv = reflectedUv + reflectionWarp;',
+            '    vec4 reflectedCenter = texture2D(uWaterObjectReflectionMap, sampleUv) * 0.28;',
+            '    vec4 reflectedBlur = reflectedCenter;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(softOffset.x, 0.0)) * 0.18;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(softOffset.x, 0.0)) * 0.18;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(0.0, softOffset.y)) * 0.18;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.18;',
+            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.22;',
+            '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.38, 0.34, 0.34) + vec3(0.008, 0.010, 0.014);',
+            '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength, 0.0, 0.34);',
+            '    if (combinedStrength < 0.003) discard;',
+            '    vec3 combinedColor = (vec3(0.48, 0.56, 0.66) * waterLightStrength + objectReflectionColor * objectReflectionStrength) / max(combinedStrength, 0.001);',
+            '    gl_FragColor = vec4(combinedColor, combinedStrength);',
             '    #include <colorspace_fragment>',
             '}'
         ].join('\n')
@@ -2406,6 +2436,9 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         );
         let map = null;
         let mesh = null;
+        const fixtureAnchor = new THREE.Vector3(
+            anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z
+        );
 
         // Lower room edges are invisible light emitters. They deliberately
         // create no atlas, material or billboard, only a glow source.
@@ -2444,7 +2477,12 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
                 direction: anchor.direction,
                 wallSide: anchor.wallSide
             };
+            mesh.userData.shadowAnchor = fixtureAnchor;
             scene.add(mesh);
+            bloodReflectionSystem.registerObject(mesh, {
+                mode: 'billboard',
+                anchor: fixtureAnchor
+            });
         }
 
         const fixture = {
@@ -2452,7 +2490,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             map,
             glowOnly,
             wallSide: anchor.wallSide,
-            anchor: new THREE.Vector3(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z),
+            anchor: fixtureAnchor,
             glowPosition: new THREE.Vector3(),
             glowSizeWorld: anchor.kind === 'room'
                 ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
@@ -3355,8 +3393,10 @@ function draw(timestamp) {
         bloodPerfLastFrameRenderCpuMs = 0;
     } else {
     if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
-    if (bloodStains.some(stain => stain.reflectionMask > 0 && stain.currentOpacity > 0.05) &&
-        !BLOOD_NO_REFLECTION_ENABLED) {
+    const hasActiveBloodReflection = bloodStains.some(
+        stain => stain.reflectionMask > 0 && stain.currentOpacity > 0.05
+    ) && !BLOOD_NO_REFLECTION_ENABLED;
+    if (waterReflectionsEnabled || hasActiveBloodReflection) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
@@ -3497,6 +3537,7 @@ if (BLOOD_TEST_ENABLED) {
             enabled: waterReflectionsEnabled,
             renderOrder: waterReflectionOverlay.mesh.renderOrder,
             sourceCount: waterReflectionSourceVectors.length,
+            reflectedObjectCount: bloodReflectionSystem.getRegisteredObjectCount(),
             cameraCenter: waterReflectionCameraCenter.toArray(),
             sources: waterReflectionSourceVectors.map(source => source.toArray())
         }),
