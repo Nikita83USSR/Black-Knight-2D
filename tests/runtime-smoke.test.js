@@ -575,9 +575,9 @@ assert.match(main, /uWaterUnifiedSurfaceMap: \{ value: dungeonTextures\.floor \}
 assert.match(main, /uWaterUnifiedRoomCeilingMap:/);
 assert.match(main, /uWaterUnifiedCorridorCeilingMap:/);
 assert.match(main, /uWaterUnifiedLayoutMap:/);
-assert.match(main, /sampleUnifiedCeiling\\(parallaxCeilingWorldXZ/);
-assert.match(main, /ROOM_CEILING_TEXTURE_ASPECT = 1456 \/ 720/);
-assert.match(html, /ceiling-reflection-layout\\.js/);
+assert.ok(main.includes("sampleUnifiedCeiling(parallaxCeilingWorldXZ"));
+assert.ok(main.includes("ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720"));
+assert.ok(html.includes("ceiling-reflection-layout.js"));
 assert.ok(main.includes('assets/room.jpg'));
 assert.ok(main.includes('assets/corridor.jpg'));
 assert.match(main, /unifiedSurfaceReflectionStrength = wetness \* 0\.52/);
