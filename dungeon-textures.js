@@ -88,7 +88,7 @@
     }
 
     const STONE_TONE_PALETTES = Object.freeze({
-        floor: Object.freeze([54, 62, 68]),
+        floor: Object.freeze([57, 65, 71]),
         wall: Object.freeze([106, 114, 121]),
         divider: Object.freeze([102, 110, 117]),
         corner: Object.freeze([101, 109, 116])
