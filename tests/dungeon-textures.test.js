@@ -354,10 +354,24 @@ assert.equal(divider.width, dividerPattern.textureWidth);
 assert.equal(divider.height, dividerPattern.textureHeight);
 assert.deepEqual(dividerPattern, {
     bricksPerTile: 3,
+    tilesPerTexture: 8,
+    courses: 1,
     textureWidth: 1024,
     textureHeight: 21,
     targetScreenRatio: 2
 });
+assert.equal(dividerPattern.courses, 1,
+    'the dungeon contour must contain exactly one masonry course');
+assert.equal(dividerPattern.tilesPerTexture, 8);
+for (let tileIndex = 1; tileIndex < dividerPattern.tilesPerTexture; tileIndex++) {
+    const jointX = Math.round(divider.width * tileIndex / dividerPattern.tilesPerTexture);
+    const jointOffset = (Math.floor(divider.height / 2) * divider.width + jointX) * 4;
+    assert.deepEqual(
+        Array.from(divider.data.slice(jointOffset, jointOffset + 3)),
+        [38, 40, 44],
+        'every tile boundary must be a mortar joint, never a cut half-brick'
+    );
+}
 assert.equal(corner.width, 21);
 assert.equal(corner.height, 21);
 assert.equal(corner.width, cornerPattern.textureWidth);
@@ -401,8 +415,13 @@ for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    assert.equal(texture.wrapT, THREE.RepeatWrapping,
-        'world-space masonry maps must repeat in both axes');
+    const dividerSingleCourseMap =
+        name === 'dividerNormal' || name === 'dividerRoughness';
+    assert.equal(texture.wrapT,
+        dividerSingleCourseMap ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
+        dividerSingleCourseMap
+            ? 'single-course contour maps must clamp vertically to avoid a second row'
+            : 'this world-space masonry map must repeat in both axes');
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
