@@ -1005,6 +1005,26 @@
         return { width, height, data };
     }
 
+    function samplePeriodicStoneGrain(x, y, width, height, seed, cellSize = 6) {
+        const cellsX = Math.max(2, Math.round(width / cellSize));
+        const cellsY = Math.max(2, Math.round(height / cellSize));
+        const gridX = (x / width) * cellsX;
+        const gridY = (y / height) * cellsY;
+        const baseX = Math.floor(gridX);
+        const baseY = Math.floor(gridY);
+        const fractionX = gridX - baseX;
+        const fractionY = gridY - baseY;
+        const smoothX = fractionX * fractionX * (3 - 2 * fractionX);
+        const smoothY = fractionY * fractionY * (3 - 2 * fractionY);
+        const hashValue = (cellX, cellY) =>
+            hash32((cellX + cellsX) % cellsX, (cellY + cellsY) % cellsY, seed) / 4294967295;
+        const top = hashValue(baseX, baseY) * (1 - smoothX) +
+            hashValue(baseX + 1, baseY) * smoothX;
+        const bottom = hashValue(baseX, baseY + 1) * (1 - smoothX) +
+            hashValue(baseX + 1, baseY + 1) * smoothX;
+        return top * (1 - smoothY) + bottom * smoothY;
+    }
+
     // Roughness follows the stone height layout. Moisture itself is sampled
     // in world space by the surface shader so it cannot repeat with each tile.
     function createSurfaceMaterialMaps(heightMap, seed, layout) {
@@ -1016,11 +1036,15 @@
             for (let x = 0; x < width; x++) {
                 const offset = (y * width + x) * 4;
                 const surfaceHeight = heightData[offset];
-                const grain = hash32(
-                    heightData[offset] >> 2,
-                    heightData[offset] >> 1,
-                    seed ^ salt
+                const broadGrain = samplePeriodicStoneGrain(
+                    x, y, width, height, seed ^ salt ^ 0x6d2b79f5, 11
                 );
+                const fineGrain = samplePeriodicStoneGrain(
+                    x, y, width, height, seed ^ salt ^ 0x1f123bb5, 3
+                );
+                const grain = Math.floor(
+                    (broadGrain * 0.42 + fineGrain * 0.58) * 4294967295
+                ) >>> 0;
                 let roughness = surfaceHeight < 80
                     ? 246
                     : surfaceHeight < 145
