@@ -378,9 +378,12 @@ assert.equal(reflectedRenderCount, 4);
 
 assert.equal(reflection.render(80), false,
     'the updated animation frame must remain cached while it is unchanged');
+knight.position.set(7, 56, 3);
 camera.position.x = 5;
 assert.equal(reflection.render(96), true,
     'moving the camera must refresh the reflection projection');
+assert.equal(capturedCharacter.position.y, -56,
+    'the camera-movement fast path must still sync the latest character transform');
 assert.equal(reflectedRenderCount, 5);
 const prop = new ReflectableObject();
 prop.position.set(4, 24, 8);
