@@ -180,7 +180,7 @@
                         </label>
                         <label class="settings-range" for="stick-opacity">
                             <span>Прозрачность <output id="stick-opacity-value">78%</output></span>
-                            <input id="stick-opacity" type="range" min="35" max="100" step="1" value="78">
+                            <input id="stick-opacity" type="range" min="35" max="85" step="1" value="68">
                         </label>
 
                         <p class="settings-gamepad-hint">Геймпад: левый стик или крестовина — движение, A / ✕ — удар.</p>
@@ -191,6 +191,10 @@
             </section>
 
             <div id="mobile-controls" class="mobile-controls" hidden aria-hidden="true">
+                <div id="movement-touch-zone" class="mobile-touch-zone movement-touch-zone"
+                    aria-hidden="true"></div>
+                <div id="attack-touch-zone" class="mobile-touch-zone attack-touch-zone"
+                    aria-hidden="true"></div>
                 <div id="movement-joystick" class="movement-joystick" role="group" aria-label="Джойстик движения">
                     <span class="joystick-track" aria-hidden="true"></span>
                     <span id="joystick-knob" class="joystick-knob" aria-hidden="true"></span>
