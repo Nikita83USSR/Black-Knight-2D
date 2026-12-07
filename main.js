@@ -91,6 +91,15 @@ const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
 // Buffer the short voice lines without trying to play audio before a user gesture.
 knightAudio.preload();
 
+// Synthesized effects are rendered to short AudioBuffers once, then mixed independently of voice lines.
+const gameSfx = globalThis.BlackKnightSfx.createSoundEffectsManager({
+    volume: 0.58,
+    maxVoices: 14
+});
+gameSfx.preload();
+// Item drops are not in the current gameplay loop yet; this event is the ready-to-use pickup hook.
+window.addEventListener('blackknight:item-pickup', () => gameSfx.play('itemPickup'));
+
 // The intro screen is the only input target until the user makes a real
 // gesture. That same trusted gesture reveals the menu and unlocks audio playback.
 const introScreen = document.getElementById('intro-screen');
@@ -162,6 +171,7 @@ function enterMainMenuFromGesture(event) {
     menuScreen.classList.remove('hidden');
     menuScreen.inert = false;
     menuScreen.setAttribute('aria-hidden', 'false');
+    gameSfx.play('menuOpen');
     startMenuMusicFromGesture();
 }
 
@@ -195,6 +205,37 @@ const startBtn = document.getElementById('start-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const backBtn = document.getElementById('back-btn');
 const hud = document.getElementById('hud');
+
+let lastMenuSoundTarget = null;
+menuScreen.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse') return;
+    const button = event.target.closest?.('button');
+    if (!button || !menuScreen.contains(button) ||
+        (event.relatedTarget && button.contains(event.relatedTarget))) return;
+    if (button === lastMenuSoundTarget) return;
+    lastMenuSoundTarget = button;
+    gameSfx.play('menuHover');
+});
+menuScreen.addEventListener('pointerout', event => {
+    const button = event.target.closest?.('button');
+    if (button && !button.contains(event.relatedTarget) && button === lastMenuSoundTarget) {
+        lastMenuSoundTarget = null;
+    }
+});
+menuScreen.addEventListener('focusin', event => {
+    const button = event.target.closest?.('button');
+    if (!button || !menuScreen.contains(button) || button === lastMenuSoundTarget) return;
+    lastMenuSoundTarget = button;
+    gameSfx.play('menuHover');
+});
+menuScreen.addEventListener('focusout', event => {
+    const button = event.target.closest?.('button');
+    if (button && button === lastMenuSoundTarget) lastMenuSoundTarget = null;
+});
+menuScreen.addEventListener('click', event => {
+    const button = event.target.closest?.('button');
+    if (button?.id === 'reset-stick-settings') gameSfx.play('menuConfirm');
+});
 
 // Game State
 const gameState = {
@@ -261,6 +302,7 @@ function isMovementKeyPressed(direction) {
 }
 
 function beginPlayerAttack(player) {
+    if (gameState.running) gameSfx.play('swordSwing');
     player.isAttacking = true;
     player.queuedAttack = false;
     player.currentAnimation = 'attack';
@@ -2178,6 +2220,23 @@ function isPointInsideFloorBloodPuddle(x, z) {
     return false;
 }
 
+const PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS = 342;
+const playerFootstepAudioState = { elapsedMs: PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS * 0.35 };
+
+function updatePlayerFootstepAudio(player, dt) {
+    const moving = !player.isDead && !player.isShielding && !player.isAttacking &&
+        (player.vx !== 0 || player.vy !== 0);
+    if (!moving) {
+        playerFootstepAudioState.elapsedMs = PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS * 0.35;
+        return;
+    }
+    playerFootstepAudioState.elapsedMs += Math.min(dt, 100);
+    if (playerFootstepAudioState.elapsedMs >= PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS) {
+        playerFootstepAudioState.elapsedMs %= PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS;
+        gameSfx.play('footstep');
+    }
+}
+
 function updateBloodFootsteps(player, dt) {
     const moving = !player.isDead && !player.isShielding &&
         (player.vx !== 0 || player.vy !== 0);
@@ -3540,16 +3599,19 @@ window.addEventListener('keyup', (e) => {
 });
 
 settingsBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
     mainMenuOptions.classList.add('hidden');
     settingsScreen.classList.remove('hidden');
 });
 
 backBtn.addEventListener('click', () => {
+    gameSfx.play('menuBack');
     settingsScreen.classList.add('hidden');
     mainMenuOptions.classList.remove('hidden');
 });
 
 startBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
     inputControls.requestImmersiveMode();
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
@@ -3699,6 +3761,8 @@ function update(timestamp) {
             combatSystem.intersects(playerAttackHitbox, combatSystem.getBodyHitbox(monster))) {
             const damage = combatSystem.applyDamage(monster, p.attackDamage);
             if (damage.applied) {
+                gameSfx.play('swordImpact');
+                gameSfx.play('skeletonHit');
                 p.attackHitTargets.add(monster.id);
                 if (!damage.killed) monsterAI.applyHitStun(monster, p);
                 const deathProfile = BLOOD_PERF_ENABLED && damage.killed ? {
@@ -3715,6 +3779,7 @@ function update(timestamp) {
                     deathProfile.hitBurstMs = performance.now() - hitBurstStart;
                 }
                 if (damage.killed) {
+                    gameSfx.play('skeletonDeath');
                     knightAudio.playRandomKill();
                     const deathBurstStart = deathProfile ? performance.now() : 0;
                     spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 }, deathProfile?.deathBurst);
@@ -3739,12 +3804,14 @@ function update(timestamp) {
             const damage = combatSystem.applyDamage(p, monster.attackDamage);
             if (damage.applied) {
                 knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                if (!damage.killed) gameSfx.play('playerHurt');
                 spawnBloodBurst(p, monster);
             }
             monster.attackHasHit = true;
         }
         updateMonsterSprite(monster, dt);
     }
+    updatePlayerFootstepAudio(gameState.player, dt);
     updateBloodFootsteps(gameState.player, dt);
     const bloodEffectsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     updateBloodEffects(dt);
