@@ -87,6 +87,12 @@ for (const [name, maps, base] of [
     ['corner', cornerMaterialMaps, corner]
 ]) {
     assertPixelBuffer(maps.roughness);
+    const roughnessValues = new Set();
+    for (let offset = 0; offset < maps.roughness.data.length; offset += 4) {
+        roughnessValues.add(maps.roughness.data[offset]);
+    }
+    assert.ok(roughnessValues.size > 45,
+        name + ' roughness must preserve spatially varied stone material detail');
     for (const propertyMap of [maps.roughness]) {
         assert.equal(propertyMap.width, base.width, name + ' material map width must match albedo');
         assert.equal(propertyMap.height, base.height, name + ' material map height must match albedo');
@@ -184,6 +190,22 @@ assert.equal(cornerHeight.width, corner.width);
 assert.equal(cornerHeight.height, corner.height);
 assert.equal(cornerNormal.width, corner.width);
 assert.equal(cornerNormal.height, corner.height);
+function countReliefNormalPixels(map, threshold = 7) {
+    let count = 0;
+    for (let offset = 0; offset < map.data.length; offset += 4) {
+        const red = Math.abs(map.data[offset] - 128);
+        const green = Math.abs(map.data[offset + 1] - 128);
+        const blue = Math.abs(map.data[offset + 2] - 255);
+        if (red + green + blue > threshold) count++;
+    }
+    return count;
+}
+for (const [name, map] of [
+    ['floor', floorNormal], ['upper wall', wallNormal], ['contour', dividerNormal]
+]) {
+    assert.ok(countReliefNormalPixels(map) > map.width * map.height * 0.025,
+        name + ' normal map must contain broad, visible relief instead of a flat image');
+}
 function maximumHeight(map) {
     let maximum = 0;
     for (let offset = 0; offset < map.data.length; offset += 4) {
