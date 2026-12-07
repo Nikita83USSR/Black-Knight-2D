@@ -332,7 +332,7 @@ assert.match(main, /dungeonTextures\.wallEdgeNormal/);
 assert.match(main, /dungeonTextures\.wallEdgeRoughness/);
 assert.match(main, /'horizontal',[\s\S]*?'wall',[\s\S]*?'divider',[\s\S]*?edgeUvMapping/);
 assert.match(main, /addUpperWallEdgeRow\('contour', contourSideBandStart\)/);
-assert.match(main, /addUpperWallEdgeRow\('floor',\s*floorSideBandStart/);
+assert.match(main, /addUpperWallEdgeRow\(\s*'floor',\s*floorSideBandStart/);
 assert.match(main, /new THREE\.PlaneGeometry\(\s*contourUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /function createDividerRunUvMapping\(run\)/);
 assert.match(main, /const length = Math\.max\(0, run\.length - WALL_DIVIDER_DEPTH\)/);
