@@ -285,6 +285,32 @@ const surfaceWetnessSeedUniform = {
 };
 let wetTorchReflectionsEnabled = true;
 const wetReflectionTimeUniform = { value: 0 };
+const wetReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
+for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
+    for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
+        const pixel = (tileY * GRID_WIDTH + tileX) * 4;
+        const coverage = gameState.grid[tileY]?.[tileX] === 1 ? 255 : 0;
+        wetReflectionFloorMaskData[pixel] = coverage;
+        wetReflectionFloorMaskData[pixel + 1] = coverage;
+        wetReflectionFloorMaskData[pixel + 2] = coverage;
+        wetReflectionFloorMaskData[pixel + 3] = 255;
+    }
+}
+const wetReflectionFloorMaskTexture = new THREE.DataTexture(
+    wetReflectionFloorMaskData,
+    GRID_WIDTH,
+    GRID_HEIGHT,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType
+);
+wetReflectionFloorMaskTexture.magFilter = THREE.NearestFilter;
+wetReflectionFloorMaskTexture.minFilter = THREE.NearestFilter;
+wetReflectionFloorMaskTexture.wrapS = THREE.ClampToEdgeWrapping;
+wetReflectionFloorMaskTexture.wrapT = THREE.ClampToEdgeWrapping;
+wetReflectionFloorMaskTexture.generateMipmaps = false;
+wetReflectionFloorMaskTexture.flipY = false;
+wetReflectionFloorMaskTexture.colorSpace = THREE.NoColorSpace;
+wetReflectionFloorMaskTexture.needsUpdate = true;
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -2201,7 +2227,7 @@ updateWetTorchReflectionControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
-const WET_TORCH_REFLECTION_RENDER_ORDER = 9.15;
+const WET_TORCH_REFLECTION_RENDER_ORDER = 8.5;
 const WET_TORCH_REFLECTION_LIFT = 0.025;
 const wetReflectionCameraPosition = new THREE.Vector3();
 const wetReflectionSourceVertex = new THREE.Vector3();
@@ -2236,6 +2262,9 @@ function createWetTorchReflection(fixture) {
         shader.uniforms.uWetReflectionFloorRoughness = {
             value: dungeonTextures.floorRoughness
         };
+        shader.uniforms.uWetReflectionFloorMask = {
+            value: wetReflectionFloorMaskTexture
+        };
         shader.uniforms.uWetReflectionSeed = surfaceWetnessSeedUniform;
         shader.uniforms.uWetReflectionTime = wetReflectionTimeUniform;
         shader.uniforms.uWetReflectionSurfaceMapsEnabled = surfaceMaterialMapsEnabledUniform;
@@ -2259,6 +2288,7 @@ function createWetTorchReflection(fixture) {
                 [
                     '#include <common>',
                     'uniform sampler2D uWetReflectionFloorRoughness;',
+                    'uniform sampler2D uWetReflectionFloorMask;',
                     'uniform float uWetReflectionSeed;',
                     'uniform float uWetReflectionTime;',
                     'uniform float uWetReflectionSurfaceMapsEnabled;',
@@ -2322,7 +2352,10 @@ function createWetTorchReflection(fixture) {
                     ');',
                     'float wetFloorRoughness = texture2D(uWetReflectionFloorRoughness, wetFloorUv).r;',
                     'float wetStoneMask = 1.0 - smoothstep(0.88, 0.96, wetFloorRoughness);',
-                    'float wetReflectionMask = wetReflectionWorldMask(vWetReflectionWorldPosition.xz) * wetStoneMask;',
+                    'vec2 wetFloorGridUv = (vWetReflectionWorldPosition.xz / 64.0 + vec2(0.5)) / vec2(96.0, 54.0);',
+                    'float wetFloorInside = step(0.0, wetFloorGridUv.x) * step(wetFloorGridUv.x, 1.0) * step(0.0, wetFloorGridUv.y) * step(wetFloorGridUv.y, 1.0);',
+                    'float wetFloorCoverage = texture2D(uWetReflectionFloorMask, wetFloorGridUv).r * wetFloorInside;',
+                    'float wetReflectionMask = wetReflectionWorldMask(vWetReflectionWorldPosition.xz) * wetStoneMask * wetFloorCoverage;',
                     'float surfaceMapsBlend = clamp(uWetReflectionSurfaceMapsEnabled, 0.0, 1.0);',
                     'float rippleNoise = wetReflectionNoise(vWetReflectionWorldPosition.xz * 0.12 + vec2(uWetReflectionTime * 0.11, -uWetReflectionTime * 0.08));',
                     'float rippleBreakup = 0.76 + rippleNoise * 0.24;',
