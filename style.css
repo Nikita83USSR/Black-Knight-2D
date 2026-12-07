@@ -442,3 +442,319 @@ body {
     pointer-events: none;
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.35);
 }
+
+/* Mobile touch controls: fixed base, floating thumb, and one clear attack action. */
+#game-container {
+    height: 100vh;
+    height: 100dvh;
+    width: 100vw;
+    width: 100dvw;
+}
+
+.mobile-controls {
+    position: absolute;
+    z-index: 40;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+}
+
+.mobile-controls[hidden] {
+    display: none !important;
+}
+
+.movement-joystick {
+    position: absolute;
+    display: block;
+    border: 1px solid rgba(221, 191, 174, 0.48);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 50% 45%, rgba(127, 93, 83, 0.20), rgba(10, 8, 10, 0.48) 68%),
+        rgba(9, 7, 9, 0.30);
+    box-shadow:
+        inset 0 0 0 7px rgba(230, 203, 183, 0.035),
+        inset 0 0 28px rgba(0, 0, 0, 0.55),
+        0 8px 24px rgba(0, 0, 0, 0.30);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.movement-joystick::before,
+.movement-joystick::after {
+    position: absolute;
+    content: "";
+    inset: 12%;
+    border: 1px solid rgba(225, 201, 185, 0.16);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.movement-joystick::after {
+    inset: 27%;
+    border-color: rgba(225, 201, 185, 0.10);
+}
+
+.joystick-track {
+    position: absolute;
+    inset: 42%;
+    border: 1px solid rgba(225, 201, 185, 0.12);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.20);
+    pointer-events: none;
+}
+
+.joystick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: block;
+    width: var(--stick-knob-size, 65px);
+    height: var(--stick-knob-size, 65px);
+    border: 1px solid rgba(239, 215, 196, 0.62);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 34% 28%, rgba(255, 230, 211, 0.32), transparent 42%),
+        linear-gradient(145deg, rgba(112, 71, 64, 0.88), rgba(34, 24, 26, 0.96));
+    box-shadow:
+        inset 0 1px 2px rgba(255, 233, 211, 0.20),
+        inset 0 -7px 12px rgba(0, 0, 0, 0.42),
+        0 4px 12px rgba(0, 0, 0, 0.45);
+    transform: translate(-50%, -50%);
+    transition: transform 85ms cubic-bezier(0.2, 0.75, 0.25, 1);
+    pointer-events: none;
+}
+
+.movement-joystick.is-active .joystick-knob {
+    border-color: rgba(255, 220, 197, 0.84);
+    box-shadow:
+        inset 0 1px 2px rgba(255, 233, 211, 0.24),
+        inset 0 -7px 12px rgba(0, 0, 0, 0.42),
+        0 0 15px rgba(156, 51, 58, 0.24),
+        0 4px 12px rgba(0, 0, 0, 0.45);
+    transition-duration: 34ms;
+}
+
+.mobile-attack-button {
+    position: absolute;
+    right: max(18px, calc(env(safe-area-inset-right, 0px) + 16px));
+    bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+    display: flex;
+    width: clamp(108px, 17vh, 142px);
+    aspect-ratio: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 10px;
+    border: 1px solid rgba(244, 187, 174, 0.76);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 34% 27%, rgba(212, 99, 91, 0.30), transparent 45%),
+        radial-gradient(circle, rgba(105, 19, 29, 0.95), rgba(29, 6, 11, 0.97) 72%);
+    color: #f0d8cb;
+    box-shadow:
+        inset 0 0 0 6px rgba(225, 165, 147, 0.08),
+        inset 0 -12px 22px rgba(0, 0, 0, 0.40),
+        0 7px 22px rgba(0, 0, 0, 0.48),
+        0 0 20px rgba(113, 15, 28, 0.22);
+    font: 700 13px/1 "Segoe UI", Tahoma, sans-serif;
+    letter-spacing: 0.13em;
+    text-shadow: 0 1px 3px #000;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    cursor: pointer;
+    transition: transform 85ms ease, filter 85ms ease, box-shadow 85ms ease;
+}
+
+.mobile-attack-button svg {
+    display: block;
+    width: 45%;
+    height: 45%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
+}
+
+.mobile-attack-button:active,
+.mobile-attack-button.is-pressed {
+    transform: scale(0.93);
+    filter: brightness(1.22);
+    box-shadow:
+        inset 0 0 0 6px rgba(255, 195, 174, 0.12),
+        inset 0 -8px 15px rgba(0, 0, 0, 0.30),
+        0 3px 11px rgba(0, 0, 0, 0.42),
+        0 0 24px rgba(190, 46, 53, 0.32);
+}
+
+.mobile-attack-button:focus-visible {
+    outline: 2px solid rgba(255, 220, 197, 0.92);
+    outline-offset: 4px;
+}
+
+/* The actual options stay deliberately short: stick position, size and opacity. */
+.settings-screen {
+    gap: 12px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 12px 18px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(180, 105, 91, 0.55) transparent;
+}
+
+.settings-content {
+    display: flex;
+    width: min(92vw, 570px);
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 22px;
+    border: 1px solid rgba(175, 129, 115, 0.38);
+    border-radius: 5px;
+    background:
+        linear-gradient(145deg, rgba(40, 23, 24, 0.94), rgba(10, 8, 10, 0.96));
+    box-shadow:
+        0 16px 48px rgba(0, 0, 0, 0.56),
+        inset 0 1px rgba(255, 224, 205, 0.05);
+    color: #e8d8ce;
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    text-align: left;
+}
+
+.settings-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.settings-heading span {
+    color: #bd8071;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.17em;
+}
+
+.settings-heading strong {
+    color: #f0dcd0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(20px, 3vw, 26px);
+    letter-spacing: 0.08em;
+    text-shadow: 0 2px 12px rgba(125, 22, 32, 0.30);
+}
+
+.settings-description,
+.settings-gamepad-hint {
+    margin: 0;
+    color: rgba(226, 211, 202, 0.73);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.settings-range {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: #e4d5cc;
+    font-size: 13px;
+}
+
+.settings-range > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.settings-range output {
+    min-width: 54px;
+    color: #d99079;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    text-align: right;
+}
+
+.settings-range input[type="range"] {
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    accent-color: #bb4a4d;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+
+.settings-gamepad-hint {
+    padding-top: 8px;
+    border-top: 1px solid rgba(200, 163, 148, 0.16);
+    color: rgba(224, 190, 174, 0.78);
+}
+
+.settings-reset {
+    appearance: none;
+    padding: 8px 14px;
+    border: 1px solid rgba(176, 128, 111, 0.34);
+    border-radius: 3px;
+    background: rgba(29, 18, 19, 0.82);
+    color: #cba99a;
+    font: 600 11px/1.2 "Segoe UI", Tahoma, sans-serif;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+.settings-reset:hover {
+    border-color: rgba(214, 147, 125, 0.70);
+    background: rgba(77, 27, 32, 0.82);
+}
+
+@media (max-width: 700px) {
+    .settings-content {
+        width: min(94vw, 520px);
+        gap: 11px;
+        padding: 15px 16px;
+    }
+
+    .settings-range {
+        font-size: 12px;
+    }
+
+    .settings-description,
+    .settings-gamepad-hint {
+        font-size: 11px;
+    }
+}
+
+@media (max-height: 430px) and (orientation: landscape) {
+    .mobile-attack-button {
+        width: 108px;
+        bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    }
+
+    .settings-screen {
+        gap: 7px;
+        padding: 6px 10px 10px;
+    }
+
+    .settings-content {
+        gap: 8px;
+        padding: 10px 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .joystick-knob,
+    .mobile-attack-button,
+    .settings-reset {
+        transition: none;
+    }
+}

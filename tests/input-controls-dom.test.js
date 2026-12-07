@@ -1,0 +1,229 @@
+const assert = require('node:assert/strict');
+const { createController, DEFAULT_SETTINGS } = require('../input-controls.js');
+
+function createElement(id) {
+    const listeners = new Map();
+    const classes = new Set();
+    return {
+        id,
+        value: '',
+        textContent: '',
+        hidden: id === 'mobile-controls',
+        dataset: {},
+        style: {
+            setProperty(name, value) { this[name] = value; }
+        },
+        attributes: {},
+        classList: {
+            add(name) { classes.add(name); },
+            remove(name) { classes.delete(name); },
+            contains(name) { return classes.has(name); }
+        },
+        addEventListener(type, listener) {
+            const items = listeners.get(type) || [];
+            items.push(listener);
+            listeners.set(type, items);
+        },
+        dispatch(type, event = {}) {
+            const payload = {
+                pointerId: 1,
+                clientX: 0,
+                clientY: 0,
+                detail: 1,
+                preventDefault() { this.defaultPrevented = true; },
+                stopPropagation() { this.propagationStopped = true; },
+                ...event
+            };
+            for (const listener of listeners.get(type) || []) listener(payload);
+            return payload;
+        },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        setPointerCapture(pointerId) { this.capturedPointerId = pointerId; },
+        getBoundingClientRect() {
+            return {
+                left: 100,
+                top: 200,
+                width: Number.parseFloat(this.style.width) || 152,
+                height: Number.parseFloat(this.style.height) || 152
+            };
+        }
+    };
+}
+
+function createEnvironment() {
+    const ids = [
+        'mobile-controls', 'movement-joystick', 'joystick-knob',
+        'mobile-attack-button', 'intro-prompt',
+        'stick-position-x', 'stick-position-y', 'stick-size', 'stick-opacity',
+        'stick-position-x-value', 'stick-position-y-value', 'stick-size-value',
+        'stick-opacity-value', 'reset-stick-settings'
+    ];
+    const elements = Object.fromEntries(ids.map(id => [id, createElement(id)]));
+    const stored = new Map();
+    const windowListeners = new Map();
+    const documentListeners = new Map();
+    let fullscreenCalls = 0;
+    let fullscreenOptions = null;
+    let orientationLocks = 0;
+
+    const gamepad = {
+        connected: true,
+        axes: [0, 0],
+        buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }))
+    };
+    const navigator = {
+        maxTouchPoints: 5,
+        getGamepads: () => [gamepad]
+    };
+    const window = {
+        navigator,
+        innerWidth: 390,
+        innerHeight: 844,
+        matchMedia(query) {
+            return { matches: query === '(pointer: coarse)' };
+        },
+        localStorage: {
+            getItem(key) { return stored.get(key) ?? null; },
+            setItem(key, value) { stored.set(key, value); }
+        },
+        screen: {
+            orientation: {
+                lock(value) {
+                    assert.equal(value, 'landscape');
+                    orientationLocks++;
+                    return Promise.resolve();
+                }
+            }
+        },
+        addEventListener(type, listener) {
+            const items = windowListeners.get(type) || [];
+            items.push(listener);
+            windowListeners.set(type, items);
+        }
+    };
+    const document = {
+        hidden: false,
+        fullscreenElement: null,
+        documentElement: {
+            requestFullscreen(options) {
+                fullscreenCalls++;
+                fullscreenOptions = options;
+                return Promise.resolve();
+            }
+        },
+        getElementById(id) { return elements[id] || null; },
+        addEventListener(type, listener) {
+            const items = documentListeners.get(type) || [];
+            items.push(listener);
+            documentListeners.set(type, items);
+        }
+    };
+    window.document = document;
+    return {
+        window,
+        document,
+        elements,
+        gamepad,
+        stored,
+        getFullscreenCalls: () => fullscreenCalls,
+        getFullscreenOptions: () => fullscreenOptions,
+        getOrientationLocks: () => orientationLocks
+    };
+}
+
+(async () => {
+    const env = createEnvironment();
+    const controller = createController(env.window);
+
+    assert.equal(controller.isTouchDevice, true);
+    assert.equal(env.elements['mobile-controls'].hidden, true);
+    assert.equal(env.elements['intro-prompt'].textContent, 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ');
+    assert.deepEqual(controller.getSettings(), DEFAULT_SETTINGS);
+
+    controller.setGameplayActive(true);
+    assert.equal(env.elements['mobile-controls'].hidden, false);
+    assert.equal(env.elements['mobile-controls'].attributes['aria-hidden'], 'false');
+
+    const stick = env.elements['movement-joystick'];
+    const centerX = 100 + 152 / 2;
+    const centerY = 200 + 152 / 2;
+    const stickDown = stick.dispatch('pointerdown', {
+        pointerId: 11,
+        clientX: centerX + 50,
+        clientY: centerY,
+        isPrimary: false
+    });
+    assert.equal(stickDown.defaultPrevented, true);
+    assert.equal(stick.capturedPointerId, 11);
+    assert.equal(stick.classList.contains('is-active'), true);
+    let movement = controller.update(16);
+    assert.ok(movement.x > 0, 'touching the right side of the fixed stick moves right');
+
+    // A second finger must still be able to press attack while the joystick is held.
+    const attack = env.elements['mobile-attack-button'];
+    attack.dispatch('pointerdown', { pointerId: 12 });
+    assert.equal(controller.consumeAttackPress(), true);
+    assert.equal(controller.consumeAttackPress(), false,
+        'one press creates one attack event, not an auto-repeat');
+    attack.dispatch('pointerup', { pointerId: 12 });
+    stick.dispatch('pointermove', {
+        pointerId: 11,
+        clientX: centerX - 50,
+        clientY: centerY
+    });
+    movement = controller.update(16);
+    assert.ok(movement.x < 0, 'captured pointer movement updates the stick direction');
+
+    stick.dispatch('pointerup', { pointerId: 11 });
+    assert.equal(stick.classList.contains('is-active'), false);
+    assert.match(env.elements['joystick-knob'].style.transform, /translate\(-50%, -50%\)/);
+    const beforeRelease = Math.abs(controller.update(16).x);
+    const afterRelease = Math.abs(controller.update(100).x);
+    assert.ok(afterRelease < beforeRelease,
+        'movement eases back after the finger releases the joystick');
+
+    // Slider changes update the live stick and persist on this device.
+    const positionInput = env.elements['stick-position-x'];
+    positionInput.value = '25';
+    positionInput.dispatch('input');
+    assert.equal(controller.getSettings().positionX, 25);
+    assert.equal(env.elements['stick-position-x-value'].textContent, '25%');
+    const storedSettings = JSON.parse(env.stored.get('black-knight.mobile-controls.v1'));
+    assert.equal(storedSettings.positionX, 25);
+
+    env.elements['reset-stick-settings'].dispatch('click');
+    assert.deepEqual(controller.getSettings(), DEFAULT_SETTINGS);
+
+    // Standard gamepad movement and a single attack edge are polled by the live controller.
+    env.gamepad.axes = [0.9, 0];
+    env.gamepad.buttons[0] = { pressed: true, value: 1 };
+    movement = controller.update(100);
+    assert.ok(movement.x > 0.5);
+    assert.equal(controller.consumeAttackPress(), true);
+    controller.update(16);
+    assert.equal(controller.consumeAttackPress(), false,
+        'a held gamepad attack button does not repeat');
+    env.gamepad.buttons[0] = { pressed: false, value: 0 };
+    controller.update(16);
+    env.gamepad.buttons[0] = { pressed: true, value: 1 };
+    controller.update(16);
+    assert.equal(controller.consumeAttackPress(), true,
+        'a fresh gamepad press triggers a new attack');
+
+    // Fullscreen is requested from the user-gesture flow and orientation locking is best effort.
+    assert.equal(controller.requestImmersiveMode(), true);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(env.getFullscreenCalls(), 1);
+    assert.deepEqual(env.getFullscreenOptions(), { navigationUI: 'hide' });
+    assert.equal(env.getOrientationLocks(), 1);
+
+    controller.setGameplayActive(false);
+    assert.equal(env.elements['mobile-controls'].hidden, true);
+    assert.equal(env.elements['mobile-controls'].attributes['aria-hidden'], 'true');
+
+    console.log('PASS: live touch controls, simultaneous pointers, saved options, gamepad polling and immersive-mode requests.');
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

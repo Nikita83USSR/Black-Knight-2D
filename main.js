@@ -79,6 +79,11 @@ const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
 // The intro screen is the only input target until the user makes a real
 // gesture. That same trusted gesture reveals the menu and unlocks audio playback.
 const introScreen = document.getElementById('intro-screen');
+const inputControlsModule = globalThis.BlackKnightInputControls;
+if (!inputControlsModule?.createController) {
+    throw new Error('Mobile and gamepad input module was not loaded.');
+}
+const inputControls = inputControlsModule.createController();
 let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
@@ -96,6 +101,7 @@ function startMenuMusicFromGesture() {
 function enterMainMenuFromGesture(event) {
     if (introDismissed) return;
     introDismissed = true;
+    inputControls.requestImmersiveMode();
 
     document.removeEventListener('pointerdown', enterMainMenuFromGesture, true);
     document.removeEventListener('keydown', enterMainMenuFromGesture, true);
@@ -217,6 +223,21 @@ function beginPlayerAttack(player) {
     player.animTime = 0;
     player.attackSerial++;
     player.attackHitTargets.clear();
+}
+
+function requestPlayerAttack(player) {
+    if (!player || player.isDead || player.isShielding) return;
+    const attackFrameCount =
+        player.animations.attack.byDirection?.[player.direction]?.length ||
+        player.animations.attack.length ||
+        player.animations.attack.frames?.length ||
+        0;
+    if (!player.isAttacking ||
+        playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
+        beginPlayerAttack(player);
+    } else {
+        player.queuedAttack = true;
+    }
 }
 
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
@@ -3393,21 +3414,7 @@ window.addEventListener('keydown', (e) => {
     if (key) gameState.keys[key] = true;
     const player = gameState.player;
     if (e.code === 'Space' && !e.repeat && !player.isShielding) {
-        const attackFrameCount =
-            player.animations.attack.byDirection?.[player.direction]?.length ||
-            player.animations.attack.length ||
-            player.animations.attack.frames?.length ||
-            0;
-        if (!player.isAttacking ||
-            playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
-            // A new tap during the final recovery frames starts the next swing
-            // immediately instead of waiting for the old clip to finish.
-            beginPlayerAttack(player);
-        } else {
-            // Preserve one early tap so mashing feels responsive without
-            // allowing held Space to auto-repeat attacks.
-            player.queuedAttack = true;
-        }
+        requestPlayerAttack(player);
     }
     if (e.code === 'KeyE' && !gameState.player.isAttacking) {
         gameState.player.isShielding = true;
@@ -3437,9 +3444,11 @@ backBtn.addEventListener('click', () => {
 });
 
 startBtn.addEventListener('click', () => {
+    inputControls.requestImmersiveMode();
     menuScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     gameState.running = true;
+    inputControls.setGameplayActive(true);
     startGameMusic();
 });
 
@@ -3462,6 +3471,8 @@ function update(timestamp) {
     }
 
     const p = gameState.player;
+    const inputMovement = inputControls.update(dt);
+    if (inputControls.consumeAttackPress()) requestPlayerAttack(p);
     updateHitFlashTimer(p, dt);
     for (const monster of gameState.monsters) updateHitFlashTimer(monster, dt);
 
@@ -3476,8 +3487,8 @@ function update(timestamp) {
         playerAnimation.canMoveDuringAttack(p.currentFrame, attackFrameCount);
 
     if (!p.isDead && !p.isShielding && attackMovementAllowed) {
-        p.vx = 0;
-        p.vy = 0;
+        p.vx = inputMovement.x;
+        p.vy = inputMovement.y;
         if (isMovementKeyPressed('up')) p.vy -= 1;
         if (isMovementKeyPressed('down')) p.vy += 1;
         if (isMovementKeyPressed('left')) p.vx -= 1;
