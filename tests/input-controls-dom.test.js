@@ -132,6 +132,15 @@ function createEnvironment() {
 }
 
 (async () => {
+    // Production calls createController() without an explicit environment.
+    // It must bind to globalThis instead of a factory-local variable.
+    const defaultController = createController();
+    assert.equal(typeof defaultController.update, 'function');
+    assert.equal(defaultController.isTouchDevice, false);
+    assert.deepEqual(defaultController.update(16), { x: 0, y: 0 });
+    assert.equal(defaultController.consumeAttackPress(), false);
+    assert.equal(defaultController.requestImmersiveMode(), false);
+
     const env = createEnvironment();
     const controller = createController(env.window);
 
