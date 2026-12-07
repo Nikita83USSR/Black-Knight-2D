@@ -100,7 +100,7 @@ assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
 assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
 assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
 assert.match(reflectionSource, /function inspectCapture\(\)/);
-assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.336/);
+assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.56/);
 assert.match(main, /uReliefWallLighting/);
 assert.match(main, /reliefWallBaseNormal = normalize\(vec3\(0\.0, 0\.84, -0\.54\)\)/);
 assert.match(main, /wallFacingResponse = max\(dot\(reliefWallBaseNormal, floorLightDirection\), 0\.0\)/);
@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=unified-water-reflection-05/);
+assert.match(html, /main\.js\?v=unified-water-reflection-06/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
