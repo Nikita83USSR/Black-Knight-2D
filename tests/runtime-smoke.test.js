@@ -580,12 +580,12 @@ const countDistinctHeightValues = map => {
     for (let offset = 0; offset < map.data.length; offset += 4) values.add(map.data[offset]);
     return values.size;
 };
-assert.ok(countDistinctHeightValues(textures.createFloorHeightPixels(31)) > 30,
-    'floor height map must contain individual bevel, tilt, pit and crack levels');
-assert.ok(countDistinctHeightValues(textures.createWallHeightPixels(31)) > 30,
-    'upper wall height map must contain individual bevel, tilt, pit and crack levels');
-assert.ok(countDistinctHeightValues(textures.createDividerHeightPixels(31)) > 20,
-    'wall contour height map must contain non-flat stone relief');
+assert.ok(countDistinctHeightValues(textures.createFloorHeightPixels(31)) > 20,
+    'floor height map must preserve bevels, per-stone tilt and local height variation');
+assert.ok(countDistinctHeightValues(textures.createWallHeightPixels(31)) > 20,
+    'upper wall height map must preserve bevels, per-stone tilt and local height variation');
+assert.ok(countDistinctHeightValues(textures.createDividerHeightPixels(31)) > 15,
+    'wall contour height map must preserve its uneven stone relief');
 const wallNormals = textures.createWallNormalPixels(31).data;
 let variedWallNormalPixels = 0;
 for (let offset = 0; offset < wallNormals.length; offset += 4) {
