@@ -327,19 +327,20 @@ assert.match(main, /Top contour horizontal brick divider/);
 assert.match(main, /new THREE\.PlaneGeometry\(\s*joinedWallLength,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
 assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary\)/);
-assert.match(main, /contourTexture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
+assert.match(main, /vMapUv = masonryWorldAxes \/ uReliefWorldUvRepeat/);
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
-assert.match(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
 assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
-assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
+assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\\s\\S]*?courses \* 2/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.match(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE, textureDepthRatio\)/);
+assert.doesNotMatch(main, /contourTexture\.offset\.set/);
+assert.doesNotMatch(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
+assert.doesNotMatch(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE/);
 const joinedLengthDeclaration = main.indexOf('const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;');
-const joinedLengthUse = main.indexOf('texture.repeat.set(joinedWallLength / TILE_SIZE, textureDepthRatio);');
-const contourLengthUse = main.indexOf('contourTexture.repeat.set(joinedWallLength / TILE_SIZE, 1);');
-assert.ok(joinedLengthDeclaration >= 0 && joinedLengthUse >= 0 &&
-    joinedLengthDeclaration < joinedLengthUse && contourLengthUse > joinedLengthDeclaration,
-    'the upper face and horizontal contour must share a declared joinedWallLength');
+const joinedWallGeometry = main.indexOf('new THREE.PlaneGeometry(joinedWallLength, wallDepth);');
+const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n                joinedWallLength,\n                WALL_DIVIDER_DEPTH');
+assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
+    contourLengthGeometry > joinedLengthDeclaration,
+    'the upper face and contour must share the same geometry span while sampling world-space UVs');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /upperWallSegments\.push\([\s\S]*?wallStart: run\.boundary[\s\S]*?footContactLine/);
 assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
