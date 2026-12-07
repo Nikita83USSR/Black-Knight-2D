@@ -1565,7 +1565,8 @@ const bloodStains = [];
 const pendingBloodBlobs = [];
 let bloodBlobFlushRemainingMs = 0;
 
-const BLOOD_PERF_ENABLED = PERFORMANCE_DIAGNOSTICS_ENABLED;
+const BLOOD_PERF_ENABLED = PERFORMANCE_DIAGNOSTICS_ENABLED ||
+    new URLSearchParams(window.location.search).get('bloodPerf') === '1';
 const BLOOD_NO_REFLECTION_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
 let bloodDropsVisible = true;
