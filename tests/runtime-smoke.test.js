@@ -179,6 +179,12 @@ assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 assert.match(html, /main\.js\?v=android-intro-touch-03/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
+assert.ok(main.includes("get('perf') === '1'"));
+assert.match(main, /MOBILE_RENDER_PIXEL_RATIO_CAP = 1\.25/);
+assert.match(main, /DESKTOP_RENDER_PIXEL_RATIO_CAP = 1\.75/);
+assert.match(main, /renderer\.setPixelRatio\(Math\.min\(window\.devicePixelRatio \|\| 1, renderPixelRatioCap\)\)/);
+assert.match(main, /\[Black Knight Perf\] renderer/);
+assert.ok(main.includes('webglVersion: safeParameter(gl.VERSION)'));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
 assert.match(main, /let bloodDropsVisible = true/);
 assert.match(main, /let bloodStainsVisible = true/);
@@ -210,6 +216,9 @@ assert.ok(main.includes('deathEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCp
 assert.ok(main.includes('deathEvent.drawCalls = renderer.info.render.calls'));
 assert.ok(main.includes('frameIntervalMs >= 25'));
 assert.ok(main.includes('previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs'));
+assert.ok(main.includes('previousLightingCpuMs: bloodPerfLastFrameLightingCpuMs'));
+assert.ok(main.includes("console.info('[Black Knight Perf] 5s frame summary'"));
+assert.ok(main.includes('averageFps:'));
 assert.ok(main.includes('previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs'));
 assert.ok(main.includes('previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs'));
 assert.ok(main.includes('previousMainRenderGpuMs: bloodPerfLastFrameRenderGpuMs'));
