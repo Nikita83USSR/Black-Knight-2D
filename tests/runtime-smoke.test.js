@@ -372,7 +372,7 @@ assert.match(main, /renderer\.setSize\(window\.innerWidth, window\.innerHeight, 
 assert.match(main, /-window\.innerWidth \/ \(2 \* CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=window\.innerWidth\/CAMERA_ZOOM/);
 assert.match(main, /const viewDepth=window\.innerHeight\/\(CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
-assert.match(main, /new THREE\.PlaneGeometry\(run\.length, WALL_DIVIDER_DEPTH\)/);
+assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.match(main, /geometry\.rotateY\(Math\.PI \/ 2\)/);
 assert.doesNotMatch(main, /new THREE\.BoxGeometry\(run\./);
@@ -396,7 +396,7 @@ assert.match(main, /dungeonTextures\.corner/);
 assert.match(main, /dungeonTextures\.divider\.clone\(\)/);
 assert.doesNotMatch(main, /WALL_DIVIDER_LIFT \+ \(horizontal \? 0 : 0\.05\)/);
 assert.doesNotMatch(main, /GAME_VIEW_WIDTH|GAME_VIEW_HEIGHT|177\.7778vh|56\.25vw/);
-assert.match(main, /new THREE\.PlaneGeometry\(run\.length, WALL_DIVIDER_DEPTH\)/);
+assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /new THREE\.MeshBasicMaterial\(\{\s*map: texture,[\s\S]*?polygonOffset: true,[\s\S]*?polygonOffsetUnits: -2\s*\}\)/);
 const floorMaterial = main.match(/new THREE\.MeshBasicMaterial\(\{\s*map: dungeonTextures\.floor,[\s\S]*?\}\)/)?.[0];
 assert.ok(floorMaterial, 'the floor must use its generated DataTexture');
