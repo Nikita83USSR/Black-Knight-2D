@@ -4,12 +4,14 @@ for(const r of rooms)for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)gri
 for(let y=5;y<=7;y++)for(let x=3;x<=12;x++)grid[y][x]=1;for(let y=2;y<=12;y++)for(let x=7;x<=9;x++)grid[y][x]=1;
 const con=[{route:[{x:3,y:6},{x:12,y:6},{x:12,y:6}]},{route:[{x:8,y:2},{x:8,y:12},{x:8,y:12}]}],data=layout.buildLayoutMap(grid,rooms,con,width,height),cell=(x,y)=>Array.from(data.slice((y*width+x)*4,(y*width+x)*4+4));
 assert.deepEqual(cell(2,5),[1,4,4,4]);assert.deepEqual(cell(6,6),[3.5,5,9,-1]);assert.deepEqual(cell(8,8),[2.5,7,10,-2]);
-const sq=layout.getRoomUv(0,2,4,4,1456/720);assert.equal(sq.orientation,'square');assert.ok(sq.u>.37&&sq.u<.38);assert.equal(sq.v,.5);
-const wide=layout.getRoomUv(3,2,12,4,1456/720);assert.equal(wide.orientation,'horizontal');assert.deepEqual({u:wide.u,v:wide.v},{u:.375,v:.5});
+const sq=layout.getRoomUv(0,2,4,4,1456/720);assert.equal(sq.orientation,'square');assert.ok(sq.u>.24&&sq.u<.26);assert.equal(sq.v,.5);
+const wide=layout.getRoomUv(3,2,12,4,1456/720);assert.equal(wide.orientation,'horizontal');assert.deepEqual({u:wide.u,v:wide.v},{u:.25,v:.5});
 const tall=layout.getRoomUv(2,6,4,12,1456/720);assert.equal(tall.orientation,'vertical');assert.deepEqual({u:tall.u,v:tall.v},{u:.5,v:.5});
-const moved=layout.getRoomUv(6,2,12,4,1456/720,12,2);assert.ok(moved.u<.33&&moved.u>.32);
+const moved=layout.getRoomUv(6,2,12,4,1456/720,12,2);assert.equal(moved.u,.15,'parallax offset scales with the smaller texture');
+assert.equal(layout.getRoomUv(0,2,12,4,1456/720,12,2).u,0,'movement stops at the left image edge');
+assert.equal(layout.getRoomUv(12,2,12,4,1456/720,0,2).u,1,'movement stops at the right image edge');
 const h=layout.getCorridorUv(8,6.5,[3.5,5,9,-1]);assert.deepEqual({u:h.u,v:h.v},{u:.5,v:.5});
-const v=layout.getCorridorUv(8.5,8,[2.5,7,10,-2]);assert.deepEqual({u:v.u,v:v.v},{u:.525,v:.5});
+const v=layout.getCorridorUv(8.5,8,[2.5,7,10,-2]);assert.deepEqual({u:v.u,v:v.v},{u:.55,v:.5});
 const mc=layout.getCorridorUv(8,6.5,[3.5,5,9,-1],12,8);assert.ok(mc.u<h.u&&mc.v<h.v);
 const mask=layout.buildTransitionMask(grid,data,width,height),edges=(x,y)=>Array.from(mask.slice((y*width+x)*4,(y*width+x)*4+4));
 assert.equal(edges(2,5).some(Boolean),false);assert.equal(edges(4,6)[1],255);assert.equal(edges(5,6)[0],255);assert.equal(edges(5,6)[1],0);

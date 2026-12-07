@@ -312,7 +312,10 @@ assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedTransitionMask/);
 assert.ok(sharedSurfaceShader.fragmentShader.includes('vec4 i=texture2D(bloodUnifiedLayoutMap,mu)'));
 assert.doesNotMatch(sharedSurfaceShader.fragmentShader, /vec4 layout =/);
 assert.match(sharedSurfaceShader.fragmentShader, /sampleBloodUnifiedCeiling/);
+assert.match(sharedSurfaceShader.fragmentShader, /float sh=1\.-bloodUnifiedParallax/);
+assert.match(sharedSurfaceShader.fragmentShader, /uv=vec2\(l\.x\/sz\.x,l\.y\/sz\.y\)/);
 assert.match(sharedSurfaceShader.fragmentShader, /if\(i\.a>-1\.5\)/);
+assert.match(sharedSurfaceShader.fragmentShader, /vec2 s=clamp\(uv,vec2\(\.001\),vec2\(\.999\)\)/);
 
 assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);
