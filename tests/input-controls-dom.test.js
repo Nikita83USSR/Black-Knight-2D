@@ -8,7 +8,7 @@ function createElement(id) {
         id,
         value: '',
         textContent: '',
-        hidden: id === 'mobile-controls',
+        hidden: id === 'mobile-controls' || id === 'mobile-immersive-hint' || id === 'mobile-fullscreen-retry',
         dataset: {},
         style: {
             setProperty(name, value) { this[name] = value; }
@@ -50,10 +50,12 @@ function createElement(id) {
     };
 }
 
-function createEnvironment() {
+function createEnvironment(options = {}) {
     const ids = [
         'mobile-controls', 'movement-joystick', 'joystick-knob',
         'mobile-attack-button', 'intro-prompt',
+        'mobile-immersive-hint', 'mobile-immersive-message',
+        'mobile-fullscreen-retry', 'mobile-immersive-dismiss',
         'stick-position-x', 'stick-position-y', 'stick-size', 'stick-opacity',
         'stick-position-x-value', 'stick-position-y-value', 'stick-size-value',
         'stick-opacity-value', 'reset-stick-settings'
@@ -72,15 +74,17 @@ function createEnvironment() {
         buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }))
     };
     const navigator = {
-        maxTouchPoints: 5,
+        maxTouchPoints: options.maxTouchPoints ?? 5,
+        userAgent: options.userAgent || '',
+        platform: options.platform || '',
         getGamepads: () => [gamepad]
     };
     const window = {
         navigator,
-        innerWidth: 390,
-        innerHeight: 844,
+        innerWidth: options.width ?? 390,
+        innerHeight: options.height ?? 844,
         matchMedia(query) {
-            return { matches: query === '(pointer: coarse)' };
+            return { matches: query === '(pointer: coarse)' && options.coarsePointer !== false };
         },
         localStorage: {
             getItem(key) { return stored.get(key) ?? null; },
@@ -101,16 +105,20 @@ function createEnvironment() {
             windowListeners.set(type, items);
         }
     };
+    const documentElement = {};
+    if (options.fullscreenAvailable !== false) {
+        documentElement.requestFullscreen = requestOptions => {
+            fullscreenCalls++;
+            fullscreenOptions = requestOptions;
+            return options.fullscreenBehavior === 'reject'
+                ? Promise.reject(new Error('Fullscreen denied by browser'))
+                : Promise.resolve();
+        };
+    }
     const document = {
         hidden: false,
         fullscreenElement: null,
-        documentElement: {
-            requestFullscreen(options) {
-                fullscreenCalls++;
-                fullscreenOptions = options;
-                return Promise.resolve();
-            }
-        },
+        documentElement,
         getElementById(id) { return elements[id] || null; },
         addEventListener(type, listener) {
             const items = documentListeners.get(type) || [];
@@ -125,7 +133,7 @@ function createEnvironment() {
         elements,
         gamepad,
         stored,
-        getFullscreenCalls: () => fullscreenCalls,
+            getFullscreenCalls: () => fullscreenCalls,
         getFullscreenOptions: () => fullscreenOptions,
         getOrientationLocks: () => orientationLocks
     };
@@ -137,6 +145,7 @@ function createEnvironment() {
     const defaultController = createController();
     assert.equal(typeof defaultController.update, 'function');
     assert.equal(defaultController.isTouchDevice, false);
+    assert.equal(defaultController.isMobileDevice, false);
     assert.deepEqual(defaultController.update(16), { x: 0, y: 0 });
     assert.equal(defaultController.consumeAttackPress(), false);
     assert.equal(defaultController.requestImmersiveMode(), false);
@@ -145,6 +154,8 @@ function createEnvironment() {
     const controller = createController(env.window);
 
     assert.equal(controller.isTouchDevice, true);
+    assert.equal(controller.isMobileDevice, true);
+    assert.equal(env.elements['mobile-immersive-hint'].hidden, true);
     assert.equal(env.elements['mobile-controls'].hidden, true);
     assert.equal(env.elements['intro-prompt'].textContent, 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ');
     assert.deepEqual(controller.getSettings(), DEFAULT_SETTINGS);
@@ -231,7 +242,46 @@ function createEnvironment() {
     assert.equal(env.elements['mobile-controls'].hidden, true);
     assert.equal(env.elements['mobile-controls'].attributes['aria-hidden'], 'true');
 
-    console.log('PASS: live touch controls, simultaneous pointers, saved options, gamepad polling and immersive-mode requests.');
+    // A browser rejection is reported to the player with a retry and dismiss action.
+    const deniedEnv = createEnvironment({ fullscreenBehavior: 'reject' });
+    const deniedController = createController(deniedEnv.window);
+    assert.equal(deniedController.requestImmersiveMode(), true,
+        'the browser request is attempted synchronously from the gesture');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(deniedEnv.elements['mobile-immersive-hint'].hidden, false);
+    assert.match(deniedEnv.elements['mobile-immersive-message'].textContent, /не разрешил полный экран/);
+    deniedEnv.elements['mobile-fullscreen-retry'].dispatch('click');
+    assert.equal(deniedEnv.getFullscreenCalls(), 2, 'retry repeats the native fullscreen request');
+    deniedEnv.elements['mobile-immersive-dismiss'].dispatch('click');
+    assert.equal(deniedEnv.elements['mobile-immersive-hint'].hidden, true);
+
+    // iPhone Safari has no document fullscreen API on a normal browser tab.
+    const iosEnv = createEnvironment({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+        fullscreenAvailable: false
+    });
+    const iosController = createController(iosEnv.window);
+    assert.equal(iosController.isMobileDevice, true);
+    assert.equal(iosController.requestImmersiveMode(), false);
+    assert.equal(iosEnv.elements['mobile-immersive-hint'].hidden, false);
+    assert.match(iosEnv.elements['mobile-immersive-message'].textContent, /На экран Домой/);
+    assert.equal(iosEnv.elements['mobile-fullscreen-retry'].hidden, true);
+
+    // Desktop remains untouched even when this module is used on the same page.
+    const desktopEnv = createEnvironment({
+        width: 1440,
+        height: 900,
+        maxTouchPoints: 0,
+        coarsePointer: false,
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0 Safari/537.36'
+    });
+    const desktopController = createController(desktopEnv.window);
+    assert.equal(desktopController.isMobileDevice, false);
+    assert.equal(desktopController.requestImmersiveMode(), false);
+    assert.equal(desktopEnv.getFullscreenCalls(), 0);
+    assert.equal(desktopEnv.elements['mobile-immersive-hint'].hidden, true);
+
+    console.log('PASS: touch controls, saved options, gamepad, mobile-only fullscreen, denial fallback and desktop isolation.');
 })().catch(error => {
     console.error(error);
     process.exitCode = 1;
