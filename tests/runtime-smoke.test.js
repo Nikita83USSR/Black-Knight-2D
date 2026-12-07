@@ -434,7 +434,7 @@ assert.match(main, /floorMaterialSpecular/);
 assert.match(main, /specularExponent = mix\(28\.0, 5\.0/);
 assert.match(main, /surfaceWetness \* 0\.09/);
 assert.match(main, /wetSpecular = torchSpecular \* surfaceWetness \* 0\.36/);
-assert.match(main, /wallHalfCosine = max\(dot\(reliefWallBaseNormal, reliefHalfDirection\), 0\.0\)/);
+assert.match(main, /wallHalfCosine = max\(dot\(reliefWorldNormal, reliefHalfDirection\), 0\.0\)/);
 assert.match(main, /wallWetExponent = mix\(10\.0, 3\.0/);
 assert.match(main, /wallWetSpecular = pow\(wallHalfCosine, wallWetExponent\) \* surfaceWetness \* 0\.72/);
 assert.match(main, /floorWallWetBounce \+= wallFacingResponse \* surfaceWetness/);
