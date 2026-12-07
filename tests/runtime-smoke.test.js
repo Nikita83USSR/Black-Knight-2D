@@ -102,11 +102,11 @@ assert.match(reflectionSource, /vBloodReflectionMask/);
 assert.match(reflectionSource, /maskAttribute/);
 
 assert.doesNotMatch(main, /bloodStainShapes|new THREE\.CanvasTexture|context\.globalCompositeOperation|stain\.material/);
-assert.match(main, /bloodReflectionSystem\.registerObject\(playerSprite\)/);
+assert.match(main, /bloodReflectionSystem\\.registerObject\\(playerSprite, \\{/);
 assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
 assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
-assert.match(main, /bloodReflectionSystem\.registerObject\(sprite\)/);
+assert.match(main, /bloodReflectionSystem\\.registerObject\\(sprite, \\{/);
 assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
 assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
@@ -118,7 +118,7 @@ assert.match(main, /opacity: 0\.96/);
 assert.match(main, /bloodGlossStrength/);
 assert.match(main, /diffuseColor\.a \*= vBloodPuddleOpacity/);
 assert.doesNotMatch(main, /createBloodStainTexture|rgba\(210, 24, 48/);
-assert.match(main, /bloodReflectionSystem\.registerObject\(playerSprite\)/);
+assert.match(main, /bloodReflectionSystem\\.registerObject\\(playerSprite, \\{/);
 assert.match(main, /function draw\(timestamp\)/);
 assert.match(main, /bloodReflectionSystem\.render\(timestamp\)/);
 assert.match(main, /updateIntervalMs: 0/,
@@ -145,7 +145,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=virtual-water-reflections-02/);
+assert.match(html, /main\.js\?v=soft-water-reflections-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -155,13 +155,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=virtual-water-reflections-02/);
+assert.match(html, /main\.js\?v=soft-water-reflections-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=virtual-water-reflections-02/);
+assert.match(html, /main\.js\?v=soft-water-reflections-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -246,7 +246,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
-assert.match(html, /main\.js\?v=virtual-water-reflections-02/);
+assert.match(html, /main\.js\?v=soft-water-reflections-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
@@ -550,7 +550,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=world-wetness-02/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=virtual-water-reflections-02/);
+assert.match(html, /main\.js\?v=soft-water-reflections-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
