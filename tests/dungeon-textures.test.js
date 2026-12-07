@@ -20,6 +20,7 @@ const {
     sampleWorldWetness,
     getStoneFeatureLayout,
     createDungeonTextures,
+    floorPattern,
     wallPattern,
     dividerPattern,
     cornerPattern
@@ -295,19 +296,25 @@ assert.ok(luminanceAt(floor, 10, 10) - luminanceAt(floor, 0, 0) > 20,
     'grey floor flagstones must be clearly visible against their dark joints');
 assert.ok(luminanceAt(corner, 10, 10) - luminanceAt(corner, 0, 0) > 45,
     'square corner stones must be clearly visible against dark mortar');
-assert.equal(floor.width, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
-assert.equal(floor.height, WORLD_SCALE.CHARACTER_WORLD_SIZE * WORLD_SCALE.CAMERA_ZOOM);
+assert.deepEqual(floorPattern, {
+    textureWidth: 1024,
+    textureHeight: 1024,
+    averageCourseHeight: 72,
+    averageStoneWidth: 82
+});
+assert.equal(floor.width, floorPattern.textureWidth);
+assert.equal(floor.height, floorPattern.textureHeight);
 assert.equal(wall.width, wallPattern.textureWidth);
 assert.equal(wall.height, wallPattern.textureHeight);
-assert.equal(wall.width, 128);
-assert.equal(wall.height, 171);
-assert.equal(divider.width, 128);
+assert.equal(wall.width, 2048);
+assert.equal(wall.height, 512);
+assert.equal(divider.width, 1024);
 assert.equal(divider.height, 21);
 assert.equal(divider.width, dividerPattern.textureWidth);
 assert.equal(divider.height, dividerPattern.textureHeight);
 assert.deepEqual(dividerPattern, {
     bricksPerTile: 3,
-    textureWidth: 128,
+    textureWidth: 1024,
     textureHeight: 21,
     targetScreenRatio: 2
 });
@@ -318,8 +325,8 @@ assert.equal(corner.height, cornerPattern.textureHeight);
 assert.deepEqual(wallPattern, {
     bricksPerTile: 3,
     courses: 8,
-    textureWidth: 128,
-    textureHeight: 171,
+    textureWidth: 2048,
+    textureHeight: 512,
     targetScreenRatio: 2,
     depthOverCharacter: 4 / 3
 });
@@ -354,9 +361,8 @@ for (const [name, texture] of Object.entries(textures)) {
     assert.equal(texture.magFilter, THREE.NearestFilter);
     assert.equal(texture.minFilter, THREE.NearestFilter);
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
-    assert.equal(texture.wrapT, /^wall(?:Normal|Roughness)$/.test(name)
-        ? THREE.ClampToEdgeWrapping
-        : THREE.RepeatWrapping);
+    assert.equal(texture.wrapT, THREE.RepeatWrapping,
+        'world-space masonry maps must repeat in both axes');
     assert.equal(texture.generateMipmaps, false);
     assert.equal(texture.needsUpdate, true);
 }
