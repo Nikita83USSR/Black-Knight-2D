@@ -456,6 +456,8 @@ function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
 
 // A shallow five-point crown makes the joint stones catch light as a real
 // raised course; the generated normal map adds independent stone-level relief.
+const UPPER_WALL_EDGE_CROWN_HEIGHT = 0.08;
+
 function createRaisedUpperWallEdgeGeometry(length) {
     const geometry = new THREE.PlaneGeometry(length, WALL_EDGE_BAND_WIDTH, 1, 4);
     geometry.rotateX(-Math.PI / 2);
@@ -465,7 +467,7 @@ function createRaisedUpperWallEdgeGeometry(length) {
             1,
             Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
         );
-        positions.setY(index, 0.08 * (1 - across * across));
+        positions.setY(index, UPPER_WALL_EDGE_CROWN_HEIGHT * (1 - across * across));
     }
     positions.needsUpdate = true;
     geometry.computeVertexNormals();
@@ -1603,6 +1605,10 @@ const BLOOD_PUDDLE_CIRCLE_SEGMENTS = 24;
 const BLOOD_PUDDLE_VERTICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS + 1;
 const BLOOD_PUDDLE_INDICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS * 3;
 const BLOOD_PUDDLE_HEIGHT = 0.172;
+// Wall stains sit just above the raised upper-wall joint stones so the trim
+// cannot depth-occlude the blood painted onto the wall face.
+const BLOOD_WALL_STAIN_HEIGHT =
+    WALL_DIVIDER_LIFT + UPPER_WALL_EDGE_CROWN_HEIGHT + 0.02;
 
 const bloodPuddlePositions = new Float32Array(
     MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 3
@@ -1784,6 +1790,7 @@ function writeBloodPuddleCircle(stain) {
     const cosRotation = Math.cos(rotation);
     const sinRotation = Math.sin(rotation);
     const opacity = stain.currentOpacity ?? stain.baseOpacity;
+    const stainHeight = isWall ? BLOOD_WALL_STAIN_HEIGHT : BLOOD_PUDDLE_HEIGHT;
     const isFootprint = stain.kind === 'footprint';
     const flowProgress = isWall
         ? Math.min(1, stain.ageMs / stain.flowMs)
@@ -1809,7 +1816,7 @@ function writeBloodPuddleCircle(stain) {
     }
 
     bloodPuddlePositions[positionOffset] = stain.x;
-    bloodPuddlePositions[positionOffset + 1] = BLOOD_PUDDLE_HEIGHT;
+    bloodPuddlePositions[positionOffset + 1] = stainHeight;
     bloodPuddlePositions[positionOffset + 2] = centerZ;
     bloodPuddleUvs[uvOffset] = 0.5;
     bloodPuddleUvs[uvOffset + 1] = 0.5;
@@ -1836,7 +1843,7 @@ function writeBloodPuddleCircle(stain) {
         const worldZ = localX * sinRotation + localZ * cosRotation;
 
         bloodPuddlePositions[p] = stain.x + worldX;
-        bloodPuddlePositions[p + 1] = BLOOD_PUDDLE_HEIGHT;
+        bloodPuddlePositions[p + 1] = stainHeight;
         bloodPuddlePositions[p + 2] = isWall
             ? Math.max(stain.z, centerZ + worldZ)
             : centerZ + worldZ;
@@ -2839,9 +2846,19 @@ function createWaterReflectionOverlay() {
             "unifiedSurfaceReflectionStrength=wetness*uWaterCeilingStrength*fade;",
             "unifiedSurfaceReflectionColor = max(sharedSurfaceBlur - vec3(0.016, 0.018, 0.021), vec3(0.0)) * vec3(uWaterCeilingBrightness);",
             "}",
-            '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength + unifiedSurfaceReflectionStrength, 0.0, 0.40);',
+            // Compose the ceiling as the background, then put reflected objects
+            // and characters over it using their own alpha. The floor stays visible
+            // through both layers, but the ceiling no longer shines through sprites.
+            '    float objectLayerAlpha = clamp(objectReflectionStrength, 0.0, 1.0);',
+            '    float ceilingLayerAlpha = clamp(unifiedSurfaceReflectionStrength, 0.0, 1.0);',
+            '    float reflectionLayerAlpha = objectLayerAlpha + ceilingLayerAlpha * (1.0 - objectLayerAlpha);',
+            '    vec3 reflectionLayerPremultiplied = objectReflectionColor * objectLayerAlpha + unifiedSurfaceReflectionColor * ceilingLayerAlpha * (1.0 - objectLayerAlpha);',
+            '    float lightLayerAlpha = clamp(waterLightStrength, 0.0, 0.12);',
+            '    float compositedAlpha = reflectionLayerAlpha + lightLayerAlpha * (1.0 - reflectionLayerAlpha);',
+            '    float combinedStrength = clamp(compositedAlpha, 0.0, 0.40);',
             '    if (combinedStrength < 0.003) discard;',
-            '    vec3 combinedColor = (vec3(0.48, 0.56, 0.66) * waterLightStrength + objectReflectionColor * objectReflectionStrength + unifiedSurfaceReflectionColor * unifiedSurfaceReflectionStrength) / max(combinedStrength, 0.001);',
+            '    vec3 combinedPremultiplied = reflectionLayerPremultiplied + vec3(0.48, 0.56, 0.66) * lightLayerAlpha * (1.0 - reflectionLayerAlpha);',
+            '    vec3 combinedColor = combinedPremultiplied / max(compositedAlpha, 0.001);',
             '    gl_FragColor = vec4(combinedColor, combinedStrength);',
             '    #include <colorspace_fragment>',
             '}'
