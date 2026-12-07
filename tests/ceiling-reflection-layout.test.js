@@ -19,6 +19,6 @@ const tall=layout.getRoomUv(2,6,4,12,1456/720);
 assert.equal(tall.orientation,'vertical');assert.deepEqual({u:tall.u,v:tall.v},{u:.5,v:.5});
 const hUv=layout.getCorridorUv(8,6.5,[3.5,5,9,-1]);
 assert.equal(hUv.orientation,'horizontal');assert.deepEqual({u:hUv.u,v:hUv.v},{u:.5,v:.5});
-const vUv=layout.getCorridorUv(8.5,8,[7,2.5,10,-2]);
+const vUv=layout.getCorridorUv(8.5,8,[2.5,7,10,-2]);
 assert.equal(vUv.orientation,'vertical');assert.deepEqual({u:vUv.u,v:vUv.v},{u:.55,v:.5});
 console.log('PASS: room fitting and horizontal/vertical corridor ceiling mappings.');
