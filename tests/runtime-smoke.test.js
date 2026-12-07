@@ -102,11 +102,11 @@ assert.match(reflectionSource, /vBloodReflectionMask/);
 assert.match(reflectionSource, /maskAttribute/);
 
 assert.doesNotMatch(main, /bloodStainShapes|new THREE\.CanvasTexture|context\.globalCompositeOperation|stain\.material/);
-assert.match(main, /bloodReflectionSystem\\.registerObject\\(playerSprite, \\{/);
+assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
 assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
 assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
-assert.match(main, /bloodReflectionSystem\\.registerObject\\(sprite, \\{/);
+assert.ok(main.includes('bloodReflectionSystem.registerObject(sprite, {'));
 assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
 assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
@@ -118,7 +118,7 @@ assert.match(main, /opacity: 0\.96/);
 assert.match(main, /bloodGlossStrength/);
 assert.match(main, /diffuseColor\.a \*= vBloodPuddleOpacity/);
 assert.doesNotMatch(main, /createBloodStainTexture|rgba\(210, 24, 48/);
-assert.match(main, /bloodReflectionSystem\\.registerObject\\(playerSprite, \\{/);
+assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
 assert.match(main, /function draw\(timestamp\)/);
 assert.match(main, /bloodReflectionSystem\.render\(timestamp\)/);
 assert.match(main, /updateIntervalMs: 0/,
