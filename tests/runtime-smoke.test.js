@@ -790,7 +790,9 @@ assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=lazy-music-04/);
 assert.match(html, /audio-manager\.js\?v=voice-events-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
-assert.match(main, /knightAudio\.play\('dungeonIntro'\)/);
+assert.match(main, /playerDeath: 'смерть\.mp3'/);
+assert.doesNotMatch(main, /dungeonIntro:|knightAudio\.play\('dungeonIntro'\)/,
+    'the death clip must never play at game start; intro needs its own recording');
 assert.match(main, /knightAudio\.playRandomKill\(\)/);
 assert.match(main, /knightAudio\.play\(damage\.killed \? 'playerDeath' : 'playerDamage'\)/);
 
