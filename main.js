@@ -296,15 +296,15 @@ const waterReflectionTimeUniform = { value: 0 };
 const waterReflectionEnabledUniform = { value: 1 };
 // Optional shader-only sources for the extra light streaks on wet floor.
 const waterVirtualLightsEnabledUniform = { value: 1 };
-const waterVirtualLightStrengthUniform = { value: 1 };
-const waterVirtualLightRangeUniform = { value: 1320 };
+const waterVirtualLightStrengthUniform = { value: 0.05 };
+const waterVirtualLightRangeUniform = { value: 1000 };
 const waterVirtualLightHeightScaleUniform = { value: 1 };
-const waterObjectReflectionStrengthUniform = { value: 0.72 };
-const waterObjectReflectionBlurUniform = { value: 1 };
-const waterReflectionDistortionUniform = { value: 1 };
-const waterCeilingStrengthUniform = { value: 0.52 };
-const waterCeilingBrightnessUniform = { value: 2.3 };
-const waterCeilingBlurUniform = { value: 1 };
+const waterObjectReflectionStrengthUniform = { value: 1.5 };
+const waterObjectReflectionBlurUniform = { value: 1.5 };
+const waterReflectionDistortionUniform = { value: 0.35 };
+const waterCeilingStrengthUniform = { value: 0.25 };
+const waterCeilingBrightnessUniform = { value: 1 };
+const waterCeilingBlurUniform = { value: 0 };
 const bloodReflectionSettings = Object.freeze({
     strength: { value: 0.9 },
     sceneTint: { value: 0.98 },
@@ -339,8 +339,8 @@ const unifiedWaterReflectionCeilingGridSizeUniform = { value: new THREE.Vector2(
 const unifiedWaterReflectionCeilingTileSizeUniform = { value: TILE_SIZE };
 const unifiedWaterReflectionRoomTextureAspectUniform = { value: ROOM_CEILING_TEXTURE_ASPECT };
 const unifiedWaterReflectionParallaxUniform = {
-    // The virtual ceiling follows 30% of the floor's camera movement.
-    value: 0.30
+    // The virtual ceiling stays fixed relative to its room texture.
+    value: 0
 };
 const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
     Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
