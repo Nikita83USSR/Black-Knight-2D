@@ -234,7 +234,7 @@ assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
 assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=/,
     'UV must not receive another vertical flip; the registered billboard geometry is already mirrored');
-assert.match(material.customProgramCacheKey(), /blood-mirror-v5-feet-mask-none/);
+assert.match(material.customProgramCacheKey(), /blood-mirror-v6-shared-surface-feet-mask-none/);
 
 const maskedMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(maskedMaterial, { maskAttribute: 'bloodPuddleReflection' });
@@ -247,7 +247,34 @@ maskedMaterial.onBeforeCompile(maskedShader, renderer);
 assert.match(maskedShader.vertexShader, /attribute float bloodPuddleReflection/);
 assert.match(maskedShader.vertexShader, /vBloodReflectionMask = bloodPuddleReflection/);
 assert.match(maskedShader.fragmentShader, /bloodReflectionInside \* vBloodReflectionMask/);
-assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v5-feet-mask-bloodPuddleReflection/);
+assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v6-shared-surface-feet-mask-bloodPuddleReflection/);
+
+const sharedSurfaceTexture = { id: 'shared-floor-texture-placeholder' };
+const sharedSurfaceEnabledUniform = { value: 1 };
+const sharedSurfaceTimeUniform = { value: 12.5 };
+const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
+const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
+reflection.applyTo(sharedSurfaceMaterial, {
+    sharedSurfaceReflection: {
+        texture: sharedSurfaceTexture,
+        enabledUniform: sharedSurfaceEnabledUniform,
+        timeUniform: sharedSurfaceTimeUniform,
+        worldRepeatUniform: sharedSurfaceWorldRepeatUniform
+    }
+});
+const sharedSurfaceShader = {
+    uniforms: {},
+    vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+    fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}'
+};
+sharedSurfaceMaterial.onBeforeCompile(sharedSurfaceShader, renderer);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceMap.value, sharedSurfaceTexture);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceEnabled, sharedSurfaceEnabledUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceTime, sharedSurfaceTimeUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceWorldRepeat, sharedSurfaceWorldRepeatUniform);
+assert.match(sharedSurfaceShader.vertexShader, /vBloodReflectionWorldPosition = bloodWorldPosition\.xyz/);
+assert.match(sharedSurfaceShader.fragmentShader, /sharedSurfaceBlur/);
+assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);
 
 assert.equal(reflection.render(0), true);
 assert.equal(reflectedRenderCount, 1);

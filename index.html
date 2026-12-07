@@ -28,6 +28,8 @@
                 <small>Клавиша M отключает только карты влажности и шероховатости.</small>
                 <button id="debug-water-reflections" type="button" aria-pressed="true">Отражения света в воде: ВКЛ</button>
                 <small>Мягкие цветные следы факелов и персонажей появляются только на влажном полу вместе с бликами верхнего света.</small>
+                <button id="debug-unified-water-reflections" type="button" aria-pressed="false">Единая система отражений: ВЫКЛ</button>
+                <small>Тест общего отражения на мокром полу и крови. Пока в роли потолка используется текстура каменного пола.</small>
                 <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
                 <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
                 <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
@@ -86,8 +88,8 @@
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
-    <script src="blood-reflection.js?v=soft-wet-stone-warp-02"></script>
-    <script type="module" src="main.js?v=upper-wall-joint-stone-row-03"></script>
+    <script src="blood-reflection.js?v=shared-water-reflection-01"></script>
+    <script type="module" src="main.js?v=unified-water-reflection-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>

@@ -377,6 +377,7 @@
                 /^[A-Za-z_][A-Za-z0-9_]*$/.test(options.maskAttribute)
                 ? options.maskAttribute
                 : null;
+            const sharedSurfaceReflection = options.sharedSurfaceReflection || {};
 
             const previousCompile = material.onBeforeCompile;
             const previousCacheKey = material.customProgramCacheKey;
@@ -385,23 +386,32 @@
 
                 shader.uniforms.bloodReflectionMap = { value: target.texture };
                 shader.uniforms.bloodReflectionMatrix = { value: reflectionTextureMatrix };
+                shader.uniforms.bloodUnifiedSurfaceMap = {
+                    value: sharedSurfaceReflection.texture || null
+                };
+                shader.uniforms.bloodUnifiedSurfaceEnabled =
+                    sharedSurfaceReflection.enabledUniform || { value: 0 };
+                shader.uniforms.bloodUnifiedSurfaceTime =
+                    sharedSurfaceReflection.timeUniform || { value: 0 };
+                shader.uniforms.bloodUnifiedSurfaceWorldRepeat =
+                    sharedSurfaceReflection.worldRepeatUniform || { value: { x: 256, y: 256 } };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
                     : '';
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;' + maskVertexDeclarations
+                    '#include <common>\nuniform mat4 bloodReflectionMatrix;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' + maskVertexDeclarations
                 );
                 shader.vertexShader = shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;' +
+                    '#include <begin_vertex>\nvec4 bloodWorldPosition = modelMatrix * vec4(transformed, 1.0);\nvBloodReflectionCoord = bloodReflectionMatrix * bloodWorldPosition;\nvBloodReflectionWorldPosition = bloodWorldPosition.xyz;' +
                     (maskAttribute ? `\nvBloodReflectionMask = ${maskAttribute};` : '')
                 );
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nvarying vec4 vBloodReflectionCoord;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
@@ -416,12 +426,25 @@
                     'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\n' +
                     'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
+                    'if (bloodUnifiedSurfaceEnabled > 0.5) {\n' +
+                    '    vec2 sharedSurfaceUv = vBloodReflectionWorldPosition.xz / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0));\n' +
+                    '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
+                    '    vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);\n' +
+                    '    vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);\n' +
+                    '    vec3 sharedSurfaceBlur = texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv).rgb * 0.28;\n' +
+                    '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;\n' +
+                    '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;\n' +
+                    '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;\n' +
+                    '    sharedSurfaceBlur += texture2D(bloodUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;\n' +
+                    '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) + vec3(0.018, 0.002, 0.006);\n' +
+                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.38);\n' +
+                    '}\n' +
                     `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
                 );
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v5-feet-mask-' + (maskAttribute || 'none');
+                return previous + '|black-knight-blood-mirror-v6-shared-surface-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;

@@ -292,6 +292,13 @@ const surfaceWetnessSeedUniform = {
 let waterReflectionsEnabled = true;
 const waterReflectionTimeUniform = { value: 0 };
 const waterReflectionEnabledUniform = { value: 1 };
+const unifiedWaterReflectionEnabledUniform = { value: 0 };
+const unifiedWaterReflectionWorldRepeatUniform = {
+    value: new THREE.Vector2(
+        TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE,
+        TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE
+    )
+};
 const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
     Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
     Object.freeze({ x: 190, y: 500, z: -360, intensity: 0.88 }),
@@ -1607,7 +1614,13 @@ const bloodPuddleMaterial = new THREE.MeshBasicMaterial({
     toneMapped: false
 });
 bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
-    maskAttribute: 'bloodPuddleReflection'
+    maskAttribute: 'bloodPuddleReflection',
+    sharedSurfaceReflection: {
+        texture: dungeonTextures.floor,
+        enabledUniform: unifiedWaterReflectionEnabledUniform,
+        timeUniform: waterReflectionTimeUniform,
+        worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform
+    }
 });
 const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
 bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
@@ -2196,6 +2209,7 @@ const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
 const debugWaterReflections = document.getElementById('debug-water-reflections');
+const debugUnifiedWaterReflections = document.getElementById('debug-unified-water-reflections');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -2259,6 +2273,16 @@ function updateWaterReflectionControls() {
     );
 }
 
+function updateUnifiedWaterReflectionControls() {
+    if (!debugUnifiedWaterReflections) return;
+    const enabled = unifiedWaterReflectionEnabledUniform.value > 0.5;
+    debugUnifiedWaterReflections.textContent = 'Единая система отражений: ' +
+        (enabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugUnifiedWaterReflections.setAttribute(
+        'aria-pressed', enabled ? 'true' : 'false'
+    );
+}
+
 function showSurfaceModeNotice(message) {
     const notice = document.getElementById('floor-mode-indicator');
     if (!notice) return;
@@ -2293,6 +2317,18 @@ function setWaterReflectionsEnabled(enabled, showNotice = true) {
         showSurfaceModeNotice(nextEnabled
             ? 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВКЛ'
             : 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВЫКЛ');
+    }
+}
+
+function setUnifiedWaterReflectionsEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === (unifiedWaterReflectionEnabledUniform.value > 0.5)) return;
+    unifiedWaterReflectionEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateUnifiedWaterReflectionControls();
+    if (showNotice) {
+        showSurfaceModeNotice(nextEnabled
+            ? 'ЕДИНАЯ СИСТЕМА ОТРАЖЕНИЙ · ТЕСТ ВКЛ'
+            : 'ЕДИНАЯ СИСТЕМА ОТРАЖЕНИЙ · ВЫКЛ');
     }
 }
 
@@ -2335,6 +2371,7 @@ function refreshDebugPanel() {
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
     updateWaterReflectionControls();
+    updateUnifiedWaterReflectionControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2418,9 +2455,17 @@ if (debugWaterReflections) {
         setWaterReflectionsEnabled(!waterReflectionsEnabled);
     });
 }
+if (debugUnifiedWaterReflections) {
+    debugUnifiedWaterReflections.addEventListener('click', () => {
+        setUnifiedWaterReflectionsEnabled(
+            unifiedWaterReflectionEnabledUniform.value < 0.5
+        );
+    });
+}
 updateFloorNormalControls();
 updateSurfaceMaterialControls();
 updateWaterReflectionControls();
+updateUnifiedWaterReflectionControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
@@ -2470,7 +2515,10 @@ function createWaterReflectionOverlay() {
             uWaterReflectionTime: waterReflectionTimeUniform,
             uWaterReflectionSources: { value: waterReflectionSourceVectors },
             uWaterObjectReflectionMap: { value: bloodReflectionSystem.texture },
-            uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix }
+            uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix },
+            uWaterUnifiedSurfaceMap: { value: dungeonTextures.floor },
+            uWaterUnifiedSurfaceEnabled: unifiedWaterReflectionEnabledUniform,
+            uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform
         },
         vertexShader: [
             'uniform mat4 uWaterObjectReflectionMatrix;',
@@ -2488,6 +2536,9 @@ function createWaterReflectionOverlay() {
             'uniform sampler2D uWaterFloorRoughness;',
             'uniform vec2 uWaterFloorWorldRepeat;',
             'uniform sampler2D uWaterObjectReflectionMap;',
+            'uniform sampler2D uWaterUnifiedSurfaceMap;',
+            'uniform float uWaterUnifiedSurfaceEnabled;',
+            'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
             'uniform float uWaterSurfaceMapsEnabled;',
@@ -2583,9 +2634,24 @@ function createWaterReflectionOverlay() {
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.18;',
             '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.28;',
             '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.76, 0.72, 0.74) + vec3(0.018, 0.020, 0.024);',
-            '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength, 0.0, 0.28);',
+            '    float unifiedSurfaceReflectionStrength = 0.0;',
+            '    vec3 unifiedSurfaceReflectionColor = vec3(0.0);',
+            '    if (uWaterUnifiedSurfaceEnabled > 0.5) {',
+            '        vec2 sharedSurfaceUv = worldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
+            '        vec2 sharedSurfaceRipple = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
+            '        vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);',
+            '        vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);',
+            '        vec3 sharedSurfaceBlur = texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv).rgb * 0.28;',
+            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;',
+            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(sharedSurfaceBlurOffset.x, 0.0)).rgb * 0.18;',
+            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv + vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
+            '        sharedSurfaceBlur += texture2D(uWaterUnifiedSurfaceMap, sharedSurfaceSampleUv - vec2(0.0, sharedSurfaceBlurOffset.y)).rgb * 0.18;',
+            '        unifiedSurfaceReflectionStrength = wetness * 0.16;',
+            '        unifiedSurfaceReflectionColor = sharedSurfaceBlur * vec3(0.70, 0.75, 0.86) + vec3(0.014, 0.017, 0.023);',
+            '    }',
+            '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength + unifiedSurfaceReflectionStrength, 0.0, 0.40);',
             '    if (combinedStrength < 0.003) discard;',
-            '    vec3 combinedColor = (vec3(0.48, 0.56, 0.66) * waterLightStrength + objectReflectionColor * objectReflectionStrength) / max(combinedStrength, 0.001);',
+            '    vec3 combinedColor = (vec3(0.48, 0.56, 0.66) * waterLightStrength + objectReflectionColor * objectReflectionStrength + unifiedSurfaceReflectionColor * unifiedSurfaceReflectionStrength) / max(combinedStrength, 0.001);',
             '    gl_FragColor = vec4(combinedColor, combinedStrength);',
             '    #include <colorspace_fragment>',
             '}'
