@@ -434,8 +434,8 @@ assert.match(main, /uReliefWorldUvLayout/);
 assert.match(main, /uReliefNormalMap/);
 assert.match(main, /uReliefNormalMappingEnabled/);
 assert.match(main, /floorNormalMappingEnabledUniform/);
-assert.match(main, /reliefTangentNormalSample = texture2D\\(uReliefNormalMap, vMapUv\\)/);
-assert.match(main, /mix\\(vec3\\(0\\.0, 0\\.0, 1\\.0\\), reliefTangentNormalSample, clamp\\(uReliefNormalMappingEnabled/);
+assert.match(main, /reliefTangentNormalSample = texture2D\(uReliefNormalMap, vMapUv\)/);
+assert.match(main, /mix\(vec3\(0\\.0, 0\\.0, 1\\.0\), reliefTangentNormalSample, clamp\(uReliefNormalMappingEnabled/);
 assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
 
