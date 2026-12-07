@@ -1190,7 +1190,8 @@
         // Upper wall faces clamp vertically; their normal and roughness data
         // use the same edge rule as the albedo texture.
         for (const texture of [wallNormal, wallRoughness]) {
-            texture.wrapT = THREE.ClampToEdgeWrapping;
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
             texture.needsUpdate = true;
         }
         return {
@@ -1238,6 +1239,7 @@
         getStoneFeatureLayout,
         stoneTonePalettes: STONE_TONE_PALETTES,
         createDungeonTextures,
+        floorPattern: FLOOR_PATTERN,
         wallPattern: WALL_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
         cornerPattern: CORNER_PATTERN
