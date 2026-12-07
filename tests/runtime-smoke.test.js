@@ -154,7 +154,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=floor-detail-scale-05/);
+assert.match(html, /main\.js\?v=contour-single-course-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -324,10 +324,16 @@ assert.match(main, /if \(run\.side === 'top'\)/);
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
 assert.match(main, /new THREE\.PlaneGeometry\(joinedWallLength, wallDepth\)/);
 assert.match(main, /Top contour horizontal brick divider/);
-assert.match(main, /new THREE\.PlaneGeometry\(\s*joinedWallLength,\s*WALL_DIVIDER_DEPTH\s*\)/);
+assert.match(main, /new THREE\.PlaneGeometry\(\s*contourUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
+assert.match(main, /function createDividerRunUvMapping\(run\)/);
+assert.match(main, /const length = Math\.max\(0, run\.length - WALL_DIVIDER_DEPTH\)/);
+assert.match(main, /length \* tilesPerTexture \/ tileCount/);
+assert.match(main, /uReliefWorldUvOffset/);
+assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
+assert.match(main, /dividerUvMapping = createDividerRunUvMapping\(run\)/);
 assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
 assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary\)/);
-assert.match(main, /vMapUv = masonryWorldAxes \/ uReliefWorldUvRepeat/);
+assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
 assert.match(main, /texture2D\(uReliefNormalMap, vMapUv\)/, 'normal and albedo maps must share the world-space UV');
 assert.match(main, /texture2D\(uReliefRoughnessMap, vMapUv\)/, 'roughness and albedo maps must share the world-space UV');
 assert.match(main, /uWaterFloorWorldRepeat: \{ value: new THREE\.Vector2\(TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE, TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE\) \}/);
@@ -345,10 +351,11 @@ assert.doesNotMatch(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2
 assert.doesNotMatch(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE/);
 const joinedLengthDeclaration = main.indexOf('const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;');
 const joinedWallGeometry = main.indexOf('new THREE.PlaneGeometry(joinedWallLength, wallDepth);');
-const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n                joinedWallLength,\n                WALL_DIVIDER_DEPTH');
+const contourUvMapping = main.indexOf('const contourUvMapping = createDividerRunUvMapping(run);');
+const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n                contourUvMapping.length,\n                WALL_DIVIDER_DEPTH');
 assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
-    contourLengthGeometry > joinedLengthDeclaration,
-    'the upper face and contour must share the same geometry span while sampling world-space UVs');
+    contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
+    'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /upperWallSegments\.push\([\s\S]*?wallStart: run\.boundary[\s\S]*?footContactLine/);
 assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
@@ -477,7 +484,7 @@ assert.ok(main.includes('reliefAmbientLightDirection = normalize(vec3(-0.42, 0.7
 assert.ok(main.includes('reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18)'));
 assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
-assert.match(main, /\|black-knight-surface-relief-v18-glsl-float-literal/);
+assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29, 0\.0, 0\.15/);
 assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength, 0\.0, 0\.28/);
 assert.match(main, /surfaceWarpA = waterReflectionNoise\(waterEffectWorldXZ \* 0\.018/);
@@ -627,9 +634,24 @@ assert.equal(textures.cornerPattern.textureHeight, 21);
 assert.equal(textures.wallPattern.bricksPerTile, 3);
 assert.equal(textures.wallPattern.courses, 8);
 assert.equal(textures.dividerPattern.bricksPerTile, 3);
+assert.equal(textures.dividerPattern.tilesPerTexture, 8);
+assert.equal(textures.dividerPattern.courses, 1);
 assert.equal(textures.dividerPattern.textureWidth, 1024);
 assert.equal(textures.dividerPattern.textureHeight, 21);
 assert.equal(textures.dividerPattern.targetScreenRatio, 2);
+const dividerTexture = textures.createWallDividerPixels(31);
+const dividerTextureMiddleY = Math.floor(dividerTexture.height / 2);
+for (let tileIndex = 1; tileIndex < textures.dividerPattern.tilesPerTexture; tileIndex++) {
+    const jointX = Math.round(
+        dividerTexture.width * tileIndex / textures.dividerPattern.tilesPerTexture
+    );
+    const jointOffset = (dividerTextureMiddleY * dividerTexture.width + jointX) * 4;
+    assert.deepEqual(
+        Array.from(dividerTexture.data.slice(jointOffset, jointOffset + 3)),
+        [38, 40, 44],
+        'each contour tile boundary must be a complete mortar joint, not a cut brick'
+    );
+}
 assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
 const music = require('../music-player.js');
 assert.equal(typeof music.createMusicPlayer, 'function');
@@ -642,7 +664,7 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
-assert.match(html, /dungeon-textures\.js\?v=stone-masonry-painted-03/);
+assert.match(html, /dungeon-textures\.js\?v=divider-grid-bricks-01/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
 assert.match(html, /main\.js\?v=floor-detail-scale-05/);
