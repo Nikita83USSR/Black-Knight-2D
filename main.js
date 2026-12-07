@@ -2431,6 +2431,20 @@ const waterReflectionOverlay = createWaterReflectionOverlay();
 updateWaterReflectionSources();
 
 // Every torch receives its independent animation profile before gameplay starts.
+// Reflection starts at the exposed lower edge of its upper-wall face, not at
+// the mount point buried inside the wall mesh, so the floor can actually show it.
+function getTorchReflectionAnchor(anchor) {
+    const wallSegment = upperWallSegments.find(segment =>
+        anchor.x >= segment.startX && anchor.x <= segment.endX &&
+        anchor.z >= segment.wallStart - WALL_DIVIDER_DEPTH &&
+        anchor.z <= segment.wallFaceEnd + WALL_DIVIDER_DEPTH
+    );
+    return new THREE.Vector3(
+        anchor.x,
+        WATER_REFLECTION_PLANE_HEIGHT,
+        wallSegment ? wallSegment.footContactLine : anchor.z
+    );
+}
 
 function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, frameDurationMs) {
     const geometry = new THREE.PlaneGeometry(
@@ -2453,6 +2467,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
         const fixtureAnchor = new THREE.Vector3(
             anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z
         );
+        const torchReflectionAnchor = getTorchReflectionAnchor(anchor);
 
         // Lower room edges are invisible light emitters. They deliberately
         // create no atlas, material or billboard, only a glow source.
@@ -2495,7 +2510,8 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             scene.add(mesh);
             bloodReflectionSystem.registerObject(mesh, {
                 mode: 'billboard',
-                anchor: fixtureAnchor
+                kind: 'torch',
+                anchor: torchReflectionAnchor
             });
         }
 
@@ -2505,6 +2521,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             glowOnly,
             wallSide: anchor.wallSide,
             anchor: fixtureAnchor,
+            reflectionAnchor: torchReflectionAnchor,
             glowPosition: new THREE.Vector3(),
             glowSizeWorld: anchor.kind === 'room'
                 ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
@@ -3542,6 +3559,7 @@ if (BLOOD_TEST_ENABLED) {
             playerAtlasLoaded: Boolean(playerTexture.image?.width),
             monsterAtlasLoaded: Boolean(monsterAtlasTexture),
             torchFixtureCount: torchFixtures.length,
+            torchReflectionCount: bloodReflectionSystem.getRegisteredObjectCountsByKind().torch || 0,
             waterReflectionSourceCount: waterReflectionSourceVectors.length,
             reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
             waterReflectionEnabled: waterReflectionsEnabled,
@@ -3554,6 +3572,8 @@ if (BLOOD_TEST_ENABLED) {
             sourceCount: waterReflectionSourceVectors.length,
             reflectedObjectCount: bloodReflectionSystem.getRegisteredObjectCount(),
             reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
+            torchReflectionAnchors: torchFixtures.filter(fixture => !fixture.glowOnly)
+                .slice(0, 12).map(fixture => fixture.reflectionAnchor.toArray()),
             objectCapture: bloodReflectionSystem.inspectCapture(),
             cameraCenter: waterReflectionCameraCenter.toArray(),
             sources: waterReflectionSourceVectors.map(source => source.toArray())
