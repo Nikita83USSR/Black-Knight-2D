@@ -143,7 +143,7 @@ assert.doesNotMatch(main, /createBloodStainTexture|rgba\(210, 24, 48/);
 assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
 assert.match(main, /function draw\(timestamp\)/);
 assert.match(main, /bloodReflectionSystem\.render\(timestamp\)/);
-assert.match(main, /updateIntervalMs: mobileRenderProfileEnabled\\s*\\?\\s*MOBILE_RENDER_PROFILE\\.REFLECTION_UPDATE_MS\\s*:\\s*0/,
+assert.match(main, /updateIntervalMs: mobileRenderProfileEnabled\s*\?\s*MOBILE_RENDER_PROFILE\.REFLECTION_UPDATE_MS\s*:\s*0/,
     'desktop reflections remain per-frame; mobile reflection capture is capped at 30 Hz');
 
 assert.match(main, /globalThis\.BlackKnightBloodReflection/);
