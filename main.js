@@ -283,35 +283,44 @@ const surfaceMaterialMapsEnabledUniform = {
 const surfaceWetnessSeedUniform = {
     value: (gameState.dungeonSeed >>> 0) % 100000
 };
-let wetTorchReflectionsEnabled = true;
-const wetReflectionTimeUniform = { value: 0 };
-const wetReflectionCameraOffsetUniform = { value: new THREE.Vector2() };
-const wetReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
+let waterReflectionsEnabled = true;
+const waterReflectionTimeUniform = { value: 0 };
+const waterReflectionEnabledUniform = { value: 1 };
+const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
+    Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
+    Object.freeze({ x: 190, y: 500, z: -360, intensity: 0.88 }),
+    Object.freeze({ x: -300, y: 390, z: -180, intensity: 0.82 }),
+    Object.freeze({ x: 280, y: 460, z: -240, intensity: 0.90 })
+]);
+const waterReflectionSourceVectors = WATER_REFLECTION_SOURCE_LAYOUT.map(
+    () => new THREE.Vector4()
+);
+const waterReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
 for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
     for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
         const pixel = (tileY * GRID_WIDTH + tileX) * 4;
         const coverage = gameState.grid[tileY]?.[tileX] === 1 ? 255 : 0;
-        wetReflectionFloorMaskData[pixel] = coverage;
-        wetReflectionFloorMaskData[pixel + 1] = coverage;
-        wetReflectionFloorMaskData[pixel + 2] = coverage;
-        wetReflectionFloorMaskData[pixel + 3] = 255;
+        waterReflectionFloorMaskData[pixel] = coverage;
+        waterReflectionFloorMaskData[pixel + 1] = coverage;
+        waterReflectionFloorMaskData[pixel + 2] = coverage;
+        waterReflectionFloorMaskData[pixel + 3] = 255;
     }
 }
-const wetReflectionFloorMaskTexture = new THREE.DataTexture(
-    wetReflectionFloorMaskData,
+const waterReflectionFloorMaskTexture = new THREE.DataTexture(
+    waterReflectionFloorMaskData,
     GRID_WIDTH,
     GRID_HEIGHT,
     THREE.RGBAFormat,
     THREE.UnsignedByteType
 );
-wetReflectionFloorMaskTexture.magFilter = THREE.NearestFilter;
-wetReflectionFloorMaskTexture.minFilter = THREE.NearestFilter;
-wetReflectionFloorMaskTexture.wrapS = THREE.ClampToEdgeWrapping;
-wetReflectionFloorMaskTexture.wrapT = THREE.ClampToEdgeWrapping;
-wetReflectionFloorMaskTexture.generateMipmaps = false;
-wetReflectionFloorMaskTexture.flipY = false;
-wetReflectionFloorMaskTexture.colorSpace = THREE.NoColorSpace;
-wetReflectionFloorMaskTexture.needsUpdate = true;
+waterReflectionFloorMaskTexture.magFilter = THREE.NearestFilter;
+waterReflectionFloorMaskTexture.minFilter = THREE.NearestFilter;
+waterReflectionFloorMaskTexture.wrapS = THREE.ClampToEdgeWrapping;
+waterReflectionFloorMaskTexture.wrapT = THREE.ClampToEdgeWrapping;
+waterReflectionFloorMaskTexture.generateMipmaps = false;
+waterReflectionFloorMaskTexture.flipY = false;
+waterReflectionFloorMaskTexture.colorSpace = THREE.NoColorSpace;
+waterReflectionFloorMaskTexture.needsUpdate = true;
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -1993,7 +2002,7 @@ const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
-const debugWetTorchReflections = document.getElementById('debug-wet-torch-reflections');
+const debugWaterReflections = document.getElementById('debug-wet-torch-reflections');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -2048,12 +2057,12 @@ function updateSurfaceMaterialControls() {
     }
 }
 
-function updateWetTorchReflectionControls() {
-    if (!debugWetTorchReflections) return;
-    debugWetTorchReflections.textContent = 'Отражения факелов в воде: ' +
-        (wetTorchReflectionsEnabled ? 'ВКЛ' : 'ВЫКЛ');
-    debugWetTorchReflections.setAttribute(
-        'aria-pressed', wetTorchReflectionsEnabled ? 'true' : 'false'
+function updateWaterReflectionControls() {
+    if (!debugWaterReflections) return;
+    debugWaterReflections.textContent = 'Отражения света в воде: ' +
+        (waterReflectionsEnabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugWaterReflections.setAttribute(
+        'aria-pressed', waterReflectionsEnabled ? 'true' : 'false'
     );
 }
 
@@ -2081,20 +2090,16 @@ function showSurfaceMaterialNotice() {
         : 'ROUGHNESS / WETNESS · ВЫКЛ');
 }
 
-function setWetTorchReflectionsEnabled(enabled, showNotice = true) {
+function setWaterReflectionsEnabled(enabled, showNotice = true) {
     const nextEnabled = Boolean(enabled);
-    if (nextEnabled === wetTorchReflectionsEnabled) return;
-    wetTorchReflectionsEnabled = nextEnabled;
-    for (const fixture of torchFixtures) {
-        if (fixture.wetReflection?.mesh) {
-            fixture.wetReflection.mesh.visible = nextEnabled;
-        }
-    }
-    updateWetTorchReflectionControls();
+    if (nextEnabled === waterReflectionsEnabled) return;
+    waterReflectionsEnabled = nextEnabled;
+    waterReflectionEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateWaterReflectionControls();
     if (showNotice) {
         showSurfaceModeNotice(nextEnabled
-            ? 'ОТРАЖЕНИЯ ФАКЕЛОВ ВО ВЛАГЕ · ВКЛ'
-            : 'ОТРАЖЕНИЯ ФАКЕЛОВ ВО ВЛАГЕ · ВЫКЛ');
+            ? 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВКЛ'
+            : 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВЫКЛ');
     }
 }
 
@@ -2138,7 +2143,7 @@ function refreshDebugPanel() {
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
-    updateWetTorchReflectionControls();
+    updateWaterReflectionControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2217,226 +2222,169 @@ if (debugSurfaceMaps) {
         setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
     });
 }
-if (debugWetTorchReflections) {
-    debugWetTorchReflections.addEventListener('click', () => {
-        setWetTorchReflectionsEnabled(!wetTorchReflectionsEnabled);
+if (debugWaterReflections) {
+    debugWaterReflections.addEventListener('click', () => {
+        setWaterReflectionsEnabled(!waterReflectionsEnabled);
     });
 }
 updateFloorNormalControls();
 updateSurfaceMaterialControls();
-updateWetTorchReflectionControls();
+updateWaterReflectionControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
 // Draw after the darkness cutout pass (9.0) so the reflected flame is not
 // buried under the 85% global darkness overlay. Keep it before torch glow (9.1).
-const WET_TORCH_REFLECTION_RENDER_ORDER = 9.05;
-const WET_TORCH_REFLECTION_LIFT = 0.04;
-const WET_TORCH_REFLECTION_STRETCH = 1.8;
-const wetReflectionCameraDirection = new THREE.Vector3();
-const wetReflectionSourceVertex = new THREE.Vector3();
+// Four virtual ceiling emitters. They exist only as shader vectors:
+// no THREE.Light objects are created and no dungeon surfaces are illuminated.
+const WATER_REFLECTION_RENDER_ORDER = 9.05;
+const WATER_REFLECTION_PLANE_HEIGHT = 0.045;
+const waterReflectionCameraCenter = new THREE.Vector2();
 
-function createWetTorchReflection(fixture) {
-    if (!fixture?.mesh || !fixture.map) return null;
-
-    const sourceGeometry = fixture.mesh.geometry;
-    const sourceUv = sourceGeometry.attributes.uv;
-    const sourceVertexCount = sourceGeometry.attributes.position.count;
-    if (!sourceUv || sourceVertexCount !== 4) return null;
-
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(sourceVertexCount * 3);
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(
-        new Float32Array(sourceUv.array), 2
-    ));
-    geometry.setIndex([0, 2, 1, 2, 3, 1]);
-
-    const material = new THREE.MeshBasicMaterial({
-        map: fixture.map,
-        color: 0xffd5a0,
-        transparent: true,
-        opacity: 0.9,
-        depthTest: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false
-    });
-    material.onBeforeCompile = function (shader) {
-        shader.uniforms.uWetReflectionFloorRoughness = {
-            value: dungeonTextures.floorRoughness
-        };
-        shader.uniforms.uWetReflectionFloorMask = {
-            value: wetReflectionFloorMaskTexture
-        };
-        shader.uniforms.uWetReflectionSeed = surfaceWetnessSeedUniform;
-        shader.uniforms.uWetReflectionTime = wetReflectionTimeUniform;
-        shader.uniforms.uWetReflectionCameraOffset = wetReflectionCameraOffsetUniform;
-        shader.uniforms.uWetReflectionSurfaceMapsEnabled = surfaceMaterialMapsEnabledUniform;
-
-        shader.vertexShader = shader.vertexShader
-            .replace(
-                '#include <common>',
-                '#include <common>\nvarying vec3 vWetReflectionWorldPosition;'
-            )
-            .replace(
-                '#include <project_vertex>',
-                [
-                    '#include <project_vertex>',
-                    'vWetReflectionWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;'
-                ].join('\n')
-            );
-
-        shader.fragmentShader = shader.fragmentShader
-            .replace(
-                '#include <common>',
-                [
-                    '#include <common>',
-                    'uniform sampler2D uWetReflectionFloorRoughness;',
-                    'uniform sampler2D uWetReflectionFloorMask;',
-                    'uniform float uWetReflectionSeed;',
-                    'uniform float uWetReflectionTime;',
-                    'uniform vec2 uWetReflectionCameraOffset;',
-                    'uniform float uWetReflectionSurfaceMapsEnabled;',
-                    'varying vec3 vWetReflectionWorldPosition;',
-                    'float wetReflectionHash(vec2 cell) {',
-                    '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWetReflectionSeed * 0.017) * 43758.5453);',
-                    '}',
-                    'float wetReflectionNoise(vec2 point) {',
-                    '    vec2 cell = floor(point);',
-                    '    vec2 fraction = fract(point);',
-                    '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
-                    '    float top = mix(wetReflectionHash(cell), wetReflectionHash(cell + vec2(1.0, 0.0)), fraction.x);',
-                    '    float bottom = mix(wetReflectionHash(cell + vec2(0.0, 1.0)), wetReflectionHash(cell + vec2(1.0, 1.0)), fraction.x);',
-                    '    return mix(top, bottom, fraction.y);',
-                    '}',
-                    'vec2 wetReflectionRotate(vec2 point, float angle) {',
-                    '    float cosine = cos(angle);',
-                    '    float sine = sin(angle);',
-                    '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
-                    '}',
-                    'float wetReflectionWorldMask(vec2 worldXZ) {',
-                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
-                    '    vec2 warpPointA = wetReflectionRotate(point, 0.47);',
-                    '    vec2 warpPointB = wetReflectionRotate(point, -0.71);',
-                    '    float warpX = wetReflectionNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
-                    '    float warpY = wetReflectionNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
-                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
-                    '    vec2 broadPoint = wetReflectionRotate(warped, -0.31);',
-                    '    vec2 mediumPoint = wetReflectionRotate(warped, 0.83);',
-                    '    vec2 finePoint = wetReflectionRotate(warped, -1.13);',
-                    '    vec2 detailPoint = wetReflectionRotate(warped, 1.37);',
-                    '    float broad = wetReflectionNoise(broadPoint * 0.62 + vec2(uWetReflectionSeed * 0.0007, -uWetReflectionSeed * 0.0003));',
-                    '    float medium = wetReflectionNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
-                    '    float fine = wetReflectionNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
-                    '    float detail = wetReflectionNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
-                    '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
-                    '    return smoothstep(0.52, 0.65, field);',
-                    '}'
-                ].join('\n')
-            )
-            .replace(
-                '#include <map_fragment>',
-                [
-                    'vec2 wetRippleOffset = vec2(',
-                    '    sin(vWetReflectionWorldPosition.x * 0.055 + uWetReflectionTime * 1.3),',
-                    '    sin(vWetReflectionWorldPosition.z * 0.09 - uWetReflectionTime * 1.1)',
-                    ') * 0.014 + uWetReflectionCameraOffset * 0.12;',
-                    'vec2 wetReflectionMapUv = vMapUv + wetRippleOffset;',
-                    '#define vMapUv wetReflectionMapUv',
-                    '#include <map_fragment>',
-                    '#undef vMapUv'
-                ].join('\n')
-            )
-            .replace(
-                '#include <color_fragment>',
-                [
-                    '#include <color_fragment>',
-                    'vec2 wetFloorUv = vec2(',
-                    '    fract(vWetReflectionWorldPosition.x / 64.0),',
-                    '    1.0 - fract(vWetReflectionWorldPosition.z / 64.0)',
-                    ');',
-                    'float wetFloorRoughness = texture2D(uWetReflectionFloorRoughness, wetFloorUv).r;',
-                    'float wetStoneMask = 1.0 - smoothstep(0.88, 0.96, wetFloorRoughness);',
-                    'vec2 wetFloorTile = floor(vWetReflectionWorldPosition.xz / 64.0);',
-                    'vec2 wetFloorGridUv = (wetFloorTile + vec2(0.5)) / vec2(96.0, 54.0);',
-                    'float wetFloorInside = step(0.0, vWetReflectionWorldPosition.x) * step(vWetReflectionWorldPosition.x, 6143.999) * step(0.0, vWetReflectionWorldPosition.z) * step(vWetReflectionWorldPosition.z, 3455.999);',
-                    'float wetFloorCoverage = texture2D(uWetReflectionFloorMask, wetFloorGridUv).r * wetFloorInside;',
-                    'float wetReflectionMask = wetReflectionWorldMask(vWetReflectionWorldPosition.xz) * wetStoneMask * wetFloorCoverage;',
-                    'float surfaceMapsBlend = clamp(uWetReflectionSurfaceMapsEnabled, 0.0, 1.0);',
-                    'float rippleNoise = wetReflectionNoise(vWetReflectionWorldPosition.xz * 0.12 + vec2(uWetReflectionTime * 0.11, -uWetReflectionTime * 0.08));',
-                    'float rippleBreakup = 0.76 + rippleNoise * 0.24;',
-                    'diffuseColor.rgb *= vec3(1.0, 0.83, 0.66);',
-                    'diffuseColor.a *= wetReflectionMask * surfaceMapsBlend * rippleBreakup * 0.78;'
-                ].join('\n')
-            );
-    };
-    material.customProgramCacheKey = function () {
-        return 'black-knight-wet-torch-reflection-v1';
-    };
-
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'Wet floor reflection of ' + fixture.mesh.name;
-    mesh.renderOrder = WET_TORCH_REFLECTION_RENDER_ORDER;
-    mesh.frustumCulled = false;
-    mesh.visible = wetTorchReflectionsEnabled;
-    mesh.userData.wetTorchReflection = true;
-    scene.add(mesh);
-
-    return { mesh, geometry, material };
-}
-
-function updateWetTorchReflections() {
-    wetReflectionTimeUniform.value = torchAnimationClock * 0.001;
-    camera.updateMatrixWorld(true);
-    camera.getWorldDirection(wetReflectionCameraDirection);
-    wetReflectionCameraOffsetUniform.value.set(
-        camera.position.x * 0.0008,
-        camera.position.z * 0.0008
-    );
-    if (!wetTorchReflectionsEnabled) return;
-
-    // OrthographicCamera rays are parallel. Project each mirrored sprite
-    // vertex back toward the camera along the shared view direction until it
-    // reaches the water plane, then stretch the footprint slightly to keep a
-    // recognizable flame silhouette at the dungeon's steep camera pitch.
-    const rayToCameraY = -wetReflectionCameraDirection.y;
-    if (rayToCameraY <= 0.0001) return;
-
-    for (const fixture of torchFixtures) {
-        const reflection = fixture.wetReflection;
-        if (!reflection?.mesh || !fixture.mesh) continue;
-
-        fixture.mesh.updateMatrixWorld(true);
-        const sourcePositions = fixture.mesh.geometry.attributes.position;
-        const targetPositions = reflection.geometry.attributes.position;
-
-        for (let vertexIndex = 0; vertexIndex < 4; vertexIndex++) {
-            wetReflectionSourceVertex
-                .fromBufferAttribute(sourcePositions, vertexIndex)
-                .applyMatrix4(fixture.mesh.matrixWorld);
-
-            const virtualY = -wetReflectionSourceVertex.y;
-            const travel = (WET_TORCH_REFLECTION_LIFT - virtualY) / rayToCameraY;
-            if (travel <= 0) continue;
-
-            const projectedX = wetReflectionSourceVertex.x -
-                wetReflectionCameraDirection.x * travel;
-            const projectedZ = wetReflectionSourceVertex.z -
-                wetReflectionCameraDirection.z * travel;
-            const targetIndex = vertexIndex * 3;
-            targetPositions.array[targetIndex] = fixture.anchor.x +
-                (projectedX - fixture.anchor.x) * WET_TORCH_REFLECTION_STRETCH;
-            targetPositions.array[targetIndex + 1] = WET_TORCH_REFLECTION_LIFT;
-            targetPositions.array[targetIndex + 2] = fixture.anchor.z +
-                (projectedZ - fixture.anchor.z) * WET_TORCH_REFLECTION_STRETCH;
-        }
-
-        targetPositions.needsUpdate = true;
-        reflection.geometry.computeBoundingSphere();
+function updateWaterReflectionSources() {
+    waterReflectionTimeUniform.value = torchAnimationClock * 0.001;
+    waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
+    for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
+        const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
+        waterReflectionSourceVectors[index].set(
+            gameState.camera.x + source.x,
+            source.y,
+            gameState.camera.y + source.z,
+            source.intensity
+        );
     }
 }
 
+function createWaterReflectionOverlay() {
+    const geometry = new THREE.PlaneGeometry(
+        GRID_WIDTH * TILE_SIZE,
+        GRID_HEIGHT * TILE_SIZE
+    );
+    geometry.rotateX(-Math.PI / 2);
+
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        uniforms: {
+            uWaterFloorMask: { value: waterReflectionFloorMaskTexture },
+            uWaterFloorRoughness: { value: dungeonTextures.floorRoughness },
+            uWaterWetnessSeed: surfaceWetnessSeedUniform,
+            uWaterSurfaceMapsEnabled: surfaceMaterialMapsEnabledUniform,
+            uWaterReflectionEnabled: waterReflectionEnabledUniform,
+            uWaterReflectionTime: waterReflectionTimeUniform,
+            uWaterReflectionSources: { value: waterReflectionSourceVectors }
+        },
+        vertexShader: [
+            'varying vec3 vWaterWorldPosition;',
+            'void main() {',
+            '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
+            '    vWaterWorldPosition = worldPosition.xyz;',
+            '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
+            '}'
+        ].join('\\n'),
+        fragmentShader: [
+            'uniform sampler2D uWaterFloorMask;',
+            'uniform sampler2D uWaterFloorRoughness;',
+            'uniform float uWaterWetnessSeed;',
+            'uniform float uWaterSurfaceMapsEnabled;',
+            'uniform float uWaterReflectionEnabled;',
+            'uniform float uWaterReflectionTime;',
+            'uniform vec4 uWaterReflectionSources[4];',
+            'varying vec3 vWaterWorldPosition;',
+            'float waterReflectionHash(vec2 cell) {',
+            '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
+            '}',
+            'float waterReflectionNoise(vec2 point) {',
+            '    vec2 cell = floor(point);',
+            '    vec2 fraction = fract(point);',
+            '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
+            '    float top = mix(waterReflectionHash(cell), waterReflectionHash(cell + vec2(1.0, 0.0)), fraction.x);',
+            '    float bottom = mix(waterReflectionHash(cell + vec2(0.0, 1.0)), waterReflectionHash(cell + vec2(1.0, 1.0)), fraction.x);',
+            '    return mix(top, bottom, fraction.y);',
+            '}',
+            'vec2 waterReflectionRotate(vec2 point, float angle) {',
+            '    float cosine = cos(angle);',
+            '    float sine = sin(angle);',
+            '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
+            '}',
+            'float waterReflectionWetness(vec2 worldXZ) {',
+            '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
+            '    vec2 warpPointA = waterReflectionRotate(point, 0.47);',
+            '    vec2 warpPointB = waterReflectionRotate(point, -0.71);',
+            '    float warpX = waterReflectionNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
+            '    float warpY = waterReflectionNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
+            '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
+            '    vec2 broadPoint = waterReflectionRotate(warped, -0.31);',
+            '    vec2 mediumPoint = waterReflectionRotate(warped, 0.83);',
+            '    vec2 finePoint = waterReflectionRotate(warped, -1.13);',
+            '    vec2 detailPoint = waterReflectionRotate(warped, 1.37);',
+            '    float broad = waterReflectionNoise(broadPoint * 0.62 + vec2(uWaterWetnessSeed * 0.0007, -uWaterWetnessSeed * 0.0003));',
+            '    float medium = waterReflectionNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
+            '    float fine = waterReflectionNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
+            '    float detail = waterReflectionNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
+            '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
+            '    return smoothstep(0.52, 0.65, field);',
+            '}',
+            'void main() {',
+            '    if (uWaterReflectionEnabled < 0.5 || uWaterSurfaceMapsEnabled < 0.5) discard;',
+            '    vec2 worldXZ = vWaterWorldPosition.xz;',
+            '    vec2 tile = floor(worldXZ / 64.0);',
+            '    float insideFloor = step(0.0, worldXZ.x) * step(worldXZ.x, 6143.999) * step(0.0, worldXZ.y) * step(worldXZ.y, 3455.999);',
+            '    vec2 floorGridUv = (tile + vec2(0.5)) / vec2(96.0, 54.0);',
+            '    float floorCoverage = texture2D(uWaterFloorMask, floorGridUv).r * insideFloor;',
+            '    if (floorCoverage < 0.5) discard;',
+            '    vec2 roughnessUv = vec2(fract(worldXZ.x / 64.0), 1.0 - fract(worldXZ.y / 64.0));',
+            '    float floorRoughness = texture2D(uWaterFloorRoughness, roughnessUv).r;',
+            '    float stoneMask = 1.0 - smoothstep(0.88, 0.96, floorRoughness);',
+            '    float wetness = waterReflectionWetness(worldXZ) * stoneMask * floorCoverage;',
+            '    if (wetness < 0.025) discard;',
+            '    vec3 viewDirection = normalize(cameraPosition - vWaterWorldPosition);',
+            '    float reflectedEnergy = 0.0;',
+            '    for (int sourceIndex = 0; sourceIndex < 4; sourceIndex++) {',
+            '        vec4 source = uWaterReflectionSources[sourceIndex];',
+            '        if (source.w <= 0.0) continue;',
+            '        vec3 toSource = source.xyz - vWaterWorldPosition;',
+            '        float sourceDistance = length(toSource);',
+            '        vec3 sourceDirection = normalize(toSource);',
+            '        vec3 reflectedDirection = reflect(-sourceDirection, vec3(0.0, 1.0, 0.0));',
+            '        float alignment = max(dot(reflectedDirection, viewDirection), 0.0);',
+            '        float broadReflection = pow(alignment, 8.0) * 0.14;',
+            '        float brightCore = pow(alignment, 24.0) * 0.28;',
+            '        float sourceFalloff = 1.0 - smoothstep(520.0, 1320.0, sourceDistance);',
+            '        float rippleWaveA = 0.5 + 0.5 * sin(worldXZ.x * 0.065 + uWaterReflectionTime * 1.35 + source.x * 0.002);',
+            '        float rippleWaveB = 0.5 + 0.5 * sin(worldXZ.y * 0.092 - uWaterReflectionTime * 1.1 + source.z * 0.002);',
+            '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
+            '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
+            '    }',
+            '    float waterReflectionStrength = clamp(reflectedEnergy * wetness * 0.58, 0.0, 0.30);',
+            '    if (waterReflectionStrength < 0.003) discard;',
+            '    gl_FragColor = vec4(vec3(0.48, 0.56, 0.66), waterReflectionStrength);',
+            '    #include <colorspace_fragment>',
+            '}'
+        ].join('\\n')
+    });
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'Virtual ceiling-light reflections on wet floor';
+    mesh.position.set(
+        GRID_WIDTH * TILE_SIZE / 2,
+        WATER_REFLECTION_PLANE_HEIGHT,
+        GRID_HEIGHT * TILE_SIZE / 2
+    );
+    mesh.renderOrder = WATER_REFLECTION_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.userData.excludeFromBloodReflection = true;
+    mesh.userData.virtualReflectionSourceCount = WATER_REFLECTION_SOURCE_LAYOUT.length;
+    scene.add(mesh);
+    return { mesh, geometry, material };
+}
+
+const waterReflectionOverlay = createWaterReflectionOverlay();
+updateWaterReflectionSources();
 
 // Every torch receives its independent animation profile before gameplay starts.
 
@@ -2519,10 +2467,8 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             flickerPhaseB: motionProfile.flickerPhaseB,
             flickerSpeedA: motionProfile.flickerSpeedA,
             flickerSpeedB: motionProfile.flickerSpeedB,
-            currentFrame: motionProfile.initialFrame,
-            wetReflection: null
+            currentFrame: motionProfile.initialFrame
         };
-        if (!glowOnly) fixture.wetReflection = createWetTorchReflection(fixture);
         torchFixtures.push(fixture);
     }
 
@@ -3157,10 +3103,11 @@ function update(timestamp) {
 
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
+    updateWaterReflectionSources();
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
-    updateWetTorchReflections();
+    updateWaterReflectionSources();
     updateFloorNormalLights();
     dungeonLighting.update(
         torchAnimationClock,
@@ -3542,28 +3489,23 @@ if (BLOOD_TEST_ENABLED) {
             playerAtlasLoaded: Boolean(playerTexture.image?.width),
             monsterAtlasLoaded: Boolean(monsterAtlasTexture),
             torchFixtureCount: torchFixtures.length,
-            wetReflectionFixtureCount: torchFixtures.filter(fixture => Boolean(fixture.wetReflection?.mesh)).length,
-            wetReflectionEnabled: wetTorchReflectionsEnabled,
+            waterReflectionSourceCount: waterReflectionSourceVectors.length,
+            waterReflectionEnabled: waterReflectionsEnabled,
+            waterReflectionOverlayVisible: waterReflectionOverlay.mesh.visible,
             monsterCount: gameState.monsters.length
         }),
-        getWetReflectionProbe: () => {
-            const fixture = torchFixtures.find(candidate => candidate.wetReflection?.mesh);
-            if (!fixture) return null;
-            const reflection = fixture.wetReflection;
-            return {
-                visible: reflection.mesh.visible,
-                renderOrder: reflection.mesh.renderOrder,
-                opacity: reflection.material.opacity,
-                cameraOffset: wetReflectionCameraOffsetUniform.value.toArray(),
-                cameraDirection: wetReflectionCameraDirection.toArray(),
-                vertices: Array.from(reflection.geometry.attributes.position.array)
-            };
-        },
-        moveCameraForReflectionTest: (deltaX, deltaZ) => {
+        getWaterReflectionProbe: () => ({
+            enabled: waterReflectionsEnabled,
+            renderOrder: waterReflectionOverlay.mesh.renderOrder,
+            sourceCount: waterReflectionSourceVectors.length,
+            cameraCenter: waterReflectionCameraCenter.toArray(),
+            sources: waterReflectionSourceVectors.map(source => source.toArray())
+        }),
+        moveCameraForWaterReflectionTest: (deltaX, deltaZ) => {
             gameState.player.x += Number(deltaX) || 0;
             gameState.player.y += Number(deltaZ) || 0;
             updateCamera();
-            updateWetTorchReflections();
+            updateWaterReflectionSources();
             return true;
         },
         startGame: () => {
