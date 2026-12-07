@@ -2285,7 +2285,7 @@ function createWaterReflectionOverlay() {
             '    vWaterWorldPosition = worldPosition.xyz;',
             '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
             '}'
-        ].join('\\n'),
+        ].join('\n'),
         fragmentShader: [
             'uniform sampler2D uWaterFloorMask;',
             'uniform sampler2D uWaterFloorRoughness;',
@@ -2365,7 +2365,7 @@ function createWaterReflectionOverlay() {
             '    gl_FragColor = vec4(vec3(0.48, 0.56, 0.66), waterReflectionStrength);',
             '    #include <colorspace_fragment>',
             '}'
-        ].join('\\n')
+        ].join('\n')
     });
 
     const mesh = new THREE.Mesh(geometry, material);
