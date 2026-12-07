@@ -64,6 +64,7 @@ assert.match(main, /bloodPuddleMesh\.name = 'Blood puddle oval and wall-drip bat
 assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
 assert.match(main, /bloodPuddleOpacityAttribute/);
 assert.match(main, /bloodGlossStrength/);
+assert.match(main, /vBloodPuddleGloss \* 0\.8/, 'blood puddle white highlights are reduced by 20%');
 assert.match(main, /float bloodGlossSharpLine/);
 assert.match(main, /bloodGlossSharpLine \* 0\.72/);
 assert.match(main, /const BLOOD_FOOTSTEP_INTERVAL_MS = 133/);

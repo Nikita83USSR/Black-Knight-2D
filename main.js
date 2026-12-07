@@ -1681,7 +1681,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
             'float bloodGlossSharpLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 68.0, 2.0))',
             '    * smoothstep(0.12, 0.25, vBloodPuddleUv.x)',
             '    * (1.0 - smoothstep(0.64, 0.82, vBloodPuddleUv.x));',
-            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss, 0.0, 0.94);',
+            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss * 0.8, 0.0, 0.94);',
             'vec3 bloodGlossColor = mix(vec3(1.0, 0.58, 0.61), vec3(1.0, 0.91, 0.88), clamp(bloodGlossSharpLine * 0.85 + bloodGlossSpot * 0.35, 0.0, 1.0));',
             'diffuseColor.rgb = mix(diffuseColor.rgb, bloodGlossColor, bloodGlossStrength);',
             'diffuseColor.a *= vBloodPuddleOpacity;',
@@ -1691,7 +1691,7 @@ bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
 };
 const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
 bloodPuddleMaterial.customProgramCacheKey = function () {
-    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v3';
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v4-subtle';
 };
 bloodPuddleMaterial.needsUpdate = true;
 
