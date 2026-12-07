@@ -342,6 +342,26 @@ const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
+
+// Corner caps occupy half a divider-width at each end. Start the contour
+// at their inner faces and fit an integer number of tile patterns between them.
+function createDividerRunUvMapping(run) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const length = Math.max(0, run.length - WALL_DIVIDER_DEPTH);
+    const tilesPerTexture = globalThis.DungeonTextures.dividerPattern.tilesPerTexture;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + WALL_DIVIDER_DEPTH / 2,
+            run.boundary - WALL_DIVIDER_DEPTH / 2
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_DIVIDER_DEPTH
+        )
+    };
+}
+
 // The upper wall is a textured ground-facing strip extending down from
 // the top contour. Its projected depth is 4/3 of the visible character height.
 const TOP_WALL_DEPTH_LIMIT =
@@ -349,6 +369,7 @@ const TOP_WALL_DEPTH_LIMIT =
 const upperWallSegments = [];
 if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
     !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.dividerPattern?.tilesPerTexture ||
     !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
     !globalThis.DungeonTextures.wallPattern?.courses) {
     throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
@@ -437,7 +458,7 @@ function createInstances(geometry, material, entries, name) {
 
 function createDungeonReliefMaterialPair(
     legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal',
-    lightingSurface = 'floor', uvLayout = 'floor'
+    lightingSurface = 'floor', uvLayout = 'floor', uvMapping = null
 ) {
     const reliefMaterial = legacyMaterial.clone();
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
@@ -465,20 +486,26 @@ function createDungeonReliefMaterialPair(
         const uvRepeats = {
             floor: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE),
             wall: new THREE.Vector2(TILE_SIZE * 16, TILE_SIZE * 4),
-            divider: new THREE.Vector2(TILE_SIZE * 8, WALL_DIVIDER_DEPTH),
+            divider: new THREE.Vector2(
+                TILE_SIZE * globalThis.DungeonTextures.dividerPattern.tilesPerTexture,
+                WALL_DIVIDER_DEPTH
+            ),
             corner: new THREE.Vector2(1, 1)
         };
         shader.uniforms.uReliefWorldUvLayout = {
             value: uvLayouts[uvLayout] ?? uvLayouts.floor
         };
+        shader.uniforms.uReliefWorldUvOffset = {
+            value: uvMapping?.offset || new THREE.Vector2()
+        };
         shader.uniforms.uReliefWorldUvRepeat = {
-            value: uvRepeats[uvLayout] || uvRepeats.floor
+            value: uvMapping?.repeat || uvRepeats[uvLayout] || uvRepeats.floor
         };
 
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform float uReliefSurfaceOrientation;\nuniform vec2 uReliefWorldUvRepeat;'
+                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform float uReliefSurfaceOrientation;\nuniform vec2 uReliefWorldUvOffset;\\nuniform vec2 uReliefWorldUvRepeat;'
             )
             .replace(
                 '#include <project_vertex>',
@@ -494,7 +521,7 @@ function createDungeonReliefMaterialPair(
                     'if (uReliefWorldUvLayout < 2.5) {',
                     '    vec2 masonryWorldAxes = vec2(reliefWorldPosition.x, reliefWorldPosition.z);',
                     '    if (uReliefWorldUvLayout > 1.5) masonryWorldAxes = mix(masonryWorldAxes, masonryWorldAxes.yx, uReliefSurfaceOrientation);',
-                    '    vMapUv = masonryWorldAxes / uReliefWorldUvRepeat;',
+                    '    vMapUv = (masonryWorldAxes - uReliefWorldUvOffset) / uReliefWorldUvRepeat;',
                     '}',
                     '#endif'
                 ].join('\n')
@@ -647,7 +674,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v18-glsl-float-literal';
+        return previousKey + '|black-knight-surface-relief-v19-grid-aligned-contour-bricks';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -799,15 +826,15 @@ function buildDungeonScene() {
                 });
             }
 
-            // A dedicated one-course strip makes the upper horizontal contour
-            // visible. It shares the upper face's extended endpoints, then the
-            // square corner caps close both joints without a stepped edge.
+            // A dedicated one-course strip ends at the inner faces of the
+            // corner caps; its UVs contain only complete tile-aligned bricks.
+            const contourUvMapping = createDividerRunUvMapping(run);
             const contourTexture = dungeonTextures.divider.clone();
             contourTexture.wrapS = THREE.RepeatWrapping;
             contourTexture.needsUpdate = true;
 
             const contourGeometry = new THREE.PlaneGeometry(
-                joinedWallLength,
+                contourUvMapping.length,
                 WALL_DIVIDER_DEPTH
             );
             contourGeometry.rotateX(-Math.PI / 2);
@@ -824,7 +851,8 @@ function buildDungeonScene() {
                 dungeonTextures.dividerRoughness,
                 'horizontal',
                 'floor',
-                'divider'
+                'divider',
+                contourUvMapping
             );
             const contour = new THREE.Mesh(
                 contourGeometry,
@@ -838,7 +866,7 @@ function buildDungeonScene() {
                 side: 'top-contour',
                 startTile: run.startTile,
                 endTile: run.endTile,
-                joinedLength: joinedWallLength
+                length: contourUvMapping.length
             };
             registerDungeonReliefMesh(contour, contourMaterials);
             scene.add(contour);
@@ -852,7 +880,11 @@ function buildDungeonScene() {
         texture.wrapS = THREE.RepeatWrapping;
         texture.needsUpdate = true;
 
-        const geometry = new THREE.PlaneGeometry(run.length, WALL_DIVIDER_DEPTH);
+        const dividerUvMapping = createDividerRunUvMapping(run);
+        const geometry = new THREE.PlaneGeometry(
+            dividerUvMapping.length,
+            WALL_DIVIDER_DEPTH
+        );
         geometry.rotateX(-Math.PI / 2);
         if (!horizontal) geometry.rotateY(Math.PI / 2);
 
@@ -870,7 +902,8 @@ function buildDungeonScene() {
             dungeonTextures.dividerRoughness,
             horizontal ? 'horizontal' : 'vertical',
             'floor',
-            'divider'
+            'divider',
+            dividerUvMapping
         );
         const wall = new THREE.Mesh(
             geometry,
