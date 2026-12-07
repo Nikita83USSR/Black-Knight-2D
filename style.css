@@ -447,7 +447,7 @@ body {
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* Mobile touch controls: fixed base, floating thumb, and one clear attack action. */
+/* Mobile touch controls: floating stick and attack target with translucent idle guides. */
 #game-container {
     height: 100vh;
     height: 100dvh;
@@ -478,10 +478,9 @@ body {
     z-index: 1;
     width: 50%;
     background: transparent;
-    pointer-events: none;
+    pointer-events: auto;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
-    opacity: var(--control-opacity, 0.68);
 }
 
 .movement-touch-zone {
@@ -598,10 +597,11 @@ body {
     font: 700 13px/1 "Segoe UI", Tahoma, sans-serif;
     letter-spacing: 0.13em;
     text-shadow: 0 1px 3px #000;
-    pointer-events: auto;
+    pointer-events: none;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
+    opacity: var(--control-opacity, 0.68);
     cursor: pointer;
     transition: transform 85ms ease, filter 85ms ease, box-shadow 85ms ease;
 }
