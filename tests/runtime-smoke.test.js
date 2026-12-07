@@ -552,7 +552,7 @@ assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(typeof textures.createWallDividerPixels, 'function');
 assert.equal(typeof textures.createWallCornerPixels, 'function');
 assert.equal(typeof textures.sampleWorldWetness, 'function');
-assert.deepEqual(textures.stoneTonePalettes.floor, [54, 62, 68]);
+assert.deepEqual(textures.stoneTonePalettes.floor, [57, 65, 71]);
 assert.deepEqual(textures.stoneTonePalettes.wall, [106, 114, 121]);
 assert.deepEqual(textures.stoneTonePalettes.divider, [102, 110, 117]);
 assert.deepEqual(textures.stoneTonePalettes.corner, [101, 109, 116]);
