@@ -232,10 +232,10 @@ assert.match(shader.vertexShader, /vec4 bloodWorldPosition = modelMatrix \* vec4
 assert.match(shader.vertexShader, /vBloodReflectionCoord = bloodReflectionMatrix \* bloodWorldPosition/);
 assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
-assert.match(shader.fragmentShader, /bloodSceneReflection = clamp\(\(bloodSceneReflection - vec3\(0\.5\)\) \* 1\.2 \+ vec3\(0\.5\), 0\.0, 1\.0\)/, 'blood-puddle reflection contrast is increased by 20%');
+assert.match(shader.fragmentShader, /bloodSceneReflection = min\(bloodSceneReflection \* 1\.2, vec3\(1\.0\)\)/, 'blood-puddle reflection RGB gain is increased by 20% without lifting the black background');
 assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=/,
     'UV must not receive another vertical flip; the registered billboard geometry is already mirrored');
-assert.match(material.customProgramCacheKey(), /blood-mirror-v7-puddle-contrast20-shared-surface-feet-mask-none/);
+assert.match(material.customProgramCacheKey(), /blood-mirror-v8-puddle-brightness20-shared-surface-feet-mask-none/);
 
 const maskedMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(maskedMaterial, { maskAttribute: 'bloodPuddleReflection' });
@@ -248,7 +248,7 @@ maskedMaterial.onBeforeCompile(maskedShader, renderer);
 assert.match(maskedShader.vertexShader, /attribute float bloodPuddleReflection/);
 assert.match(maskedShader.vertexShader, /vBloodReflectionMask = bloodPuddleReflection/);
 assert.match(maskedShader.fragmentShader, /bloodReflectionInside \* vBloodReflectionMask/);
-assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v7-puddle-contrast20-shared-surface-feet-mask-bloodPuddleReflection/);
+assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v8-puddle-brightness20-shared-surface-feet-mask-bloodPuddleReflection/);
 
 const sharedSurfaceTexture = { id: 'shared-floor-texture-placeholder' };
 const sharedSurfaceEnabledUniform = { value: 1 };

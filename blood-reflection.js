@@ -432,7 +432,7 @@
                     '    step(bloodReflectionUv.x, 0.999) *\n' +
                     '    step(bloodReflectionUv.y, 0.999);\n' +
                     'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\n' +
-                    'bloodSceneReflection = clamp((bloodSceneReflection - vec3(0.5)) * 1.2 + vec3(0.5), 0.0, 1.0);\n' +
+                    'bloodSceneReflection = min(bloodSceneReflection * 1.2, vec3(1.0));\n' +
                     'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
                     'if (bloodUnifiedSurfaceEnabled > 0.5) {\n' +
@@ -457,7 +457,7 @@
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v7-puddle-contrast20-shared-surface-feet-mask-' + (maskAttribute || 'none');
+                return previous + '|black-knight-blood-mirror-v8-puddle-brightness20-shared-surface-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
