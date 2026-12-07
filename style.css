@@ -447,7 +447,7 @@ body {
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* Mobile touch controls: fixed base, floating thumb, and one clear attack action. */
+/* Mobile touch controls: floating stick and attack target with translucent idle guides. */
 #game-container {
     height: 100vh;
     height: 100dvh;
@@ -471,8 +471,29 @@ body {
     display: none !important;
 }
 
+.mobile-touch-zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 50%;
+    background: transparent;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.movement-touch-zone {
+    left: 0;
+}
+
+.attack-touch-zone {
+    right: 0;
+}
+
 .movement-joystick {
     position: absolute;
+    z-index: 2;
     display: block;
     border: 1px solid rgba(221, 191, 174, 0.48);
     border-radius: 50%;
@@ -485,8 +506,9 @@ body {
         0 8px 24px rgba(0, 0, 0, 0.30);
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
-    pointer-events: auto;
+    pointer-events: none;
     touch-action: none;
+    opacity: var(--control-opacity, 0.68);
 }
 
 .movement-joystick::before,
@@ -534,6 +556,10 @@ body {
     pointer-events: none;
 }
 
+.movement-joystick.is-active {
+    opacity: min(0.94, calc(var(--control-opacity, 0.68) + 0.14));
+}
+
 .movement-joystick.is-active .joystick-knob {
     border-color: rgba(255, 220, 197, 0.84);
     box-shadow:
@@ -546,6 +572,7 @@ body {
 
 .mobile-attack-button {
     position: absolute;
+    z-index: 2;
     right: max(18px, calc(env(safe-area-inset-right, 0px) + 16px));
     bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 16px));
     display: flex;
@@ -570,10 +597,11 @@ body {
     font: 700 13px/1 "Segoe UI", Tahoma, sans-serif;
     letter-spacing: 0.13em;
     text-shadow: 0 1px 3px #000;
-    pointer-events: auto;
+    pointer-events: none;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
+    opacity: var(--control-opacity, 0.68);
     cursor: pointer;
     transition: transform 85ms ease, filter 85ms ease, box-shadow 85ms ease;
 }
@@ -592,6 +620,7 @@ body {
 
 .mobile-attack-button:active,
 .mobile-attack-button.is-pressed {
+    opacity: min(0.94, calc(var(--control-opacity, 0.68) + 0.14));
     transform: scale(0.93);
     filter: brightness(1.22);
     box-shadow:

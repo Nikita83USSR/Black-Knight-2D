@@ -10,7 +10,7 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=mobile-controls-02">
+    <link rel="stylesheet" href="style.css?v=floating-controls-03">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -180,7 +180,7 @@
                         </label>
                         <label class="settings-range" for="stick-opacity">
                             <span>Прозрачность <output id="stick-opacity-value">78%</output></span>
-                            <input id="stick-opacity" type="range" min="35" max="100" step="1" value="78">
+                            <input id="stick-opacity" type="range" min="35" max="85" step="1" value="68">
                         </label>
 
                         <p class="settings-gamepad-hint">Геймпад: левый стик или крестовина — движение, A / ✕ — удар.</p>
@@ -191,6 +191,10 @@
             </section>
 
             <div id="mobile-controls" class="mobile-controls" hidden aria-hidden="true">
+                <div id="movement-touch-zone" class="mobile-touch-zone movement-touch-zone"
+                    aria-hidden="true"></div>
+                <div id="attack-touch-zone" class="mobile-touch-zone attack-touch-zone"
+                    aria-hidden="true"></div>
                 <div id="movement-joystick" class="movement-joystick" role="group" aria-label="Джойстик движения">
                     <span class="joystick-track" aria-hidden="true"></span>
                     <span id="joystick-knob" class="joystick-knob" aria-hidden="true"></span>
@@ -235,7 +239,7 @@
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
     <script src="dungeon-textures.js?v=upper-wall-joint-stone-row-01"></script>
     <script src="player-animation.js?v=attack-combo-02"></script>
-    <script src="input-controls.js?v=mobile-control-runtime-02"></script>
+    <script src="input-controls.js?v=floating-controls-03"></script>
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>

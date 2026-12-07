@@ -260,7 +260,7 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=mobile-controls-02/);
+assert.match(html, /style\.css\?v=floating-controls-03/);
 assert.match(html, /main\.js\?v=android-intro-touch-03/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
@@ -761,7 +761,7 @@ assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=mobile-controls-02/);
+assert.match(html, /style\.css\?v=floating-controls-03/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
 assert.match(html, /main\.js\?v=android-intro-touch-03/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
@@ -827,8 +827,10 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
-assert.match(html, /input-controls\.js\?v=mobile-control-runtime-02/);
+assert.match(html, /input-controls\.js\?v=floating-controls-03/);
 assert.match(html, /id="mobile-controls"/);
+assert.match(html, /id="movement-touch-zone"/);
+assert.match(html, /id="attack-touch-zone"/);
 assert.match(html, /id="movement-joystick"/);
 assert.match(html, /id="mobile-attack-button"/);
 assert.match(html, /id="stick-position-x"/);
@@ -845,6 +847,10 @@ assert.match(main, /p\.vx = inputMovement\.x/);
 assert.match(main, /p\.vy = inputMovement\.y/);
 assert.match(css, /\.movement-joystick/);
 assert.match(css, /\.mobile-attack-button/);
+assert.ok(css.includes('.mobile-touch-zone {') && css.includes('pointer-events: auto'),
+    'the floating touch zones must receive pointer input');
+assert.ok(css.includes('opacity: var(--control-opacity, 0.68)'),
+    'mobile controls must share the semi-transparent opacity setting');
 
 const skeletonManifest = JSON.parse(fs.readFileSync(
     path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'

@@ -10,7 +10,7 @@
         positionX: 9,
         positionY: 7,
         size: 152,
-        opacity: 78
+        opacity: 68
     });
 
     function clamp(value, min, max) {
@@ -28,7 +28,7 @@
             positionX: Math.round(clamp(finiteNumber(source.positionX, DEFAULT_SETTINGS.positionX), 4, 42)),
             positionY: Math.round(clamp(finiteNumber(source.positionY, DEFAULT_SETTINGS.positionY), 3, 24)),
             size: Math.round(clamp(finiteNumber(source.size, DEFAULT_SETTINGS.size), 120, 188)),
-            opacity: Math.round(clamp(finiteNumber(source.opacity, DEFAULT_SETTINGS.opacity), 35, 100))
+            opacity: Math.round(clamp(finiteNumber(source.opacity, DEFAULT_SETTINGS.opacity), 35, 85))
         };
     }
 
@@ -125,6 +125,8 @@
         const getElement = id => doc && doc.getElementById ? doc.getElementById(id) : null;
 
         const mobileControls = getElement('mobile-controls');
+        const movementZone = getElement('movement-touch-zone');
+        const attackZone = getElement('attack-touch-zone');
         const joystick = getElement('movement-joystick');
         const knob = getElement('joystick-knob');
         const attackButton = getElement('mobile-attack-button');
@@ -166,6 +168,11 @@
             (nav.platform === 'MacIntel' && finiteNumber(nav.maxTouchPoints) > 1);
         let gameplayActive = false;
         let activePointerId = null;
+        let attackPointerId = null;
+        let stickOrigin = { x: 0, y: 0 };
+        let renderedStickSize = DEFAULT_SETTINGS.size;
+        let joystickHomeLeft = '0px';
+        let joystickHomeBottom = '0px';
         let touchTarget = { x: 0, y: 0 };
         let smoothedMovement = { x: 0, y: 0 };
         let attackQueued = false;
@@ -207,13 +214,13 @@
         }
 
         function applySettings() {
-            if (!joystick) return;
+            if (!joystick && !attackButton) return;
             const viewportWidth = Math.max(280, finiteNumber(win && win.innerWidth, 390));
             const viewportHeight = Math.max(320, finiteNumber(win && win.innerHeight, 700));
             const attackButtonSize = clamp(viewportHeight * 0.17, 108, 142);
             const edgeGap = 18;
-            // On narrow phones, keep both controls fully separated even when
-            // the saved stick size is larger than the available left-hand area.
+            // Keep a configurable idle position, but let the stick float to
+            // the first touch point while held.
             const maxRenderedSize = Math.max(
                 112,
                 viewportWidth - attackButtonSize - edgeGap * 3
@@ -226,35 +233,63 @@
             const left = clamp(viewportWidth * settings.positionX / 100, 12, maxLeft);
             const bottom = clamp(settings.positionY, 3, 24);
 
-            joystick.style.left = Math.round(left) + 'px';
-            joystick.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + ' +
+            renderedStickSize = renderedSize;
+            joystickHomeLeft = Math.round(left) + 'px';
+            joystickHomeBottom = 'calc(env(safe-area-inset-bottom, 0px) + ' +
                 bottom + 'vh)';
-            joystick.style.width = renderedSize + 'px';
-            joystick.style.height = renderedSize + 'px';
-            joystick.style.opacity = String(settings.opacity / 100);
-            joystick.style.setProperty('--stick-size', renderedSize + 'px');
-            joystick.style.setProperty('--stick-knob-size', Math.round(renderedSize * 0.43) + 'px');
-            joystick.style.setProperty('--stick-max-travel', Math.round(renderedSize * 0.31) + 'px');
-            joystick.dataset.viewportHeight = String(viewportHeight);
+
+            if (joystick) {
+                joystick.style.width = renderedSize + 'px';
+                joystick.style.height = renderedSize + 'px';
+                joystick.style.setProperty('--stick-size', renderedSize + 'px');
+                joystick.style.setProperty('--stick-knob-size', Math.round(renderedSize * 0.43) + 'px');
+                joystick.style.setProperty('--stick-max-travel', Math.round(renderedSize * 0.31) + 'px');
+                joystick.dataset.viewportHeight = String(viewportHeight);
+                if (activePointerId === null) restoreJoystickHome();
+            }
+            if (mobileControls) {
+                mobileControls.style.setProperty('--control-opacity', String(settings.opacity / 100));
+            }
             updateSettingsLabels();
+        }
+
+        function restoreJoystickHome() {
+            if (!joystick) return;
+            joystick.style.left = joystickHomeLeft;
+            joystick.style.right = 'auto';
+            joystick.style.top = 'auto';
+            joystick.style.bottom = joystickHomeBottom;
+            joystick.style.transform = 'none';
         }
 
         function resetStickVisual() {
             activePointerId = null;
+            stickOrigin = { x: 0, y: 0 };
             touchTarget = { x: 0, y: 0 };
             if (joystick) joystick.classList.remove('is-active');
             if (knob) knob.style.transform = 'translate(-50%, -50%)';
+            restoreJoystickHome();
+        }
+
+        function positionFloatingControl(element, event, size) {
+            if (!element) return;
+            const viewportWidth = Math.max(280, finiteNumber(win && win.innerWidth, 390));
+            const viewportHeight = Math.max(320, finiteNumber(win && win.innerHeight, 700));
+            const margin = size / 2 + 6;
+            const x = clamp(finiteNumber(event.clientX), margin, viewportWidth - margin);
+            const y = clamp(finiteNumber(event.clientY), margin, viewportHeight - margin);
+            element.style.left = Math.round(x) + 'px';
+            element.style.right = 'auto';
+            element.style.top = Math.round(y) + 'px';
+            element.style.bottom = 'auto';
+            element.style.transform = 'translate(-50%, -50%)';
         }
 
         function updateStickFromPointer(event) {
             if (!joystick || !knob) return;
-            const rect = joystick.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-            const dx = finiteNumber(event.clientX) - centerX;
-            const dy = finiteNumber(event.clientY) - centerY;
-            const radius = rect.width * 0.34;
+            const dx = finiteNumber(event.clientX) - stickOrigin.x;
+            const dy = finiteNumber(event.clientY) - stickOrigin.y;
+            const radius = renderedStickSize * 0.34;
             const distance = Math.hypot(dx, dy);
             const scale = distance > radius ? radius / distance : 1;
             const offsetX = dx * scale;
@@ -263,6 +298,44 @@
             knob.style.transform = 'translate(calc(-50% + ' + offsetX.toFixed(2) +
                 'px), calc(-50% + ' + offsetY.toFixed(2) + 'px))';
             touchTarget = normalizeMovement(dx / radius, dy / radius, 0.10);
+        }
+
+        function resetAttackVisual() {
+            attackPointerId = null;
+            if (!attackButton) return;
+            attackButton.classList.remove('is-floating');
+            attackButton.classList.remove('is-pressed');
+            attackButton.style.left = '';
+            attackButton.style.right = '';
+            attackButton.style.top = '';
+            attackButton.style.bottom = '';
+            attackButton.style.transform = '';
+        }
+
+        function beginAttack(event) {
+            if (!attackButton || attackPointerId !== null) return;
+            event.preventDefault();
+            event.stopPropagation();
+            attackPointerId = event.pointerId;
+            const viewportHeight = Math.max(320, finiteNumber(win && win.innerHeight, 700));
+            const attackButtonSize = clamp(viewportHeight * 0.17, 108, 142);
+            positionFloatingControl(attackButton, event, attackButtonSize);
+            attackButton.style.transform = 'translate(-50%, -50%) scale(0.93)';
+            attackButton.classList.add('is-floating');
+            attackButton.classList.add('is-pressed');
+            try {
+                if (attackZone && attackZone.setPointerCapture) {
+                    attackZone.setPointerCapture(event.pointerId);
+                }
+            } catch {
+                // The zone still works if pointer capture is unavailable.
+            }
+            queueAttack();
+        }
+
+        function endAttack(event) {
+            if (event && event.pointerId !== attackPointerId) return;
+            resetAttackVisual();
         }
 
         function queueAttack(event) {
@@ -282,6 +355,7 @@
             }
             if (!gameplayActive) {
                 resetStickVisual();
+                resetAttackVisual();
                 smoothedMovement = { x: 0, y: 0 };
                 attackQueued = false;
             }
@@ -429,21 +503,28 @@
             introPrompt.textContent = 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ';
         }
 
-        if (joystick) {
-            joystick.addEventListener('pointerdown', event => {
+        if (movementZone) {
+            movementZone.addEventListener('pointerdown', event => {
                 if (activePointerId !== null) return;
                 event.preventDefault();
                 event.stopPropagation();
                 activePointerId = event.pointerId;
-                joystick.classList.add('is-active');
+                stickOrigin = {
+                    x: finiteNumber(event.clientX),
+                    y: finiteNumber(event.clientY)
+                };
+                positionFloatingControl(joystick, event, renderedStickSize);
+                if (joystick) joystick.classList.add('is-active');
                 try {
-                    if (joystick.setPointerCapture) joystick.setPointerCapture(event.pointerId);
+                    if (movementZone.setPointerCapture) {
+                        movementZone.setPointerCapture(event.pointerId);
+                    }
                 } catch {
                     // Pointer capture can fail when the browser interrupts a gesture.
                 }
                 updateStickFromPointer(event);
             });
-            joystick.addEventListener('pointermove', event => {
+            movementZone.addEventListener('pointermove', event => {
                 if (event.pointerId !== activePointerId) return;
                 event.preventDefault();
                 updateStickFromPointer(event);
@@ -452,27 +533,23 @@
                 if (event && event.pointerId !== activePointerId) return;
                 resetStickVisual();
             };
-            joystick.addEventListener('pointerup', endStick);
-            joystick.addEventListener('pointercancel', endStick);
-            joystick.addEventListener('lostpointercapture', endStick);
+            movementZone.addEventListener('pointerup', endStick);
+            movementZone.addEventListener('pointercancel', endStick);
+            movementZone.addEventListener('lostpointercapture', endStick);
+        }
+
+        if (attackZone) {
+            attackZone.addEventListener('pointerdown', beginAttack);
+            attackZone.addEventListener('pointermove', event => {
+                if (event.pointerId !== attackPointerId) return;
+                event.preventDefault();
+            });
+            attackZone.addEventListener('pointerup', endAttack);
+            attackZone.addEventListener('pointercancel', endAttack);
+            attackZone.addEventListener('lostpointercapture', endAttack);
         }
 
         if (attackButton) {
-            attackButton.addEventListener('pointerdown', event => {
-                event.preventDefault();
-                event.stopPropagation();
-                queueAttack();
-                attackButton.classList.add('is-pressed');
-                try {
-                    if (attackButton.setPointerCapture) attackButton.setPointerCapture(event.pointerId);
-                } catch {
-                    // The button still works if pointer capture is unavailable.
-                }
-            });
-            const releaseAttack = () => attackButton.classList.remove('is-pressed');
-            attackButton.addEventListener('pointerup', releaseAttack);
-            attackButton.addEventListener('pointercancel', releaseAttack);
-            attackButton.addEventListener('lostpointercapture', releaseAttack);
             attackButton.addEventListener('click', event => {
                 if (event.detail === 0) queueAttack(event);
             });
@@ -513,11 +590,17 @@
         if (win && win.addEventListener) {
             win.addEventListener('resize', refreshLayout, { passive: true });
             win.addEventListener('orientationchange', refreshLayout, { passive: true });
-            win.addEventListener('blur', resetStickVisual);
+            win.addEventListener('blur', () => {
+                resetStickVisual();
+                resetAttackVisual();
+            });
         }
         if (doc && doc.addEventListener) {
             doc.addEventListener('visibilitychange', () => {
-                if (doc.hidden) resetStickVisual();
+                if (doc.hidden) {
+                    resetStickVisual();
+                    resetAttackVisual();
+                }
             });
             const handleFullscreenChange = () => {
                 refreshLayout();
