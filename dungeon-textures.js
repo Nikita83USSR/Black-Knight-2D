@@ -87,6 +87,120 @@
         }
     }
 
+    const STONE_TONE_PALETTES = Object.freeze({
+        floor: Object.freeze([54, 62, 68]),
+        wall: Object.freeze([106, 114, 121]),
+        divider: Object.freeze([102, 110, 117]),
+        corner: Object.freeze([101, 109, 116])
+    });
+
+    function stoneShade(hash, palette) {
+        const base = palette[(hash >>> 4) % palette.length];
+        return base + ((hash >>> 12) % 5) - 2;
+    }
+
+    function getStoneFeatureLayout(x, y, width, height, hash) {
+        const pitCount = 1 + ((hash >>> 3) & 1);
+        const pits = [];
+        const usableWidth = Math.max(1, Math.floor(width - 12));
+        const usableHeight = Math.max(1, Math.floor(height - 12));
+        for (let index = 0; index < pitCount; index++) {
+            pits.push({
+                x: Math.floor(x + 6 + ((hash >>> (index * 7 + 2)) % usableWidth)),
+                y: Math.floor(y + 6 + ((hash >>> (index * 7 + 9)) % usableHeight)),
+                radius: 1 + ((hash >>> (index * 5 + 16)) & 1)
+            });
+        }
+
+        let crack = null;
+        if ((hash & 3) === 0 && width >= 16 && height >= 14) {
+            const maxLength = Math.max(3, Math.min(11, Math.floor(width - 10)));
+            crack = {
+                x: Math.floor(x + 5 + ((hash >>> 10) % Math.max(1, Math.floor(width - maxLength - 7)))),
+                y: Math.floor(y + 5 + ((hash >>> 17) % Math.max(1, Math.floor(height - 10)))),
+                length: 3 + ((hash >>> 22) % Math.max(1, maxLength - 2)),
+                slope: (hash & 0x1000000) === 0 ? -1 : 1,
+                bend: (hash >>> 25) & 1
+            };
+            crack.length = Math.min(crack.length, maxLength);
+        }
+        return { pits, crack };
+    }
+
+    function writeStoneColorDetails(data, width, height, x, y, stoneWidth, stoneHeight, hash, shade) {
+        const features = getStoneFeatureLayout(x, y, stoneWidth, stoneHeight, hash);
+        for (const pit of features.pits) {
+            pixel(data, width, height, pit.x, pit.y, [shade - 25, shade - 24, shade - 21]);
+            pixel(data, width, height, pit.x - 1, pit.y, [shade - 9, shade - 8, shade - 5]);
+            pixel(data, width, height, pit.x, pit.y - 1, [shade + 7, shade + 8, shade + 11]);
+        }
+        if (features.crack) {
+            const crack = features.crack;
+            for (let step = 0; step < crack.length; step++) {
+                const px = crack.x + step;
+                const py = crack.y + Math.floor(step / 3) * crack.slope +
+                    ((step + crack.bend) % 2);
+                pixel(data, width, height, px, py, [shade - 28, shade - 27, shade - 24]);
+                pixel(data, width, height, px, py - 1, [shade + 5, shade + 6, shade + 9]);
+            }
+        }
+    }
+
+    function writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, baseHeight) {
+        const startX = Math.floor(x + 3);
+        const endX = Math.ceil(x + stoneWidth - 3);
+        const startY = Math.floor(y + 3);
+        const endY = Math.ceil(y + stoneHeight - 3);
+        const tiltX = ((hash >>> 4) % 25) - 12;
+        const tiltY = ((hash >>> 10) % 25) - 12;
+
+        for (let py = startY; py < endY; py++) {
+            const fy = (py - y) / Math.max(1, stoneHeight - 1) - 0.5;
+            for (let px = startX; px < endX; px++) {
+                const fx = (px - x) / Math.max(1, stoneWidth - 1) - 0.5;
+                const wrappedX = (px % width + width) % width;
+                const wrappedY = (py % height + height) % height;
+                const grainHash = hash32(Math.floor(wrappedX / 2), Math.floor(wrappedY / 2), hash ^ 0x6d2b79f5);
+                const grain = ((grainHash >>> 6) % 5) - 2;
+                const value = Math.max(0, Math.min(255,
+                    Math.round(baseHeight + tiltX * fx + tiltY * fy + grain)));
+                pixel(data, width, height, px, py, [value, value, value]);
+            }
+        }
+
+        const features = getStoneFeatureLayout(x, y, stoneWidth, stoneHeight, hash);
+        for (const pit of features.pits) {
+            const radius = pit.radius + 0.35;
+            for (let dy = -pit.radius; dy <= pit.radius; dy++) {
+                for (let dx = -pit.radius; dx <= pit.radius; dx++) {
+                    const distance = Math.hypot(dx, dy);
+                    if (distance > radius) continue;
+                    const px = pit.x + dx;
+                    const py = pit.y + dy;
+                    if (px < 0 || py < 0 || px >= width || py >= height) continue;
+                    const offset = (py * width + px) * 4;
+                    const current = data[offset];
+                    const depression = Math.round((1 - distance / (radius + 0.001)) * 38);
+                    const rim = distance > pit.radius - 0.8 ? 7 : 0;
+                    const value = Math.max(0, Math.min(255, current - depression + rim));
+                    pixel(data, width, height, px, py, [value, value, value]);
+                }
+            }
+        }
+        if (features.crack) {
+            const crack = features.crack;
+            for (let step = 0; step < crack.length; step++) {
+                const px = crack.x + step;
+                const py = crack.y + Math.floor(step / 3) * crack.slope +
+                    ((step + crack.bend) % 2);
+                if (px < 0 || py < 0 || px >= width || py >= height) continue;
+                const offset = (py * width + px) * 4;
+                const value = Math.max(20, data[offset] - 42);
+                pixel(data, width, height, px, py, [value, value, value]);
+            }
+        }
+    }
+
     // Visible flagstone floor: staggered stone slabs, dark joints and
     // restrained edge highlights. The pattern tiles seamlessly at 128x128.
     function createFloorPixels(seed = 0) {
@@ -104,7 +218,7 @@
             for (let col = -2; col < columns + 2; col++) {
                 const wrappedColumn = (col % columns + columns) % columns;
                 const hash = hash32(wrappedColumn, row, seed);
-                const shade = 59 + hash % 15;
+                const shade = stoneShade(hash, STONE_TONE_PALETTES.floor);
                 const x = col * brickWidth + stagger + 2;
                 const y = row * courseHeight + 2;
                 const stoneWidth = brickWidth - 4;
@@ -121,15 +235,7 @@
                 rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight,
                     [shade - 9, shade - 8, shade - 5]);
 
-                const markCount = 2 + (hash % 3);
-                for (let mark = 0; mark < markCount; mark++) {
-                    const markX = Math.floor(x + 7 +
-                        ((hash >>> (mark * 5)) % Math.max(1, Math.floor(stoneWidth - 14))));
-                    const markY = Math.floor(y + 7 +
-                        ((hash >>> (mark * 7 + 3)) % Math.max(1, Math.floor(stoneHeight - 14))));
-                    pixel(data, width, height, markX, markY,
-                        [shade + 4, shade + 5, shade + 8]);
-                }
+                writeStoneColorDetails(data, width, height, x, y, stoneWidth, stoneHeight, hash, shade);
             }
         }
         return { width, height, data };
@@ -164,15 +270,7 @@
                 rect(data, width, height, x + 3, y + 3,
                     stoneWidth - 6, stoneHeight - 6, [208, 208, 208]);
 
-                // Tiny shallow pits line up with the existing seeded surface marks.
-                const markCount = 1 + (hash % 2);
-                for (let mark = 0; mark < markCount; mark++) {
-                    const markX = Math.floor(x + 7 +
-                        ((hash >>> (mark * 5)) % Math.max(1, Math.floor(stoneWidth - 14))));
-                    const markY = Math.floor(y + 7 +
-                        ((hash >>> (mark * 7 + 3)) % Math.max(1, Math.floor(stoneHeight - 14))));
-                    pixel(data, width, height, markX, markY, [166, 166, 166]);
-                }
+                writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, 207);
             }
         }
         return { width, height, data };
@@ -184,7 +282,7 @@
         const heightMap = createFloorHeightPixels(seed);
         const { width, height, data: source } = heightMap;
         const output = createPixels(width, height, [128, 128, 255]);
-        const heightScale = 1.65;
+        const heightScale = 2.75;
         const sample = (x, y) => {
             const wrappedX = (x + width) % width;
             const wrappedY = (y + height) % height;
@@ -224,7 +322,7 @@
 
         for (let col = 0; col < columns; col++) {
             const hash = hash32(col, 0, seed);
-            const shade = 108 + hash % 15;
+            const shade = stoneShade(hash, STONE_TONE_PALETTES.divider);
             const x = Math.round(col * brickWidth) + 2;
             const right = Math.round((col + 1) * brickWidth) - 2;
             const brickTop = 2;
@@ -235,6 +333,7 @@
                 [shade + 14, shade + 15, shade + 17]);
             rect(data, width, height, x, height - 4, right - x, 2,
                 [shade - 20, shade - 19, shade - 17]);
+            writeStoneColorDetails(data, width, height, x, brickTop, right - x, brickHeight, hash, shade);
         }
         return { width, height, data };
     }
@@ -246,7 +345,7 @@
         const mortar = [43, 45, 48];
         const data = createPixels(width, height, mortar);
         const hash = hash32(3, 5, seed);
-        const shade = 108 + hash % 15;
+        const shade = stoneShade(hash, STONE_TONE_PALETTES.corner);
         const inset = 2;
         const size = width - inset * 2;
         rect(data, width, height, inset, inset, size, size,
@@ -261,6 +360,7 @@
             [shade - 12, shade - 11, shade - 9]);
         pixel(data, width, height, Math.floor(width / 2), Math.floor(height / 2),
             [shade + 5, shade + 6, shade + 8]);
+        writeStoneColorDetails(data, width, height, inset, inset, size, size, hash, shade);
         return { width, height, data };
     }
 
@@ -280,7 +380,7 @@
             const stagger = row % 2 ? brickWidth / 2 : 0;
             for (let col = -2; col < columns + 2; col++) {
                 const hash = hash32((col % columns + columns) % columns, row, seed);
-                const shade = 112 + hash % 19;
+                const shade = stoneShade(hash, STONE_TONE_PALETTES.wall);
                 const x = col * brickWidth + stagger + 2;
                 const y = row * courseHeight + 2;
                 const base = [shade, shade + 1, shade + 3];
@@ -289,7 +389,10 @@
                     [shade + 15, shade + 16, shade + 18]);
                 rect(data, width, height, x, y + courseHeight - 4, brickWidth - 4, 2,
                     [shade - 22, shade - 21, shade - 19]);
-                if ((hash & 3) === 0) {
+                writeStoneColorDetails(
+                    data, width, height, x, y, brickWidth - 4, courseHeight - 4, hash, shade
+                );
+                if ((hash & 7) === 1) {
                     pixel(data, width, height, x + 8 + (hash % 24),
                         y + 7 + ((hash >>> 5) % 5), [shade + 7, shade + 8, shade + 10]);
                 }
@@ -323,6 +426,7 @@
                 rect(data, width, height, x, y, 2, stoneHeight, [190, 190, 190]);
                 rect(data, width, height, x, y + stoneHeight - 2, stoneWidth, 2, [86, 86, 86]);
                 rect(data, width, height, x + stoneWidth - 2, y, 2, stoneHeight, [112, 112, 112]);
+                writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, 159 + (hash % 11));
             }
         }
         return { width, height, data };
@@ -346,6 +450,7 @@
             rect(data, width, height, x, brickTop, 2, brickHeight, [184, 184, 184]);
             rect(data, width, height, x, height - 4, right - x, 2, [84, 84, 84]);
             rect(data, width, height, right - 2, brickTop, 2, brickHeight, [110, 110, 110]);
+            writeStoneFaceHeight(data, width, height, x, brickTop, right - x, brickHeight, hash, 159 + (hash % 11));
         }
         return { width, height, data };
     }
@@ -363,6 +468,7 @@
         rect(data, width, height, inset, inset, 2, size, [184, 184, 184]);
         rect(data, width, height, inset, height - inset - 2, size, 2, [84, 84, 84]);
         rect(data, width, height, width - inset - 2, inset, 2, size, [110, 110, 110]);
+        writeStoneFaceHeight(data, width, height, inset, inset, size, size, hash, 159 + (hash % 11));
         return { width, height, data };
     }
 
@@ -520,15 +626,15 @@
     }
 
     function createWallNormalPixels(seed = 0) {
-        return createNormalPixels(createWallHeightPixels(seed), 1.5);
+        return createNormalPixels(createWallHeightPixels(seed), 2.65);
     }
 
     function createDividerNormalPixels(seed = 0) {
-        return createNormalPixels(createDividerHeightPixels(seed), 1.35);
+        return createNormalPixels(createDividerHeightPixels(seed), 2.4);
     }
 
     function createCornerNormalPixels(seed = 0) {
-        return createNormalPixels(createCornerHeightPixels(seed), 1.35);
+        return createNormalPixels(createCornerHeightPixels(seed), 2.4);
     }
 
     function toTexture(THREE, pixels, colorSpace = THREE.SRGBColorSpace) {
@@ -607,6 +713,7 @@
         createDividerMaterialMaps,
         createCornerMaterialMaps,
         sampleWorldWetness,
+        stoneTonePalettes: STONE_TONE_PALETTES,
         createDungeonTextures,
         wallPattern: WALL_PATTERN,
         dividerPattern: DIVIDER_PATTERN,
