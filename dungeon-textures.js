@@ -893,14 +893,14 @@
     });
     const WALL_MASONRY_PROFILE = Object.freeze({
         averageCourseHeight: 21,
-        averageStoneWidth: 78,
+        averageStoneWidth: 54,
         salt: 0x2c9277b5,
         palette: STONE_TONE_PALETTES.wall,
         mortar: [39, 41, 45]
     });
     const DIVIDER_MASONRY_PROFILE = Object.freeze({
         averageCourseHeight: DIVIDER_PATTERN.textureHeight,
-        averageStoneWidth: 78,
+        averageStoneWidth: 54,
         salt: 0x3a6d2f19,
         palette: STONE_TONE_PALETTES.divider,
         mortar: [38, 40, 44]
