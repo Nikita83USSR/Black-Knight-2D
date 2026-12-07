@@ -600,7 +600,7 @@ assert.ok(main.includes("ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720"));
 assert.ok(html.includes("ceiling-reflection-layout.js"));
 assert.ok(main.includes('assets/room.jpg'));
 assert.ok(main.includes('assets/corridor.jpg'));
-assert.match(main, /unifiedSurfaceReflectionStrength=wetness\*\.52\*fade/);
+assert.match(main, /unifiedSurfaceReflectionStrength=wetness\*uWaterCeilingStrength\*fade/);
 assert.match(main, /sharedSurfaceReflection: \{/);
 assert.match(main, /worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform/);
 assert.match(main, /transitionMask: unifiedWaterReflectionTransitionMaskTexture/);
