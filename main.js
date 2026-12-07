@@ -461,9 +461,6 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefWallLighting = {
             value: lightingSurface === 'wall' ? 1 : 0
         };
-        shader.uniforms.uReliefFloorEffectScale = {
-            value: uvLayout === 'floor' ? FLOOR_MATERIAL_EFFECT_SCALE : 1
-        };
         const uvLayouts = { floor: 0, wall: 1, divider: 2, corner: 3 };
         const uvRepeats = {
             floor: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE),
@@ -518,7 +515,6 @@ function createDungeonReliefMaterialPair(
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
-                    'uniform float uReliefFloorEffectScale;',
                     'varying vec3 vReliefWorldPosition;',
                     'float reliefWetHash(vec2 cell) {',
                     '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
