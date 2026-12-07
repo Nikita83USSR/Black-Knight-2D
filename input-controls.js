@@ -304,9 +304,11 @@
         }
 
         function handleLandscapeLockResult(locked) {
-            // null means the browser has no orientation-lock API; let the OS
-            // auto-rotate setting control the device without showing an error.
-            if (locked === false) {
+            const portrait = finiteNumber(win && win.innerHeight, 0) >
+                finiteNumber(win && win.innerWidth, 0);
+            // If rotation is still portrait and the browser lacks/rejects the API,
+            // keep the game usable and explain the one manual device setting.
+            if (portrait && (locked === false || locked === null)) {
                 showImmersiveHint(
                     'Полный экран включён, но браузер не смог повернуть экран автоматически. ' +
                     'Включите «Автоповорот» в быстрых настройках телефона и поверните его горизонтально.',

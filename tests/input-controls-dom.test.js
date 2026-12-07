@@ -90,7 +90,7 @@ function createEnvironment(options = {}) {
             getItem(key) { return stored.get(key) ?? null; },
             setItem(key, value) { stored.set(key, value); }
         },
-        screen: {
+        screen: options.orientationAvailable === false ? {} : {
             orientation: {
                 lock(value) {
                     assert.equal(value, 'landscape');
@@ -277,6 +277,14 @@ function createEnvironment(options = {}) {
     assert.equal(orientationDeniedEnv.elements['mobile-immersive-hint'].hidden, false);
     assert.match(orientationDeniedEnv.elements['mobile-immersive-message'].textContent, /Автоповорот/);
     assert.equal(orientationDeniedEnv.elements['mobile-fullscreen-retry'].hidden, true);
+
+    // A fullscreen-capable browser may not expose Screen Orientation at all.
+    const noOrientationApiEnv = createEnvironment({ orientationAvailable: false });
+    const noOrientationApiController = createController(noOrientationApiEnv.window);
+    assert.equal(noOrientationApiController.requestImmersiveMode(), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(noOrientationApiEnv.elements['mobile-immersive-hint'].hidden, false);
+    assert.match(noOrientationApiEnv.elements['mobile-immersive-message'].textContent, /Автоповорот/);
 
     // Desktop remains untouched even when this module is used on the same page.
     const desktopEnv = createEnvironment({
