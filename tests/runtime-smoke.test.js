@@ -100,7 +100,7 @@ assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
 assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
 assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
 assert.match(reflectionSource, /function inspectCapture\(\)/);
-assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.56/);
+assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.28/);
 assert.match(main, /uReliefWallLighting/);
 assert.match(main, /reliefWallBaseNormal = normalize\(vec3\(0\.0, 0\.84, -0\.54\)\)/);
 assert.match(main, /wallFacingResponse = max\(dot\(reliefWallBaseNormal, floorLightDirection\), 0\.0\)/);
@@ -430,7 +430,10 @@ assert.match(main, /surfaceWetness/);
 assert.match(main, /effectiveRoughness/);
 assert.match(main, /floorMaterialSpecular/);
 assert.match(main, /specularExponent = mix\(28\.0, 5\.0/);
-assert.match(main, /surfaceWetness \* 0\.18/);
+assert.match(main, /surfaceWetness \* 0\.09/);
+assert.match(main, /wetSpecular = torchSpecular \* surfaceWetness \* 0\.36/);
+assert.match(main, /wallSpecular = torchSpecular \* \(0\.11 \+ surfaceWetness \* 0\.28\)/);
+assert.match(main, /highlightMask = clamp\(\(floorPositiveRelief \/ floorLightWeight\) \* 0\.9, 0\.0, 0\.275\)/);
 
 
 
@@ -447,7 +450,8 @@ assert.match(main, /uReliefLightFlickers/);
 assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
-assert.match(main, /\|black-knight-surface-relief-v8-wall-facing-light/);
+assert.match(main, /\|black-knight-surface-relief-v9-soft-wet-stone-half/);
+assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.29/);
 assert.match(main, /const WATER_REFLECTION_SOURCE_LAYOUT = Object\.freeze\(\[/);
 assert.equal((main.match(/intensity: 0\.\d+ \}\)/g) || []).length, 4,
     'the water system must use exactly four virtual sources above the camera');
