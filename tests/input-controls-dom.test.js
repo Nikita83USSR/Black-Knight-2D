@@ -176,7 +176,7 @@ function createEnvironment() {
 
     stick.dispatch('pointerup', { pointerId: 11 });
     assert.equal(stick.classList.contains('is-active'), false);
-    assert.match(env.elements['joystick-knob'].style.transform, /translate\\(-50%, -50%\\)/);
+    assert.match(env.elements['joystick-knob'].style.transform, /translate\(-50%, -50%\)/);
     const beforeRelease = Math.abs(controller.update(16).x);
     const afterRelease = Math.abs(controller.update(100).x);
     assert.ok(afterRelease < beforeRelease,
