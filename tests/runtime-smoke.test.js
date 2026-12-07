@@ -605,7 +605,7 @@ assert.match(main, /sharedSurfaceReflection: \{/);
 assert.match(main, /worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform/);
 assert.match(main, /transitionMask: unifiedWaterReflectionTransitionMaskTexture/);
 assert.match(main, /cameraGridPositionUniform: unifiedWaterReflectionCameraGridPositionUniform/);
-assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{[\s\S]*?value: 0\.30\s*\}/);
+assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{[\s\S]*?value: 0\s*\}/);
 assert.match(main, /uniform sampler2D uWaterUnifiedTransitionMask/);
 assert.match(main, /uniform vec2 uWaterUnifiedCameraGridPosition/);
 assert.doesNotMatch(main, /uniform float uWaterUnifiedVirtualCeilingHeight|uniform vec3 uWaterUnifiedCameraDirection|uniform vec2 uWaterUnifiedCameraOffset/);
