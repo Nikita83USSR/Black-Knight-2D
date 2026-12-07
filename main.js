@@ -3103,7 +3103,6 @@ function update(timestamp) {
 
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera();
-    updateWaterReflectionSources();
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
