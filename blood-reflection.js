@@ -83,6 +83,9 @@
                 reflection,
                 anchor,
                 mode,
+                kind: typeof options.kind === 'string' && options.kind
+                    ? options.kind
+                    : 'prop',
                 nodes: sourceNodes.map((node, index) => ({
                     source: node,
                     reflection: reflectionNodes[index]
@@ -426,6 +429,44 @@
             return material;
         }
 
+        function getRegisteredObjectCountsByKind() {
+            const counts = {};
+            for (const entry of reflectedObjects) {
+                counts[entry.kind] = (counts[entry.kind] || 0) + 1;
+            }
+            return counts;
+        }
+
+        // Isolate one participant category for browser diagnostics. This path
+        // is used only by the smoke test, never by the normal frame loop.
+        function inspectCategoryCapture(kind) {
+            if (typeof kind !== 'string' || !kind) return null;
+            const now = Math.max(
+                lastRenderTime + 1,
+                globalThis.performance?.now?.() ?? Date.now()
+            );
+            const saved = reflectedObjects.map(entry => ({
+                entry,
+                visible: entry.source.visible,
+                lastState: entry.lastState
+            }));
+            try {
+                for (const entry of reflectedObjects) {
+                    entry.source.visible = entry.kind === kind;
+                    entry.lastState = null;
+                }
+                render(now);
+                return inspectCapture();
+            } finally {
+                for (const item of saved) {
+                    item.entry.source.visible = item.visible;
+                    item.entry.lastState = null;
+                }
+                // Restore the complete shared capture before gameplay continues.
+                render(now + 1);
+            }
+        }
+
         function dispose() {
             target.dispose();
             for (const entry of reflectedObjects) reflectionScene.remove(entry.reflection);
@@ -436,10 +477,12 @@
             texture: target.texture,
             textureMatrix: reflectionTextureMatrix,
             getRegisteredObjectCount: () => reflectedObjects.length,
+            getRegisteredObjectCountsByKind,
             registerObject,
             applyTo,
             render,
             inspectCapture,
+            inspectCategoryCapture,
             resize: resizeTarget,
             dispose
         });
