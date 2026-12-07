@@ -5,6 +5,9 @@ const canvas = document.getElementById('gameCanvas');
 const WORLD_SCALE = globalThis.BlackKnightWorldScale;
 if (!WORLD_SCALE) throw new Error('Character-based world scale module was not loaded.');
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+// Half-size repeat makes floor masonry features twice as dense.
+const FLOOR_MATERIAL_SCALE = 0.5;
+const FLOOR_MATERIAL_EFFECT_SCALE = 1 / FLOOR_MATERIAL_SCALE;
 const CAMERA_HEIGHT = WORLD_SCALE.CAMERA_HEIGHT;
 const CAMERA_DEPTH = WORLD_SCALE.CAMERA_DEPTH;
 const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
@@ -454,9 +457,12 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefWallLighting = {
             value: lightingSurface === 'wall' ? 1 : 0
         };
+        shader.uniforms.uReliefFloorEffectScale = {
+            value: uvLayout === 'floor' ? FLOOR_MATERIAL_EFFECT_SCALE : 1
+        };
         const uvLayouts = { floor: 0, wall: 1, divider: 2, corner: 3 };
         const uvRepeats = {
-            floor: new THREE.Vector2(TILE_SIZE * 8, TILE_SIZE * 8),
+            floor: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE),
             wall: new THREE.Vector2(TILE_SIZE * 16, TILE_SIZE * 4),
             divider: new THREE.Vector2(TILE_SIZE * 8, WALL_DIVIDER_DEPTH),
             corner: new THREE.Vector2(1, 1)
@@ -507,6 +513,7 @@ function createDungeonReliefMaterialPair(
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
+                    'uniform float uReliefFloorEffectScale;',
                     'varying vec3 vReliefWorldPosition;',
                     'float reliefWetHash(vec2 cell) {',
                     '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
@@ -567,7 +574,7 @@ function createDungeonReliefMaterialPair(
                     'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
                     'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
                     'float stoneSurfaceMask = 1.0 - smoothstep(0.88, 0.96, surfaceRoughness);',
-                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz) * stoneSurfaceMask * surfaceMaterialMapBlend;',
+                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz * uReliefFloorEffectScale) * stoneSurfaceMask * surfaceMaterialMapBlend;',
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
@@ -638,7 +645,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v14-world-maps-aligned';
+        return previousKey + '|black-knight-surface-relief-v15-floor-detail-scale';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2316,7 +2323,7 @@ function createWaterReflectionOverlay() {
         uniforms: {
             uWaterFloorMask: { value: waterReflectionFloorMaskTexture },
             uWaterFloorRoughness: { value: dungeonTextures.floorRoughness },
-            uWaterFloorWorldRepeat: { value: new THREE.Vector2(TILE_SIZE * 8, TILE_SIZE * 8) },
+            uWaterFloorWorldRepeat: { value: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE) },
             uWaterWetnessSeed: surfaceWetnessSeedUniform,
             uWaterSurfaceMapsEnabled: surfaceMaterialMapsEnabledUniform,
             uWaterReflectionEnabled: waterReflectionEnabledUniform,
@@ -2393,12 +2400,14 @@ function createWaterReflectionOverlay() {
             '    vec2 roughnessUv = fract(worldXZ / uWaterFloorWorldRepeat);',
             '    float floorRoughness = texture2D(uWaterFloorRoughness, roughnessUv).r;',
             '    float stoneMask = 1.0 - smoothstep(0.88, 0.96, floorRoughness);',
-            '    float wetness = waterReflectionWetness(worldXZ) * stoneMask * floorCoverage;',
+            '    float wetness = waterReflectionWetness(worldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ') * stoneMask * floorCoverage;',
             '    if (wetness < 0.025) discard;',
             '    vec3 viewDirection = normalize(cameraPosition - vWaterWorldPosition);',
-            '    float surfaceWarpA = waterReflectionNoise(worldXZ * 0.018 + vec2(uWaterReflectionTime * 0.09, 13.7));',
-            '    float surfaceWarpB = waterReflectionNoise(worldXZ * 0.024 + vec2(-8.3, uWaterReflectionTime * 0.075));',
-            '    vec2 unevenWorldXZ = worldXZ + (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(24.0, 18.0);',
+            '    vec2 waterEffectWorldXZ = worldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
+            '    float surfaceWarpA = waterReflectionNoise(waterEffectWorldXZ * 0.018 + vec2(uWaterReflectionTime * 0.09, 13.7));',
+            '    float surfaceWarpB = waterReflectionNoise(waterEffectWorldXZ * 0.024 + vec2(-8.3, uWaterReflectionTime * 0.075));',
+            '    vec2 unevenWorldXZ = worldXZ + (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(12.0, 9.0);',
+            '    vec2 unevenEffectWorldXZ = unevenWorldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
             '    float reflectedEnergy = 0.0;',
             '    for (int sourceIndex = 0; sourceIndex < 4; sourceIndex++) {',
             '        vec4 source = uWaterReflectionSources[sourceIndex];',
@@ -2412,17 +2421,17 @@ function createWaterReflectionOverlay() {
             '        float broadReflection = pow(alignment, 8.0) * 0.14;',
             '        float brightCore = pow(alignment, 24.0) * 0.28;',
             '        float sourceFalloff = 1.0 - smoothstep(520.0, 1320.0, sourceDistance);',
-            '        float rippleWaveA = 0.5 + 0.5 * sin(unevenWorldXZ.x * 0.065 + uWaterReflectionTime * 1.35 + source.x * 0.002);',
-            '        float rippleWaveB = 0.5 + 0.5 * sin(unevenWorldXZ.y * 0.092 - uWaterReflectionTime * 1.1 + source.z * 0.002);',
+            '        float rippleWaveA = 0.5 + 0.5 * sin(unevenEffectWorldXZ.x * 0.065 + uWaterReflectionTime * 1.35 + source.x * 0.002);',
+            '        float rippleWaveB = 0.5 + 0.5 * sin(unevenEffectWorldXZ.y * 0.092 - uWaterReflectionTime * 1.1 + source.z * 0.002);',
             '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
             '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
             '    }',
             '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.29, 0.0, 0.15);',
             '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
             '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
-            '    float rippleNoise = waterReflectionNoise(unevenWorldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
+            '    float rippleNoise = waterReflectionNoise(unevenEffectWorldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
             '    vec2 reflectionWarp = (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(0.010, 0.007);',
-            '    reflectionWarp += vec2(sin(unevenWorldXZ.y * 0.055 + uWaterReflectionTime), cos(unevenWorldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
+            '    reflectionWarp += vec2(sin(unevenEffectWorldXZ.y * 0.055 + uWaterReflectionTime), cos(unevenEffectWorldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
             '    reflectionWarp += (rippleNoise - 0.5) * vec2(0.0032, 0.0024);',
             '    vec2 softOffset = vec2(0.0021, 0.0016);',
             '    vec2 sampleUv = clamp(reflectedUv + reflectionWarp, vec2(0.001), vec2(0.999));',
