@@ -20,6 +20,7 @@
     const DIVIDER_PATTERN = Object.freeze({
         bricksPerTile: 3,
         tilesPerTexture: 8,
+        courses: 1,
         textureWidth: 1024,
         textureHeight: 21,
         targetScreenRatio: 2
@@ -929,7 +930,7 @@
         mortar: [39, 41, 45]
     });
     const DIVIDER_MASONRY_PROFILE = Object.freeze({
-        averageCourseHeight: DIVIDER_PATTERN.textureHeight,
+        averageCourseHeight: DIVIDER_PATTERN.textureHeight / DIVIDER_PATTERN.courses,
         averageStoneWidth: DIVIDER_PATTERN.textureWidth /
             (DIVIDER_PATTERN.tilesPerTexture * DIVIDER_PATTERN.bricksPerTile),
         bricksPerTile: DIVIDER_PATTERN.bricksPerTile,
