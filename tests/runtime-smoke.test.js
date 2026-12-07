@@ -106,7 +106,7 @@ assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
 assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
 assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
 assert.match(reflectionSource, /function inspectCapture\(\)/);
-assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* 0\.72/);
+assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* uWaterObjectReflectionStrength/);
 assert.match(main, /uReliefWallLighting/);
 assert.match(main, /reliefWallBaseNormal = normalize\(vec3\(0\.0, 0\.84, -0\.54\)\)/);
 assert.match(main, /wallFacingResponse = max\(dot\(reliefWallBaseNormal, floorLightDirection\), 0\.0\)/);
@@ -515,7 +515,7 @@ assert.match(main, /unevenEffectWorldXZ = unevenWorldXZ \* ' \+ FLOOR_MATERIAL_E
 assert.match(main, /waterReflectionWetness\(worldXZ\)/);
 assert.match(main, /rippleWaveA = 0\.5 \+ 0\.5 \* sin\(unevenEffectWorldXZ\.x/);
 assert.match(main, /rippleWaveB = 0\.5 \+ 0\.5 \* sin\(unevenEffectWorldXZ\.y/);
-assert.match(main, /reflectionWarp = \(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(0\.010, 0\.007\)/);
+assert.match(main, /reflectionWarp = \(\(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(0\.010, 0\.007\)/);
 assert.match(main, /sampleUv = clamp\(reflectedUv \+ reflectionWarp/);
 assert.match(main, /const WATER_REFLECTION_SOURCE_LAYOUT = Object\.freeze\(\[/);
 assert.equal((main.match(/intensity: 0\.\d+ \}\)/g) || []).length, 4,
