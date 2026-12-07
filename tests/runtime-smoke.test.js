@@ -420,8 +420,9 @@ assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-surface relief must be enabled by default and switchable by URL');
 assert.match(main, /get\('surfaceMaps'\) !== '0'/,
     'roughness and wetness maps must be enabled by default and switchable by URL');
-assert.ok(main.includes('const floorTileTonePalette = [0.96, 1.01, 1.04];'));
-assert.ok(main.includes('floorTileTonePalette[hash % floorTileTonePalette.length]'));
+assert.ok(!main.includes('floorTileTonePalette'),
+    'floor tile instances must not tint the scene as a repeated square mosaic');
+assert.match(main, /uReliefWorldUvLayout/);
 assert.match(main, /uReliefNormalMap/);
 assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
