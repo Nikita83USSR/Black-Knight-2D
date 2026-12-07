@@ -18,6 +18,7 @@ const {
     createDividerMaterialMaps,
     createCornerMaterialMaps,
     sampleWorldWetness,
+    getStoneFeatureLayout,
     createDungeonTextures,
     wallPattern,
     dividerPattern,
@@ -199,25 +200,84 @@ assert.notDeepEqual(wallHeight.data, createWallHeightPixels(54321).data);
 assert.deepEqual(wallNormal.data, createWallNormalPixels(12345).data);
 assert.notDeepEqual(wallNormal.data, createWallNormalPixels(54321).data);
 
-function countDeepGroovePixels(map, left, top, right, bottom) {
-    let count = 0;
-    for (let y = top; y < bottom; y++) {
-        for (let x = left; x < right; x++) {
-            const value = map.data[(y * map.width + x) * 4];
-            if (value > 35 && value < 130) count++;
-        }
-    }
-    return count;
+const damageSampleCount = 6000;
+let fractureCount = 0;
+let shortCrackCount = 0;
+let chipCount = 0;
+let pitCount = 0;
+const fractureAngleBuckets = new Set();
+const fractureShapeSignatures = new Set();
+const chipShapeSignatures = new Set();
+
+function edgeDistance(point, width, height) {
+    return Math.min(
+        Math.abs(point.x - 1.5),
+        Math.abs(point.x - (width - 2.5)),
+        Math.abs(point.y - 1.5),
+        Math.abs(point.y - (height - 2.5))
+    );
 }
+
+for (let index = 0; index < damageSampleCount; index++) {
+    const sampleHash = Math.imul(index + 1, 0x9e3779b1) >>> 0;
+    const features = getStoneFeatureLayout(0, 0, 34, 30, sampleHash);
+    pitCount += features.pits.length;
+    chipCount += features.chips.length;
+
+    if (features.crack) shortCrackCount++;
+    if (features.fracture) {
+        fractureCount++;
+        const mainPath = features.fracture.paths[0];
+        const first = mainPath[0];
+        const last = mainPath[mainPath.length - 1];
+        assert.ok(edgeDistance(first, 34, 30) <= 1,
+            'a major fracture must begin at a stone edge');
+        assert.ok(edgeDistance(last, 34, 30) <= 1,
+            'a major fracture must reach another stone edge');
+        assert.ok(Math.hypot(last.x - first.x, last.y - first.y) >= 25,
+            'a major fracture must cross most of the stone face');
+
+        let angle = Math.atan2(last.y - first.y, last.x - first.x);
+        if (angle < 0) angle += Math.PI;
+        if (angle >= Math.PI) angle -= Math.PI;
+        fractureAngleBuckets.add(Math.floor(angle / (Math.PI / 8)));
+        fractureShapeSignatures.add(mainPath.map(point => String(point.x) + ',' + String(point.y)).join(';'));
+    }
+
+    if (features.chips[0]) {
+        const points = features.chips[0].pixels;
+        const xs = points.map(point => point.x);
+        const ys = points.map(point => point.y);
+        chipShapeSignatures.add(
+            String(Math.min(...xs)) + ',' + String(Math.max(...xs)) + ':' +
+            String(Math.min(...ys)) + ',' + String(Math.max(...ys)) + ':' +
+            points.map(point => String(point.x) + ',' + String(point.y)).join(';')
+        );
+    }
+}
+
+const fractureRate = fractureCount / damageSampleCount;
+const crackRate = shortCrackCount / damageSampleCount;
+const chipRate = chipCount / damageSampleCount;
+const pitRate = pitCount / damageSampleCount;
+assert.ok(fractureRate > 0.016 && fractureRate < 0.028,
+    'large full-stone fractures must remain rare');
+assert.ok(crackRate > 0.036 && crackRate < 0.054,
+    'short cracks must be uncommon, not repeated on most stones');
+assert.ok(chipRate > 0.004 && chipRate < 0.012,
+    'edge chips must be rarer than cracks');
+assert.ok(chipCount < fractureCount,
+    'chips must occur less frequently than deep fractures');
+assert.ok(pitRate > 0.055 && pitRate < 0.085,
+    'small pits must be sparse');
+assert.ok(fractureAngleBuckets.size >= 7,
+    'major fractures must use varied directions, not a horizontal/vertical template');
+assert.ok(fractureShapeSignatures.size > fractureCount * 0.95,
+    'major fracture paths must not reuse the same shape');
+assert.ok(chipShapeSignatures.size > chipCount * 0.95,
+    'edge chips must not reuse a symmetrical template');
+
 const fracturedFloor = createFloorHeightPixels(31);
-const fracturedWall = createWallHeightPixels(31);
-const fracturedDivider = createDividerHeightPixels(5);
-assert.ok(countDeepGroovePixels(fracturedFloor, 91, 91, 122, 122) > 8,
-    'floor stone fracture must cut deeply across the stone face');
-assert.ok(countDeepGroovePixels(fracturedWall, 91, 48, 122, 61) > 8,
-    'upper wall fracture must cut deeply across the stone face');
-assert.ok(countDeepGroovePixels(fracturedDivider, 91, 6, 122, 16) > 8,
-    'wall contour fracture must cut deeply across the stone face');
 assert.deepEqual(fracturedFloor.data, createFloorHeightPixels(31).data,
     'stone chips and fractures must be deterministic for a dungeon seed');
 
