@@ -198,20 +198,31 @@
             if (!joystick) return;
             const viewportWidth = Math.max(280, finiteNumber(win && win.innerWidth, 390));
             const viewportHeight = Math.max(320, finiteNumber(win && win.innerHeight, 700));
-            const attackClearance = Math.min(148, viewportWidth * 0.42);
-            const maxLeft = Math.max(12, viewportWidth - settings.size - attackClearance);
+            const attackButtonSize = clamp(viewportHeight * 0.17, 108, 142);
+            const edgeGap = 18;
+            // On narrow phones, keep both controls fully separated even when
+            // the saved stick size is larger than the available left-hand area.
+            const maxRenderedSize = Math.max(
+                112,
+                viewportWidth - attackButtonSize - edgeGap * 3
+            );
+            const renderedSize = Math.min(settings.size, maxRenderedSize);
+            const maxLeft = Math.max(
+                12,
+                viewportWidth - renderedSize - attackButtonSize - edgeGap * 2
+            );
             const left = clamp(viewportWidth * settings.positionX / 100, 12, maxLeft);
             const bottom = clamp(settings.positionY, 3, 24);
 
             joystick.style.left = Math.round(left) + 'px';
             joystick.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + ' +
                 bottom + 'vh)';
-            joystick.style.width = settings.size + 'px';
-            joystick.style.height = settings.size + 'px';
+            joystick.style.width = renderedSize + 'px';
+            joystick.style.height = renderedSize + 'px';
             joystick.style.opacity = String(settings.opacity / 100);
-            joystick.style.setProperty('--stick-size', settings.size + 'px');
-            joystick.style.setProperty('--stick-knob-size', Math.round(settings.size * 0.43) + 'px');
-            joystick.style.setProperty('--stick-max-travel', Math.round(settings.size * 0.31) + 'px');
+            joystick.style.setProperty('--stick-size', renderedSize + 'px');
+            joystick.style.setProperty('--stick-knob-size', Math.round(renderedSize * 0.43) + 'px');
+            joystick.style.setProperty('--stick-max-travel', Math.round(renderedSize * 0.31) + 'px');
             joystick.dataset.viewportHeight = String(viewportHeight);
             updateSettingsLabels();
         }
