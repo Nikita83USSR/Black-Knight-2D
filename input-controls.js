@@ -360,7 +360,7 @@
 
         if (joystick) {
             joystick.addEventListener('pointerdown', event => {
-                if (activePointerId !== null || event.isPrimary === false) return;
+                if (activePointerId !== null) return;
                 event.preventDefault();
                 event.stopPropagation();
                 activePointerId = event.pointerId;
