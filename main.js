@@ -90,6 +90,20 @@ const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
 const ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
     ? MOBILE_CAMERA_ZOOM
     : CAMERA_ZOOM;
+const MOBILE_RENDER_PROFILE = Object.freeze({
+    MAX_PIXEL_RATIO: 1.25,
+    MIN_PIXEL_RATIO: 0.85,
+    PIXEL_RATIO_STEP_DOWN: 0.15,
+    PIXEL_RATIO_STEP_UP: 0.1,
+    SAMPLE_WINDOW_MS: 2500,
+    DOWNGRADE_AVERAGE_FRAME_MS: 22.5,
+    UPGRADE_AVERAGE_FRAME_MS: 17.5,
+    UPGRADE_STABLE_WINDOWS: 2,
+    LIGHTING_MASK_UPDATE_MS: 1000 / 30,
+    REFLECTION_UPDATE_MS: 1000 / 30
+});
+const MOBILE_PERF_DEBUG =
+    new URLSearchParams(window.location.search).get('mobilePerf') === '1';
 let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
@@ -276,11 +290,46 @@ if (gameState.startRoom) {
     gameState.player.y = (sr.cy + 0.5) * TILE_SIZE - gameState.player.height / 2;
 }
 
-// 3D game scene — one Three.js renderer, no 2D gameplay drawing.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+// Mobile devices use a lower initial pixel budget. Pixel-art textures are
+// intentionally crisp, so MSAA costs more than it contributes on small screens.
+const mobileRenderProfileEnabled = inputControls.isMobileDevice;
+const mobileRenderPixelRatioMax = Math.min(
+    window.devicePixelRatio || 1,
+    mobileRenderProfileEnabled ? MOBILE_RENDER_PROFILE.MAX_PIXEL_RATIO : 1.75
+);
+const mobileRenderPixelRatioMin = Math.min(
+    mobileRenderPixelRatioMax,
+    MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
+);
+let activeRenderPixelRatio = mobileRenderPixelRatioMax;
+const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !mobileRenderProfileEnabled,
+    alpha: false,
+    powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(activeRenderPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+if (MOBILE_PERF_DEBUG && mobileRenderProfileEnabled) {
+    const gl = renderer.getContext();
+    const debugRendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    console.info('[MobilePerf] WebGL device', {
+        webglVersion: gl.getParameter(gl.VERSION),
+        shadingLanguageVersion: gl.getParameter(gl.SHADING_LANGUAGE_VERSION),
+        renderer: debugRendererInfo
+            ? gl.getParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL)
+            : gl.getParameter(gl.RENDERER),
+        vendor: debugRendererInfo
+            ? gl.getParameter(debugRendererInfo.UNMASKED_VENDOR_WEBGL)
+            : gl.getParameter(gl.VENDOR),
+        contextAttributes: gl.getContextAttributes?.() ?? null,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        renderPixelRatio: activeRenderPixelRatio,
+        drawingBuffer: [canvas.width, canvas.height]
+    });
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
@@ -298,7 +347,9 @@ const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, cam
     resolutionScale: 0.5,
     maxWidth: 1024,
     maxHeight: 768,
-    updateIntervalMs: 0
+    updateIntervalMs: mobileRenderProfileEnabled
+        ? MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS
+        : 0
 });
 // Legacy sprite sheet remains as a safe fallback if the PixelLab atlas cannot load.
 gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
@@ -585,7 +636,10 @@ const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, 
     glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1,
     floorGrid: gameState.grid,
     tileSize: TILE_SIZE,
-    wallThickness: WALL_DIVIDER_DEPTH
+    wallThickness: WALL_DIVIDER_DEPTH,
+    maskUpdateIntervalMs: mobileRenderProfileEnabled
+        ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
+        : 0
 });
 
 function createInstances(geometry, material, entries, name) {
@@ -3959,7 +4013,99 @@ function draw(timestamp) {
     }
     if (BLOOD_TEST_ENABLED) recordBloodTestFrame(timestamp);
 }
+let mobilePerfWindowStartedAt = 0;
+let mobilePerfLastFrameAt = 0;
+let mobilePerfFrameCount = 0;
+let mobilePerfFrameTimeTotal = 0;
+let mobilePerfSlowFrameCount = 0;
+let mobilePerfStableWindows = 0;
+
+function updateMobileRenderProfile(timestamp) {
+    if (!mobileRenderProfileEnabled) return;
+    if (!gameState.running) {
+        mobilePerfWindowStartedAt = 0;
+        mobilePerfLastFrameAt = 0;
+        mobilePerfFrameCount = 0;
+        mobilePerfFrameTimeTotal = 0;
+        mobilePerfSlowFrameCount = 0;
+        mobilePerfStableWindows = 0;
+        return;
+    }
+
+    if (mobilePerfLastFrameAt > 0) {
+        const frameMs = timestamp - mobilePerfLastFrameAt;
+        // Ignore resume/background gaps so they do not force a false downgrade.
+        if (frameMs > 0 && frameMs <= 100) {
+            mobilePerfFrameCount++;
+            mobilePerfFrameTimeTotal += frameMs;
+            if (frameMs >= 25) mobilePerfSlowFrameCount++;
+        }
+    }
+    mobilePerfLastFrameAt = timestamp;
+    if (!mobilePerfWindowStartedAt) mobilePerfWindowStartedAt = timestamp;
+
+    if (timestamp - mobilePerfWindowStartedAt < MOBILE_RENDER_PROFILE.SAMPLE_WINDOW_MS ||
+        mobilePerfFrameCount < 30) {
+        return;
+    }
+
+    const averageFrameMs = mobilePerfFrameTimeTotal / mobilePerfFrameCount;
+    const slowFrameRatio = mobilePerfSlowFrameCount / mobilePerfFrameCount;
+    let nextPixelRatio = activeRenderPixelRatio;
+
+    if (averageFrameMs >= MOBILE_RENDER_PROFILE.DOWNGRADE_AVERAGE_FRAME_MS ||
+        slowFrameRatio >= 0.18) {
+        nextPixelRatio = Math.max(
+            mobileRenderPixelRatioMin,
+            activeRenderPixelRatio - MOBILE_RENDER_PROFILE.PIXEL_RATIO_STEP_DOWN
+        );
+        mobilePerfStableWindows = 0;
+    } else if (averageFrameMs <= MOBILE_RENDER_PROFILE.UPGRADE_AVERAGE_FRAME_MS &&
+        slowFrameRatio <= 0.05) {
+        mobilePerfStableWindows++;
+        if (mobilePerfStableWindows >= MOBILE_RENDER_PROFILE.UPGRADE_STABLE_WINDOWS) {
+            nextPixelRatio = Math.min(
+                mobileRenderPixelRatioMax,
+                activeRenderPixelRatio + MOBILE_RENDER_PROFILE.PIXEL_RATIO_STEP_UP
+            );
+            mobilePerfStableWindows = 0;
+        }
+    } else {
+        mobilePerfStableWindows = 0;
+    }
+
+    nextPixelRatio = Math.round(nextPixelRatio * 100) / 100;
+    if (Math.abs(nextPixelRatio - activeRenderPixelRatio) >= 0.01) {
+        activeRenderPixelRatio = nextPixelRatio;
+        renderer.setPixelRatio(activeRenderPixelRatio);
+    }
+
+    if (MOBILE_PERF_DEBUG) {
+        console.info('[MobilePerf] gameplay sample', {
+            averageFps: Math.round(1000 / averageFrameMs),
+            averageFrameMs: Number(averageFrameMs.toFixed(2)),
+            slowFramePercent: Math.round(slowFrameRatio * 100),
+            renderPixelRatio: activeRenderPixelRatio,
+            drawingBuffer: [canvas.width, canvas.height],
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            lightingMaskUpdateMs: MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS,
+            reflectionUpdateMs: MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS,
+            updateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+            reflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
+            renderCpuMs: bloodPerfLastFrameRenderCpuMs,
+            gpuRenderMs: bloodPerfLastFrameRenderGpuMs
+        });
+    }
+
+    mobilePerfWindowStartedAt = timestamp;
+    mobilePerfFrameCount = 0;
+    mobilePerfFrameTimeTotal = 0;
+    mobilePerfSlowFrameCount = 0;
+}
+
 function gameLoop(timestamp) {
+    updateMobileRenderProfile(timestamp);
     if (BLOOD_PERF_ENABLED) {
         if (bloodMergePerfPending && bloodMergePerfPending.frameTimestamp !== timestamp) {
             bloodMergePerfPending.nextFrameIntervalMs =
