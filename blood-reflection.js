@@ -290,11 +290,15 @@
             const previousClippingPlanes = renderer.clippingPlanes;
             const previousLocalClipping = renderer.localClippingEnabled;
             const previousAutoClear = renderer.autoClear;
+            const previousClearAlpha = renderer.getClearAlpha?.();
 
             try {
                 renderer.clippingPlanes = [];
                 renderer.localClippingEnabled = false;
                 renderer.autoClear = true;
+                // The capture texture is sampled by its alpha channel on the wet
+                // floor. An opaque clear destroys the silhouette mask entirely.
+                renderer.setClearAlpha?.(0);
                 renderer.setRenderTarget(target);
                 renderer.clear(true, true, true);
                 renderer.render(reflectionScene, camera);
@@ -308,8 +312,60 @@
                 renderer.clippingPlanes = previousClippingPlanes;
                 renderer.localClippingEnabled = previousLocalClipping;
                 renderer.autoClear = previousAutoClear;
+                if (Number.isFinite(previousClearAlpha)) {
+                    renderer.setClearAlpha?.(previousClearAlpha);
+                }
             }
             return true;
+        }
+
+        // Test-only readback: verify that the offscreen capture contains actual
+        // object pixels, not just an allocated texture or a successful shader.
+        function inspectCapture() {
+            if (targetWidth <= 0 || targetHeight <= 0 ||
+                typeof renderer.readRenderTargetPixels !== 'function') {
+                return null;
+            }
+            const pixels = new Uint8Array(targetWidth * targetHeight * 4);
+            renderer.readRenderTargetPixels(
+                target, 0, 0, targetWidth, targetHeight, pixels
+            );
+            let coveredPixels = 0;
+            let coloredPixels = 0;
+            let maxAlpha = 0;
+            let minX = targetWidth;
+            let minY = targetHeight;
+            let maxX = -1;
+            let maxY = -1;
+            for (let y = 0; y < targetHeight; y++) {
+                for (let x = 0; x < targetWidth; x++) {
+                    const offset = (y * targetWidth + x) * 4;
+                    const alpha = pixels[offset + 3];
+                    if (alpha > 8) {
+                        coveredPixels++;
+                        maxAlpha = Math.max(maxAlpha, alpha);
+                        minX = Math.min(minX, x);
+                        minY = Math.min(minY, y);
+                        maxX = Math.max(maxX, x);
+                        maxY = Math.max(maxY, y);
+                        if (pixels[offset] + pixels[offset + 1] +
+                            pixels[offset + 2] > 24) {
+                            coloredPixels++;
+                        }
+                    }
+                }
+            }
+            return {
+                width: targetWidth,
+                height: targetHeight,
+                coveredPixels,
+                coloredPixels,
+                coverage: coveredPixels / (targetWidth * targetHeight),
+                maxAlpha,
+                bounds: maxX >= 0
+                    ? { minX, minY, maxX, maxY }
+                    : null
+            };
         }
 
         function applyTo(material, options = {}) {
@@ -383,6 +439,7 @@
             registerObject,
             applyTo,
             render,
+            inspectCapture,
             resize: resizeTarget,
             dispose
         });
