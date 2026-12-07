@@ -436,7 +436,7 @@ assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
 
 assert.match(main, /uSurfaceMaterialMapsEnabled/);
-assert.match(main, /reliefWorldWetness\(vReliefWorldPosition\.xz\)/);
+assert.match(main, /reliefWorldWetness\(vReliefWorldPosition\.xz \* uReliefFloorEffectScale\)/);
 assert.match(main, /reliefWetRotate/);
 assert.match(main, /surfaceWetness/);
 assert.match(main, /effectiveRoughness/);
