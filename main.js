@@ -283,11 +283,8 @@ const surfaceMaterialMapsEnabledUniform = {
 const surfaceWetnessSeedUniform = {
     value: (gameState.dungeonSeed >>> 0) % 100000
 };
-let playerReliefLightEnabled = false;
-const PLAYER_RELIEF_LIGHT_RADIUS =
-    globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD * 1.3;
-const playerReliefLightPosition = new THREE.Vector3();
-const playerReliefLightUniform = { value: new THREE.Vector4() };
+let wetTorchReflectionsEnabled = true;
+const wetReflectionTimeUniform = { value: 0 };
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -410,7 +407,6 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefNormalMap = { value: normalMap };
         shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
         shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
-        shader.uniforms.uReliefPlayerLight = playerReliefLightUniform;
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
@@ -445,7 +441,6 @@ function createDungeonReliefMaterialPair(
                     'uniform sampler2D uReliefNormalMap;',
                     'uniform sampler2D uReliefRoughnessMap;',
                     'uniform float uReliefWetnessSeed;',
-                    'uniform vec4 uReliefPlayerLight;',
                     'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
@@ -507,7 +502,6 @@ function createDungeonReliefMaterialPair(
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
-                    'float floorMaterialReflection = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -532,10 +526,6 @@ function createDungeonReliefMaterialPair(
                     '    float wetSpecular = torchSpecular * surfaceWetness * 0.72;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
                     '    floorMaterialSpecular += (wetSpecular + dryPolishSpecular) * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
-                    '    vec3 reflectedTorchDirection = reflect(-floorLightDirection, reliefWorldNormal);',
-                    '    float reflectedTorchView = max(dot(reflectedTorchDirection, reliefViewDirection), 0.0);',
-                    '    float faintWetReflection = pow(reflectedTorchView, 6.0) * surfaceWetness * 0.055;',
-                    '    floorMaterialReflection += faintWetReflection * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -549,28 +539,6 @@ function createDungeonReliefMaterialPair(
                     '    }',
                     '    if (floorMaterialSpecular > 0.0001) {',
                     '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
-                    '    }',
-                    '    if (floorMaterialReflection > 0.0001) {',
-                    '        diffuseColor.rgb += vec3(0.88, 0.82, 0.72) * min(floorMaterialReflection, 0.035);',
-                    '    }',
-                    '}',
-                    // The inspection source also provides a small direct surface
-                    // contribution, so flat masonry remains readable without relying
-                    // on a strong normal-map highlight or an existing puddle glint.
-                    'if (uReliefPlayerLight.w > 0.0) {',
-                    '    vec3 toPlayerLight = uReliefPlayerLight.xyz - vReliefWorldPosition;',
-                    '    float playerLightDistance = length(toPlayerLight.xz);',
-                    '    if (playerLightDistance < uReliefPlayerLight.w) {',
-                    '        vec3 playerLightDirection = normalize(toPlayerLight);',
-                    '        float playerLightAttenuation = 1.0 - smoothstep(uReliefPlayerLight.w * 0.08, uReliefPlayerLight.w, playerLightDistance);',
-                    '        float playerFacing = max(dot(reliefWorldNormal, playerLightDirection), 0.0);',
-                    '        float playerSurfaceResponse = mix(0.22, 1.0, playerFacing);',
-                    '        float playerSurfaceLight = playerLightAttenuation * playerSurfaceResponse * 0.12;',
-                    '        diffuseColor.rgb += vec3(1.0, 0.86, 0.72) * playerSurfaceLight;',
-                    '        vec3 playerHalfDirection = normalize(playerLightDirection + reliefViewDirection);',
-                    '        float playerReflectionAngle = max(dot(reliefWorldNormal, playerHalfDirection), 0.0);',
-                    '        float playerWetReflection = pow(playerReflectionAngle, 5.0) * surfaceWetness * playerLightAttenuation * 0.025;',
-                    '        diffuseColor.rgb += vec3(0.9, 0.84, 0.75) * playerWetReflection;',
                     '    }',
                     '}',
                     // Damp stone remains visible as a slightly darker patch even',
@@ -1998,7 +1966,7 @@ const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
-const debugPlayerReliefLight = document.getElementById('debug-player-relief-light');
+const debugWetTorchReflections = document.getElementById('debug-wet-torch-reflections');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
@@ -2053,12 +2021,12 @@ function updateSurfaceMaterialControls() {
     }
 }
 
-function updatePlayerReliefLightControls() {
-    if (!debugPlayerReliefLight) return;
-    debugPlayerReliefLight.textContent = 'Свет персонажа: ' +
-        (playerReliefLightEnabled ? 'ВКЛ' : 'ВЫКЛ');
-    debugPlayerReliefLight.setAttribute(
-        'aria-pressed', playerReliefLightEnabled ? 'true' : 'false'
+function updateWetTorchReflectionControls() {
+    if (!debugWetTorchReflections) return;
+    debugWetTorchReflections.textContent = 'Отражения факелов в воде: ' +
+        (wetTorchReflectionsEnabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugWetTorchReflections.setAttribute(
+        'aria-pressed', wetTorchReflectionsEnabled ? 'true' : 'false'
     );
 }
 
@@ -2086,15 +2054,20 @@ function showSurfaceMaterialNotice() {
         : 'ROUGHNESS / WETNESS · ВЫКЛ');
 }
 
-function setPlayerReliefLightEnabled(enabled, showNotice = true) {
+function setWetTorchReflectionsEnabled(enabled, showNotice = true) {
     const nextEnabled = Boolean(enabled);
-    if (nextEnabled === playerReliefLightEnabled) return;
-    playerReliefLightEnabled = nextEnabled;
-    updatePlayerReliefLightControls();
+    if (nextEnabled === wetTorchReflectionsEnabled) return;
+    wetTorchReflectionsEnabled = nextEnabled;
+    for (const fixture of torchFixtures) {
+        if (fixture.wetReflection?.mesh) {
+            fixture.wetReflection.mesh.visible = nextEnabled;
+        }
+    }
+    updateWetTorchReflectionControls();
     if (showNotice) {
         showSurfaceModeNotice(nextEnabled
-            ? 'СВЕТ ПЕРСОНАЖА · ВКЛ'
-            : 'СВЕТ ПЕРСОНАЖА · ВЫКЛ');
+            ? 'ОТРАЖЕНИЯ ФАКЕЛОВ ВО ВЛАГЕ · ВКЛ'
+            : 'ОТРАЖЕНИЯ ФАКЕЛОВ ВО ВЛАГЕ · ВЫКЛ');
     }
 }
 
@@ -2138,7 +2111,7 @@ function refreshDebugPanel() {
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
-    updatePlayerReliefLightControls();
+    updateWetTorchReflectionControls();
     if (!monster) {
         debugMonsterStatus.textContent = 'Скелеты не созданы';
         debugMonsterVulnerability.textContent = 'Нет монстров';
@@ -2217,17 +2190,202 @@ if (debugSurfaceMaps) {
         setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
     });
 }
-if (debugPlayerReliefLight) {
-    debugPlayerReliefLight.addEventListener('click', () => {
-        setPlayerReliefLightEnabled(!playerReliefLightEnabled);
+if (debugWetTorchReflections) {
+    debugWetTorchReflections.addEventListener('click', () => {
+        setWetTorchReflectionsEnabled(!wetTorchReflectionsEnabled);
     });
 }
 updateFloorNormalControls();
 updateSurfaceMaterialControls();
-updatePlayerReliefLightControls();
+updateWetTorchReflectionControls();
 
 const torchFixtures = [];
 let torchAnimationClock = 0;
+const WET_TORCH_REFLECTION_RENDER_ORDER = 9.15;
+const WET_TORCH_REFLECTION_LIFT = 0.025;
+const wetReflectionCameraPosition = new THREE.Vector3();
+const wetReflectionSourceVertex = new THREE.Vector3();
+
+function createWetTorchReflection(fixture) {
+    if (!fixture?.mesh || !fixture.map) return null;
+
+    const sourceGeometry = fixture.mesh.geometry;
+    const sourceUv = sourceGeometry.attributes.uv;
+    const sourceVertexCount = sourceGeometry.attributes.position.count;
+    if (!sourceUv || sourceVertexCount !== 4) return null;
+
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(sourceVertexCount * 3);
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(
+        new Float32Array(sourceUv.array), 2
+    ));
+    geometry.setIndex([0, 2, 1, 2, 3, 1]);
+
+    const material = new THREE.MeshBasicMaterial({
+        map: fixture.map,
+        color: 0xffd5a0,
+        transparent: true,
+        opacity: 0.76,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false
+    });
+    material.onBeforeCompile = function (shader) {
+        shader.uniforms.uWetReflectionFloorRoughness = {
+            value: dungeonTextures.floorRoughness
+        };
+        shader.uniforms.uWetReflectionSeed = surfaceWetnessSeedUniform;
+        shader.uniforms.uWetReflectionTime = wetReflectionTimeUniform;
+        shader.uniforms.uWetReflectionSurfaceMapsEnabled = surfaceMaterialMapsEnabledUniform;
+
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                '#include <common>\nvarying vec3 vWetReflectionWorldPosition;'
+            )
+            .replace(
+                '#include <project_vertex>',
+                [
+                    '#include <project_vertex>',
+                    'vWetReflectionWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+                ].join('\n')
+            );
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                [
+                    '#include <common>',
+                    'uniform sampler2D uWetReflectionFloorRoughness;',
+                    'uniform float uWetReflectionSeed;',
+                    'uniform float uWetReflectionTime;',
+                    'uniform float uWetReflectionSurfaceMapsEnabled;',
+                    'varying vec3 vWetReflectionWorldPosition;',
+                    'float wetReflectionHash(vec2 cell) {',
+                    '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWetReflectionSeed * 0.017) * 43758.5453);',
+                    '}',
+                    'float wetReflectionNoise(vec2 point) {',
+                    '    vec2 cell = floor(point);',
+                    '    vec2 fraction = fract(point);',
+                    '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
+                    '    float top = mix(wetReflectionHash(cell), wetReflectionHash(cell + vec2(1.0, 0.0)), fraction.x);',
+                    '    float bottom = mix(wetReflectionHash(cell + vec2(0.0, 1.0)), wetReflectionHash(cell + vec2(1.0, 1.0)), fraction.x);',
+                    '    return mix(top, bottom, fraction.y);',
+                    '}',
+                    'vec2 wetReflectionRotate(vec2 point, float angle) {',
+                    '    float cosine = cos(angle);',
+                    '    float sine = sin(angle);',
+                    '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
+                    '}',
+                    'float wetReflectionWorldMask(vec2 worldXZ) {',
+                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
+                    '    vec2 warpPointA = wetReflectionRotate(point, 0.47);',
+                    '    vec2 warpPointB = wetReflectionRotate(point, -0.71);',
+                    '    float warpX = wetReflectionNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
+                    '    float warpY = wetReflectionNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
+                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
+                    '    vec2 broadPoint = wetReflectionRotate(warped, -0.31);',
+                    '    vec2 mediumPoint = wetReflectionRotate(warped, 0.83);',
+                    '    vec2 finePoint = wetReflectionRotate(warped, -1.13);',
+                    '    vec2 detailPoint = wetReflectionRotate(warped, 1.37);',
+                    '    float broad = wetReflectionNoise(broadPoint * 0.62 + vec2(uWetReflectionSeed * 0.0007, -uWetReflectionSeed * 0.0003));',
+                    '    float medium = wetReflectionNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
+                    '    float fine = wetReflectionNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
+                    '    float detail = wetReflectionNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
+                    '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
+                    '    return smoothstep(0.52, 0.65, field);',
+                    '}'
+                ].join('\n')
+            )
+            .replace(
+                '#include <map_fragment>',
+                [
+                    'vec2 wetRippleOffset = vec2(',
+                    '    sin(vWetReflectionWorldPosition.x * 0.055 + uWetReflectionTime * 1.3),',
+                    '    sin(vWetReflectionWorldPosition.z * 0.09 - uWetReflectionTime * 1.1)',
+                    ') * 0.006;',
+                    'vec2 wetReflectionMapUv = vMapUv + wetRippleOffset;',
+                    '#define vMapUv wetReflectionMapUv',
+                    '#include <map_fragment>',
+                    '#undef vMapUv'
+                ].join('\n')
+            )
+            .replace(
+                '#include <color_fragment>',
+                [
+                    '#include <color_fragment>',
+                    'vec2 wetFloorUv = vec2(',
+                    '    fract(vWetReflectionWorldPosition.x / 64.0),',
+                    '    1.0 - fract(vWetReflectionWorldPosition.z / 64.0)',
+                    ');',
+                    'float wetFloorRoughness = texture2D(uWetReflectionFloorRoughness, wetFloorUv).r;',
+                    'float wetStoneMask = 1.0 - smoothstep(0.88, 0.96, wetFloorRoughness);',
+                    'float wetReflectionMask = wetReflectionWorldMask(vWetReflectionWorldPosition.xz) * wetStoneMask;',
+                    'float surfaceMapsBlend = clamp(uWetReflectionSurfaceMapsEnabled, 0.0, 1.0);',
+                    'float rippleNoise = wetReflectionNoise(vWetReflectionWorldPosition.xz * 0.12 + vec2(uWetReflectionTime * 0.11, -uWetReflectionTime * 0.08));',
+                    'float rippleBreakup = 0.76 + rippleNoise * 0.24;',
+                    'diffuseColor.rgb *= vec3(1.0, 0.83, 0.66);',
+                    'diffuseColor.a *= wetReflectionMask * surfaceMapsBlend * rippleBreakup * 0.58;'
+                ].join('\n')
+            );
+    };
+    material.customProgramCacheKey = function () {
+        return 'black-knight-wet-torch-reflection-v1';
+    };
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'Wet floor reflection of ' + fixture.mesh.name;
+    mesh.renderOrder = WET_TORCH_REFLECTION_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.visible = wetTorchReflectionsEnabled;
+    mesh.userData.wetTorchReflection = true;
+    scene.add(mesh);
+
+    return { mesh, geometry, material };
+}
+
+function updateWetTorchReflections() {
+    wetReflectionTimeUniform.value = torchAnimationClock * 0.001;
+    if (!wetTorchReflectionsEnabled) return;
+
+    wetReflectionCameraPosition.copy(camera.position);
+    for (const fixture of torchFixtures) {
+        const reflection = fixture.wetReflection;
+        if (!reflection?.mesh || !fixture.mesh) continue;
+
+        fixture.mesh.updateMatrixWorld(true);
+        const sourcePositions = fixture.mesh.geometry.attributes.position;
+        const targetPositions = reflection.geometry.attributes.position;
+
+        for (let vertexIndex = 0; vertexIndex < 4; vertexIndex++) {
+            wetReflectionSourceVertex
+                .fromBufferAttribute(sourcePositions, vertexIndex)
+                .applyMatrix4(fixture.mesh.matrixWorld);
+
+            const virtualY = -wetReflectionSourceVertex.y;
+            const denominator = wetReflectionCameraPosition.y - virtualY;
+            if (denominator <= 0.0001) continue;
+
+            // Perspective projection of the mirrored flame. The camera's
+            // translation shifts the reflection across the wet floor.
+            const projection = wetReflectionCameraPosition.y / denominator;
+            const targetIndex = vertexIndex * 3;
+            targetPositions.array[targetIndex] =
+                wetReflectionCameraPosition.x +
+                (wetReflectionSourceVertex.x - wetReflectionCameraPosition.x) * projection;
+            targetPositions.array[targetIndex + 1] = WET_TORCH_REFLECTION_LIFT;
+            targetPositions.array[targetIndex + 2] =
+                wetReflectionCameraPosition.z +
+                (wetReflectionSourceVertex.z - wetReflectionCameraPosition.z) * projection;
+        }
+
+        targetPositions.needsUpdate = true;
+        reflection.geometry.computeBoundingSphere();
+    }
+}
+
 
 // Every torch receives its independent animation profile before gameplay starts.
 
@@ -2290,7 +2448,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             scene.add(mesh);
         }
 
-        torchFixtures.push({
+        const fixture = {
             mesh,
             map,
             glowOnly,
@@ -2310,8 +2468,11 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             flickerPhaseB: motionProfile.flickerPhaseB,
             flickerSpeedA: motionProfile.flickerSpeedA,
             flickerSpeedB: motionProfile.flickerSpeedB,
-            currentFrame: motionProfile.initialFrame
-        });
+            currentFrame: motionProfile.initialFrame,
+            wetReflection: null
+        };
+        if (!glowOnly) fixture.wetReflection = createWetTorchReflection(fixture);
+        torchFixtures.push(fixture);
     }
 
     geometry.computeBoundingSphere();
@@ -2419,10 +2580,7 @@ async function loadDungeonTorchFixtures() {
 
 
 function updateFloorNormalLights() {
-    if (!floorNormalMappingEnabled) {
-        playerReliefLightUniform.value.set(0, 0, 0, 0);
-        return;
-    }
+    if (!floorNormalMappingEnabled) return;
 
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
@@ -2445,24 +2603,6 @@ function updateFloorNormalLights() {
         const distanceSquared = dx * dx + dz * dz;
         if (distanceSquared > (reachWithRadius + radius) ** 2) continue;
         candidates.push({ position, radius, fixture, player: false, distanceSquared });
-    }
-
-    // A dedicated shader uniform keeps the inspection light independent
-    // from the 16-slot torch list and gives flat wall faces a direct response.
-    if (playerReliefLightEnabled) {
-        playerReliefLightPosition.set(
-            spriteFloorAnchor.x,
-            PLAYER_WORLD_SIZE * 1.15,
-            spriteFloorAnchor.z
-        );
-        playerReliefLightUniform.value.set(
-            playerReliefLightPosition.x,
-            playerReliefLightPosition.y,
-            playerReliefLightPosition.z,
-            PLAYER_RELIEF_LIGHT_RADIUS
-        );
-    } else {
-        playerReliefLightUniform.value.set(0, 0, 0, 0);
     }
 
     candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
@@ -2969,6 +3109,7 @@ function update(timestamp) {
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
+    updateWetTorchReflections();
     updateFloorNormalLights();
     dungeonLighting.update(
         torchAnimationClock,
@@ -3350,6 +3491,8 @@ if (BLOOD_TEST_ENABLED) {
             playerAtlasLoaded: Boolean(playerTexture.image?.width),
             monsterAtlasLoaded: Boolean(monsterAtlasTexture),
             torchFixtureCount: torchFixtures.length,
+            wetReflectionFixtureCount: torchFixtures.filter(fixture => Boolean(fixture.wetReflection?.mesh)).length,
+            wetReflectionEnabled: wetTorchReflectionsEnabled,
             monsterCount: gameState.monsters.length
         }),
         startGame: () => {
