@@ -493,8 +493,8 @@ assert.match(html, /id="debug-floor-normal"/);
 assert.match(html, /id="debug-surface-maps"/);
 assert.match(html, /id="debug-water-reflections"/);
 assert.match(html, /Отражения света в воде: ВКЛ/);
-assert.match(html, /Четыре невидимых источника над камерой/);
-assert.match(html, /не затрагивают нормали/);
+assert.match(html, /Мягкие цветные следы факелов и персонажей/);
+assert.match(html, /только на влажном полу/);
 
 
 assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
