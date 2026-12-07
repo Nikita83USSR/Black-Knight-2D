@@ -392,23 +392,15 @@
                 shader.uniforms.bloodUnifiedRoomCeilingMap = { value: sharedSurfaceReflection.roomTexture || sharedSurfaceReflection.texture || null };
                 shader.uniforms.bloodUnifiedCorridorCeilingMap = { value: sharedSurfaceReflection.corridorTexture || sharedSurfaceReflection.texture || null };
                 shader.uniforms.bloodUnifiedLayoutMap = { value: sharedSurfaceReflection.layoutMap || null };
+                shader.uniforms.bloodUnifiedTransitionMask = { value: sharedSurfaceReflection.transitionMask || null };
                 shader.uniforms.bloodUnifiedCeilingGridSize = sharedSurfaceReflection.gridSizeUniform || { value: { x: 96, y: 54 } };
                 shader.uniforms.bloodUnifiedCeilingTileSize = sharedSurfaceReflection.tileSizeUniform || { value: 64 };
                 shader.uniforms.bloodUnifiedRoomTextureAspect = sharedSurfaceReflection.roomTextureAspectUniform || { value: 1456 / 720 };
-                shader.uniforms.bloodUnifiedSurfaceEnabled =
-                    sharedSurfaceReflection.enabledUniform || { value: 0 };
-                shader.uniforms.bloodUnifiedSurfaceTime =
-                    sharedSurfaceReflection.timeUniform || { value: 0 };
-                shader.uniforms.bloodUnifiedSurfaceWorldRepeat =
-                    sharedSurfaceReflection.worldRepeatUniform || { value: { x: 256, y: 256 } };
-                shader.uniforms.bloodUnifiedVirtualCeilingHeight =
-                    sharedSurfaceReflection.virtualCeilingHeightUniform || { value: 640 };
-                shader.uniforms.bloodUnifiedCameraDirection =
-                    sharedSurfaceReflection.cameraDirectionUniform || { value: { x: 0, y: -1, z: 0 } };
-                shader.uniforms.bloodUnifiedCameraOffset =
-                    sharedSurfaceReflection.cameraOffsetUniform || { value: { x: 0, y: 0 } };
-                shader.uniforms.bloodUnifiedParallax =
-                    sharedSurfaceReflection.parallaxUniform || { value: 0.30 };
+                shader.uniforms.bloodUnifiedSurfaceEnabled = sharedSurfaceReflection.enabledUniform || { value: 0 };
+                shader.uniforms.bloodUnifiedSurfaceTime = sharedSurfaceReflection.timeUniform || { value: 0 };
+                shader.uniforms.bloodUnifiedSurfaceWorldRepeat = sharedSurfaceReflection.worldRepeatUniform || { value: { x: 256, y: 256 } };
+                shader.uniforms.bloodUnifiedCameraGridPosition = sharedSurfaceReflection.cameraGridPositionUniform || { value: { x: 0, y: 0 } };
+                shader.uniforms.bloodUnifiedParallax = sharedSurfaceReflection.parallaxUniform || { value: 0.30 };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
@@ -425,12 +417,21 @@
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nuniform vec2 bloodUnifiedCameraOffset;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform sampler2D bloodUnifiedTransitionMask;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform vec2 bloodUnifiedCameraGridPosition;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
+                const ceilingShaderFunctions = `
+vec3 blurBloodUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016);vec3 c=texture2D(t,s).rgb*.28;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.18;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.18;return c;}
+float bloodUnifiedCeilingTransitionFade(vec2 p){vec2 gp=p/max(bloodUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/bloodUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 e=texture2D(bloodUnifiedTransitionMask,mu);vec2 l=fract(gp);float d=1.;if(e.r>.5)d=min(d,l.x);if(e.g>.5)d=min(d,1.-l.x);if(e.b>.5)d=min(d,l.y);if(e.a>.5)d=min(d,1.-l.y);return smoothstep(0.,.16,d);}
+vec3 sampleBloodUnifiedCeiling(vec2 p,vec2 rg){vec2 gp=p/max(bloodUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/bloodUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 i=texture2D(bloodUnifiedLayoutMap,mu);float sh=.5*(1.-bloodUnifiedParallax);
+if(i.a>0.){vec2 sz=max(i.ba,vec2(1.)),l=gp-i.rg;float ar=sz.x/sz.y;vec2 cam=clamp((bloodUnifiedCameraGridPosition-(i.rg+sz*.5))/sz,vec2(-.5),vec2(.5));vec2 uv,co,ri;
+if(ar>1.15){uv=vec2(.25+l.x/sz.x*.5,.25+l.y/sz.y*.5);co=cam*sh;ri=rg/sz*.5;}else if(ar<.85){uv=vec2(.25+l.y/sz.y*.5,.25+(1.-l.x/sz.x)*.5);co=vec2(cam.y,-cam.x)*sh;ri=vec2(rg.y/sz.y,-rg.x/sz.x)*.5;}else{uv=vec2(.5+(l.x-sz.x*.5)/sz.y/max(bloodUnifiedRoomTextureAspect,.001)*.5,.25+l.y/sz.y*.5);co=vec2(cam.x*ar/max(bloodUnifiedRoomTextureAspect,.001),cam.y)*sh;ri=vec2(rg.x/sz.y/max(bloodUnifiedRoomTextureAspect,.001),rg.y/sz.y)*.5;}return blurBloodUnifiedCeilingTexture(bloodUnifiedRoomCeilingMap,uv-co+ri);}
+if(i.a<0.){float run=max(i.b,1.);vec2 uv,co,ri;if(i.a>-1.5){uv=vec2(.25+(gp.x-i.r)/run*.5,.25+(gp.y-i.g)/3.*.5);co=vec2(clamp((bloodUnifiedCameraGridPosition.x-(i.r+run*.5))/run,-.5,.5),clamp((bloodUnifiedCameraGridPosition.y-(i.g+1.5))/3.,-.5,.5))*sh;ri=vec2(rg.x/run,rg.y/3.)*.5;}else{uv=vec2(.25+(gp.y-i.r)/run*.5,.25+(gp.x-i.g)/3.*.5);co=vec2(clamp((bloodUnifiedCameraGridPosition.y-(i.r+run*.5))/run,-.5,.5),clamp((bloodUnifiedCameraGridPosition.x-(i.g+1.5))/3.,-.5,.5))*sh;ri=vec2(rg.y/run,rg.x/3.)*.5;}return blurBloodUnifiedCeilingTexture(bloodUnifiedCorridorCeilingMap,uv-co+ri);}
+return blurBloodUnifiedCeilingTexture(bloodUnifiedSurfaceMap,fract(p/max(bloodUnifiedSurfaceWorldRepeat,vec2(1.)))+rg);}
+`;
                 shader.fragmentShader = shader.fragmentShader.replace(
                     'void main() {',
-                    "vec3 blurBloodUnifiedCeilingTexture(sampler2D ceilingMap, vec2 uv) {\n    vec2 sampleUv = clamp(uv, vec2(0.001), vec2(0.999));\n    vec2 blurOffset = vec2(0.0021, 0.0016);\n    vec3 blurred = texture2D(ceilingMap, sampleUv).rgb * 0.28;\n    blurred += texture2D(ceilingMap, sampleUv + vec2(blurOffset.x, 0.0)).rgb * 0.18;\n    blurred += texture2D(ceilingMap, sampleUv - vec2(blurOffset.x, 0.0)).rgb * 0.18;\n    blurred += texture2D(ceilingMap, sampleUv + vec2(0.0, blurOffset.y)).rgb * 0.18;\n    blurred += texture2D(ceilingMap, sampleUv - vec2(0.0, blurOffset.y)).rgb * 0.18;\n    return blurred;\n}\nvec3 sampleBloodUnifiedCeiling(vec2 worldXZ) {\n    vec2 gridPosition = worldXZ / max(bloodUnifiedCeilingTileSize, 1.0);\n    vec2 layoutUv = clamp(gridPosition / bloodUnifiedCeilingGridSize, vec2(0.001), vec2(0.999));\n    vec4 ceilingInfo = texture2D(bloodUnifiedLayoutMap, layoutUv);\n    if (ceilingInfo.a > 0.0) {\n        vec2 localPosition = gridPosition - ceilingInfo.rg;\n        float roomAspect = ceilingInfo.b / max(ceilingInfo.a, 1.0);\n        vec2 roomUv;\n        if (roomAspect > 1.15) {\n            roomUv = localPosition / vec2(max(ceilingInfo.b, 1.0), max(ceilingInfo.a, 1.0));\n        } else if (roomAspect < 0.85) {\n            roomUv = vec2(localPosition.y / max(ceilingInfo.a, 1.0), 1.0 - localPosition.x / max(ceilingInfo.b, 1.0));\n        } else {\n            roomUv = vec2(0.5 + (localPosition.x - ceilingInfo.b * 0.5) / max(ceilingInfo.a, 1.0) / max(bloodUnifiedRoomTextureAspect, 0.001), localPosition.y / max(ceilingInfo.a, 1.0));\n        }\n        return blurBloodUnifiedCeilingTexture(bloodUnifiedRoomCeilingMap, roomUv);\n    }\n    if (ceilingInfo.a < 0.0) {\n        float runLength = max(ceilingInfo.b, 1.0);\n        vec2 corridorUv = ceilingInfo.a > -1.5\n            ? vec2((gridPosition.x - ceilingInfo.r) / runLength, (gridPosition.y - ceilingInfo.g) / 3.0)\n            : vec2((gridPosition.y - ceilingInfo.r) / runLength, (gridPosition.x - ceilingInfo.g) / 3.0);\n        return blurBloodUnifiedCeilingTexture(bloodUnifiedCorridorCeilingMap, corridorUv);\n    }\n    vec2 fallbackUv = fract(worldXZ / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0)));\n    return blurBloodUnifiedCeilingTexture(bloodUnifiedSurfaceMap, fallbackUv);\n}\nvoid main() {"
+                    ceilingShaderFunctions + '\nvoid main() {'
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <map_fragment>',
@@ -446,21 +447,19 @@
                     'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
                     'if (bloodUnifiedSurfaceEnabled > 0.5) {\n' +
-                    '    vec3 virtualCeilingRay = reflect(bloodUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));\n' +
-                    '    float virtualCeilingDistance = (bloodUnifiedVirtualCeilingHeight - vBloodReflectionWorldPosition.y) / max(virtualCeilingRay.y, 0.001);\n' +
-                    '    vec2 virtualCeilingWorldXZ = vBloodReflectionWorldPosition.xz + virtualCeilingRay.xz * virtualCeilingDistance;\n' +
-                    '    vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraOffset * (1.0 - bloodUnifiedParallax);\n' +
                     '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
-                    '    vec3 sharedSurfaceBlur = sampleBloodUnifiedCeiling(parallaxCeilingWorldXZ + sharedSurfaceRipple * 120.0);\n' +
+                    '    vec2 rippleGrid = sharedSurfaceRipple * 120.0 / max(bloodUnifiedCeilingTileSize, 1.0);\n' +
+                    '    vec3 sharedSurfaceBlur = sampleBloodUnifiedCeiling(vBloodReflectionWorldPosition.xz, rippleGrid);\n' +
+                    '    float transitionFade = bloodUnifiedCeilingTransitionFade(vBloodReflectionWorldPosition.xz);\n' +
                     '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) + vec3(0.018, 0.002, 0.006);\n' +
-                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.58);\n' +
+                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.58 * transitionFade);\n' +
                     '}\n' +
                     `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
                 );
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-' + (maskAttribute || 'none');
+                return previous + '|black-knight-blood-mirror-v10-room-local-ceiling-soft-seams-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;

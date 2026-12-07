@@ -1,71 +1,21 @@
-/**
- * Virtual-ceiling UV layout for generated rooms and three-tile corridors.
- * Float RGBA per tile: room=[x,y,width,height], corridor=[along,across,length,-1/-2].
- */
-(function attachCeilingReflectionLayout(root) {
-    'use strict';
-    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-    function buildLayoutMap(grid,rooms,connections,width,height) {
-        if(!Array.isArray(grid)||!Array.isArray(rooms)||!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)
-            throw new TypeError('A valid dungeon grid, rooms and map dimensions are required.');
-        const data=new Float32Array(width*height*4), roomCells=new Uint8Array(width*height);
-        for(const room of rooms) {
-            const x0=Number(room.x),y0=Number(room.y),w=Number(room.w),h=Number(room.h);
-            if(![x0,y0,w,h].every(Number.isFinite)||w<=0||h<=0)continue;
-            for(let y=Math.max(0,Math.floor(y0));y<Math.min(height,Math.ceil(y0+h));y++)
-                for(let x=Math.max(0,Math.floor(x0));x<Math.min(width,Math.ceil(x0+w));x++) {
-                    if(grid[y]?.[x]!==1)continue;
-                    const cell=y*width+x,offset=cell*4;
-                    data[offset]=x0;data[offset+1]=y0;data[offset+2]=w;data[offset+3]=h;roomCells[cell]=1;
-                }
-        }
-        const segments=[];
-        for(const connection of Array.isArray(connections)?connections:[]) {
-            const route=connection?.route;if(!Array.isArray(route))continue;
-            for(let i=1;i<route.length;i++) {
-                const a=route[i-1],b=route[i];if(!a||!b)continue;
-                const dx=Number(b.x)-Number(a.x),dy=Number(b.y)-Number(a.y);
-                if((Math.abs(dx)<1e-6)===(Math.abs(dy)<1e-6))continue;
-                if(Math.abs(dy)<1e-6)segments.push({
-                    horizontal:true,min:Math.min(a.x,b.x)+.5,max:Math.max(a.x,b.x)+.5,
-                    center:a.y+.5,along:Math.min(a.x,b.x)+.5,across:a.y-1,length:Math.abs(dx)
-                });
-                else segments.push({
-                    horizontal:false,min:Math.min(a.y,b.y)+.5,max:Math.max(a.y,b.y)+.5,
-                    center:a.x+.5,along:Math.min(a.y,b.y)+.5,across:a.x-1,length:Math.abs(dy)
-                });
-            }
-        }
-        for(let y=0;y<height;y++)for(let x=0;x<width;x++) {
-            const cell=y*width+x;if(grid[y]?.[x]!==1||roomCells[cell])continue;
-            const cx=x+.5,cy=y+.5;let nearest=null,best=Infinity;
-            for(const segment of segments) {
-                const along=segment.horizontal?cx:cy;
-                const da=along-clamp(along,segment.min,segment.max);
-                const dc=(segment.horizontal?cy:cx)-segment.center;
-                const distance=da*da+dc*dc;
-                if(distance<best){best=distance;nearest=segment;}
-            }
-            if(!nearest||best>2.25)continue;
-            const offset=cell*4;
-            data[offset]=nearest.along;data[offset+1]=nearest.across;data[offset+2]=nearest.length;
-            data[offset+3]=nearest.horizontal?-1:-2;
-        }
-        return data;
-    }
-    function getRoomUv(localX,localY,roomWidth,roomHeight,textureAspect) {
-        const w=Math.max(roomWidth,1e-6),h=Math.max(roomHeight,1e-6),ratio=w/h,aspect=Math.max(textureAspect,1e-6);
-        if(ratio>1.15)return {u:localX/w,v:localY/h,orientation:'horizontal'};
-        if(ratio<.85)return {u:localY/h,v:1-localX/w,orientation:'vertical'};
-        return {u:.5+(localX-w*.5)/h/aspect,v:localY/h,orientation:'square'};
-    }
-    function getCorridorUv(gridX,gridY,entry) {
-        const length=Math.max(entry[2],1e-6);
-        return entry[3]>-1.5
-            ? {u:(gridX-entry[0])/length,v:(gridY-entry[1])/3,orientation:'horizontal'}
-            : {u:(gridY-entry[0])/length,v:(gridX-entry[1])/3,orientation:'vertical'};
-    }
-    const api=Object.freeze({buildLayoutMap,getRoomUv,getCorridorUv});
-    root.BlackKnightCeilingReflectionLayout=api;
-    if(typeof module!=='undefined'&&module.exports)module.exports=api;
+(function(root){'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=v=>clamp(v,-.5,.5),kind=v=>v>0?1:v<0?-1:0;
+function buildLayoutMap(grid,rooms,connections,width,height){
+ if(!Array.isArray(grid)||!Array.isArray(rooms)||!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)throw new TypeError('Invalid dungeon layout.');
+ const data=new Float32Array(width*height*4),roomCells=new Uint8Array(width*height);
+ for(const r of rooms){const x=+r.x,y=+r.y,w=+r.w,h=+r.h;if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)continue;
+  for(let gy=Math.max(0,Math.floor(y));gy<Math.min(height,Math.ceil(y+h));gy++)for(let gx=Math.max(0,Math.floor(x));gx<Math.min(width,Math.ceil(x+w));gx++)if(grid[gy]?.[gx]===1){const c=gy*width+gx,o=c*4;data[o]=x;data[o+1]=y;data[o+2]=w;data[o+3]=h;roomCells[c]=1;}}
+ const seg=[];
+ for(const con of Array.isArray(connections)?connections:[]){const route=con?.route;if(!Array.isArray(route))continue;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i];if(!a||!b)continue;const dx=+b.x-(+a.x),dy=+b.y-(+a.y);if((Math.abs(dx)<1e-6)===(Math.abs(dy)<1e-6))continue;
+  if(Math.abs(dy)<1e-6)seg.push({h:1,min:Math.min(a.x,b.x)+.5,max:Math.max(a.x,b.x)+.5,center:a.y+.5,along:Math.min(a.x,b.x)+.5,across:a.y-1,len:Math.abs(dx)});
+  else seg.push({h:0,min:Math.min(a.y,b.y)+.5,max:Math.max(a.y,b.y)+.5,center:a.x+.5,along:Math.min(a.y,b.y)+.5,across:a.x-1,len:Math.abs(dy)});}}
+ for(let gy=0;gy<height;gy++)for(let gx=0;gx<width;gx++){const c=gy*width+gx;if(grid[gy]?.[gx]!==1||roomCells[c])continue;const cx=gx+.5,cy=gy+.5;let best=Infinity,near=null;for(const s of seg){const a=s.h?cx:cy,da=a-clamp(a,s.min,s.max),dc=(s.h?cy:cx)-s.center,d=da*da+dc*dc;if(d<best){best=d;near=s;}}if(!near||best>2.25)continue;const o=c*4;data[o]=near.along;data[o+1]=near.across;data[o+2]=near.len;data[o+3]=near.h?-1:-2;}
+ return data;}
+function same(data,a,b){const ka=kind(data[a*4+3]),kb=kind(data[b*4+3]);if(ka===0&&kb===0)return true;if(ka!==kb)return false;for(let i=0;i<4;i++)if(Math.abs(data[a*4+i]-data[b*4+i])>1e-5)return false;return true;}
+function buildTransitionMask(grid,data,width,height){if(!Array.isArray(grid)||!data||data.length!==width*height*4||!Number.isInteger(width)||!Number.isInteger(height))throw new TypeError('Invalid ceiling transition data.');const mask=new Uint8Array(width*height*4),dirs=[[-1,0,0],[1,0,1],[0,-1,2],[0,1,3]];
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const c=y*width+x;if(grid[y]?.[x]!==1||kind(data[c*4+3])===0)continue;for(const [dx,dy,k] of dirs){const nx=x+dx,ny=y+dy;if(nx<0||nx>=width||ny<0||ny>=height||grid[ny]?.[nx]!==1)continue;if(!same(data,c,ny*width+nx))mask[c*4+k]=255;}}return mask;}
+function getRoomUv(x,y,w,h,a,cx=w*.5,cy=h*.5,p=.3){w=Math.max(w,1e-6);h=Math.max(h,1e-6);a=Math.max(a,1e-6);const r=w/h,s=.5*(1-clamp(p,0,1)),ox=half((cx-w*.5)/w),oy=half((cy-h*.5)/h);if(r>1.15)return{u:.25+x/w*.5-ox*s,v:.25+y/h*.5-oy*s,orientation:'horizontal'};if(r<.85)return{u:.25+y/h*.5-oy*s,v:.25+(1-x/w)*.5+ox*s,orientation:'vertical'};return{u:.5+(x-w*.5)/h/a*.5-ox*r/a*s,v:.25+y/h*.5-oy*s,orientation:'square'};}
+function getCorridorUv(x,y,e,cx=e[0]+e[2]*.5,cy=e[1]+1.5,p=.3){const n=Math.max(e[2],1e-6),s=.5*(1-clamp(p,0,1));if(e[3]>-1.5){const a=half((cx-e[0]-n*.5)/n),b=half((cy-e[1]-1.5)/3);return{u:.25+(x-e[0])/n*.5-a*s,v:.25+(y-e[1])/3*.5-b*s,orientation:'horizontal'};}const a=half((cy-e[0]-n*.5)/n),b=half((cx-e[1]-1.5)/3);return{u:.25+(y-e[0])/n*.5-a*s,v:.25+(x-e[1])/3*.5-b*s,orientation:'vertical'};}
+function getTransitionFade(x,y,e,w=.16){let d=1;if(e?.[0])d=Math.min(d,x);if(e?.[1])d=Math.min(d,1-x);if(e?.[2])d=Math.min(d,y);if(e?.[3])d=Math.min(d,1-y);const t=clamp(d/Math.max(w,1e-6),0,1);return t*t*(3-2*t);}
+const api=Object.freeze({buildLayoutMap,buildTransitionMask,getRoomUv,getCorridorUv,getTransitionFade});root.BlackKnightCeilingReflectionLayout=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

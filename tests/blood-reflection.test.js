@@ -234,7 +234,7 @@ assert.match(shader.fragmentShader, /bloodSceneReflection/);
 assert.match(shader.fragmentShader, /bloodRedMirror/);
 assert.doesNotMatch(shader.fragmentShader, /bloodReflectionUv\.y\s*=/,
     'UV must not receive another vertical flip; the registered billboard geometry is already mirrored');
-assert.match(material.customProgramCacheKey(), /blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-none/);
+assert.match(material.customProgramCacheKey(), /blood-mirror-v10-room-local-ceiling-soft-seams-feet-mask-none/);
 
 const maskedMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(maskedMaterial, { maskAttribute: 'bloodPuddleReflection' });
@@ -247,21 +247,20 @@ maskedMaterial.onBeforeCompile(maskedShader, renderer);
 assert.match(maskedShader.vertexShader, /attribute float bloodPuddleReflection/);
 assert.match(maskedShader.vertexShader, /vBloodReflectionMask = bloodPuddleReflection/);
 assert.match(maskedShader.fragmentShader, /bloodReflectionInside \* vBloodReflectionMask/);
-assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v9-ceiling-layout-camera-relative-parallax-feet-mask-bloodPuddleReflection/);
+assert.match(maskedMaterial.customProgramCacheKey(), /blood-mirror-v10-room-local-ceiling-soft-seams-feet-mask-bloodPuddleReflection/);
 
 const sharedSurfaceTexture = { id: 'shared-floor-texture-placeholder' };
 const sharedRoomCeilingTexture = { id: 'room-ceiling' };
 const sharedCorridorCeilingTexture = { id: 'corridor-ceiling' };
 const sharedLayoutMap = { id: 'ceiling-layout-map' };
+const sharedTransitionMask = { id: 'ceiling-transition-mask' };
 const sharedGridSizeUniform = { value: new Vector2(96, 54) };
 const sharedTileSizeUniform = { value: 64 };
 const sharedRoomAspectUniform = { value: 1456 / 720 };
 const sharedSurfaceEnabledUniform = { value: 1 };
 const sharedSurfaceTimeUniform = { value: 12.5 };
 const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
-const sharedSurfaceVirtualCeilingHeightUniform = { value: 640 };
-const sharedSurfaceCameraDirectionUniform = { value: new Vector3(0, -0.86, -0.5) };
-const sharedSurfaceCameraOffsetUniform = { value: new Vector2(300, 240) };
+const sharedSurfaceCameraGridPositionUniform = { value: new Vector2(8.5, 6.5) };
 const sharedSurfaceParallaxUniform = { value: 0.30 };
 const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(sharedSurfaceMaterial, {
@@ -270,15 +269,14 @@ reflection.applyTo(sharedSurfaceMaterial, {
         roomTexture: sharedRoomCeilingTexture,
         corridorTexture: sharedCorridorCeilingTexture,
         layoutMap: sharedLayoutMap,
+        transitionMask: sharedTransitionMask,
         gridSizeUniform: sharedGridSizeUniform,
         tileSizeUniform: sharedTileSizeUniform,
         roomTextureAspectUniform: sharedRoomAspectUniform,
         enabledUniform: sharedSurfaceEnabledUniform,
         timeUniform: sharedSurfaceTimeUniform,
         worldRepeatUniform: sharedSurfaceWorldRepeatUniform,
-        virtualCeilingHeightUniform: sharedSurfaceVirtualCeilingHeightUniform,
-        cameraDirectionUniform: sharedSurfaceCameraDirectionUniform,
-        cameraOffsetUniform: sharedSurfaceCameraOffsetUniform,
+        cameraGridPositionUniform: sharedSurfaceCameraGridPositionUniform,
         parallaxUniform: sharedSurfaceParallaxUniform
     }
 });
@@ -292,24 +290,25 @@ assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceMap.value, sharedSu
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedRoomCeilingMap.value, sharedRoomCeilingTexture);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCorridorCeilingMap.value, sharedCorridorCeilingTexture);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedLayoutMap.value, sharedLayoutMap);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedTransitionMask.value, sharedTransitionMask);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCeilingGridSize, sharedGridSizeUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCeilingTileSize, sharedTileSizeUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedRoomTextureAspect, sharedRoomAspectUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceEnabled, sharedSurfaceEnabledUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceTime, sharedSurfaceTimeUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceWorldRepeat, sharedSurfaceWorldRepeatUniform);
-assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedVirtualCeilingHeight, sharedSurfaceVirtualCeilingHeightUniform);
-assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraDirection, sharedSurfaceCameraDirectionUniform);
-assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraOffset, sharedSurfaceCameraOffsetUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraGridPosition, sharedSurfaceCameraGridPositionUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedParallax, sharedSurfaceParallaxUniform);
 assert.match(sharedSurfaceShader.vertexShader, /vBloodReflectionWorldPosition = bloodWorldPosition\.xyz/);
-assert.match(sharedSurfaceShader.fragmentShader, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraOffset \* \(1\.0 - bloodUnifiedParallax\)/);
-assert.match(sharedSurfaceShader.fragmentShader, /virtualCeilingWorldXZ/);
+assert.match(sharedSurfaceShader.fragmentShader, /sampleBloodUnifiedCeiling\(vBloodReflectionWorldPosition\.xz, rippleGrid\)/);
+assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedCeilingTransitionFade/);
+assert.doesNotMatch(sharedSurfaceShader.fragmentShader, /virtualCeilingWorldXZ|bloodUnifiedCameraOffset/);
 assert.match(sharedSurfaceShader.fragmentShader, /sharedSurfaceBlur/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedRoomCeilingMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedCorridorCeilingMap/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedLayoutMap/);
+assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedTransitionMask/);
 assert.ok(sharedSurfaceShader.fragmentShader.includes('vec4 ceilingInfo = texture2D(bloodUnifiedLayoutMap, layoutUv)'));
 assert.doesNotMatch(sharedSurfaceShader.fragmentShader, /vec4 layout =/);
 assert.match(sharedSurfaceShader.fragmentShader, /sampleBloodUnifiedCeiling/);
