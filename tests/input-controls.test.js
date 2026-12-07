@@ -21,7 +21,7 @@ assert.deepEqual(controls.sanitizeSettings({
     positionX: 21,
     positionY: 12,
     size: 168,
-    opacity: 92
+    opacity: 85
 });
 
 assert.equal(controls.sanitizeSettings({ opacity: 100 }).opacity, 85,
