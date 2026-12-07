@@ -48,23 +48,47 @@
         let targetWidth = 0;
         let targetHeight = 0;
 
-        function registerObject(source) {
-            const anchor = source?.userData?.shadowAnchor;
+        function registerObject(source, options = {}) {
+            const anchor = options.anchor ||
+                source?.userData?.waterReflectionAnchor ||
+                source?.userData?.shadowAnchor;
+            const mode = options.mode === 'object' ? 'object' : 'billboard';
             if (!source || typeof source.clone !== 'function' ||
                 !source.position || !source.quaternion || !source.scale ||
                 !anchor || ![anchor.x, anchor.y, anchor.z].every(Number.isFinite)) {
-                throw new TypeError('Blood reflection participants require a cloneable billboard and a finite floor anchor.');
+                throw new TypeError('Water reflection participants require a cloneable object and a finite reflection anchor.');
             }
 
             const existing = reflectedObjects.find(entry => entry.source === source);
             if (existing) return existing.reflection;
 
-            const reflection = source.clone();
-            reflection.geometry = source.geometry;
-            reflection.material = source.material;
-            reflection.userData = { ...reflection.userData, isBloodReflection: true };
+            const reflection = source.clone(true);
+            reflection.userData = { ...reflection.userData, isWaterReflection: true };
+            reflection.traverse?.(node => {
+                node.userData = { ...node.userData, isWaterReflection: true };
+            });
             reflectionScene.add(reflection);
-            reflectedObjects.push({ source, reflection, anchor, lastState: null });
+            const sourceNodes = [];
+            const reflectionNodes = [];
+            source.traverse?.(node => sourceNodes.push(node));
+            reflection.traverse?.(node => reflectionNodes.push(node));
+            if (!sourceNodes.length) sourceNodes.push(source);
+            if (!reflectionNodes.length) reflectionNodes.push(reflection);
+            if (sourceNodes.length !== reflectionNodes.length) {
+                reflectionScene.remove(reflection);
+                throw new Error('Water reflection clone hierarchy does not match its source.');
+            }
+            reflectedObjects.push({
+                source,
+                reflection,
+                anchor,
+                mode,
+                nodes: sourceNodes.map((node, index) => ({
+                    source: node,
+                    reflection: reflectionNodes[index]
+                })),
+                lastState: null
+            });
             return reflection;
         }
 
@@ -75,46 +99,48 @@
             }
         }
 
-        function captureObjectState(source, anchor) {
+        function captureObjectState(entry) {
             const values = [];
-            appendVectorState(values, source.position, ['x', 'y', 'z']);
-            appendVectorState(values, source.quaternion, ['x', 'y', 'z', 'w']);
-            appendVectorState(values, source.scale, ['x', 'y', 'z']);
-            appendVectorState(values, anchor, ['x', 'y', 'z']);
-            values.push(
-                source.visible === false ? 0 : 1,
-                Number.isFinite(source.renderOrder) ? source.renderOrder : 0,
-                source.frustumCulled === false ? 0 : 1,
-                Number.isFinite(source.layers?.mask) ? source.layers.mask : 0
-            );
-
-            const materials = Array.isArray(source.material)
-                ? source.material
-                : [source.material];
             const references = [];
-            for (const material of materials) {
-                const map = material?.map;
-                references.push(material || null, map || null, source.geometry || null);
+            appendVectorState(values, entry.anchor, ['x', 'y', 'z']);
+            for (const { source } of entry.nodes) {
+                appendVectorState(values, source.position, ['x', 'y', 'z']);
+                appendVectorState(values, source.quaternion, ['x', 'y', 'z', 'w']);
+                appendVectorState(values, source.scale, ['x', 'y', 'z']);
                 values.push(
-                    Number.isFinite(material?.opacity) ? material.opacity : 1,
-                    material?.transparent ? 1 : 0,
-                    material?.visible === false ? 0 : 1,
-                    Number.isFinite(material?.alphaTest) ? material.alphaTest : 0,
-                    material?.depthTest === false ? 0 : 1,
-                    material?.depthWrite === false ? 0 : 1,
-                    material?.toneMapped === false ? 0 : 1
+                    source.visible === false ? 0 : 1,
+                    Number.isFinite(source.renderOrder) ? source.renderOrder : 0,
+                    source.frustumCulled === false ? 0 : 1,
+                    Number.isFinite(source.layers?.mask) ? source.layers.mask : 0
                 );
-                appendVectorState(values, material?.color, ['r', 'g', 'b']);
-                appendVectorState(values, map?.offset, ['x', 'y']);
-                appendVectorState(values, map?.repeat, ['x', 'y']);
-                values.push(
-                    Number.isFinite(map?.rotation) ? map.rotation : 0,
-                    Number.isFinite(map?.version) ? map.version : 0
-                );
-                if (Array.isArray(map?.matrix?.elements)) {
-                    values.push(...map.matrix.elements);
-                } else {
-                    values.push(...Array(16).fill(0));
+                references.push(source, source.geometry || null);
+                const materials = Array.isArray(source.material)
+                    ? source.material
+                    : [source.material];
+                for (const material of materials) {
+                    const map = material?.map;
+                    references.push(material || null, map || null);
+                    values.push(
+                        Number.isFinite(material?.opacity) ? material.opacity : 1,
+                        material?.transparent ? 1 : 0,
+                        material?.visible === false ? 0 : 1,
+                        Number.isFinite(material?.alphaTest) ? material.alphaTest : 0,
+                        material?.depthTest === false ? 0 : 1,
+                        material?.depthWrite === false ? 0 : 1,
+                        material?.toneMapped === false ? 1 : 0
+                    );
+                    appendVectorState(values, material?.color, ['r', 'g', 'b']);
+                    appendVectorState(values, map?.offset, ['x', 'y']);
+                    appendVectorState(values, map?.repeat, ['x', 'y']);
+                    values.push(
+                        Number.isFinite(map?.rotation) ? map.rotation : 0,
+                        Number.isFinite(map?.version) ? map.version : 0
+                    );
+                    if (Array.isArray(map?.matrix?.elements)) {
+                        values.push(...map.matrix.elements);
+                    } else {
+                        values.push(...Array(16).fill(0));
+                    }
                 }
             }
             return { values, references };
@@ -132,36 +158,64 @@
             return true;
         }
 
+        const reflectionMatrix = new THREE.Matrix4();
+        const reflectionTranslation = new THREE.Matrix4();
+        const reflectionScale = new THREE.Matrix4();
+        const reflectionInverseTranslation = new THREE.Matrix4();
+
         function syncReflectedObjects() {
             let changed = false;
             const snapshots = [];
             for (const entry of reflectedObjects) {
-                const { source, reflection, anchor } = entry;
+                const { source, reflection, anchor, mode, nodes } = entry;
                 source.updateMatrixWorld?.(true);
-                const state = captureObjectState(source, anchor);
+                const state = captureObjectState(entry);
                 if (!sameState(entry.lastState, state)) {
                     changed = true;
 
-                    // The source billboard centre sits one half-height above its
-                    // feet. Move its mirrored centre the same distance below them.
-                    const offsetX = source.position.x - anchor.x;
-                    const offsetY = source.position.y - anchor.y;
-                    const offsetZ = source.position.z - anchor.z;
-                    reflection.position.set(
-                        anchor.x - offsetX,
-                        anchor.y - offsetY,
-                        anchor.z - offsetZ
-                    );
-                    reflection.quaternion.copy(source.quaternion);
-                    reflection.scale.copy(source.scale);
-                    reflection.scale.y *= -1;
-                    reflection.visible = source.visible;
-                    reflection.renderOrder = source.renderOrder;
-                    reflection.frustumCulled = source.frustumCulled;
-                    reflection.geometry = source.geometry;
-                    reflection.material = source.material;
-                    reflection.layers.mask = source.layers.mask;
-                    reflection.updateMatrix();
+                    for (const { source: sourceNode, reflection: reflectionNode } of nodes) {
+                        reflectionNode.visible = sourceNode.visible;
+                        reflectionNode.renderOrder = sourceNode.renderOrder;
+                        reflectionNode.frustumCulled = sourceNode.frustumCulled;
+                        reflectionNode.layers.mask = sourceNode.layers.mask;
+                        reflectionNode.geometry = sourceNode.geometry;
+                        reflectionNode.material = sourceNode.material;
+                        if (sourceNode !== source) {
+                            reflectionNode.position.copy(sourceNode.position);
+                            reflectionNode.quaternion.copy(sourceNode.quaternion);
+                            reflectionNode.scale.copy(sourceNode.scale);
+                        }
+                    }
+
+                    if (mode === 'object') {
+                        reflectionTranslation.makeTranslation(anchor.x, anchor.y, anchor.z);
+                        reflectionScale.makeScale(1, -1, 1);
+                        reflectionInverseTranslation.makeTranslation(-anchor.x, -anchor.y, -anchor.z);
+                        reflectionMatrix
+                            .copy(reflectionTranslation)
+                            .multiply(reflectionScale)
+                            .multiply(reflectionInverseTranslation)
+                            .multiply(source.matrixWorld);
+                        reflection.matrixAutoUpdate = false;
+                        reflection.matrix.copy(reflectionMatrix);
+                        reflection.matrixWorldNeedsUpdate = true;
+                    } else {
+                        // Billboard mode mirrors the sprite in its screen-facing
+                        // plane around a foot/mount anchor, preserving the 2D art.
+                        const offsetX = source.position.x - anchor.x;
+                        const offsetY = source.position.y - anchor.y;
+                        const offsetZ = source.position.z - anchor.z;
+                        reflection.matrixAutoUpdate = true;
+                        reflection.position.set(
+                            anchor.x - offsetX,
+                            anchor.y - offsetY,
+                            anchor.z - offsetZ
+                        );
+                        reflection.quaternion.copy(source.quaternion);
+                        reflection.scale.copy(source.scale);
+                        reflection.scale.y *= -1;
+                        reflection.updateMatrix();
+                    }
                     reflection.updateMatrixWorld(true);
                 }
                 snapshots.push({ entry, state });
@@ -322,6 +376,7 @@
         return Object.freeze({
             texture: target.texture,
             textureMatrix: reflectionTextureMatrix,
+            getRegisteredObjectCount: () => reflectedObjects.length,
             registerObject,
             applyTo,
             render,
