@@ -471,7 +471,7 @@ function createDungeonReliefMaterialPair(
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform vec2 uReliefWorldUvRepeat;'
+                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform float uReliefSurfaceOrientation;\nuniform vec2 uReliefWorldUvRepeat;'
             )
             .replace(
                 '#include <project_vertex>',
