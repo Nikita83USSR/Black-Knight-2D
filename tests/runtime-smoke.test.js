@@ -145,7 +145,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
+assert.match(html, /main\.js\?v=virtual-water-reflections-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -155,13 +155,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
+assert.match(html, /main\.js\?v=virtual-water-reflections-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
+assert.match(html, /main\.js\?v=virtual-water-reflections-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -246,7 +246,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
-assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
+assert.match(html, /main\.js\?v=virtual-water-reflections-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
@@ -439,18 +439,26 @@ assert.match(main, /uReliefSurfaceOrientation/);
 assert.match(main, /updateFloorNormalLights\(\)/);
 assert.match(main, /reliefWorldNormal/);
 assert.match(main, /\|black-knight-surface-relief-v7/);
-assert.match(main, /function createWetTorchReflection\(fixture\)/);
-assert.match(main, /function updateWetTorchReflections\(\)/);
-assert.match(main, /WET_TORCH_REFLECTION_RENDER_ORDER = 8\.5/);
-assert.match(main, /wetReflectionWorldMask\(vWetReflectionWorldPosition\.xz\)/);
-assert.match(main, /uWetReflectionSurfaceMapsEnabled/);
-assert.match(main, /wetReflectionFloorMaskTexture/);
-assert.match(main, /uWetReflectionFloorMask/);
-assert.match(main, /wetFloorCoverage/);
-assert.match(main, /wetReflectionCameraPosition\.copy\(camera\.position\)/);
-assert.match(main, /fixture\.mesh\.matrixWorld/);
-assert.match(main, /setWetTorchReflectionsEnabled\(/);
-assert.match(main, /wetReflectionFixtureCount/);
+assert.match(main, /const WATER_REFLECTION_SOURCE_LAYOUT = Object\.freeze\(\[/);
+assert.equal((main.match(/intensity: 0\.\d+ \}\)/g) || []).length, 4,
+    'the water system must use exactly four virtual sources above the camera');
+assert.match(main, /function updateWaterReflectionSources\(\)/);
+assert.match(main, /function createWaterReflectionOverlay\(\)/);
+assert.match(main, /WATER_REFLECTION_RENDER_ORDER = 9\.05/);
+assert.match(main, /uWaterReflectionSources: \{ value: waterReflectionSourceVectors \}/);
+assert.match(main, /uniform vec4 uWaterReflectionSources\[4\]/);
+assert.match(main, /reflect\(-sourceDirection, vec3\(0\.0, 1\.0, 0\.0\)\)/);
+assert.match(main, /waterReflectionWetness\(worldXZ\)/);
+assert.match(main, /uWaterFloorMask/);
+assert.match(main, /uWaterFloorRoughness/);
+assert.match(main, /blending: THREE\.AdditiveBlending/);
+assert.match(main, /waterReflectionCameraCenter\.set\(gameState\.camera\.x, gameState\.camera\.y\)/);
+assert.match(main, /waterReflectionOverlay\.mesh\.visible/);
+assert.match(main, /setWaterReflectionsEnabled\(/);
+assert.match(main, /waterReflectionSourceCount: waterReflectionSourceVectors\.length/);
+assert.doesNotMatch(main, /createWetTorchReflection/);
+assert.doesNotMatch(main, /updateWetTorchReflections/);
+assert.doesNotMatch(main, /new THREE\.(PointLight|SpotLight)\(/);
 assert.doesNotMatch(main, /playerReliefLight/);
 assert.doesNotMatch(main, /uReliefPlayerLight/);
 assert.match(main, /floorMesh\.userData\.legacyFloorMaterialAvailable = true/);
@@ -476,9 +484,10 @@ assert.match(main, /setSurfaceMaterialMapsEnabled\(!surfaceMaterialMapsEnabled\)
 
 assert.match(html, /id="debug-floor-normal"/);
 assert.match(html, /id="debug-surface-maps"/);
-assert.match(html, /id="debug-wet-torch-reflections"/);
-assert.match(html, /Отражения факелов в воде: ВКЛ/);
-assert.match(html, /нормали не затрагиваются/);
+assert.match(html, /id="debug-water-reflections"/);
+assert.match(html, /Отражения света в воде: ВКЛ/);
+assert.match(html, /Четыре невидимых источника над камерой/);
+assert.match(html, /не затрагивают нормали/);
 
 
 assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
@@ -534,7 +543,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=world-wetness-02/);
 assert.match(html, /style\.css\?v=floor-normal-live-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=wet-torch-reflections-01/);
+assert.match(html, /main\.js\?v=virtual-water-reflections-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
