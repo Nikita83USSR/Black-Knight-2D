@@ -9,8 +9,8 @@
   "theme_color": "#090305",
   "icons": [
     {
-      "src": "assets/knight.png",
-      "type": "image/png",
+      "src": "assets/main.jpg",
+      "type": "image/jpeg",
       "purpose": "any"
     }
   ]
