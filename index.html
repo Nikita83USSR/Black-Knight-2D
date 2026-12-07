@@ -10,7 +10,7 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=mobile-controls-01">
+    <link rel="stylesheet" href="style.css?v=mobile-controls-02">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -205,6 +205,15 @@
                 </button>
             </div>
 
+            <aside id="mobile-immersive-hint" class="mobile-immersive-hint" hidden
+                role="status" aria-live="polite" aria-atomic="true">
+                <p id="mobile-immersive-message"></p>
+                <div class="mobile-immersive-actions">
+                    <button id="mobile-fullscreen-retry" type="button">ПОВТОРИТЬ ЗАПРОС</button>
+                    <button id="mobile-immersive-dismiss" type="button">ПОНЯТНО</button>
+                </div>
+            </aside>
+
             <button id="intro-screen" class="intro-screen" type="button"
                 aria-label="Нажмите, чтобы открыть главное меню">
                 <span class="intro-brand">BLACK KNIGHT</span>
@@ -226,13 +235,13 @@
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
     <script src="dungeon-textures.js?v=upper-wall-joint-stone-row-01"></script>
     <script src="player-animation.js?v=attack-combo-02"></script>
-    <script src="input-controls.js?v=mobile-control-runtime-01"></script>
+    <script src="input-controls.js?v=mobile-control-runtime-02"></script>
     <script src="music-player.js?v=lazy-music-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
     <script src="blood-reflection.js?v=f3-reflection-tuning-01"></script>
-    <script type="module" src="main.js?v=mobile-controls-01"></script>
+    <script type="module" src="main.js?v=android-intro-touch-03"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>

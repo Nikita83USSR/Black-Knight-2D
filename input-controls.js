@@ -128,6 +128,10 @@
         const joystick = getElement('movement-joystick');
         const knob = getElement('joystick-knob');
         const attackButton = getElement('mobile-attack-button');
+        const immersiveHint = getElement('mobile-immersive-hint');
+        const immersiveMessage = getElement('mobile-immersive-message');
+        const fullscreenRetryButton = getElement('mobile-fullscreen-retry');
+        const immersiveDismissButton = getElement('mobile-immersive-dismiss');
         const introPrompt = getElement('intro-prompt');
         const settingsInputs = {
             positionX: getElement('stick-position-x'),
@@ -152,6 +156,14 @@
         }
         const touchCapable = finiteNumber(nav.maxTouchPoints) > 0 ||
             coarsePointer || Boolean(win && ('ontouchstart' in win));
+        const userAgent = String(nav.userAgent || '');
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(userAgent) ||
+            (touchCapable && Math.min(
+                finiteNumber(win && win.innerWidth, 0),
+                finiteNumber(win && win.innerHeight, 0)
+            ) <= 600);
+        const isIosDevice = /iPhone|iPad|iPod/i.test(userAgent) ||
+            (nav.platform === 'MacIntel' && finiteNumber(nav.maxTouchPoints) > 1);
         let gameplayActive = false;
         let activePointerId = null;
         let touchTarget = { x: 0, y: 0 };
@@ -279,19 +291,41 @@
             applySettings();
         }
 
+        function hideImmersiveHint() {
+            if (immersiveHint) immersiveHint.hidden = true;
+        }
+
+        function showImmersiveHint(message, canRetry = true) {
+            if (!isMobileDevice || !immersiveHint) return;
+            if (immersiveMessage) immersiveMessage.textContent = message;
+            if (fullscreenRetryButton) fullscreenRetryButton.hidden = !canRetry;
+            if (immersiveDismissButton) immersiveDismissButton.hidden = false;
+            immersiveHint.hidden = false;
+        }
+
+        function handleLandscapeLockResult(locked) {
+            // null means the browser has no orientation-lock API; let the OS
+            // auto-rotate setting control the device without showing an error.
+            if (locked === false) {
+                showImmersiveHint(
+                    'Полный экран включён, но браузер не смог повернуть экран автоматически. ' +
+                    'Включите «Автоповорот» в быстрых настройках телефона и поверните его горизонтально.',
+                    false
+                );
+            }
+        }
+
         function requestImmersiveMode() {
-            if (!touchCapable || !doc || !doc.documentElement) return false;
+            // Do not change fullscreen, orientation or prompts on desktop.
+            if (!isMobileDevice || !doc || !doc.documentElement) return false;
             const standalone = Boolean(nav.standalone) || Boolean(
                 win && win.matchMedia &&
                 (win.matchMedia('(display-mode: standalone)').matches ||
                     win.matchMedia('(display-mode: fullscreen)').matches)
             );
-            if (standalone) {
-                lockLandscape();
-                return true;
-            }
-            if (doc.fullscreenElement || doc.webkitFullscreenElement) {
-                lockLandscape();
+            if (standalone || doc.fullscreenElement || doc.webkitFullscreenElement) {
+                hideImmersiveHint();
+                lockLandscape().then(handleLandscapeLockResult);
                 return true;
             }
 
@@ -304,21 +338,42 @@
             } else if (typeof element.webkitRequestFullscreen === 'function') {
                 request = element.webkitRequestFullscreen;
             }
-            if (!request) return false;
+            if (!request) {
+                const message = isIosDevice
+                    ? 'На iPhone/iPad Safari полный экран для обычной вкладки недоступен. ' +
+                      'Нажмите «Поделиться» → «На экран Домой», затем запустите игру с новой иконки. ' +
+                      'Для горизонтального режима включите «Автоповорот».'
+                    : 'Этот браузер не разрешает игре включить полный экран автоматически. ' +
+                      'Откройте меню браузера и выберите «Полный экран», затем включите «Автоповорот» на телефоне.';
+                showImmersiveHint(message, false);
+                return false;
+            }
 
             try {
+                // Must execute synchronously inside the trusted mobile tap/click.
                 const result = useOptions
                     ? request.call(element, { navigationUI: 'hide' })
                     : request.call(element);
                 if (result && typeof result.then === 'function') {
-                    result.then(lockLandscape).catch(() => {
-                        // Unsupported browsers (notably some iPhone browsers) stay usable.
+                    result.then(() => {
+                        hideImmersiveHint();
+                        return lockLandscape();
+                    }).then(handleLandscapeLockResult).catch(() => {
+                        showImmersiveHint(
+                            'Браузер не разрешил полный экран автоматически. ' +
+                            'Нажмите «Повторить запрос» или включите полный экран в меню браузера.'
+                        );
                     });
                 } else {
-                    lockLandscape();
+                    hideImmersiveHint();
+                    lockLandscape().then(handleLandscapeLockResult);
                 }
                 return true;
             } catch {
+                showImmersiveHint(
+                    'Браузер не разрешил полный экран автоматически. ' +
+                    'Нажмите «Повторить запрос» или включите полный экран в меню браузера.'
+                );
                 return false;
             }
         }
@@ -326,12 +381,15 @@
         function lockLandscape() {
             try {
                 const orientation = win && win.screen && win.screen.orientation;
-                if (orientation && typeof orientation.lock === 'function') {
-                    const result = orientation.lock('landscape');
-                    if (result && typeof result.catch === 'function') result.catch(() => {});
+                if (!orientation || typeof orientation.lock !== 'function') {
+                    return Promise.resolve(null);
                 }
+                return Promise.resolve(orientation.lock('landscape')).then(
+                    () => true,
+                    () => false
+                );
             } catch {
-                // Screen orientation locking is optional and browser-controlled.
+                return Promise.resolve(false);
             }
         }
 
@@ -437,6 +495,19 @@
             });
         }
 
+        if (fullscreenRetryButton) {
+            fullscreenRetryButton.addEventListener('click', event => {
+                event.preventDefault();
+                requestImmersiveMode();
+            });
+        }
+        if (immersiveDismissButton) {
+            immersiveDismissButton.addEventListener('click', event => {
+                event.preventDefault();
+                hideImmersiveHint();
+            });
+        }
+
         if (win && win.addEventListener) {
             win.addEventListener('resize', refreshLayout, { passive: true });
             win.addEventListener('orientationchange', refreshLayout, { passive: true });
@@ -446,8 +517,14 @@
             doc.addEventListener('visibilitychange', () => {
                 if (doc.hidden) resetStickVisual();
             });
-            doc.addEventListener('fullscreenchange', refreshLayout);
-            doc.addEventListener('webkitfullscreenchange', refreshLayout);
+            const handleFullscreenChange = () => {
+                refreshLayout();
+                if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+                    hideImmersiveHint();
+                }
+            };
+            doc.addEventListener('fullscreenchange', handleFullscreenChange);
+            doc.addEventListener('webkitfullscreenchange', handleFullscreenChange);
         }
 
         applySettings();
@@ -455,6 +532,7 @@
 
         return Object.freeze({
             isTouchDevice: touchCapable,
+            isMobileDevice,
             setGameplayActive,
             update,
             consumeAttackPress,
