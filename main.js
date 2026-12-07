@@ -546,6 +546,7 @@ function createDungeonReliefMaterialPair(
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
+                    'float floorWallWetBounce = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -556,6 +557,7 @@ function createDungeonReliefMaterialPair(
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
                     '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
                     '    float wallFacingResponse = max(dot(reliefWallBaseNormal, floorLightDirection), 0.0);',
+                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
                     '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
                     '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
@@ -571,7 +573,10 @@ function createDungeonReliefMaterialPair(
                     '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
                     '    float wetSpecular = torchSpecular * surfaceWetness * 0.36;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
-                    '    float wallSpecular = torchSpecular * (0.11 + surfaceWetness * 0.28) * (1.0 - surfaceRoughness * 0.35);',
+                    '    float wallHalfCosine = max(dot(reliefWallBaseNormal, reliefHalfDirection), 0.0);',
+                    '    float wallWetExponent = mix(10.0, 3.0, clamp(surfaceWetness, 0.0, 1.0));',
+                    '    float wallWetSpecular = pow(wallHalfCosine, wallWetExponent) * surfaceWetness * 0.72;',
+                    '    float wallSpecular = (torchSpecular * 0.06 + wallWetSpecular) * (1.0 - surfaceRoughness * 0.25);',
                     '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
                     '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
@@ -589,6 +594,10 @@ function createDungeonReliefMaterialPair(
                     '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
                     '    }',
                     '}',
+                    'if (uReliefWallLighting > 0.5 && floorWallWetBounce > 0.0001) {',
+                    '    float wallWetReflection = clamp(floorWallWetBounce * 0.12, 0.0, 0.10);',
+                    '    diffuseColor.rgb += vec3(1.0, 0.82, 0.66) * wallWetReflection;',
+                    '}',
                     // Damp stone remains visible as a slightly darker patch even',
                     // when the torch/view angle does not produce a specular glint.
                     'if (surfaceWetness > 0.015) {',
@@ -601,7 +610,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v9-soft-wet-stone-half';
+        return previousKey + '|black-knight-surface-relief-v10-upper-wall-wet-reflection';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
