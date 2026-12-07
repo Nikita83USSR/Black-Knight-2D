@@ -210,6 +210,10 @@ try {
             );
             assert.equal(reflectionAssets.waterReflectionSourceCount, 4);
             assert.equal(reflectionAssets.waterReflectionOverlayVisible, true);
+            assert.ok(reflectionAssets.torchFixtureCount > 0,
+                'the dungeon must have visible wall torch fixtures');
+            assert.ok(reflectionAssets.torchReflectionCount > 0,
+                'wall torch sprites must be registered in the shared reflection system');
             const reflectionBefore = await page.evaluate(
                 () => window.__BlackKnightBloodTest.getWaterReflectionProbe()
             );
@@ -222,6 +226,15 @@ try {
                 'the reflection render target must contain colored sprite pixels');
             assert.ok(reflectionBefore.objectCapture.coverage < 0.7,
                 'transparent areas must remain transparent instead of filling the reflection texture');
+            assert.ok(reflectionBefore.reflectedObjectCountsByKind?.torch > 0,
+                'torches must have their own diagnostic category');
+            const torchCapture = await page.evaluate(
+                () => window.__BlackKnightBloodTest.inspectWaterReflectionCategory('torch')
+            );
+            assert.ok(torchCapture?.coveredPixels > 0,
+                'the isolated torch reflection capture must contain visible sprite pixels');
+            assert.ok(torchCapture?.coloredPixels > 0,
+                'torch reflection pixels must retain their flame colors');
             assert.ok(reflectionBefore.sources.every(source => source[1] > 0),
                 'all virtual reflection emitters must sit above the floor');
             await page.evaluate(
