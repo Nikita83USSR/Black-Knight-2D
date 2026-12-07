@@ -64,4 +64,5 @@ jobs:
           node tests/monster-spawning.test.js
           node tests/monster-animation.test.js
           node tests/input-controls.test.js
+          node tests/input-controls-dom.test.js
           node tests/runtime-smoke.test.js
