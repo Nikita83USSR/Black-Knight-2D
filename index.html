@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#090305">
     <title>Black Knight</title>
-    <link rel="stylesheet" href="style.css?v=unified-water-reflection-01">
+    <link rel="stylesheet" href="style.css?v=f3-reflection-tuning-01">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -26,10 +26,104 @@
                 <small>Клавиша N включает и выключает рельеф пола, стен и контуров.</small>
                 <button id="debug-surface-maps" type="button" aria-pressed="true">Влажность / шероховатость: ВКЛ</button>
                 <small>Клавиша M отключает только карты влажности и шероховатости.</small>
-                <button id="debug-water-reflections" type="button" aria-pressed="true">Отражения света в воде: ВКЛ</button>
-                <small>Мягкие цветные следы факелов и персонажей появляются только на влажном полу вместе с бликами верхнего света.</small>
-                <button id="debug-unified-water-reflections" type="button" aria-pressed="false">Единая система отражений: ВЫКЛ</button>
-                <small>Тест отражения потолочных текстур комнат и коридоров на мокром полу и крови.</small>
+                <small class="debug-blood-heading">ОТРАЖЕНИЯ ВОДЫ</small>
+                <button id="debug-water-reflections" type="button" aria-pressed="true">Отражения воды: ВКЛ</button>
+                <button id="debug-unified-water-reflections" type="button" aria-pressed="true">Отражение потолка: ВКЛ</button>
+                <label class="debug-toggle">
+                    <input id="debug-water-virtual-lights" type="checkbox" checked>
+                    <span>Дополнительные невидимые источники бликов</span>
+                </label>
+                <small>Виртуальные блики в лужах; не влияют на факелы и общее освещение.</small>
+                <div id="debug-water-virtual-settings" class="debug-settings">
+                    <label class="debug-range" for="debug-water-light-strength">
+                        <span>Сила виртуального света <output id="debug-value-water-light-strength">1.00</output></span>
+                        <input id="debug-water-light-strength" type="range" min="0" max="2" step="0.05" value="1">
+                    </label>
+                    <label class="debug-range" for="debug-water-light-range">
+                        <span>Дальность источников <output id="debug-value-water-light-range">1320</output></span>
+                        <input id="debug-water-light-range" type="range" min="500" max="2200" step="25" value="1320">
+                    </label>
+                    <label class="debug-range" for="debug-water-light-height">
+                        <span>Высота источников <output id="debug-value-water-light-height">1.00</output></span>
+                        <input id="debug-water-light-height" type="range" min="0.5" max="1.5" step="0.05" value="1">
+                    </label>
+                </div>
+                <div class="debug-settings">
+                    <small class="debug-subheading">ОБЪЕКТЫ И РЯБЬ · ВОДА</small>
+                    <label class="debug-range" for="debug-water-object-strength">
+                        <span>Сила отражения объектов <output id="debug-value-water-object-strength">0.72</output></span>
+                        <input id="debug-water-object-strength" type="range" min="0" max="1.5" step="0.05" value="0.72">
+                    </label>
+                    <label class="debug-range" for="debug-water-object-blur">
+                        <span>Размытие отражения объектов <output id="debug-value-water-object-blur">1.0</output></span>
+                        <input id="debug-water-object-blur" type="range" min="0" max="3" step="0.1" value="1">
+                    </label>
+                    <label class="debug-range" for="debug-water-ripple">
+                        <span>Искажение / рябь воды <output id="debug-value-water-ripple">1.00</output></span>
+                        <input id="debug-water-ripple" type="range" min="0" max="2" step="0.05" value="1">
+                    </label>
+                </div>
+                <div class="debug-settings">
+                    <small class="debug-subheading">ПОТОЛОК · ВОДА</small>
+                    <label class="debug-range" for="debug-water-ceiling-strength">
+                        <span>Сила отражения потолка <output id="debug-value-water-ceiling-strength">0.52</output></span>
+                        <input id="debug-water-ceiling-strength" type="range" min="0" max="1.5" step="0.05" value="0.52">
+                    </label>
+                    <label class="debug-range" for="debug-water-ceiling-brightness">
+                        <span>Яркость текстуры потолка <output id="debug-value-water-ceiling-brightness">2.3</output></span>
+                        <input id="debug-water-ceiling-brightness" type="range" min="0" max="4" step="0.1" value="2.3">
+                    </label>
+                    <label class="debug-range" for="debug-water-ceiling-blur">
+                        <span>Размытие потолка <output id="debug-value-water-ceiling-blur">1.00</output></span>
+                        <input id="debug-water-ceiling-blur" type="range" min="0" max="3" step="0.1" value="1">
+                    </label>
+                    <label class="debug-range" for="debug-water-ceiling-parallax">
+                        <span>Параллакс потолка <output id="debug-value-water-ceiling-parallax">0.30</output></span>
+                        <input id="debug-water-ceiling-parallax" type="range" min="0" max="0.8" step="0.01" value="0.30">
+                    </label>
+                </div>
+                <small class="debug-blood-heading">ОТРАЖЕНИЯ КРОВИ</small>
+                <div class="debug-settings">
+                    <label class="debug-range" for="debug-blood-strength">
+                        <span>Общая сила отражения <output id="debug-value-blood-strength">0.90</output></span>
+                        <input id="debug-blood-strength" type="range" min="0" max="1" step="0.05" value="0.9">
+                    </label>
+                    <label class="debug-range" for="debug-blood-scene-tint">
+                        <span>Яркость красного отражения <output id="debug-value-blood-scene-tint">0.98</output></span>
+                        <input id="debug-blood-scene-tint" type="range" min="0" max="2" step="0.05" value="0.98">
+                    </label>
+                    <label class="debug-range" for="debug-blood-scene-blur">
+                        <span>Размытие персонажей / объектов <output id="debug-value-blood-scene-blur">0.00</output></span>
+                        <input id="debug-blood-scene-blur" type="range" min="0" max="3" step="0.1" value="0">
+                    </label>
+                    <label class="debug-range" for="debug-blood-ceiling-mix">
+                        <span>Примесь потолка <output id="debug-value-blood-ceiling-mix">0.58</output></span>
+                        <input id="debug-blood-ceiling-mix" type="range" min="0" max="1" step="0.02" value="0.58">
+                    </label>
+                    <label class="debug-range" for="debug-blood-ceiling-brightness">
+                        <span>Яркость потолка в крови <output id="debug-value-blood-ceiling-brightness">1.00</output></span>
+                        <input id="debug-blood-ceiling-brightness" type="range" min="0" max="3" step="0.05" value="1">
+                    </label>
+                    <label class="debug-range" for="debug-blood-ripple">
+                        <span>Рябь отражения крови <output id="debug-value-blood-ripple">1.00</output></span>
+                        <input id="debug-blood-ripple" type="range" min="0" max="2" step="0.05" value="1">
+                    </label>
+                    <label class="debug-range" for="debug-blood-ceiling-blur">
+                        <span>Размытие потолка в крови <output id="debug-value-blood-ceiling-blur">1.00</output></span>
+                        <input id="debug-blood-ceiling-blur" type="range" min="0" max="3" step="0.1" value="1">
+                    </label>
+                </div>
+                <div class="debug-settings">
+                    <small class="debug-subheading">КАЧЕСТВО / ПРОИЗВОДИТЕЛЬНОСТЬ КРОВИ</small>
+                    <label class="debug-range" for="debug-blood-capture-scale">
+                        <span>Разрешение захвата <output id="debug-value-blood-capture-scale">0.50</output></span>
+                        <input id="debug-blood-capture-scale" type="range" min="0.2" max="1" step="0.05" value="0.5">
+                    </label>
+                    <label class="debug-range" for="debug-blood-update-interval">
+                        <span>Интервал обновления, мс <output id="debug-value-blood-update-interval">0</output></span>
+                        <input id="debug-blood-update-interval" type="range" min="0" max="100" step="1" value="0">
+                    </label>
+                </div>
                 <small class="debug-blood-heading">ЭФФЕКТЫ КРОВИ · ТЕСТ ОТРИСОВКИ</small>
                 <button id="debug-blood-drops" type="button">Капли крови: ВКЛ</button>
                 <button id="debug-blood-stains" type="button">Пятна крови: ВКЛ</button>
@@ -89,8 +183,8 @@
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=rollback-lighting-01"></script>
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
-    <script src="blood-reflection.js?v=ceiling-room-local-02"></script>
-    <script type="module" src="main.js?v=ceiling-room-local-02"></script>
+    <script src="blood-reflection.js?v=f3-reflection-tuning-01"></script>
+    <script type="module" src="main.js?v=f3-reflection-tuning-01"></script>
     <script type="module" src="menu-renderer.js?v=menu-cover-art-01"></script>
 </body>
 </html>
