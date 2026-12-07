@@ -305,6 +305,12 @@ const unifiedWaterReflectionVirtualCeilingHeightUniform = {
 const unifiedWaterReflectionCameraDirectionUniform = {
     value: new THREE.Vector3()
 };
+const unifiedWaterReflectionCameraCenterUniform = {
+    value: new THREE.Vector2()
+};
+const unifiedWaterReflectionParallaxUniform = {
+    value: 0.58
+};
 const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
     Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
     Object.freeze({ x: 190, y: 500, z: -360, intensity: 0.88 }),
@@ -1627,7 +1633,9 @@ bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
         timeUniform: waterReflectionTimeUniform,
         worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
         virtualCeilingHeightUniform: unifiedWaterReflectionVirtualCeilingHeightUniform,
-        cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform
+        cameraDirectionUniform: unifiedWaterReflectionCameraDirectionUniform,
+        cameraCenterUniform: unifiedWaterReflectionCameraCenterUniform,
+        parallaxUniform: unifiedWaterReflectionParallaxUniform
     }
 });
 const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
@@ -2490,6 +2498,10 @@ function updateWaterReflectionSources() {
     camera.updateMatrixWorld(true);
     camera.getWorldDirection(unifiedWaterReflectionCameraDirectionUniform.value);
     waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
+    unifiedWaterReflectionCameraCenterUniform.value.set(
+        gameState.camera.x,
+        gameState.camera.y
+    );
     for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
         const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
         waterReflectionSourceVectors[index].set(
@@ -2530,7 +2542,9 @@ function createWaterReflectionOverlay() {
             uWaterUnifiedSurfaceEnabled: unifiedWaterReflectionEnabledUniform,
             uWaterUnifiedSurfaceWorldRepeat: unifiedWaterReflectionWorldRepeatUniform,
             uWaterUnifiedVirtualCeilingHeight: unifiedWaterReflectionVirtualCeilingHeightUniform,
-            uWaterUnifiedCameraDirection: unifiedWaterReflectionCameraDirectionUniform
+            uWaterUnifiedCameraDirection: unifiedWaterReflectionCameraDirectionUniform,
+            uWaterUnifiedCameraCenter: unifiedWaterReflectionCameraCenterUniform,
+            uWaterUnifiedParallax: unifiedWaterReflectionParallaxUniform
         },
         vertexShader: [
             'uniform mat4 uWaterObjectReflectionMatrix;',
@@ -2553,6 +2567,8 @@ function createWaterReflectionOverlay() {
             'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
             'uniform float uWaterUnifiedVirtualCeilingHeight;',
             'uniform vec3 uWaterUnifiedCameraDirection;',
+            'uniform vec2 uWaterUnifiedCameraCenter;',
+            'uniform float uWaterUnifiedParallax;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
             'uniform float uWaterSurfaceMapsEnabled;',
@@ -2654,7 +2670,8 @@ function createWaterReflectionOverlay() {
             '        vec3 virtualCeilingRay = reflect(uWaterUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));',
             '        float virtualCeilingDistance = (uWaterUnifiedVirtualCeilingHeight - vWaterWorldPosition.y) / max(virtualCeilingRay.y, 0.001);',
             '        vec2 virtualCeilingWorldXZ = worldXZ + virtualCeilingRay.xz * virtualCeilingDistance;',
-            '        vec2 sharedSurfaceUv = virtualCeilingWorldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
+            '        vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - uWaterUnifiedCameraCenter * (1.0 - uWaterUnifiedParallax);',
+            '        vec2 sharedSurfaceUv = parallaxCeilingWorldXZ / max(uWaterUnifiedSurfaceWorldRepeat, vec2(1.0));',
             '        vec2 sharedSurfaceRipple = vec2(sin(worldXZ.y * 0.055 + uWaterReflectionTime), cos(worldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028;',
             '        vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);',
             '        vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);',

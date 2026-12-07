@@ -255,6 +255,8 @@ const sharedSurfaceTimeUniform = { value: 12.5 };
 const sharedSurfaceWorldRepeatUniform = { value: new Vector2(256, 256) };
 const sharedSurfaceVirtualCeilingHeightUniform = { value: 640 };
 const sharedSurfaceCameraDirectionUniform = { value: new Vector3(0, -0.86, -0.5) };
+const sharedSurfaceCameraCenterUniform = { value: new Vector2(300, 240) };
+const sharedSurfaceParallaxUniform = { value: 0.58 };
 const sharedSurfaceMaterial = { userData: {}, needsUpdate: false };
 reflection.applyTo(sharedSurfaceMaterial, {
     sharedSurfaceReflection: {
@@ -263,7 +265,9 @@ reflection.applyTo(sharedSurfaceMaterial, {
         timeUniform: sharedSurfaceTimeUniform,
         worldRepeatUniform: sharedSurfaceWorldRepeatUniform,
         virtualCeilingHeightUniform: sharedSurfaceVirtualCeilingHeightUniform,
-        cameraDirectionUniform: sharedSurfaceCameraDirectionUniform
+        cameraDirectionUniform: sharedSurfaceCameraDirectionUniform,
+        cameraCenterUniform: sharedSurfaceCameraCenterUniform,
+        parallaxUniform: sharedSurfaceParallaxUniform
     }
 });
 const sharedSurfaceShader = {
@@ -278,7 +282,10 @@ assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceTime, sharedSurface
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedSurfaceWorldRepeat, sharedSurfaceWorldRepeatUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedVirtualCeilingHeight, sharedSurfaceVirtualCeilingHeightUniform);
 assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraDirection, sharedSurfaceCameraDirectionUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedCameraCenter, sharedSurfaceCameraCenterUniform);
+assert.equal(sharedSurfaceShader.uniforms.bloodUnifiedParallax, sharedSurfaceParallaxUniform);
 assert.match(sharedSurfaceShader.vertexShader, /vBloodReflectionWorldPosition = bloodWorldPosition\.xyz/);
+assert.match(sharedSurfaceShader.fragmentShader, /parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraCenter \* \(1\.0 - bloodUnifiedParallax\)/);
 assert.match(sharedSurfaceShader.fragmentShader, /virtualCeilingWorldXZ/);
 assert.match(sharedSurfaceShader.fragmentShader, /sharedSurfaceBlur/);
 assert.match(sharedSurfaceShader.fragmentShader, /bloodUnifiedSurfaceMap/);

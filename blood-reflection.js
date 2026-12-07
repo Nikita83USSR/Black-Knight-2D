@@ -399,6 +399,10 @@
                     sharedSurfaceReflection.virtualCeilingHeightUniform || { value: 640 };
                 shader.uniforms.bloodUnifiedCameraDirection =
                     sharedSurfaceReflection.cameraDirectionUniform || { value: { x: 0, y: -1, z: 0 } };
+                shader.uniforms.bloodUnifiedCameraCenter =
+                    sharedSurfaceReflection.cameraCenterUniform || { value: { x: 0, y: 0 } };
+                shader.uniforms.bloodUnifiedParallax =
+                    sharedSurfaceReflection.parallaxUniform || { value: 0.58 };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
@@ -415,7 +419,7 @@
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform float bloodUnifiedVirtualCeilingHeight;\nuniform vec3 bloodUnifiedCameraDirection;\nuniform vec2 bloodUnifiedCameraCenter;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 shader.fragmentShader = shader.fragmentShader.replace(
@@ -434,7 +438,8 @@
                     '    vec3 virtualCeilingRay = reflect(bloodUnifiedCameraDirection, vec3(0.0, 1.0, 0.0));\n' +
                     '    float virtualCeilingDistance = (bloodUnifiedVirtualCeilingHeight - vBloodReflectionWorldPosition.y) / max(virtualCeilingRay.y, 0.001);\n' +
                     '    vec2 virtualCeilingWorldXZ = vBloodReflectionWorldPosition.xz + virtualCeilingRay.xz * virtualCeilingDistance;\n' +
-                    '    vec2 sharedSurfaceUv = virtualCeilingWorldXZ / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0));\n' +
+                    '    vec2 parallaxCeilingWorldXZ = virtualCeilingWorldXZ - bloodUnifiedCameraCenter * (1.0 - bloodUnifiedParallax);\n' +
+                    '    vec2 sharedSurfaceUv = parallaxCeilingWorldXZ / max(bloodUnifiedSurfaceWorldRepeat, vec2(1.0));\n' +
                     '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
                     '    vec2 sharedSurfaceSampleUv = fract(sharedSurfaceUv + sharedSurfaceRipple);\n' +
                     '    vec2 sharedSurfaceBlurOffset = vec2(0.0021, 0.0016);\n' +
