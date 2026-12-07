@@ -254,7 +254,7 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=unified-water-reflection-02/);
+assert.match(html, /style\.css\?v=unified-water-reflection-01/);
 assert.match(html, /main\.js\?v=unified-water-reflection-02/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
@@ -693,7 +693,7 @@ assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=unified-water-reflection-02/);
+assert.match(html, /style\.css\?v=unified-water-reflection-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
 assert.match(html, /main\.js\?v=unified-water-reflection-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
