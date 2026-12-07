@@ -29,6 +29,8 @@ assert.ok(main.includes("get('mobilePerf') === '1'"));
 assert.match(main, /MOBILE_RENDER_PROFILE\.MAX_PIXEL_RATIO/);
 assert.match(main, /MOBILE_RENDER_PROFILE\.LIGHTING_MASK_UPDATE_MS/);
 assert.match(main, /MOBILE_RENDER_PROFILE\.REFLECTION_UPDATE_MS/);
+assert.match(main, /bloodReflectionUpdateIntervalInput\.value =/);
+assert.match(main, /if \(mobileRenderProfileEnabled && bloodReflectionUpdateIntervalInput\)/);
 assert.match(main, /function updateMobileRenderProfile\(timestamp\)/);
 assert.match(main, /renderer\.setPixelRatio\(activeRenderPixelRatio\)/);
 assert.match(main, /new THREE\.OrthographicCamera/);
