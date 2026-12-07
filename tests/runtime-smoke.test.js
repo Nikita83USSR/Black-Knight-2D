@@ -160,7 +160,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=f3-reflection-tuning-01/);
+assert.match(html, /main\.js\?v=water-object-over-ceiling-wall-blood-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -170,13 +170,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=f3-reflection-tuning-01/);
+assert.match(html, /main\.js\?v=water-object-over-ceiling-wall-blood-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=f3-reflection-tuning-01/);
+assert.match(html, /main\.js\?v=water-object-over-ceiling-wall-blood-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -261,7 +261,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=f3-reflection-tuning-01/);
-assert.match(html, /main\.js\?v=f3-reflection-tuning-01/);
+assert.match(html, /main\.js\?v=water-object-over-ceiling-wall-blood-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -503,7 +503,11 @@ assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
 assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.232 \* uWaterVirtualLightStrength, 0\.0, 0\.12/);
-assert.match(main, /combinedStrength = clamp\(waterLightStrength \+ objectReflectionStrength \+ unifiedSurfaceReflectionStrength, 0\.0, 0\.40/);
+assert.match(main, /objectLayerAlpha = clamp\(objectReflectionStrength, 0\.0, 1\.0\)/);
+assert.match(main, /ceilingLayerAlpha = clamp\(unifiedSurfaceReflectionStrength, 0\.0, 1\.0\)/);
+assert.match(main, /reflectionLayerPremultiplied = objectReflectionColor \* objectLayerAlpha \+ unifiedSurfaceReflectionColor \* ceilingLayerAlpha \* \(1\.0 - objectLayerAlpha\)/);
+assert.match(main, /reflectionLayerAlpha = objectLayerAlpha \+ ceilingLayerAlpha \* \(1\.0 - objectLayerAlpha\)/);
+assert.match(main, /combinedPremultiplied = reflectionLayerPremultiplied \+ vec3\(0\.48, 0\.56, 0\.66\) \* lightLayerAlpha \* \(1\.0 - reflectionLayerAlpha\)/);
 assert.match(main, /reflectedCenter = texture2D\(uWaterObjectReflectionMap, sampleUv\) \* 0\.64/);
 assert.match(main, /objectReflectionColor = reflectedBlur\.rgb \* vec3\(0\.98, 0\.94, 0\.96\)/);
 assert.match(main, /sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\)/, 'unified reflection must not add a flat gray veil');
@@ -623,6 +627,12 @@ assert.match(html, /не влияют на факелы и общее освещ
 assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
 assert.match(html, /id="floor-mode-indicator"/);
 assert.match(html, /Клавиша N включает и выключает рельеф пола, стен и контуров/);
+assert.match(main, /const UPPER_WALL_EDGE_CROWN_HEIGHT = 0\.08/);
+assert.match(main, /positions\.setY\(index, UPPER_WALL_EDGE_CROWN_HEIGHT \* \(1 - across \* across\)\)/);
+assert.match(main, /const BLOOD_WALL_STAIN_HEIGHT =\s*WALL_DIVIDER_LIFT \+ UPPER_WALL_EDGE_CROWN_HEIGHT \+ 0\.02/);
+assert.match(main, /const stainHeight = isWall \? BLOOD_WALL_STAIN_HEIGHT : BLOOD_PUDDLE_HEIGHT/);
+assert.match(main, /bloodPuddlePositions\[positionOffset \+ 1\] = stainHeight/);
+assert.match(main, /bloodPuddlePositions\[p \+ 1\] = stainHeight/);
 assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
 const wallBloodOrderOffset = Number(
     main.match(/const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ ([\d.]+)/)?.[1]
@@ -740,7 +750,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=f3-reflection-tuning-01/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=f3-reflection-tuning-01/);
+assert.match(html, /main\.js\?v=water-object-over-ceiling-wall-blood-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
