@@ -569,11 +569,11 @@ function createDungeonReliefMaterialPair(
                     '    float polishedSurface = max(surfaceWetness, (1.0 - surfaceRoughness) * 0.6);',
                     '    float specularExponent = mix(28.0, 5.0, clamp(polishedSurface, 0.0, 1.0));',
                     '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
-                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.72;',
+                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.36;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
-                    '    float wallSpecular = torchSpecular * (0.22 + surfaceWetness * 0.56) * (1.0 - surfaceRoughness * 0.35);',
+                    '    float wallSpecular = torchSpecular * (0.11 + surfaceWetness * 0.28) * (1.0 - surfaceRoughness * 0.35);',
                     '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
-                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    floorMaterialSpecular += surfaceSpecular * 0.5 * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -581,7 +581,7 @@ function createDungeonReliefMaterialPair(
                     '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
                     '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
                     '    if (floorPositiveRelief > 0.0001) {',
-                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 1.8, 0.0, 0.55);',
+                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 0.9, 0.0, 0.275);',
                     '        float torchPulse = clamp((floorPositiveReliefFlicker / floorPositiveRelief) * 4.0, -0.18, 0.18);',
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
@@ -592,7 +592,7 @@ function createDungeonReliefMaterialPair(
                     // Damp stone remains visible as a slightly darker patch even',
                     // when the torch/view angle does not produce a specular glint.
                     'if (surfaceWetness > 0.015) {',
-                    '    diffuseColor.rgb *= 1.0 - surfaceWetness * 0.18;',
+                    '    diffuseColor.rgb *= 1.0 - surfaceWetness * 0.09;',
                     '}'
                 ].join('\n')
             );
@@ -601,7 +601,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v8-wall-facing-light';
+        return previousKey + '|black-knight-surface-relief-v9-soft-wet-stone-half';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2388,7 +2388,7 @@ function createWaterReflectionOverlay() {
             '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
             '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
             '    }',
-            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.58, 0.0, 0.30);',
+            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.29, 0.0, 0.30);',
             '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
             '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
             '    float rippleNoise = waterReflectionNoise(worldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
@@ -2402,7 +2402,7 @@ function createWaterReflectionOverlay() {
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(softOffset.x, 0.0)) * 0.18;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(0.0, softOffset.y)) * 0.18;',
             '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.18;',
-            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.56;',
+            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * 0.28;',
             '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.76, 0.72, 0.74) + vec3(0.018, 0.020, 0.024);',
             '    float combinedStrength = clamp(waterLightStrength + objectReflectionStrength, 0.0, 0.56);',
             '    if (combinedStrength < 0.003) discard;',
