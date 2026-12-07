@@ -770,7 +770,7 @@ assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=floating-controls-03/);
-assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
+assert.match(html, /dungeon-lighting\.js\?v=mobile-mask-throttle-01/);
 assert.match(html, /main\.js\?v=mobile-performance-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
