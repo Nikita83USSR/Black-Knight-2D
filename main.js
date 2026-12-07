@@ -965,7 +965,7 @@ function buildDungeonScene() {
                 const contourSideBandStart =
                     run.boundary + WALL_DIVIDER_DEPTH / 2;
                 const floorSideBandStart =
-                    wallFaceEnd - WALL_EDGE_BAND_WIDTH;
+                    run.boundary + wallDepth - WALL_EDGE_BAND_WIDTH;
                 addUpperWallEdgeRow('contour', contourSideBandStart);
                 // Shift by one complete tile segment so the floor-side course
                 // gets a different sequence while keeping every end joint whole.
