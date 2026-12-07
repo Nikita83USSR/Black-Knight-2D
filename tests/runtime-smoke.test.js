@@ -606,7 +606,7 @@ assert.ok(texturesSource.includes('function createStonePolygon'));
 assert.ok(texturesSource.includes('function applyStoneNotch'));
 assert.ok(texturesSource.includes('distanceToPolygonEdge'));
 assert.ok(texturesSource.includes('function createCourseSurfacePixels'), 'stone color and height must use the same irregular course layout');
-assert.ok(main.includes('vMapUv = masonryWorldAxes / uReliefWorldUvRepeat'), 'all masonry maps must share continuous world-space UVs');
+assert.ok(main.includes('vMapUv = (masonryWorldAxes - uReliefWorldUvOffset) / uReliefWorldUvRepeat'), 'all masonry maps must share continuous offset world-space UVs');
 assert.ok(main.includes('uReliefWorldUvLayout'), 'masonry materials must select a matching world-space projection');
 assert.ok(!main.includes('floorTileTonePalette'), 'floor tiles must not be visibly tinted as individual squares');
 const countDistinctHeightValues = map => {
