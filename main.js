@@ -7,7 +7,7 @@ if (!WORLD_SCALE) throw new Error('Character-based world scale module was not lo
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
 // Half-size repeat makes floor masonry features twice as dense.
 const FLOOR_MATERIAL_SCALE = 0.5;
-const FLOOR_MATERIAL_EFFECT_SCALE = 1 / FLOOR_MATERIAL_SCALE;
+const FLOOR_MATERIAL_EFFECT_SCALE = (1 / FLOOR_MATERIAL_SCALE).toFixed(1);
 const CAMERA_HEIGHT = WORLD_SCALE.CAMERA_HEIGHT;
 const CAMERA_DEPTH = WORLD_SCALE.CAMERA_DEPTH;
 const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
@@ -647,7 +647,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v17-stable-normal-and-water-reflections';
+        return previousKey + '|black-knight-surface-relief-v18-glsl-float-literal';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
