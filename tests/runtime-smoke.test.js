@@ -24,6 +24,13 @@ assert.equal(typeof ceilingReflectionLayout.getCorridorUv, 'function');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
+assert.match(main, /antialias: !mobileRenderProfileEnabled/);
+assert.ok(main.includes("get('mobilePerf') === '1'"));
+assert.match(main, /MOBILE_RENDER_PROFILE\.MAX_PIXEL_RATIO/);
+assert.match(main, /MOBILE_RENDER_PROFILE\.LIGHTING_MASK_UPDATE_MS/);
+assert.match(main, /MOBILE_RENDER_PROFILE\.REFLECTION_UPDATE_MS/);
+assert.match(main, /function updateMobileRenderProfile\(timestamp\)/);
+assert.match(main, /renderer\.setPixelRatio\(activeRenderPixelRatio\)/);
 assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
 assert.match(main, /globalThis\.DungeonDecoration/);
@@ -160,7 +167,8 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=android-intro-touch-03/);
+assert.match(html, /main\.js\?v=mobile-performance-01/);
+assert.match(html, /dungeon-lighting\.js\?v=mobile-mask-throttle-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -170,13 +178,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=android-intro-touch-03/);
+assert.match(html, /main\.js\?v=mobile-performance-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=android-intro-touch-03/);
+assert.match(html, /main\.js\?v=mobile-performance-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('bloodNoReflection') === '1'"));
@@ -261,7 +269,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floating-controls-03/);
-assert.match(html, /main\.js\?v=android-intro-touch-03/);
+assert.match(html, /main\.js\?v=mobile-performance-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -763,7 +771,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=floating-controls-03/);
 assert.match(html, /dungeon-lighting\.js\?v=rollback-lighting-01/);
-assert.match(html, /main\.js\?v=android-intro-touch-03/);
+assert.match(html, /main\.js\?v=mobile-performance-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
