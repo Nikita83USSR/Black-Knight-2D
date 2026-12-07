@@ -532,6 +532,106 @@
         });
     }
 
+    function createRoundedStonePolygon(x, y, width, height, random, rounding = 0.22) {
+        const insetLeft = 1.4 + random() * 2.2;
+        const insetRight = 1.4 + random() * 2.2;
+        const insetTop = 1.1 + random() * 1.8;
+        const insetBottom = 1.1 + random() * 1.8;
+        const left = x + insetLeft;
+        const right = x + width - insetRight;
+        const top = y + insetTop;
+        const bottom = y + height - insetBottom;
+        const maximumRadius = Math.max(1.5, Math.min(
+            height * rounding,
+            (right - left) * 0.14
+        ));
+        const radii = Array.from(
+            { length: 4 },
+            () => maximumRadius * (0.76 + random() * 0.46)
+        );
+        const [topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius] = radii;
+        const points = [];
+
+        const appendSoftEdge = (start, end, amplitude) => {
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const length = Math.hypot(dx, dy) || 1;
+            const normal = { x: dy / length, y: -dx / length };
+            const segments = Math.max(1, Math.min(4, Math.round(length / 9)));
+
+            for (let step = 0; step < segments; step++) {
+                const progress = step / segments;
+                const envelope = Math.sin(progress * Math.PI);
+                const offset = (random() - 0.5) * 2 * amplitude * envelope;
+                points.push({
+                    x: start.x + dx * progress + normal.x * offset,
+                    y: start.y + dy * progress + normal.y * offset
+                });
+            }
+        };
+
+        const appendRoundedCorner = (center, radius, startAngle, endAngle) => {
+            const segments = 4;
+            for (let step = 0; step < segments; step++) {
+                const progress = step / segments;
+                const angle = startAngle + (endAngle - startAngle) * progress;
+                const softVariation = 1 + (random() - 0.5) * 0.055 *
+                    Math.sin(progress * Math.PI);
+                const localRadius = radius * softVariation;
+                points.push({
+                    x: center.x + Math.cos(angle) * localRadius,
+                    y: center.y + Math.sin(angle) * localRadius
+                });
+            }
+        };
+
+        const topLeftTop = { x: left + topLeftRadius, y: top };
+        const topRightTop = { x: right - topRightRadius, y: top };
+        appendSoftEdge(topLeftTop, topRightTop, 0.85);
+        appendRoundedCorner(
+            { x: right - topRightRadius, y: top + topRightRadius },
+            topRightRadius, -Math.PI / 2, 0
+        );
+
+        const topRightSide = { x: right, y: top + topRightRadius };
+        const bottomRightSide = { x: right, y: bottom - bottomRightRadius };
+        appendSoftEdge(topRightSide, bottomRightSide, 0.48);
+        appendRoundedCorner(
+            { x: right - bottomRightRadius, y: bottom - bottomRightRadius },
+            bottomRightRadius, 0, Math.PI / 2
+        );
+
+        const bottomRightBottom = { x: right - bottomRightRadius, y: bottom };
+        const bottomLeftBottom = { x: left + bottomLeftRadius, y: bottom };
+        appendSoftEdge(bottomRightBottom, bottomLeftBottom, 0.85);
+        appendRoundedCorner(
+            { x: left + bottomLeftRadius, y: bottom - bottomLeftRadius },
+            bottomLeftRadius, Math.PI / 2, Math.PI
+        );
+
+        const bottomLeftSide = { x: left, y: bottom - bottomLeftRadius };
+        const topLeftSide = { x: left, y: top + topLeftRadius };
+        appendSoftEdge(bottomLeftSide, topLeftSide, 0.48);
+        appendRoundedCorner(
+            { x: left + topLeftRadius, y: top + topLeftRadius },
+            topLeftRadius, Math.PI, Math.PI * 1.5
+        );
+
+        const angle = (random() - 0.5) * 0.09;
+        const cosine = Math.cos(angle);
+        const sine = Math.sin(angle);
+        const centerX = x + width * 0.5;
+        const centerY = y + height * 0.5;
+        return points.map(point => {
+            const dx = point.x - centerX;
+            const dy = point.y - centerY;
+            return {
+                x: centerX + dx * cosine - dy * sine,
+                y: centerY + dx * sine + dy * cosine
+            };
+        });
+    }
+
     function applyStoneNotch(polygon, hash) {
         if (!polygon || polygon.length < 6) return polygon;
         const random = createStoneRandom(hash ^ 0x713b4a21);
@@ -736,7 +836,11 @@
                     const stoneColumn = segment * stonesPerSegment + column;
                     const stoneHash = hash32(row + 17, stoneColumn + 29, seed ^ profile.salt);
                     const stoneRandom = createStoneRandom(stoneHash);
-                    let polygon = createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
+                    let polygon = profile.cornerRounding
+                        ? createRoundedStonePolygon(
+                            x, y, stoneWidth, rowHeight, stoneRandom, profile.cornerRounding
+                        )
+                        : createStonePolygon(x, y, stoneWidth, rowHeight, stoneRandom);
                     const featureLayout = getStoneFeatureLayout(0, 0, stoneWidth, rowHeight, stoneHash);
                     if (featureLayout.chips.length) {
                         polygon = applyStoneNotch(polygon, stoneHash);
@@ -936,6 +1040,7 @@
         bricksPerTile: DIVIDER_PATTERN.bricksPerTile,
         tilesPerTexture: DIVIDER_PATTERN.tilesPerTexture,
         salt: 0x3a6d2f19,
+        cornerRounding: 0.22,
         palette: STONE_TONE_PALETTES.divider,
         mortar: [38, 40, 44]
     });
