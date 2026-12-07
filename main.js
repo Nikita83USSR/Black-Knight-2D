@@ -2002,7 +2002,7 @@ const debugBloodDrops = document.getElementById('debug-blood-drops');
 const debugBloodStains = document.getElementById('debug-blood-stains');
 const debugFloorNormal = document.getElementById('debug-floor-normal');
 const debugSurfaceMaps = document.getElementById('debug-surface-maps');
-const debugWaterReflections = document.getElementById('debug-wet-torch-reflections');
+const debugWaterReflections = document.getElementById('debug-water-reflections');
 let debugVisible = false;
 
 function createDebugRectangle(color, opacity) {
