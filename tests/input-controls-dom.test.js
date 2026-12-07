@@ -95,7 +95,9 @@ function createEnvironment(options = {}) {
                 lock(value) {
                     assert.equal(value, 'landscape');
                     orientationLocks++;
-                    return Promise.resolve();
+                    return options.orientationBehavior === 'reject'
+                        ? Promise.reject(new Error('Orientation lock denied by browser'))
+                        : Promise.resolve();
                 }
             }
         },
@@ -133,7 +135,7 @@ function createEnvironment(options = {}) {
         elements,
         gamepad,
         stored,
-            getFullscreenCalls: () => fullscreenCalls,
+        getFullscreenCalls: () => fullscreenCalls,
         getFullscreenOptions: () => fullscreenOptions,
         getOrientationLocks: () => orientationLocks
     };
@@ -266,6 +268,15 @@ function createEnvironment(options = {}) {
     assert.equal(iosEnv.elements['mobile-immersive-hint'].hidden, false);
     assert.match(iosEnv.elements['mobile-immersive-message'].textContent, /На экран Домой/);
     assert.equal(iosEnv.elements['mobile-fullscreen-retry'].hidden, true);
+
+    // Fullscreen may succeed while the browser/OS refuses to lock landscape.
+    const orientationDeniedEnv = createEnvironment({ orientationBehavior: 'reject' });
+    const orientationDeniedController = createController(orientationDeniedEnv.window);
+    assert.equal(orientationDeniedController.requestImmersiveMode(), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(orientationDeniedEnv.elements['mobile-immersive-hint'].hidden, false);
+    assert.match(orientationDeniedEnv.elements['mobile-immersive-message'].textContent, /Автоповорот/);
+    assert.equal(orientationDeniedEnv.elements['mobile-fullscreen-retry'].hidden, true);
 
     // Desktop remains untouched even when this module is used on the same page.
     const desktopEnv = createEnvironment({
