@@ -199,6 +199,28 @@ assert.notDeepEqual(wallHeight.data, createWallHeightPixels(54321).data);
 assert.deepEqual(wallNormal.data, createWallNormalPixels(12345).data);
 assert.notDeepEqual(wallNormal.data, createWallNormalPixels(54321).data);
 
+function countDeepGroovePixels(map, left, top, right, bottom) {
+    let count = 0;
+    for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+            const value = map.data[(y * map.width + x) * 4];
+            if (value > 35 && value < 130) count++;
+        }
+    }
+    return count;
+}
+const fracturedFloor = createFloorHeightPixels(31);
+const fracturedWall = createWallHeightPixels(31);
+const fracturedDivider = createDividerHeightPixels(5);
+assert.ok(countDeepGroovePixels(fracturedFloor, 91, 91, 122, 122) > 8,
+    'floor stone fracture must cut deeply across the stone face');
+assert.ok(countDeepGroovePixels(fracturedWall, 91, 48, 122, 61) > 8,
+    'upper wall fracture must cut deeply across the stone face');
+assert.ok(countDeepGroovePixels(fracturedDivider, 91, 6, 122, 16) > 8,
+    'wall contour fracture must cut deeply across the stone face');
+assert.deepEqual(fracturedFloor.data, createFloorHeightPixels(31).data,
+    'stone chips and fractures must be deterministic for a dungeon seed');
+
 function luminanceAt(pixels, x, y) {
     const offset = (y * pixels.width + x) * 4;
     return pixels.data[offset] * 0.2126 +
