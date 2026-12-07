@@ -99,6 +99,67 @@
         return base + ((hash >>> 12) % 5) - 2;
     }
 
+    function createStoneFracturePaths(x, y, width, height, hash) {
+        const horizontal = width >= height;
+        const majorStart = horizontal ? x + 4 : y + 4;
+        const majorEnd = (horizontal ? x + width : y + height) - 5;
+        const majorSpan = Math.max(1, majorEnd - majorStart);
+        const minorStart = horizontal ? y : x;
+        const minorLength = horizontal ? height : width;
+        const startRatio = 0.28 + ((hash >>> 8) & 15) * 0.01;
+        const startMinor = minorStart + Math.round(minorLength * startRatio);
+        const driftScale = 0.18 + ((hash >>> 16) & 7) * 0.035;
+        const drift = Math.max(2, Math.round((minorLength - 8) * driftScale));
+        const driftDirection = (hash & 0x40000000) === 0 ? -1 : 1;
+        const endMinor = Math.max(
+            minorStart + 4,
+            Math.min(minorStart + minorLength - 5, startMinor + drift * driftDirection)
+        );
+        const mainPath = [];
+
+        for (let step = 0; step <= majorSpan; step++) {
+            const progress = step / majorSpan;
+            const baseMinor = startMinor + (endMinor - startMinor) * progress;
+            const jitter = step % 3 === 0
+                ? ((hash >>> ((step % 6) * 4)) & 3) - 1
+                : 0;
+            const minor = Math.max(
+                minorStart + 3,
+                Math.min(minorStart + minorLength - 4, Math.round(baseMinor + jitter))
+            );
+            mainPath.push(horizontal
+                ? { x: majorStart + step, y: minor }
+                : { x: minor, y: majorStart + step });
+        }
+
+        const paths = [mainPath];
+        if (((hash >>> 25) & 1) === 1 && mainPath.length > 8) {
+            const branchIndex = Math.floor(mainPath.length *
+                (0.34 + ((hash >>> 20) & 7) * 0.045));
+            const origin = mainPath[Math.min(mainPath.length - 2, branchIndex)];
+            const branchLength = Math.min(8, Math.max(4, Math.floor(minorLength * 0.28)));
+            const branchDirection = (hash & 0x00800000) === 0 ? -1 : 1;
+            const branch = [];
+            for (let step = 0; step <= branchLength; step++) {
+                const offset = step * branchDirection;
+                const mainAxis = horizontal ? origin.x + offset : origin.y + offset;
+                const minorAxis = (horizontal ? origin.y : origin.x) +
+                    step * ((hash & 0x01000000) === 0 ? -1 : 1);
+                const minMajor = majorStart + 1;
+                const maxMajor = majorEnd - 1;
+                const minMinor = minorStart + 3;
+                const maxMinor = minorStart + minorLength - 4;
+                const safeMajor = Math.max(minMajor, Math.min(maxMajor, mainAxis));
+                const safeMinor = Math.max(minMinor, Math.min(maxMinor, minorAxis));
+                branch.push(horizontal
+                    ? { x: safeMajor, y: safeMinor }
+                    : { x: safeMinor, y: safeMajor });
+            }
+            paths.push(branch);
+        }
+        return paths;
+    }
+
     function getStoneFeatureLayout(x, y, width, height, hash) {
         const pitCount = 1 + ((hash >>> 3) & 1);
         const pits = [];
@@ -112,8 +173,44 @@
             });
         }
 
+        const chips = [];
+        const chipCount = width >= 14 && height >= 12
+            ? ((hash % 9) === 0 ? (((hash >>> 8) % 31) === 0 ? 2 : 1) : 0)
+            : 0;
+        for (let index = 0; index < chipCount; index++) {
+            const chipHash = hash32(index + 7, (hash >>> 3) + index * 13, hash ^ 0x1f123bb5);
+            const edge = chipHash & 3;
+            const horizontalEdge = edge < 2;
+            const alongLength = horizontalEdge ? width : height;
+            const span = 3 + ((chipHash >>> 5) & 3);
+            const halfSpan = Math.floor(span / 2);
+            const minCenter = 4 + halfSpan;
+            const maxCenter = Math.max(minCenter, alongLength - 4 - halfSpan);
+            const center = (horizontalEdge ? x : y) + minCenter +
+                ((chipHash >>> 11) % Math.max(1, maxCenter - minCenter + 1));
+            const depth = 2 + ((chipHash >>> 17) & 3);
+            const pixels = [];
+            const rim = [];
+
+            for (let offset = -halfSpan; offset <= halfSpan; offset++) {
+                const profile = Math.max(1, depth - Math.floor(Math.abs(offset) * 0.55) +
+                    ((chipHash >>> ((Math.abs(offset) % 4) * 3)) & 1));
+                for (let distance = 0; distance < profile; distance++) {
+                    if (edge === 0) pixels.push({ x: center + offset, y: y + 3 + distance });
+                    else if (edge === 1) pixels.push({ x: center + offset, y: y + height - 4 - distance });
+                    else if (edge === 2) pixels.push({ x: x + 3 + distance, y: center + offset });
+                    else pixels.push({ x: x + width - 4 - distance, y: center + offset });
+                }
+                if (edge === 0) rim.push({ x: center + offset, y: y + 3 + profile });
+                else if (edge === 1) rim.push({ x: center + offset, y: y + height - 4 - profile });
+                else if (edge === 2) rim.push({ x: x + 3 + profile, y: center + offset });
+                else rim.push({ x: x + width - 4 - profile, y: center + offset });
+            }
+            chips.push({ pixels, rim });
+        }
+
         let crack = null;
-        if ((hash & 3) === 0 && width >= 16 && height >= 14) {
+        if ((hash & 15) === 0 && width >= 16 && height >= 14) {
             const maxLength = Math.max(3, Math.min(11, Math.floor(width - 10)));
             crack = {
                 x: Math.floor(x + 5 + ((hash >>> 10) % Math.max(1, Math.floor(width - maxLength - 7)))),
@@ -124,7 +221,38 @@
             };
             crack.length = Math.min(crack.length, maxLength);
         }
-        return { pits, crack };
+
+        const fracture = width >= 16 && height >= 14 && ((hash >>> 4) % 13) === 6
+            ? { paths: createStoneFracturePaths(x, y, width, height, hash ^ 0x4f1bbcdc) }
+            : null;
+        return { pits, chips, crack, fracture };
+    }
+
+    function writeFractureColor(data, width, height, fracture, shade) {
+        if (!fracture) return;
+        for (const path of fracture.paths) {
+            for (let index = 0; index < path.length; index++) {
+                const pointOnCrack = path[index];
+                const previous = path[Math.max(0, index - 1)];
+                const next = path[Math.min(path.length - 1, index + 1)];
+                const horizontal = Math.abs(next.x - previous.x) >=
+                    Math.abs(next.y - previous.y);
+                pixel(data, width, height, pointOnCrack.x, pointOnCrack.y,
+                    [Math.max(12, shade - 53), Math.max(14, shade - 51), Math.max(17, shade - 47)]);
+                if ((index & 1) === 0) {
+                    pixel(data, width, height,
+                        pointOnCrack.x + (horizontal ? 0 : 1),
+                        pointOnCrack.y + (horizontal ? 1 : 0),
+                        [shade - 22, shade - 21, shade - 18]);
+                }
+                if (index % 4 === 0) {
+                    pixel(data, width, height,
+                        pointOnCrack.x + (horizontal ? 0 : -1),
+                        pointOnCrack.y + (horizontal ? -1 : 0),
+                        [shade + 7, shade + 8, shade + 10]);
+                }
+            }
+        }
     }
 
     function writeStoneColorDetails(data, width, height, x, y, stoneWidth, stoneHeight, hash, shade) {
@@ -133,6 +261,15 @@
             pixel(data, width, height, pit.x, pit.y, [shade - 25, shade - 24, shade - 21]);
             pixel(data, width, height, pit.x - 1, pit.y, [shade - 9, shade - 8, shade - 5]);
             pixel(data, width, height, pit.x, pit.y - 1, [shade + 7, shade + 8, shade + 11]);
+        }
+        for (const chip of features.chips) {
+            for (const pointOnChip of chip.pixels) {
+                pixel(data, width, height, pointOnChip.x, pointOnChip.y, [36, 38, 42]);
+            }
+            for (const pointOnRim of chip.rim) {
+                pixel(data, width, height, pointOnRim.x, pointOnRim.y,
+                    [shade + 14, shade + 15, shade + 18]);
+            }
         }
         if (features.crack) {
             const crack = features.crack;
@@ -144,6 +281,7 @@
                 pixel(data, width, height, px, py - 1, [shade + 5, shade + 6, shade + 9]);
             }
         }
+        writeFractureColor(data, width, height, features.fracture, shade);
     }
 
     function writeStoneFaceHeight(data, width, height, x, y, stoneWidth, stoneHeight, hash, baseHeight) {
@@ -187,6 +325,24 @@
                 }
             }
         }
+        for (const chip of features.chips) {
+            for (const pointOnChip of chip.pixels) {
+                if (pointOnChip.x < 0 || pointOnChip.y < 0 ||
+                    pointOnChip.x >= width || pointOnChip.y >= height) continue;
+                const offset = (pointOnChip.y * width + pointOnChip.x) * 4;
+                const value = Math.max(28, data[offset] - 78);
+                pixel(data, width, height, pointOnChip.x, pointOnChip.y,
+                    [value, value, value]);
+            }
+            for (const pointOnRim of chip.rim) {
+                if (pointOnRim.x < 0 || pointOnRim.y < 0 ||
+                    pointOnRim.x >= width || pointOnRim.y >= height) continue;
+                const offset = (pointOnRim.y * width + pointOnRim.x) * 4;
+                const value = Math.min(255, data[offset] + 10);
+                pixel(data, width, height, pointOnRim.x, pointOnRim.y,
+                    [value, value, value]);
+            }
+        }
         if (features.crack) {
             const crack = features.crack;
             for (let step = 0; step < crack.length; step++) {
@@ -197,6 +353,34 @@
                 const offset = (py * width + px) * 4;
                 const value = Math.max(20, data[offset] - 42);
                 pixel(data, width, height, px, py, [value, value, value]);
+            }
+        }
+        if (features.fracture) {
+            for (const path of features.fracture.paths) {
+                for (let index = 0; index < path.length; index++) {
+                    const pointOnCrack = path[index];
+                    const previous = path[Math.max(0, index - 1)];
+                    const next = path[Math.min(path.length - 1, index + 1)];
+                    const horizontal = Math.abs(next.x - previous.x) >=
+                        Math.abs(next.y - previous.y);
+                    const coreX = pointOnCrack.x;
+                    const coreY = pointOnCrack.y;
+                    if (coreX >= 0 && coreY >= 0 && coreX < width && coreY < height) {
+                        const offset = (coreY * width + coreX) * 4;
+                        const value = Math.max(18, data[offset] - 104);
+                        pixel(data, width, height, coreX, coreY, [value, value, value]);
+                    }
+                    if ((index & 1) === 0) {
+                        const grooveX = coreX + (horizontal ? 0 : 1);
+                        const grooveY = coreY + (horizontal ? 1 : 0);
+                        if (grooveX >= 0 && grooveY >= 0 &&
+                            grooveX < width && grooveY < height) {
+                            const offset = (grooveY * width + grooveX) * 4;
+                            const value = Math.max(32, data[offset] - 42);
+                            pixel(data, width, height, grooveX, grooveY, [value, value, value]);
+                        }
+                    }
+                }
             }
         }
     }
