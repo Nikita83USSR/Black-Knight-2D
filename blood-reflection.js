@@ -10,13 +10,13 @@
             throw new TypeError('Blood reflection requires Three.js, renderer, scene and camera.');
         }
 
-        const resolutionScale = Number.isFinite(options.resolutionScale)
+        let resolutionScale = Number.isFinite(options.resolutionScale)
             ? Math.max(0.2, Math.min(1, options.resolutionScale))
             : 0.5;
         const maxWidth = Number.isFinite(options.maxWidth) ? options.maxWidth : 1024;
         const maxHeight = Number.isFinite(options.maxHeight) ? options.maxHeight : 768;
         const minSize = Number.isFinite(options.minSize) ? options.minSize : 256;
-        const updateIntervalMs = Number.isFinite(options.updateIntervalMs)
+        let updateIntervalMs = Number.isFinite(options.updateIntervalMs)
             ? Math.max(0, options.updateIntervalMs)
             : 100;
         let lastRenderTime = -Infinity;
@@ -262,6 +262,27 @@
             return true;
         }
 
+        function setResolutionScale(value) {
+            if (!Number.isFinite(value)) return false;
+            const nextScale = Math.max(0.2, Math.min(1, value));
+            if (Math.abs(nextScale - resolutionScale) < 0.0001) return false;
+            resolutionScale = nextScale;
+            targetWidth = 0;
+            targetHeight = 0;
+            lastCameraState = null;
+            resizeTarget();
+            return true;
+        }
+
+        function setUpdateIntervalMs(value) {
+            if (!Number.isFinite(value)) return false;
+            const nextInterval = Math.max(0, Math.min(200, value));
+            if (nextInterval === updateIntervalMs) return false;
+            updateIntervalMs = nextInterval;
+            lastRenderTime = -Infinity;
+            return true;
+        }
+
         function updateReflectionCamera() {
             camera.updateMatrixWorld(true);
             reflectionTextureMatrix
@@ -378,6 +399,7 @@
                 ? options.maskAttribute
                 : null;
             const sharedSurfaceReflection = options.sharedSurfaceReflection || {};
+            const settings = sharedSurfaceReflection.settings || {};
 
             const previousCompile = material.onBeforeCompile;
             const previousCacheKey = material.customProgramCacheKey;
@@ -401,6 +423,13 @@
                 shader.uniforms.bloodUnifiedSurfaceWorldRepeat = sharedSurfaceReflection.worldRepeatUniform || { value: { x: 256, y: 256 } };
                 shader.uniforms.bloodUnifiedCameraGridPosition = sharedSurfaceReflection.cameraGridPositionUniform || { value: { x: 0, y: 0 } };
                 shader.uniforms.bloodUnifiedParallax = sharedSurfaceReflection.parallaxUniform || { value: 0.30 };
+                shader.uniforms.bloodReflectionStrength = settings.strength || { value: 0.9 };
+                shader.uniforms.bloodSceneReflectionTint = settings.sceneTint || { value: 0.98 };
+                shader.uniforms.bloodSceneReflectionBlur = settings.sceneBlur || { value: 0 };
+                shader.uniforms.bloodUnifiedCeilingMix = settings.ceilingMix || { value: 0.58 };
+                shader.uniforms.bloodUnifiedCeilingBrightness = settings.ceilingBrightness || { value: 1 };
+                shader.uniforms.bloodUnifiedRipple = settings.ceilingRipple || { value: 1 };
+                shader.uniforms.bloodUnifiedCeilingBlur = settings.ceilingBlur || { value: 1 };
 
                 const maskVertexDeclarations = maskAttribute
                     ? `\nattribute float ${maskAttribute};\nvarying float vBloodReflectionMask;`
@@ -417,11 +446,11 @@
 
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <common>',
-                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform sampler2D bloodUnifiedTransitionMask;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform vec2 bloodUnifiedCameraGridPosition;\nuniform float bloodUnifiedParallax;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
+                    '#include <common>\nuniform sampler2D bloodReflectionMap;\nuniform sampler2D bloodUnifiedSurfaceMap;\nuniform sampler2D bloodUnifiedRoomCeilingMap;\nuniform sampler2D bloodUnifiedCorridorCeilingMap;\nuniform sampler2D bloodUnifiedLayoutMap;\nuniform sampler2D bloodUnifiedTransitionMask;\nuniform vec2 bloodUnifiedCeilingGridSize;\nuniform float bloodUnifiedCeilingTileSize;\nuniform float bloodUnifiedRoomTextureAspect;\nuniform float bloodUnifiedSurfaceEnabled;\nuniform float bloodUnifiedSurfaceTime;\nuniform vec2 bloodUnifiedSurfaceWorldRepeat;\nuniform vec2 bloodUnifiedCameraGridPosition;\nuniform float bloodUnifiedParallax;\nuniform float bloodReflectionStrength;\nuniform float bloodSceneReflectionTint;\nuniform float bloodSceneReflectionBlur;\nuniform float bloodUnifiedCeilingMix;\nuniform float bloodUnifiedCeilingBrightness;\nuniform float bloodUnifiedRipple;\nuniform float bloodUnifiedCeilingBlur;\nvarying vec4 vBloodReflectionCoord;\nvarying vec3 vBloodReflectionWorldPosition;' +
                     (maskAttribute ? '\nvarying float vBloodReflectionMask;' : '')
                 );
                 const ceilingShaderFunctions = `
-vec3 blurBloodUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016);vec3 c=texture2D(t,s).rgb*.28;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.18;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.18;return c;}
+vec3 blurBloodUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016)*bloodUnifiedCeilingBlur;vec3 c=texture2D(t,s).rgb*.28;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.18;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.18;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.18;return c;}
 float bloodUnifiedCeilingTransitionFade(vec2 p){vec2 gp=p/max(bloodUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/bloodUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 e=texture2D(bloodUnifiedTransitionMask,mu);vec2 l=fract(gp);float d=1.;if(e.r>.5)d=min(d,l.x);if(e.g>.5)d=min(d,1.-l.x);if(e.b>.5)d=min(d,l.y);if(e.a>.5)d=min(d,1.-l.y);return smoothstep(0.,.16,d);}
 vec3 sampleBloodUnifiedCeiling(vec2 p,vec2 rg){vec2 gp=p/max(bloodUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/bloodUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 i=texture2D(bloodUnifiedLayoutMap,mu);float sh=1.-bloodUnifiedParallax;
 if(i.a>0.){vec2 sz=max(i.ba,vec2(1.)),l=gp-i.rg;float ar=sz.x/sz.y;vec2 cam=clamp((bloodUnifiedCameraGridPosition-(i.rg+sz*.5))/sz,vec2(-.5),vec2(.5));vec2 uv,co,ri;
@@ -442,24 +471,29 @@ return blurBloodUnifiedCeilingTexture(bloodUnifiedSurfaceMap,fract(p/max(bloodUn
                     '    step(0.001, bloodReflectionUv.y) *\n' +
                     '    step(bloodReflectionUv.x, 0.999) *\n' +
                     '    step(bloodReflectionUv.y, 0.999);\n' +
-                    'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb;\n' +
+                    'vec2 bloodSceneBlurOffset = vec2(.0015, .0011) * bloodSceneReflectionBlur;\n' +
+                    'vec3 bloodSceneReflection = texture2D(bloodReflectionMap, bloodReflectionUv).rgb * 0.5;\n' +
+                    'bloodSceneReflection += texture2D(bloodReflectionMap, clamp(bloodReflectionUv + vec2(bloodSceneBlurOffset.x, 0.0), vec2(0.001), vec2(0.999))).rgb * 0.125;\n' +
+                    'bloodSceneReflection += texture2D(bloodReflectionMap, clamp(bloodReflectionUv - vec2(bloodSceneBlurOffset.x, 0.0), vec2(0.001), vec2(0.999))).rgb * 0.125;\n' +
+                    'bloodSceneReflection += texture2D(bloodReflectionMap, clamp(bloodReflectionUv + vec2(0.0, bloodSceneBlurOffset.y), vec2(0.001), vec2(0.999))).rgb * 0.125;\n' +
+                    'bloodSceneReflection += texture2D(bloodReflectionMap, clamp(bloodReflectionUv - vec2(0.0, bloodSceneBlurOffset.y), vec2(0.001), vec2(0.999))).rgb * 0.125;\n' +
                     '' +
-                    'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16);\n' +
+                    'vec3 bloodRedMirror = bloodSceneReflection * vec3(0.9, 0.11, 0.16) * bloodSceneReflectionTint;\n' +
                     'vec3 bloodMirrorColor = vec3(0.055, 0.0015, 0.006) + bloodRedMirror * 0.98;\n' +
                     'if (bloodUnifiedSurfaceEnabled > 0.5) {\n' +
-                    '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * 0.0028;\n' +
+                    '    vec2 sharedSurfaceRipple = vec2(sin(vBloodReflectionWorldPosition.z * 0.055 + bloodUnifiedSurfaceTime), cos(vBloodReflectionWorldPosition.x * 0.049 - bloodUnifiedSurfaceTime * 0.8)) * (0.0028 * bloodUnifiedRipple);\n' +
                     '    vec2 rippleGrid = sharedSurfaceRipple * 120.0 / max(bloodUnifiedCeilingTileSize, 1.0);\n' +
                     '    vec3 sharedSurfaceBlur = sampleBloodUnifiedCeiling(vBloodReflectionWorldPosition.xz, rippleGrid);\n' +
                     '    float transitionFade = bloodUnifiedCeilingTransitionFade(vBloodReflectionWorldPosition.xz);\n' +
-                    '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) + vec3(0.018, 0.002, 0.006);\n' +
-                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, 0.58 * transitionFade);\n' +
+                    '    vec3 sharedBloodReflection = sharedSurfaceBlur * vec3(0.72, 0.18, 0.22) * bloodUnifiedCeilingBrightness + vec3(0.018, 0.002, 0.006);\n' +
+                    '    bloodMirrorColor = mix(bloodMirrorColor, sharedBloodReflection, bloodUnifiedCeilingMix * transitionFade);\n' +
                     '}\n' +
-                    `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, 0.9 * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
+                    `diffuseColor.rgb = mix(diffuseColor.rgb, bloodMirrorColor, clamp(bloodReflectionStrength, 0.0, 1.0) * bloodReflectionInside${maskAttribute ? ' * vBloodReflectionMask' : ''});`
                 );
             };
             material.customProgramCacheKey = function () {
                 const previous = previousCacheKey ? previousCacheKey.call(this) : '';
-                return previous + '|black-knight-blood-mirror-v10-room-local-ceiling-soft-seams-feet-mask-' + (maskAttribute || 'none');
+                return previous + '|black-knight-blood-mirror-v11-adjustable-reflections-feet-mask-' + (maskAttribute || 'none');
             };
             material.userData = material.userData || {};
             material.userData.bloodReflectionApplied = true;
@@ -522,6 +556,8 @@ return blurBloodUnifiedCeilingTexture(bloodUnifiedSurfaceMap,fract(p/max(bloodUn
             inspectCapture,
             inspectCategoryCapture,
             resize: resizeTarget,
+            setResolutionScale,
+            setUpdateIntervalMs,
             dispose
         });
     }
