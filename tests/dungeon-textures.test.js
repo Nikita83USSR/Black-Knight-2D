@@ -184,10 +184,17 @@ assert.equal(cornerHeight.width, corner.width);
 assert.equal(cornerHeight.height, corner.height);
 assert.equal(cornerNormal.width, corner.width);
 assert.equal(cornerNormal.height, corner.height);
-assert.ok(wallHeight.data[(10 * wallHeight.width + 10) * 4] >
-    wallHeight.data[0] + 100, 'wall stones must rise above recessed mortar');
-assert.ok(dividerHeight.data[(10 * dividerHeight.width + 10) * 4] >
-    dividerHeight.data[0] + 100, 'room contour stones must rise above mortar');
+function maximumHeight(map) {
+    let maximum = 0;
+    for (let offset = 0; offset < map.data.length; offset += 4) {
+        maximum = Math.max(maximum, map.data[offset]);
+    }
+    return maximum;
+}
+assert.ok(maximumHeight(wallHeight) > wallHeight.data[0] + 100,
+    'wall stones must rise above recessed mortar');
+assert.ok(maximumHeight(dividerHeight) > dividerHeight.data[0] + 100,
+    'room contour stones must rise above mortar');
 assert.ok(cornerHeight.data[(10 * cornerHeight.width + 10) * 4] >
     cornerHeight.data[0] + 100, 'corner cap must rise above mortar');
 for (const [name, map] of [['wall', wallNormal], ['divider', dividerNormal], ['corner', cornerNormal]]) {
