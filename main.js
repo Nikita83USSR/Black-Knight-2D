@@ -287,6 +287,7 @@ let playerReliefLightEnabled = false;
 const PLAYER_RELIEF_LIGHT_RADIUS =
     globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD * 1.3;
 const playerReliefLightPosition = new THREE.Vector3();
+const playerReliefLightUniform = { value: new THREE.Vector4() };
 let floorMesh = null;
 let floorMaterials = null;
 const reliefSurfaceMeshes = [];
@@ -409,6 +410,7 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefNormalMap = { value: normalMap };
         shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
         shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
+        shader.uniforms.uReliefPlayerLight = playerReliefLightUniform;
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
@@ -443,6 +445,7 @@ function createDungeonReliefMaterialPair(
                     'uniform sampler2D uReliefNormalMap;',
                     'uniform sampler2D uReliefRoughnessMap;',
                     'uniform float uReliefWetnessSeed;',
+                    'uniform vec4 uReliefPlayerLight;',
                     'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
@@ -504,6 +507,7 @@ function createDungeonReliefMaterialPair(
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
+                    'float floorMaterialReflection = 0.0;',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -528,6 +532,10 @@ function createDungeonReliefMaterialPair(
                     '    float wetSpecular = torchSpecular * surfaceWetness * 0.72;',
                     '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
                     '    floorMaterialSpecular += (wetSpecular + dryPolishSpecular) * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    vec3 reflectedTorchDirection = reflect(-floorLightDirection, reliefWorldNormal);',
+                    '    float reflectedTorchView = max(dot(reflectedTorchDirection, reliefViewDirection), 0.0);',
+                    '    float faintWetReflection = pow(reflectedTorchView, 6.0) * surfaceWetness * 0.055;',
+                    '    floorMaterialReflection += faintWetReflection * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -542,6 +550,28 @@ function createDungeonReliefMaterialPair(
                     '    if (floorMaterialSpecular > 0.0001) {',
                     '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
                     '    }',
+                    '    if (floorMaterialReflection > 0.0001) {',
+                    '        diffuseColor.rgb += vec3(0.88, 0.82, 0.72) * min(floorMaterialReflection, 0.035);',
+                    '    }',
+                    '}',
+                    // The inspection source also provides a small direct surface
+                    // contribution, so flat masonry remains readable without relying
+                    // on a strong normal-map highlight or an existing puddle glint.
+                    'if (uReliefPlayerLight.w > 0.0) {',
+                    '    vec3 toPlayerLight = uReliefPlayerLight.xyz - vReliefWorldPosition;',
+                    '    float playerLightDistance = length(toPlayerLight.xz);',
+                    '    if (playerLightDistance < uReliefPlayerLight.w) {',
+                    '        vec3 playerLightDirection = normalize(toPlayerLight);',
+                    '        float playerLightAttenuation = 1.0 - smoothstep(uReliefPlayerLight.w * 0.08, uReliefPlayerLight.w, playerLightDistance);',
+                    '        float playerFacing = max(dot(reliefWorldNormal, playerLightDirection), 0.0);',
+                    '        float playerSurfaceResponse = mix(0.22, 1.0, playerFacing);',
+                    '        float playerSurfaceLight = playerLightAttenuation * playerSurfaceResponse * 0.12;',
+                    '        diffuseColor.rgb += vec3(1.0, 0.86, 0.72) * playerSurfaceLight;',
+                    '        vec3 playerHalfDirection = normalize(playerLightDirection + reliefViewDirection);',
+                    '        float playerReflectionAngle = max(dot(reliefWorldNormal, playerHalfDirection), 0.0);',
+                    '        float playerWetReflection = pow(playerReflectionAngle, 5.0) * surfaceWetness * playerLightAttenuation * 0.025;',
+                    '        diffuseColor.rgb += vec3(0.9, 0.84, 0.75) * playerWetReflection;',
+                    '    }',
                     '}',
                     // Damp stone remains visible as a slightly darker patch even',
                     // when the torch/view angle does not produce a specular glint.
@@ -555,7 +585,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v6';
+        return previousKey + '|black-knight-surface-relief-v7';
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2389,7 +2419,10 @@ async function loadDungeonTorchFixtures() {
 
 
 function updateFloorNormalLights() {
-    if (!floorNormalMappingEnabled) return;
+    if (!floorNormalMappingEnabled) {
+        playerReliefLightUniform.value.set(0, 0, 0, 0);
+        return;
+    }
 
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
@@ -2414,23 +2447,22 @@ function updateFloorNormalLights() {
         candidates.push({ position, radius, fixture, player: false, distanceSquared });
     }
 
-    // This is a shader-only inspection source. It follows the player's feet
-    // anchor and never enters DungeonLighting's darkness mask or gameplay state.
+    // A dedicated shader uniform keeps the inspection light independent
+    // from the 16-slot torch list and gives flat wall faces a direct response.
     if (playerReliefLightEnabled) {
         playerReliefLightPosition.set(
             spriteFloorAnchor.x,
-            PLAYER_WORLD_SIZE * 0.6,
+            PLAYER_WORLD_SIZE * 1.15,
             spriteFloorAnchor.z
         );
-        const dx = playerReliefLightPosition.x - centerX;
-        const dz = playerReliefLightPosition.z - centerZ;
-        candidates.push({
-            position: playerReliefLightPosition,
-            radius: PLAYER_RELIEF_LIGHT_RADIUS,
-            fixture: null,
-            player: true,
-            distanceSquared: dx * dx + dz * dz
-        });
+        playerReliefLightUniform.value.set(
+            playerReliefLightPosition.x,
+            playerReliefLightPosition.y,
+            playerReliefLightPosition.z,
+            PLAYER_RELIEF_LIGHT_RADIUS
+        );
+    } else {
+        playerReliefLightUniform.value.set(0, 0, 0, 0);
     }
 
     candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
@@ -2447,10 +2479,6 @@ function updateFloorNormalLights() {
         floorNormalLightVectors[index].set(
             position.x, position.y, position.z, candidate.radius
         );
-        if (candidate.player) {
-            floorNormalLightFlickers[index] = 1.0;
-            continue;
-        }
         const fixture = candidate.fixture;
         floorNormalLightFlickers[index] = 1 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
