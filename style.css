@@ -127,6 +127,10 @@ body {
     font-family: Georgia, "Times New Roman", serif;
     text-align: center;
     pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 .intro-brand,
