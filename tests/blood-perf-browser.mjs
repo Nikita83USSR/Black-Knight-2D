@@ -203,21 +203,27 @@ try {
                     'ROUGHNESS / WETNESS · ВКЛ'
             );
 
-            // The optional player source must toggle live without touching
-            // the global darkness overlay or torch source list.
+            // Reflected torch sprites are projected onto the floor and clipped
+            // by the wetness mask; the comparison switch must affect only this pass.
+            const reflectionAssets = await page.evaluate(
+                () => window.__BlackKnightBloodTest.getAssetStatus()
+            );
+            assert.ok(reflectionAssets.wetReflectionFixtureCount > 0,
+                'visible torch sprites must each have a floor reflection mesh');
             await page.keyboard.press('F3');
             await page.waitForFunction(
                 () => !document.getElementById('debug-panel')?.classList.contains('hidden')
             );
-            await page.click('#debug-player-relief-light');
+            await page.click('#debug-wet-torch-reflections');
             await page.waitForFunction(
-                () => document.getElementById('debug-player-relief-light')?.getAttribute('aria-pressed') === 'true'
+                () => document.getElementById('debug-wet-torch-reflections')?.getAttribute('aria-pressed') === 'false'
             );
             await page.waitForTimeout(100);
-            await page.click('#debug-player-relief-light');
+            await page.click('#debug-wet-torch-reflections');
             await page.waitForFunction(
-                () => document.getElementById('debug-player-relief-light')?.getAttribute('aria-pressed') === 'false'
+                () => document.getElementById('debug-wet-torch-reflections')?.getAttribute('aria-pressed') === 'true'
             );
+            await page.waitForTimeout(300);
             await page.keyboard.press('F3');
 
             const setup = await page.evaluate(
