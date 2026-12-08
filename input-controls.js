@@ -177,6 +177,7 @@
         let smoothedMovement = { x: 0, y: 0 };
         let attackQueued = false;
         let previousGamepadAttackDown = false;
+        let lastIosGameplayTouchEnd = null;
         let settings = { ...DEFAULT_SETTINGS };
 
         try {
@@ -501,6 +502,23 @@
 
         if (touchCapable && introPrompt) {
             introPrompt.textContent = 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ';
+        }
+
+        // Older iOS Safari versions may still treat two fast taps as a page-zoom gesture
+        // even when touch-action is disabled. Attacks are queued on pointerdown, so
+        // cancelling only the second touchend prevents browser zoom without losing hits.
+        if (isIosDevice && mobileControls) {
+            mobileControls.addEventListener('touchend', event => {
+                if (!gameplayActive || !event.cancelable) return;
+                const now = Number.isFinite(Number(event.timeStamp))
+                    ? Number(event.timeStamp)
+                    : Date.now();
+                const elapsed = lastIosGameplayTouchEnd === null
+                    ? Infinity
+                    : now - lastIosGameplayTouchEnd;
+                if (elapsed >= 0 && elapsed < 350) event.preventDefault();
+                lastIosGameplayTouchEnd = now;
+            }, { passive: false });
         }
 
         if (movementZone) {
