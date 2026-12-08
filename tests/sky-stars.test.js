@@ -148,7 +148,7 @@ function run() {
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
         'the previous double-alpha multiplication must not return');
-    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio \* typeSizeScale \* flareScale \* sizePulse\)/,
+    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio \* typeSizeScale \* flareScale \* sizePulse \* \(1\.0 \+ vFlash \* 0\.65\)\)/,
         'star sprites must remain larger than sub-pixel size while twinkling gently');
     assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
         'stars need a defined bright core with a soft halo');
