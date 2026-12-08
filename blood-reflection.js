@@ -297,6 +297,13 @@
             return true;
         }
 
+        function invalidate() {
+            targetWidth = 0;
+            targetHeight = 0;
+            lastCameraState = null;
+            lastRenderTime = -Infinity;
+        }
+
         function updateReflectionCamera() {
             camera.updateMatrixWorld(true);
             reflectionTextureMatrix
@@ -572,6 +579,7 @@ return blurBloodUnifiedCeilingTexture(bloodUnifiedSurfaceMap,fract(p/max(bloodUn
             resize: resizeTarget,
             setResolutionScale,
             setUpdateIntervalMs,
+            invalidate,
             dispose
         });
     }
