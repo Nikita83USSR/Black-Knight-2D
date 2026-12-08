@@ -10,6 +10,7 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const reflectionSource = fs.readFileSync(path.join(root, 'blood-reflection.js'), 'utf8');
 const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
 const texturesSource = fs.readFileSync(path.join(root, 'dungeon-textures.js'), 'utf8');
+const textureWorkerSource = fs.readFileSync(path.join(root, 'dungeon-texture-worker.js'), 'utf8');
 const torchAnimation = require('../torch-animation.js');
 const monsterAnimation = require('../monster-animation.js');
 const impactEffects = require('../impact-effects.js');
@@ -25,6 +26,15 @@ assert.equal(typeof ceilingReflectionLayout.getCorridorUv, 'function');
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /antialias: !mobileRenderProfileEnabled/);
+assert.match(main, /function createDungeonTexturesAsync\(THREE, seed\)/);
+assert.match(main, /dungeon-texture-worker\.js\?v=texture-worker-01/);
+assert.match(main, /await renderer\.compileAsync\(scene, camera\)/);
+assert.match(main, /requiredStartupAssets/);
+assert.doesNotMatch(main, /assets\\/knight\\.png|monsterPlaceholderTexture|createMonsterPlaceholderTexture/);
+assert.match(textureWorkerSource, /importScripts\('\.\/world-scale\.js', '\.\/dungeon-textures\.js'\)/);
+assert.match(textureWorkerSource, /postMessage\(\{ type: 'complete', pixels \}, transferables\)/);
+assert.match(texturesSource, /function createDungeonTexturePixels\(seed = 0, onProgress = null\)/);
+assert.match(texturesSource, /createNormalPixels\(floorHeightPixels, 2\.75\)/);
 assert.ok(main.includes("get('mobilePerf') === '1'"));
 assert.match(main, /MOBILE_RENDER_PROFILE\.MAX_PIXEL_RATIO/);
 assert.match(main, /MOBILE_RENDER_PROFILE\.LIGHTING_MASK_UPDATE_MS/);
@@ -41,7 +51,7 @@ assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
 assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
 assert.match(main, /p\.currentAnimation = 'death'/);
@@ -175,7 +185,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
@@ -186,11 +196,11 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const diagonalAttackExperimentEnabled = false/);
 assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(main, /if \(!e\.repeat\)/);
 assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
 assert.match(main, /getAttackPose\?\./);
@@ -201,7 +211,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -291,8 +301,8 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=death-transition-no-menu-flash-02/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /style\.css\?v=dark-loading-screen-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -724,6 +734,36 @@ assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(typeof textures.createWallDividerPixels, 'function');
 assert.equal(typeof textures.createWallCornerPixels, 'function');
 assert.equal(typeof textures.sampleWorldWetness, 'function');
+assert.equal(typeof textures.createDungeonTexturePixels, 'function');
+assert.equal(typeof textures.createDungeonTexturesFromPixels, 'function');
+const tinyMap = () => ({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) });
+const tinyTexturePixels = Object.fromEntries([
+    'floor', 'floorHeight', 'floorNormal', 'floorRoughness',
+    'wall', 'wallHeight', 'wallNormal', 'wallRoughness',
+    'wallEdge', 'wallEdgeHeight', 'wallEdgeNormal', 'wallEdgeRoughness',
+    'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness',
+    'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness'
+].map(key => [key, tinyMap()]));
+class SmokeDataTexture {
+    constructor(data, width, height, format) {
+        this.image = { data, width, height };
+        this.format = format;
+    }
+}
+const smokeThree = {
+    DataTexture: SmokeDataTexture,
+    RGBAFormat: 'rgba',
+    SRGBColorSpace: 'srgb',
+    NoColorSpace: 'none',
+    NearestFilter: 'nearest',
+    RepeatWrapping: 'repeat',
+    ClampToEdgeWrapping: 'clamp'
+};
+const assembledTextures = textures.createDungeonTexturesFromPixels(smokeThree, tinyTexturePixels);
+assert.equal(assembledTextures.floorHeight.image.data, tinyTexturePixels.floorHeight.data);
+assert.equal(assembledTextures.floorNormal.image.data, tinyTexturePixels.floorNormal.data);
+assert.equal(assembledTextures.wallEdgeNormal.wrapT, smokeThree.ClampToEdgeWrapping);
+assert.equal(assembledTextures.wallNormal.wrapT, smokeThree.RepeatWrapping);
 assert.deepEqual(textures.stoneTonePalettes.floor, [57, 65, 71]);
 assert.deepEqual(textures.stoneTonePalettes.wall, [106, 114, 121]);
 assert.deepEqual(textures.stoneTonePalettes.divider, [102, 110, 117]);
@@ -810,16 +850,20 @@ assert.ok(gameSfx.soundNames.includes('itemPickup'));
 
 assert.doesNotMatch(html, /<link rel="preload"[^>]*music\/0\.mp3/,
     'the JS audio player owns preload; avoid the redundant unsupported browser hint');
-assert.match(html, /id="intro-screen" class="intro-screen"/);
+assert.match(html, /id="loading-screen" class="loading-screen"/);
+assert.match(html, /id="loading-title" class="loading-title">Загрузка игры/);
+assert.match(html, /window\.BlackKnightLoadingScreen = Object\.freeze/);
+assert.match(html, /id="intro-screen" class="intro-screen hidden"/);
+assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=death-transition-no-menu-flash-02/);
+assert.match(html, /style\.css\?v=dark-loading-screen-01/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
-assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-01/);
 assert.match(html, /menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
@@ -997,6 +1041,8 @@ assert.match(main, /mobileStickSettings\.hidden = !inputControls\.isMobileDevice
 assert.match(menu, /shadow\.position\.set\(centerX \+ 2\.5, centerY - 3, 6\.82\)/);
 assert.match(css, /#intro-screen/);
 assert.match(css, /\.intro-prompt/);
+assert.match(css, /\.loading-screen/);
+assert.match(css, /\.loading-progress-fill[\\s\\S]*?transform: scaleX\\(0\\)/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 
