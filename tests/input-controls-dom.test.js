@@ -334,7 +334,7 @@ function createEnvironment(options = {}) {
     });
     assert.equal(ordinaryTouch.defaultPrevented, undefined,
         'ordinary in-game touch starts must not be cancelled');
-    const movementTouchMove = iosEnv.elements['movement-touch-zone'].dispatch('touchmove', {
+    const movementTouchMove = iosEnv.elements['mobile-controls'].dispatch('touchmove', {
         cancelable: true,
         target: iosEnv.elements['movement-touch-zone']
     });
