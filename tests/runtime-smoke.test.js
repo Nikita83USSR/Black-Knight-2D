@@ -431,7 +431,7 @@ assert.equal(WORLD_SCALE.CAMERA_ZOOM, 2);
 assert.match(main, /width: PLAYER_WORLD_SIZE,[\s\S]*?height: PLAYER_WORLD_SIZE/);
 assert.match(main, /spriteWidth = atlas\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /spriteHeight = atlas\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /2x nearest-neighbour scale/);
+assert.match(main, /padded 92px cells around a 64px character/);
 assert.match(main, /const WALL_DIVIDER_LIFT = 0\.1/);
 assert.match(main, /const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT \+ 0\.01/);
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, centerZ\)/);
