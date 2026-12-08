@@ -584,7 +584,7 @@
             );
         }
 
-remove unused wrapper        function setAnimationTime(timestampMs) {
+        function setAnimationTime(timestampMs) {
             if (disposed || !Number.isFinite(Number(timestampMs))) return;
             const elapsedSeconds = Math.max(0, Number(timestampMs)) / 1000;
             const comet = getEventState(elapsedSeconds, tracks.comet);
