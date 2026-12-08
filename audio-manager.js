@@ -5,7 +5,7 @@
         const random = typeof options.random === 'function' ? options.random : Math.random;
         const audioFactory = options.audioFactory ||
             (src => typeof root.Audio === 'function' ? new root.Audio(src) : null);
-        const volume = clampVolume(options.volume ?? 0.96);
+        let volume = clampVolume(options.volume ?? 0.96);
         const clips = new Map();
         let active = null;
         let lastKillFile = null;
@@ -125,6 +125,12 @@
                 return started;
             },
 
+            setVolume(value) {
+                volume = clampVolume(value);
+                for (const audio of clips.values()) audio.volume = volume;
+                return volume;
+            },
+
             stop() {
                 if (!active) return false;
                 try {
@@ -141,7 +147,8 @@
                 return {
                     activeEvent: active?.eventName ?? null,
                     activeFile: active?.file ?? null,
-                    clipCount: clips.size
+                    clipCount: clips.size,
+                    volume
                 };
             }
         });
