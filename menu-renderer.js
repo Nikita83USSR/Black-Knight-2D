@@ -95,8 +95,8 @@ if (menuScreen && menuCanvas) {
                         + sin(uv.y * 17.0 + uTime * 0.31) * 2.4);
                     float frontWave = sin(uv.x * 12.0 + uTime * 0.62) * 0.018
                         + sin(uv.x * 25.0 - uTime * 0.38) * 0.008;
-                    float front = -0.045 + uProgress * 1.105 + frontWave * (1.0 - uProgress * 0.28);
-                    float coverage = 1.0 - smoothstep(front - 0.035, front + 0.035, uv.y);
+                    float front = 1.045 - uProgress * 1.105 + frontWave * (1.0 - uProgress * 0.28);
+                    float coverage = smoothstep(front - 0.035, front + 0.035, uv.y);
                     if (coverage < 0.002) discard;
                     float vein = pow(max(0.0, sin(uv.x * 12.0 - uTime * 0.76
                         + sin(uv.y * 8.0) * 0.85)), 18.0);
