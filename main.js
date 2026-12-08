@@ -4957,53 +4957,103 @@ function gameLoop(timestamp) {
 }
 requestAnimationFrame(gameLoop);
 
-if (autoStartFromDeathRestart) {
-    const cleanUrl = new URL(window.location.href);
-    cleanUrl.searchParams.delete('restart');
-    window.history.replaceState(null, '', cleanUrl.toString());
-    introDismissed = true;
-    introScreen.classList.add('hidden');
-    menuScreen.classList.add('hidden');
-    menuScreen.classList.remove('death-transition');
-    menuScreen.inert = true;
-    menuScreen.setAttribute('aria-hidden', 'true');
-    deathTitleWrap.classList.add('hidden');
-    deathMenuOptions.classList.add('hidden');
-    hud.classList.remove('hidden');
-    pauseButton.classList.remove('hidden');
-    gamePaused = false;
-    gameState.running = true;
-    gameState.lastTime = performance.now();
-    inputControls.setGameplayActive(true);
+let bloodTestAssetsReady = false;
+const requiredStartupAssets = Promise.all([
+    ashenWardenAtlasLoad,
+    dungeonTorchFixturesLoad,
+    playerAtlasLoad,
+    ceilingTexturesLoad
+]);
+// Attach a rejection handler immediately; the same promise is awaited by the
+// startup coordinator below, which owns the visible error and retry state.
+requiredStartupAssets.catch(() => {});
 
-    // Autoplay can be blocked after a navigation. Start the soundtrack on the first gesture.
-    let restartAudioPending = true;
-    const unlockRestartAudio = () => {
-        if (!restartAudioPending) return;
-        restartAudioPending = false;
-        startGameMusic();
-    };
-    window.addEventListener('pointerdown', unlockRestartAudio, {
-        once: true, capture: true
-    });
-    window.addEventListener('keydown', unlockRestartAudio, {
-        once: true, capture: true
-    });
+async function completeGameStartup() {
+    try {
+        updateLoadingScreen(76, 'Загружаем обязательные ресурсы уровня',
+            'Проверяем атласы персонажей, факелы и потолочные текстуры');
+        await requiredStartupAssets;
+        bloodTestAssetsReady = true;
+
+        updateLoadingScreen(86, 'Подготавливаем игровую сцену');
+        await yieldToLoadingScreen();
+        updateCamera();
+        updatePlayerSprite();
+        updateCharacterDepthOrder();
+        updateTorchFixtures(0);
+        updateWaterReflectionSources();
+        updateFloorNormalLights();
+        dungeonLighting.update(
+            0,
+            gameViewportWidth / ACTIVE_CAMERA_ZOOM,
+            gameViewportHeight / ACTIVE_CAMERA_ZOOM
+        );
+
+        updateLoadingScreen(91, 'Компилируем графику',
+            'Подготавливаем шейдеры и материалы до появления игрового экрана');
+        await yieldToLoadingScreen();
+        if (typeof renderer.compileAsync === 'function') {
+            await renderer.compileAsync(scene, camera);
+        } else {
+            renderer.compile(scene, camera);
+        }
+
+        updateLoadingScreen(96, 'Подготавливаем первый кадр');
+        await yieldToLoadingScreen();
+        bloodReflectionSystem.render(performance.now());
+        renderer.render(scene, camera);
+        await yieldToLoadingScreen();
+
+        updateLoadingScreen(100, 'Уровень готов');
+        await yieldToLoadingScreen();
+
+        if (autoStartFromDeathRestart) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('restart');
+            window.history.replaceState(null, '', cleanUrl.toString());
+            introDismissed = true;
+            introScreen.classList.add('hidden');
+            menuScreen.classList.add('hidden');
+            menuScreen.classList.remove('death-transition');
+            menuScreen.inert = true;
+            menuScreen.setAttribute('aria-hidden', 'true');
+            deathTitleWrap.classList.add('hidden');
+            deathMenuOptions.classList.add('hidden');
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+            gamePaused = false;
+            gameState.running = true;
+            gameState.lastTime = performance.now();
+            inputControls.setGameplayActive(true);
+
+            // A navigation may lock audio autoplay; unlock on the first real gesture.
+            let restartAudioPending = true;
+            const unlockRestartAudio = () => {
+                if (!restartAudioPending) return;
+                restartAudioPending = false;
+                startGameMusic();
+            };
+            window.addEventListener('pointerdown', unlockRestartAudio, {
+                once: true, capture: true
+            });
+            window.addEventListener('keydown', unlockRestartAudio, {
+                once: true, capture: true
+            });
+        } else {
+            introScreen.classList.remove('hidden');
+        }
+        loadingScreen?.hide();
+    } catch (error) {
+        console.error('Game startup could not complete:', error);
+        loadingScreen?.fail(
+            'Не удалось загрузить обязательные ресурсы. Проверьте соединение и повторите загрузку.'
+        );
+    }
 }
 
-let bloodTestAssetsReady = false;
-if (BLOOD_TEST_ENABLED) {
-    Promise.all([
-        ashenWardenAtlasLoad,
-        dungeonTorchFixturesLoad,
-        playerAtlasLoad
-    ]).then(() => {
-        bloodTestAssetsReady = true;
-    }).catch(error => {
-        console.error('Blood test assets did not finish loading:', error);
-        bloodTestAssetsReady = true;
-    });
+completeGameStartup();
 
+if (BLOOD_TEST_ENABLED) {
     window.__BlackKnightBloodTest = Object.freeze({
         isReady: () => bloodTestAssetsReady,
         getAssetStatus: () => ({
