@@ -115,7 +115,8 @@ const ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
     ? MOBILE_CAMERA_ZOOM
     : CAMERA_ZOOM;
 // Experimental diagonal attack sprite rotation is available only while F3 debug mode is open.
-let diagonalAttackExperimentEnabled = false;
+// Reserved for future diagonal attack atlas frames. Keep disabled until x8 textures exist.
+const diagonalAttackExperimentEnabled = false;
 const MOBILE_RENDER_PROFILE = Object.freeze({
     MAX_PIXEL_RATIO: 1.25,
     MIN_PIXEL_RATIO: 0.85,
@@ -2775,8 +2776,7 @@ function refreshDebugPanel() {
         'Игрок · HP ' + player.hp + '/' + player.maxHp +
         ' · потеря HP: ' + (player.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
         ' · ' + (player.canReceiveDamage ? 'уязвим' : 'неуязвим') +
-        ' · ' + player.currentAnimation + ' #' + player.currentFrame +
-        ' · x8 атака: ' + (diagonalAttackExperimentEnabled ? 'ПРОБА ВКЛ' : 'ВЫКЛ');
+        ' · ' + player.currentAnimation + ' #' + player.currentFrame +;
     debugPlayerVulnerability.textContent =
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
@@ -3771,7 +3771,6 @@ window.addEventListener('keydown', (e) => {
         e.preventDefault();
         if (!e.repeat) {
             debugVisible = !debugVisible;
-            diagonalAttackExperimentEnabled = debugVisible;
             debugPanel.classList.toggle('hidden', !debugVisible);
             updatePlayerSprite();
             updateCombatDebug();
