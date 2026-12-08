@@ -1529,32 +1529,53 @@
         if (!THREE || typeof THREE.DataTexture !== 'function') {
             throw new TypeError('A compatible Three.js instance is required.');
         }
-        const floorMaterialMaps = createFloorMaterialMaps(seed);
-        const wallMaterialMaps = createWallMaterialMaps(seed);
-        const wallEdgeMaterialMaps = createWallEdgeMaterialMaps(seed);
-        const dividerMaterialMaps = createDividerMaterialMaps(seed);
-        const cornerMaterialMaps = createCornerMaterialMaps(seed);
+
+        // Generate each costly height map once. Normal and roughness maps are
+        // derived from the same byte buffer that is uploaded as the height map.
+        const floorHeightPixels = createFloorHeightPixels(seed);
+        const wallHeightPixels = createWallHeightPixels(seed);
+        const wallEdgeHeightPixels = createWallEdgeHeightPixels(seed);
+        const dividerHeightPixels = createDividerHeightPixels(seed);
+        const cornerHeightPixels = createCornerHeightPixels(seed);
+
+        const floorMaterialMaps = createSurfaceMaterialMaps(floorHeightPixels, seed, {
+            salt: 0x1f123bb5
+        });
+        const wallMaterialMaps = createSurfaceMaterialMaps(wallHeightPixels, seed, {
+            salt: 0x2c9277b5
+        });
+        const wallEdgeMaterialMaps = createSurfaceMaterialMaps(wallEdgeHeightPixels, seed, {
+            salt: 0x71a4c82d
+        });
+        const dividerMaterialMaps = createSurfaceMaterialMaps(dividerHeightPixels, seed, {
+            salt: 0x3a6d2f19
+        });
+        const cornerMaterialMaps = createSurfaceMaterialMaps(cornerHeightPixels, seed, {
+            salt: 0x4d71a3c7
+        });
+
         const wallNormal = toTexture(
-            THREE, createWallNormalPixels(seed), THREE.NoColorSpace
+            THREE, createNormalPixels(wallHeightPixels, 2.65), THREE.NoColorSpace
         );
         const wallRoughness = toTexture(
             THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
         );
         const wallEdgeHeight = toTexture(
-            THREE, createWallEdgeHeightPixels(seed), THREE.NoColorSpace
+            THREE, wallEdgeHeightPixels, THREE.NoColorSpace
         );
         const wallEdgeNormal = toTexture(
-            THREE, createWallEdgeNormalPixels(seed), THREE.NoColorSpace
+            THREE, createNormalPixels(wallEdgeHeightPixels, 2.75), THREE.NoColorSpace
         );
         const wallEdgeRoughness = toTexture(
             THREE, wallEdgeMaterialMaps.roughness, THREE.NoColorSpace
         );
         const dividerNormal = toTexture(
-            THREE, createDividerNormalPixels(seed), THREE.NoColorSpace
+            THREE, createNormalPixels(dividerHeightPixels, 2.4), THREE.NoColorSpace
         );
         const dividerRoughness = toTexture(
             THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
         );
+
         // Upper wall faces repeat horizontally and vertically. Divider maps
         // repeat only along the masonry run, preserving a single course.
         for (const texture of [wallNormal, wallRoughness]) {
@@ -1579,11 +1600,13 @@
         }
         return {
             floor: toTexture(THREE, createFloorPixels(seed)),
-            floorHeight: toTexture(THREE, createFloorHeightPixels(seed), THREE.NoColorSpace),
-            floorNormal: toTexture(THREE, createFloorNormalPixels(seed), THREE.NoColorSpace),
+            floorHeight: toTexture(THREE, floorHeightPixels, THREE.NoColorSpace),
+            floorNormal: toTexture(
+                THREE, createNormalPixels(floorHeightPixels, 2.75), THREE.NoColorSpace
+            ),
             floorRoughness: toTexture(THREE, floorMaterialMaps.roughness, THREE.NoColorSpace),
             wall: toTexture(THREE, createWallPixels(seed)),
-            wallHeight: toTexture(THREE, createWallHeightPixels(seed), THREE.NoColorSpace),
+            wallHeight: toTexture(THREE, wallHeightPixels, THREE.NoColorSpace),
             wallNormal,
             wallRoughness,
             wallEdge,
@@ -1591,12 +1614,14 @@
             wallEdgeNormal,
             wallEdgeRoughness,
             divider: toTexture(THREE, createWallDividerPixels(seed)),
-            dividerHeight: toTexture(THREE, createDividerHeightPixels(seed), THREE.NoColorSpace),
+            dividerHeight: toTexture(THREE, dividerHeightPixels, THREE.NoColorSpace),
             dividerNormal,
             dividerRoughness,
             corner: toTexture(THREE, createWallCornerPixels(seed)),
-            cornerHeight: toTexture(THREE, createCornerHeightPixels(seed), THREE.NoColorSpace),
-            cornerNormal: toTexture(THREE, createCornerNormalPixels(seed), THREE.NoColorSpace),
+            cornerHeight: toTexture(THREE, cornerHeightPixels, THREE.NoColorSpace),
+            cornerNormal: toTexture(
+                THREE, createNormalPixels(cornerHeightPixels, 2.4), THREE.NoColorSpace
+            ),
             cornerRoughness: toTexture(
                 THREE, cornerMaterialMaps.roughness, THREE.NoColorSpace
             ),
