@@ -275,6 +275,7 @@ const gameState = {
             idle: { frames: [], byDirection: {}, length: 4, speed: 200 },
             run: { frames: [], byDirection: {}, length: 4, speed: 60 },
             attack: { frames: [], byDirection: {}, length: 5, speed: 58 },
+            death: { frames: [], byDirection: {}, length: 0, speed: 115 },
             shield: { frames: [], byDirection: {}, length: 4, speed: 200 }
         }
     },
@@ -3410,131 +3411,90 @@ const dungeonTorchFixturesLoad = loadDungeonTorchFixtures();
 
 async function loadPixelLabPlayerAtlas() {
     try {
-        const response = await fetch('./Black_knight_in_black_st-Idle.json?v=pixel-lab-atlas-01');
+        const manifestUrl = new URL(
+            './assets/Black_knight_in_black_st-Idle.json',
+            window.location.href
+        );
+        manifestUrl.searchParams.set('v', 'player-atlas-metadata-02');
+        const response = await fetch(manifestUrl.href);
         if (!response.ok) throw new Error('Atlas manifest request failed: ' + response.status);
 
         const manifest = await response.json();
-        const character = manifest.character;
-        const sheet = manifest.spritesheet;
-        if (!character?.size?.width || !character?.size?.height ||
-            !sheet?.path || !sheet?.cell_size?.width || !sheet?.cell_size?.height ||
-            !sheet?.sheet_size?.width || !sheet?.sheet_size?.height ||
-            !Number.isInteger(sheet.columns) || !Array.isArray(sheet.rows)) {
-            throw new Error('PixelLab atlas manifest is missing required dimensions or rows.');
+        const atlasBuilder = globalThis.BlackKnightPlayerAtlas;
+        if (!atlasBuilder?.buildAnimations) {
+            throw new Error('PixelLab player atlas metadata parser was not loaded.');
         }
 
-        const cellWidth = sheet.cell_size.width;
-        const cellHeight = sheet.cell_size.height;
-        if (sheet.columns * cellWidth !== sheet.sheet_size.width ||
-            sheet.rows.length * cellHeight !== sheet.sheet_size.height) {
-            throw new Error('PixelLab atlas dimensions do not match its cell grid.');
-        }
-
-        const cardinalDirections = ['south', 'east', 'north', 'west'];
-        const animations = {
-            idle: { frames: [], byDirection: {}, length: 0, speed: 180 },
-            run: { frames: [], byDirection: {}, length: 0, speed: 70 },
-            attack: { frames: [], byDirection: {}, length: 0, speed: 58 }
-        };
-
-        sheet.rows.forEach((row, rowIndex) => {
-            if (row.type !== 'animation') return;
-
-            const label = String(row.animation || '').trim().toLowerCase();
-            const kind = label === 'idle' ? 'idle' : label === 'running' ? 'run' : 'attack';
-            if (!cardinalDirections.includes(row.direction)) return;
-            if (!Number.isInteger(row.frame_count) || row.frame_count < 1 ||
-                row.frame_count > sheet.columns) {
-                throw new Error('Invalid frame count in PixelLab ' + kind + ' row.');
-            }
-
-            if (animations[kind].length && animations[kind].length !== row.frame_count) {
-                throw new Error('PixelLab ' + kind + ' rows have inconsistent frame counts.');
-            }
-            if (animations[kind].byDirection[row.direction]) {
-                throw new Error('Duplicate PixelLab ' + kind + ' row for ' + row.direction + '.');
-            }
-
-            animations[kind].length = row.frame_count;
-            animations[kind].byDirection[row.direction] = Array.from(
-                { length: row.frame_count },
-                (_, column) => ({
-                    x: column * cellWidth,
-                    y: rowIndex * cellHeight,
-                    w: cellWidth,
-                    h: cellHeight
-                })
-            );
+        // Use the four complete cardinal clips in this export. Diagonal x8 rows
+        // are intentionally ignored until the complete eight-direction set exists.
+        const atlas = atlasBuilder.buildAnimations(manifest, {
+            idle: 180,
+            run: 70,
+            attack: 58,
+            death: 115
         });
+        const animations = atlas.animations;
 
-        for (const kind of ['idle', 'run', 'attack']) {
-            for (const direction of cardinalDirections) {
-                if (!animations[kind].byDirection[direction]) {
-                    throw new Error('PixelLab atlas is missing ' + kind + ' frames for ' + direction + '.');
-                }
-            }
-        }
-
-        // No separate shield animation is included yet; keep the visual stable while E is held.
-        animations.shield = {
-            frames: [],
-            byDirection: animations.idle.byDirection,
-            length: animations.idle.length,
-            speed: animations.idle.speed
-        };
-
-        const imageUrl = new URL(sheet.path, window.location.href);
-        imageUrl.searchParams.set('v', 'pixel-lab-atlas-01');
+        const imageUrl = new URL(atlas.imagePath, manifestUrl);
+        imageUrl.searchParams.set('v', 'player-atlas-image-02');
         const atlasTexture = await new Promise((resolve, reject) => {
             new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
         });
 
-        if (atlasTexture.image.width !== sheet.sheet_size.width ||
-            atlasTexture.image.height !== sheet.sheet_size.height) {
+        if (atlasTexture.image.width !== atlas.sheetWidth ||
+            atlasTexture.image.height !== atlas.sheetHeight) {
             atlasTexture.dispose();
             throw new Error('PixelLab PNG dimensions do not match the JSON manifest.');
         }
 
+        if (atlas.artworkWidth !== PLAYER_ARTWORK_SIZE ||
+            atlas.artworkHeight !== PLAYER_ARTWORK_SIZE) {
+            atlasTexture.dispose();
+            throw new Error('PixelLab character artwork must be 64x64 for the configured 2x pixel scale.');
+        }
+
         configureSpriteTexture(atlasTexture);
+        const previousTexture = playerTexture;
         playerTexture = atlasTexture;
         playerMaterial.map = atlasTexture;
         playerMaterial.needsUpdate = true;
         gameState.player.animations = animations;
 
-        // Pixel art is enlarged by an integer 2x nearest-neighbour scale.
-        // Camera zoom 2 makes every source pixel exactly two CSS pixels.
-        if (character.size.width !== PLAYER_ARTWORK_SIZE ||
-            character.size.height !== PLAYER_ARTWORK_SIZE) {
-            throw new Error('PixelLab character artwork must be 64x64 for the configured 2x pixel scale.');
-        }
-        const spriteWidth = cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
-        const spriteHeight = cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
-        playerSprite.geometry.dispose();
+        // The export uses padded 92px cells around a 64px character. Keep the
+        // visible feet aligned to the existing world anchor and preserve scale.
+        const spriteWidth = atlas.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = atlas.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const previousGeometry = playerSprite.geometry;
         playerSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-        // The exported cell uses a cell-centre pivot; align the character's
-        // visible bottom with the floor while keeping transparent padding clear.
         playerSprite.userData.baseY =
-            character.size.height * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+            atlas.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
         playerSprite.userData.directionalAtlas = true;
+        previousGeometry.dispose();
 
         const activeAnimation = animations[gameState.player.currentAnimation] || animations.idle;
-        if (gameState.player.currentFrame >= activeAnimation.length) gameState.player.currentFrame = 0;
+        const activeFrames = activeAnimation.byDirection?.[gameState.player.direction] ||
+            activeAnimation.frames;
+        if (gameState.player.currentFrame >= activeFrames.length) {
+            gameState.player.currentFrame = Math.max(0, activeFrames.length - 1);
+        }
         gameState.player.animTime = 0;
         updatePlayerSprite();
 
+        if (previousTexture && previousTexture !== atlasTexture) previousTexture.dispose();
+
         console.info('Loaded PixelLab Black Knight atlas:', {
-            directions: cardinalDirections,
+            directions: atlas.directions,
             idleFrames: animations.idle.length,
             runFrames: animations.run.length,
             attackFrames: animations.attack.length,
-            cellWidth,
-            cellHeight
+            deathFrames: animations.death.length,
+            cellWidth: atlas.cellWidth,
+            cellHeight: atlas.cellHeight
         });
     } catch (error) {
         console.error('Could not load PixelLab Black Knight atlas; keeping the fallback sprite.', error);
     }
 }
-
 const playerAtlasLoad = loadPixelLabPlayerAtlas();
 
 const portalGroup=new THREE.Group();
@@ -3852,9 +3812,19 @@ function update(timestamp) {
     } else {
         p.vx = 0;
         p.vy = 0;
-        p.currentAnimation = p.isDead
-            ? 'idle'
-            : (p.isShielding ? 'shield' : (p.isAttacking ? 'attack' : 'idle'));
+        if (p.isDead) {
+            if (p.currentAnimation !== 'death') {
+                p.currentAnimation = 'death';
+                p.currentFrame = 0;
+                p.animTime = 0;
+            }
+            p.isAttacking = false;
+            p.queuedAttack = false;
+        } else {
+            p.currentAnimation = p.isShielding
+                ? 'shield'
+                : (p.isAttacking ? 'attack' : 'idle');
+        }
     }
 
     // Animation Update — new atlas clips are stored in byDirection, not frames.
@@ -3863,23 +3833,34 @@ function update(timestamp) {
     const frameList = directionalFrames?.length ? directionalFrames : anim?.frames;
     const frameCount = frameList?.length || 0;
     if (anim && frameCount > 0) {
-        p.animTime += dt;
-        if (p.animTime >= anim.speed) {
-            p.currentFrame++;
-            if (p.currentFrame >= frameCount) {
-                p.currentFrame = 0;
-                if (p.isAttacking) {
-                    if (p.queuedAttack) {
-                        beginPlayerAttack(p);
-                    } else {
-                        p.isAttacking = false;
-                        p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
-                        p.currentFrame = 0;
+        const completedDeathClip = p.isDead &&
+            p.currentAnimation === 'death' &&
+            p.currentFrame >= frameCount - 1;
+        if (!completedDeathClip) {
+            p.animTime += dt;
+            if (p.animTime >= anim.speed) {
+                p.currentFrame++;
+                if (p.currentFrame >= frameCount) {
+                    if (p.isDead && p.currentAnimation === 'death') {
+                        // Death is a one-shot animation; hold the final fallen pose.
+                        p.currentFrame = frameCount - 1;
                         p.animTime = 0;
+                    } else {
+                        p.currentFrame = 0;
+                        if (p.isAttacking) {
+                            if (p.queuedAttack) {
+                                beginPlayerAttack(p);
+                            } else {
+                                p.isAttacking = false;
+                                p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+                                p.currentFrame = 0;
+                                p.animTime = 0;
+                            }
+                        }
                     }
+                } else {
+                    p.animTime -= anim.speed;
                 }
-            } else {
-                p.animTime -= anim.speed;
             }
         }
     } else if (p.isAttacking) {
