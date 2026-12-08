@@ -8,24 +8,24 @@
         layers: Object.freeze([
             Object.freeze({
                 id: 'near', name: 'Near stars behind Moon',
-                depth: -520, parallax: 0.28, count: 160,
+                depth: -520, parallax: 0.28, count: 240,
                 sizeMin: 1.7, sizeMax: 3.4,
                 brightnessMin: 0.68, brightnessMax: 0.98,
-                twinkleMin: 0.15, twinkleMax: 0.34, flareChance: 0.045
+                twinkleMin: 0.22, twinkleMax: 0.38, flareChance: 0.045
             }),
             Object.freeze({
                 id: 'middle', name: 'Middle starfield',
-                depth: -760, parallax: 0.16, count: 700,
+                depth: -760, parallax: 0.16, count: 960,
                 sizeMin: 1.35, sizeMax: 2.75,
                 brightnessMin: 0.58, brightnessMax: 0.92,
-                twinkleMin: 0.12, twinkleMax: 0.29, flareChance: 0.025
+                twinkleMin: 0.20, twinkleMax: 0.35, flareChance: 0.025
             }),
             Object.freeze({
                 id: 'far', name: 'Distant starfield',
-                depth: -1040, parallax: 0.07, count: 2400,
+                depth: -1040, parallax: 0.07, count: 3000,
                 sizeMin: 1.15, sizeMax: 2.35,
-                brightnessMin: 0.46, brightnessMax: 0.84,
-                twinkleMin: 0.10, twinkleMax: 0.25, flareChance: 0.012
+                brightnessMin: 0.50, brightnessMax: 0.86,
+                twinkleMin: 0.17, twinkleMax: 0.30, flareChance: 0.012
             })
         ])
     });
@@ -183,9 +183,19 @@
 
         for (let index = 0; index < count; index++) {
             const offset = index * 3;
-            positions[offset] = randomBetween(random, -coverageWidth, coverageWidth);
+            // Stratified sampling gives every part of the sky its share of stars.
+            // Random-in-cell jitter keeps the field organic without large accidental voids.
+            const columns = Math.max(1, Math.ceil(
+                Math.sqrt(count * coverageWidth / Math.max(1, coverageDepth))
+            ));
+            const rows = Math.ceil(count / columns);
+            const column = index % columns;
+            const row = Math.floor(index / columns);
+            const cellWidth = (coverageWidth * 2) / columns;
+            const cellDepth = (coverageDepth * 2) / rows;
+            positions[offset] = -coverageWidth + (column + random()) * cellWidth;
             positions[offset + 1] = 0;
-            positions[offset + 2] = randomBetween(random, -coverageDepth, coverageDepth);
+            positions[offset + 2] = -coverageDepth + (row + random()) * cellDepth;
             const type = chooseStarType(random, layerConfig.flareChance);
             starTypes[index] = type;
             const color = getStarColor(type, random);
@@ -200,8 +210,8 @@
             const sizeScale = [0.78, 0.92, 1.02, 0.98, 1.12, 1.38, 1.56][type];
             sizes[index] = size * sizeScale;
             const brightnessRanges = [
-                [0.28, 0.48], [0.56, 0.78], [0.66, 0.90], [0.58, 0.82],
-                [0.66, 0.90], [0.80, 0.98], [0.88, 1.00]
+                [0.40, 0.58], [0.60, 0.80], [0.68, 0.90], [0.62, 0.84],
+                [0.70, 0.92], [0.82, 0.99], [0.90, 1.00]
             ];
             const brightnessRange = brightnessRanges[type];
             const layerBrightness = randomBetween(
@@ -211,10 +221,10 @@
                 (0.88 + layerBrightness * 0.14) * magnitudeFactor;
 
             phases[index] = random() * Math.PI * 2;
-            speeds[index] = randomBetween(random, 0.42, 1.12);
+            speeds[index] = randomBetween(random, 0.80, 1.80);
             const twinkleRanges = [
-                [0.035, 0.075], [0.10, 0.18], [0.11, 0.20], [0.08, 0.16],
-                [0.30, 0.44], [0.16, 0.28], [0.12, 0.22]
+                [0.13, 0.22], [0.23, 0.34], [0.25, 0.37], [0.21, 0.32],
+                [0.40, 0.52], [0.30, 0.43], [0.26, 0.39]
             ];
             const twinkleRange = twinkleRanges[type];
             twinkle[index] = randomBetween(random, twinkleRange[0], twinkleRange[1]);
@@ -271,7 +281,8 @@
                 '    float typeSizeScale = 1.0 + 0.30 * step(4.5, aType) +',
                 '        0.18 * step(5.5, aType);',
                 '    float flareScale = 1.0 + aFlare * 0.65;',
-                '    gl_PointSize = max(3.0, aSize * uPixelRatio * typeSizeScale * flareScale);',
+                '    float sizePulse = 0.90 + 0.10 * pulse;',
+                '    gl_PointSize = max(3.0, aSize * uPixelRatio * typeSizeScale * flareScale * sizePulse);',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
