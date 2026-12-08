@@ -21,8 +21,29 @@ function run() {
     assert.ok(near.brightnessMin > middle.brightnessMin &&
         middle.brightnessMin > far.brightnessMin,
         'nearer stars should be brighter than the deeper layers');
+    assert.equal(require('../sky-stars.js').STAR_TYPE_NAMES.length, 7,
+        'the starfield must provide seven visually distinct star classes');
+    assert.deepEqual(require('../sky-stars.js').STAR_TYPE_NAMES, [
+        'distant-pinpoint', 'white', 'ice-blue', 'warm-gold',
+        'variable', 'halo', 'diffraction'
+    ]);
     assert.ok(CONFIG.layers.every(layer => layer.flareChance > 0 && layer.flareChance < 0.1),
         'rare diffraction stars must be present in every layer but remain uncommon');
+    const seededTypes = require('../sky-stars.js').chooseStarType;
+    const typeRandom = createRandom(77123);
+    const typeCounts = Array.from({ length: 7 }, () => 0);
+    for (let index = 0; index < 20000; index++) {
+        typeCounts[seededTypes(typeRandom, 0.01)]++;
+    }
+    assert.ok(typeCounts.every(count => count > 0),
+        'a large generated field must contain every star type');
+    assert.ok(typeCounts[0] > typeCounts[6] && typeCounts[1] > typeCounts[5],
+        'faint and standard stars should dominate; special stars must remain rare');
+    assert.ok(source.includes("geometry.setAttribute('aType'"),
+        'each point must retain its stable visual class in the GPU geometry');
+    assert.ok(source.includes('haloGlow') && source.includes('horizontalRay') &&
+        source.includes('verticalRay'),
+        'halo and diffraction classes need distinct shader treatments');
     assert.ok(CONFIG.layers.every(layer => layer.twinkleMin >= 0.1),
         'ordinary stars should have a visible but gentle base twinkle');
     const pulse = require('../sky-stars.js').getStarPulse;
@@ -37,7 +58,7 @@ function run() {
         'invalid animation time must safely preserve constant brightness');
     assert.ok(source.includes('aFlareAngle') && source.includes('horizontalRay') &&
         source.includes('verticalRay'),
-        'rare bright stars should have soft four-point diffraction rays');
+        'rare diffraction stars should have soft four-point rays');
     assert.ok(source.includes('uTime * aSpeed'),
         'twinkle must be time-driven rather than tied to camera coordinates');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
@@ -48,6 +69,8 @@ function run() {
         'star sprites must remain larger than sub-pixel size during camera movement');
     assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
         'stars need a defined bright core with a soft halo');
+    assert.match(source, /float haloGlow = exp\(-radius \* radius \* 1\.8\) \* 0\.34 \* haloType/,
+        'bright halo stars need a broader glow than ordinary stars');
     assert.match(source, /float softGlow = exp\(-radius \* radius \* 5\.5\) \* 0\.22/,
         'a soft glow must support the antialiased star core');
 
