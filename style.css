@@ -107,9 +107,9 @@ body {
     overflow: hidden;
     isolation: isolate;
     background-color: #080406;
-    background-image: none;
+    background-image: url("assets/main.jpg");
     background-position: center center;
-    background-size: 100% 100%;
+    background-size: cover;
     background-repeat: no-repeat;
     pointer-events: auto;
 }
@@ -195,7 +195,7 @@ body {
 
 #menu-canvas {
     position: absolute;
-    z-index: 4;
+    z-index: 2;
     inset: 0;
     display: block;
     width: 100%;
@@ -213,6 +213,9 @@ body {
     flex-direction: column;
     align-items: center;
     gap: clamp(16px, 2.75vh, 29px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     transform: translate(-50%, -50%);
     pointer-events: auto;
 }
@@ -858,4 +861,73 @@ body {
 
 .mobile-immersive-actions button:active {
     background: rgba(133, 39, 46, 0.90);
+}
+
+
+/* Pause control is kept outside the menu layer so it remains reachable on every device. */
+.pause-button {
+    position: absolute;
+    z-index: 60;
+    top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px));
+    right: max(12px, calc(env(safe-area-inset-right, 0px) + 8px));
+    display: grid;
+    width: clamp(44px, 5.2vh, 56px);
+    height: clamp(44px, 5.2vh, 56px);
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(224, 187, 167, 0.72);
+    border-radius: 4px;
+    background: rgba(12, 8, 10, 0.82);
+    color: #f0d8c8;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255,255,255,0.035);
+    font: 700 23px/1 "Segoe UI", Tahoma, sans-serif;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.pause-button:hover,
+.pause-button:focus-visible {
+    border-color: rgba(243, 122, 113, 0.9);
+    background: rgba(65, 17, 24, 0.94);
+}
+.pause-button:active { transform: scale(0.94); }
+.pause-button.hidden { display: none !important; }
+
+.settings-section-title {
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(200, 163, 148, 0.20);
+    color: #bd8071;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.17em;
+}
+.settings-range select {
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 1px solid rgba(176, 128, 111, 0.48);
+    border-radius: 3px;
+    background: rgba(11, 8, 10, 0.94);
+    color: #ead8ce;
+    font: 13px/1.3 "Segoe UI", Tahoma, sans-serif;
+    cursor: pointer;
+}
+#resolution-setting-row[hidden] { display: none !important; }
+
+@media (max-height: 560px) {
+    .menu-actions { gap: 8px; }
+    .menu-action { padding-top: 6px; padding-bottom: 7px; }
+    .settings-screen {
+        top: 8px;
+        bottom: 8px;
+        max-height: calc(100dvh - 16px);
+        transform: translateX(-50%);
+    }
+    .settings-content {
+        gap: 9px;
+        padding: 12px 14px;
+    }
+    .settings-range { gap: 4px; }
+    .settings-range input[type="range"] { height: 18px; }
 }
