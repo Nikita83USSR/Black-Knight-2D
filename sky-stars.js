@@ -8,24 +8,24 @@
         layers: Object.freeze([
             Object.freeze({
                 id: 'near', name: 'Near stars behind Moon',
-                depth: -520, parallax: 0.28, count: 100,
-                sizeMin: 1.0, sizeMax: 2.25,
-                brightnessMin: 0.48, brightnessMax: 0.88,
-                twinkleMin: 0.035, twinkleMax: 0.12
+                depth: -520, parallax: 0.28, count: 160,
+                sizeMin: 1.7, sizeMax: 3.4,
+                brightnessMin: 0.68, brightnessMax: 0.98,
+                twinkleMin: 0.05, twinkleMax: 0.15
             }),
             Object.freeze({
                 id: 'middle', name: 'Middle starfield',
-                depth: -760, parallax: 0.16, count: 420,
-                sizeMin: 0.78, sizeMax: 1.75,
-                brightnessMin: 0.38, brightnessMax: 0.78,
-                twinkleMin: 0.025, twinkleMax: 0.095
+                depth: -760, parallax: 0.16, count: 700,
+                sizeMin: 1.35, sizeMax: 2.75,
+                brightnessMin: 0.58, brightnessMax: 0.92,
+                twinkleMin: 0.04, twinkleMax: 0.12
             }),
             Object.freeze({
                 id: 'far', name: 'Distant starfield',
-                depth: -1040, parallax: 0.07, count: 1600,
-                sizeMin: 0.58, sizeMax: 1.3,
-                brightnessMin: 0.28, brightnessMax: 0.68,
-                twinkleMin: 0.015, twinkleMax: 0.07
+                depth: -1040, parallax: 0.07, count: 2400,
+                sizeMin: 1.15, sizeMax: 2.35,
+                brightnessMin: 0.46, brightnessMax: 0.84,
+                twinkleMin: 0.025, twinkleMax: 0.10
             })
         ])
     });
@@ -127,7 +127,7 @@
             colors[offset + 2] = color[2];
             const rareBrightStar = random() < 0.025;
             const size = randomBetween(random, layerConfig.sizeMin, layerConfig.sizeMax);
-            sizes[index] = rareBrightStar ? size * 1.35 : size;
+            sizes[index] = rareBrightStar ? size * 1.55 : size;
             brightness[index] = rareBrightStar
                 ? randomBetween(random, 0.84, 1.0)
                 : randomBetween(random, layerConfig.brightnessMin, layerConfig.brightnessMax);
@@ -166,7 +166,7 @@
                 '    vColor = aColor;',
                 '    vBrightness = aBrightness * clamp(pulse, 0.72, 1.12);',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = max(1.0, aSize * uPixelRatio);',
+                '    gl_PointSize = max(1.5, aSize * uPixelRatio);',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
@@ -177,10 +177,11 @@
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
                 '    float core = 1.0 - smoothstep(0.02, 0.42, radius);',
-                '    float softGlow = exp(-radius * radius * 8.0) * 0.22;',
+                '    float softGlow = exp(-radius * radius * 5.0) * 0.30;',
                 '    float alpha = max(core, softGlow) * vBrightness;',
                 '    vec3 color = vColor * (0.82 + vBrightness * 0.35);',
-                '    gl_FragColor = vec4(color * alpha, alpha);',
+                '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.\n' +
+                '    gl_FragColor = vec4(color, alpha);',
                 '}'
             ].join('\n'),
             transparent: true,

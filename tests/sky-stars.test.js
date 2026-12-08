@@ -13,6 +13,18 @@ function run() {
         'even the nearest star layer must have less parallax than the Moon');
     assert.ok(CONFIG.layers.every(layer => layer.count > 0),
         'every depth layer must contain stars');
+    assert.equal(CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0), 3260,
+        'the starfield should contain enough points for a clearly visible sky');
+    assert.ok(near.sizeMin >= 1.5 && middle.sizeMin >= 1.2 && far.sizeMin >= 1.0,
+        'stars must have a visible minimum pixel size');
+    assert.ok(near.brightnessMin > middle.brightnessMin &&
+        middle.brightnessMin > far.brightnessMin,
+        'nearer stars should be brighter than the deeper layers');
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sky-stars.js'), 'utf8');
+    assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
+        'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
+    assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
+        'the previous double-alpha multiplication must not return');
 
     const map = { startTargetX: 500, startTargetZ: 600, endTargetX: 3500, endTargetZ: 2600 };
     const start = getMapProgress({
