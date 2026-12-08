@@ -279,7 +279,7 @@ function createEnvironment(options = {}) {
     await Promise.resolve();
     assert.equal(env.getFullscreenCalls(), 1);
     assert.deepEqual(env.getFullscreenOptions(), { navigationUI: 'hide' });
-    assert.equal(env.getOrientationLocks(), 1);
+    assert.equal(env.getOrientationLocks(), 0, "fullscreen must not force landscape orientation");
 
     controller.setGameplayActive(false);
     assert.equal(env.elements['mobile-controls'].hidden, true);
@@ -340,22 +340,23 @@ function createEnvironment(options = {}) {
         'iOS attack is still queued on pointerdown');
     iosController.setGameplayActive(false);
 
-    // Fullscreen may succeed while the browser/OS refuses to lock landscape.
+    // Portrait and landscape remain available even if the browser rejects orientation locking.
     const orientationDeniedEnv = createEnvironment({ orientationBehavior: 'reject' });
     const orientationDeniedController = createController(orientationDeniedEnv.window);
     assert.equal(orientationDeniedController.requestImmersiveMode(), true);
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(orientationDeniedEnv.elements['mobile-immersive-hint'].hidden, false);
-    assert.match(orientationDeniedEnv.elements['mobile-immersive-message'].textContent, /Автоповорот/);
-    assert.equal(orientationDeniedEnv.elements['mobile-fullscreen-retry'].hidden, true);
+    assert.equal(orientationDeniedEnv.elements['mobile-immersive-hint'].hidden, true,
+        'orientation-lock rejection must not show a warning or require rotation');
+    assert.equal(orientationDeniedEnv.getOrientationLocks(), 0,
+        'the game must never request a forced landscape lock');
 
-    // A fullscreen-capable browser may not expose Screen Orientation at all.
+    // Fullscreen works even when the Screen Orientation API is unavailable.
     const noOrientationApiEnv = createEnvironment({ orientationAvailable: false });
     const noOrientationApiController = createController(noOrientationApiEnv.window);
     assert.equal(noOrientationApiController.requestImmersiveMode(), true);
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(noOrientationApiEnv.elements['mobile-immersive-hint'].hidden, false);
-    assert.match(noOrientationApiEnv.elements['mobile-immersive-message'].textContent, /Автоповорот/);
+    assert.equal(noOrientationApiEnv.elements['mobile-immersive-hint'].hidden, true);
+    assert.equal(noOrientationApiEnv.getOrientationLocks(), 0);
 
     // Desktop remains untouched even when this module is used on the same page.
     const desktopEnv = createEnvironment({
