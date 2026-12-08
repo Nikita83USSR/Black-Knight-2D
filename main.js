@@ -720,6 +720,23 @@ const skyStructures = skyStructuresSystem?.create
         }
     })
     : { update() {}, setAnimationTime() {}, dispose() {} };
+const skyPhenomenaSystem = globalThis.BlackKnightSkyPhenomena;
+if (!skyPhenomenaSystem?.create) {
+    console.warn('[Black Knight] Transient sky event module is unavailable; continuing without comet and meteor events.');
+}
+const skyPhenomena = skyPhenomenaSystem?.create
+    ? skyPhenomenaSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, setAnimationTime() {}, dispose() {} };
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
@@ -3986,6 +4003,7 @@ function updateCamera(animationDeltaMs = 0) {
     skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
     skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
     skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
+    skyPhenomena.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
 }
 let webglContextLost = false;
 
@@ -4935,6 +4953,7 @@ function draw(timestamp) {
         // This does not depend on camera movement or updateCamera() calls.
         skyStars.setAnimationTime(timestamp);
         skyStructures.setAnimationTime(timestamp);
+        skyPhenomena.setAnimationTime(timestamp);
     }
     const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
     const deathEvents = BLOOD_PERF_ENABLED ? bloodDeathPerfPending : [];

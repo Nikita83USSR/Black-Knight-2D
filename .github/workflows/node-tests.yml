@@ -49,6 +49,7 @@ jobs:
           node --check sky-moon.js
           node --check sky-stars.js
           node --check sky-structures.js
+          node --check sky-phenomena.js
       - name: Run regression tests
         run: |
           node tests/ceiling-reflection-layout.test.js
@@ -68,6 +69,7 @@ jobs:
           node tests/sky-moon.test.js
           node tests/sky-stars.test.js
           node tests/sky-structures.test.js
+          node tests/sky-phenomena.test.js
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
           node tests/blood-stains.test.js

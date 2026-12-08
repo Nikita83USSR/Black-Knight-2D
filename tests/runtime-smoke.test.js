@@ -208,9 +208,14 @@ assert.ok(main.includes('skyStars.update(tx,tz,animationDeltaMs,renderer.getPixe
 assert.ok(main.includes('skyStars.setAnimationTime(timestamp)'));
 assert.ok(main.includes('skyStructures.setAnimationTime(timestamp)'));
 assert.ok(html.includes('sky-structures.js?v=constellation-crosses-visible-flash-02'));
+assert.ok(html.includes('sky-phenomena.js?v=rare-comet-meteor-events-01'));
 assert.ok(main.includes('const skyStructuresSystem = globalThis.BlackKnightSkyStructures'));
 assert.ok(main.includes('skyStructuresSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
+assert.ok(main.includes('const skyPhenomenaSystem = globalThis.BlackKnightSkyPhenomena'));
+assert.ok(main.includes('skyPhenomenaSystem.create(THREE, skyLayer, camera'));
+assert.ok(main.includes('skyPhenomena.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
+assert.ok(main.includes('skyPhenomena.setAnimationTime(timestamp)'));
 assert.ok(fs.readFileSync(path.join(root, 'sky-stars.js'), 'utf8').includes('STAR_ANIMATION_BEHAVIOR_NAMES'));
 assert.ok(fs.readFileSync(path.join(root, 'sky-structures.js'), 'utf8').includes('eclipsingBinaryPairCount: 2'));
 assert.match(main, /function setSkyOnlyMode\(enabled\)/);
