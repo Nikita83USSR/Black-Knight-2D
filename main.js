@@ -2776,7 +2776,7 @@ function refreshDebugPanel() {
         'Игрок · HP ' + player.hp + '/' + player.maxHp +
         ' · потеря HP: ' + (player.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
         ' · ' + (player.canReceiveDamage ? 'уязвим' : 'неуязвим') +
-        ' · ' + player.currentAnimation + ' #' + player.currentFrame +;
+        ' · ' + player.currentAnimation + ' #' + player.currentFrame;
     debugPlayerVulnerability.textContent =
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
