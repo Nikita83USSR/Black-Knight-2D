@@ -169,7 +169,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=mobile-performance-01/);
+assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
 assert.match(html, /dungeon-lighting\.js\?v=desktop-mask-cache-02/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
@@ -471,6 +471,10 @@ assert.match(main, /gameMusicPlayer\.start\(\)/);
 
 
 assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
+assert.match(main, /function syncRenderPixelRatioToDevice\(\)/,
+    'browser zoom and display DPR changes must refresh the WebGL drawing buffer');
+assert.match(main, /resolution: \\${window\.devicePixelRatio \|\| 1\}dppx/,
+    'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
 assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=window\.innerWidth\/ACTIVE_CAMERA_ZOOM/);
