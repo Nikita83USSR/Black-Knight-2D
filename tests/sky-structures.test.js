@@ -27,10 +27,10 @@ function run() {
         !source.includes('new THREE.LineBasicMaterial') &&
         source.includes('uCrossStyle') && source.includes('crossGlow'),
         'constellations should render only larger stars with a subtle four-point cross');
-    assert.ok(source.includes('points.onBeforeRender = () =>') &&
-        source.includes('constellationStars.onBeforeRender = () =>') &&
-        source.includes('uniforms.uTime.value = frameClock()'),
-        'binary stars, clusters and constellations must animate on every render without camera movement');
+    assert.ok(source.includes('function setAnimationTime(timestampMs)') &&
+        source.includes('material.uniforms.uTime.value = timeSeconds') &&
+        source.includes('setAnimationTime,'),
+        'binary stars, clusters and constellations must receive the current rendered-frame time');
     assert.ok(source.includes('float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60)') &&
         source.includes('aSize * uPixelRatio * (0.72 + 0.28 * pulse)'),
         'the special sky objects must show visible brightness and size shimmer');
