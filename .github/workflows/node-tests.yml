@@ -40,6 +40,7 @@ jobs:
           node --check dungeon-collision.js
           node --check dungeon-walls.js
           node --check dungeon-textures.js
+          node --check dungeon-texture-worker.js
           node --check music-player.js
           node --check audio-manager.js
           node --check sfx-manager.js
