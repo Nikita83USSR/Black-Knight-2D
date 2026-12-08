@@ -978,6 +978,8 @@ assert.match(html, /id="music-volume"/);
 assert.match(html, /id="sound-volume"/);
 assert.match(html, /id="resolution-mode"/);
 assert.match(menu, /mesh\.userData\.shadowMesh\.visible = !!visible/);
+assert.match(menu, /const fullyInsidePanel = !panelRect \|\|/);
+assert.match(menu, /fullyInsidePanel && !button\.closest\('\.hidden'\)/);
 assert.match(menu, /menuScreen\.getBoundingClientRect\(\)/);
 assert.match(menu, /new ResizeObserver\(scheduleResize\)/);
 assert.match(menu, /let rendererSizeInitialized = false/);
