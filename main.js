@@ -694,6 +694,7 @@ const skyStars = skyStarsSystem?.create
     ? skyStarsSystem.create(THREE, skyLayer, camera, {
         grid: gameState.grid,
         tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
         cameraHeight: CAMERA_HEIGHT,
         cameraDepth: CAMERA_DEPTH,
         initialTarget: {

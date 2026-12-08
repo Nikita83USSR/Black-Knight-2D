@@ -20,15 +20,34 @@ function run() {
     assert.ok(near.brightnessMin > middle.brightnessMin &&
         middle.brightnessMin > far.brightnessMin,
         'nearer stars should be brighter than the deeper layers');
+    assert.ok(CONFIG.layers.every(layer => layer.flareChance > 0 && layer.flareChance < 0.1),
+        'rare diffraction stars must be present in every layer but remain uncommon');
+    assert.ok(CONFIG.layers.every(layer => layer.twinkleMin >= 0.1),
+        'ordinary stars should have a visible but gentle base twinkle');
+    const pulse = require('../sky-stars.js').getStarPulse;
+    const pulseSamples = Array.from({ length: 80 }, (_, index) =>
+        pulse(index * 0.19, 0.73, 0.91, 0.4)
+    );
+    assert.ok(Math.max(...pulseSamples) - Math.min(...pulseSamples) > 0.25,
+        'star brightness must visibly breathe as elapsed time advances');
+    assert.ok(pulseSamples.every(value => value >= 0.55 && value <= 1.45),
+        'twinkle must never extinguish stars or produce runaway flashes');
+    assert.equal(pulse(NaN, 0, 1, 0.2), 1,
+        'invalid animation time must safely preserve constant brightness');
+    assert.ok(source.includes('aFlareAngle') && source.includes('horizontalRay') &&
+        source.includes('verticalRay'),
+        'rare bright stars should have soft four-point diffraction rays');
+    assert.ok(source.includes('uTime * aSpeed'),
+        'twinkle must be time-driven rather than tied to camera coordinates');
     const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sky-stars.js'), 'utf8');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
         'the previous double-alpha multiplication must not return');
-    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio\)/,
+    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio \* flareScale\)/,
         'star sprites must remain larger than sub-pixel size during camera movement');
-    assert.match(source, /smoothstep\(0\.52, 0\.98, radius\)/,
-        'star edges must fade smoothly across the full sprite to prevent raster shimmer');
+    assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
+        'stars need a defined bright core with a soft halo');
     assert.match(source, /float softGlow = exp\(-radius \* radius \* 3\.2\) \* 0\.16/,
         'a soft glow must support the antialiased star core');
 

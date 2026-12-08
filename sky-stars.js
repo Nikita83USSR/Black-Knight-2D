@@ -11,21 +11,21 @@
                 depth: -520, parallax: 0.28, count: 160,
                 sizeMin: 1.7, sizeMax: 3.4,
                 brightnessMin: 0.68, brightnessMax: 0.98,
-                twinkleMin: 0.05, twinkleMax: 0.15
+                twinkleMin: 0.15, twinkleMax: 0.34, flareChance: 0.045
             }),
             Object.freeze({
                 id: 'middle', name: 'Middle starfield',
                 depth: -760, parallax: 0.16, count: 700,
                 sizeMin: 1.35, sizeMax: 2.75,
                 brightnessMin: 0.58, brightnessMax: 0.92,
-                twinkleMin: 0.04, twinkleMax: 0.12
+                twinkleMin: 0.12, twinkleMax: 0.29, flareChance: 0.025
             }),
             Object.freeze({
                 id: 'far', name: 'Distant starfield',
                 depth: -1040, parallax: 0.07, count: 2400,
                 sizeMin: 1.15, sizeMax: 2.35,
                 brightnessMin: 0.46, brightnessMax: 0.84,
-                twinkleMin: 0.025, twinkleMax: 0.10
+                twinkleMin: 0.10, twinkleMax: 0.25, flareChance: 0.012
             })
         ])
     });
@@ -95,6 +95,15 @@
         return min + (max - min) * random();
     }
 
+    // CPU-side reference for tests; the GPU shader uses the same two-frequency wave.
+    function getStarPulse(elapsedSeconds, phase, speed, amplitude) {
+        const values = [elapsedSeconds, phase, speed, amplitude];
+        if (!values.every(Number.isFinite)) return 1;
+        const wave = Math.sin(elapsedSeconds * speed + phase) * 0.72 +
+            Math.sin(elapsedSeconds * speed * 0.63 + phase * 1.71) * 0.28;
+        return clamp(1 + amplitude * wave, 0.55, 1.45);
+    }
+
     function chooseStarColor(random) {
         const value = random();
         if (value < 0.72) return [0.88, 0.93, 1.0];
@@ -113,6 +122,8 @@
         const phases = new Float32Array(count);
         const speeds = new Float32Array(count);
         const twinkle = new Float32Array(count);
+        const flareStrength = new Float32Array(count);
+        const flareAngles = new Float32Array(count);
         const coverageWidth = halfViewWidth * CONFIG.coverageScale;
         const coverageDepth = halfViewDepth * CONFIG.coverageScale;
 
@@ -125,15 +136,22 @@
             colors[offset] = color[0];
             colors[offset + 1] = color[1];
             colors[offset + 2] = color[2];
-            const rareBrightStar = random() < 0.025;
+            const rareBrightStar = random() < layerConfig.flareChance;
             const size = randomBetween(random, layerConfig.sizeMin, layerConfig.sizeMax);
-            sizes[index] = rareBrightStar ? size * 1.55 : size;
+            sizes[index] = rareBrightStar ? randomBetween(random, 2.7, 3.8) : size;
             brightness[index] = rareBrightStar
-                ? randomBetween(random, 0.84, 1.0)
+                ? randomBetween(random, 0.90, 1.0)
                 : randomBetween(random, layerConfig.brightnessMin, layerConfig.brightnessMax);
             phases[index] = random() * Math.PI * 2;
-            speeds[index] = randomBetween(random, 0.35, 1.25);
-            twinkle[index] = randomBetween(random, layerConfig.twinkleMin, layerConfig.twinkleMax);
+            speeds[index] = randomBetween(random, 0.48, 1.28);
+            const strongerTwinkle = !rareBrightStar && random() < 0.24;
+            twinkle[index] = rareBrightStar
+                ? randomBetween(random, 0.10, 0.19)
+                : strongerTwinkle
+                    ? randomBetween(random, 0.30, 0.44)
+                    : randomBetween(random, layerConfig.twinkleMin, layerConfig.twinkleMax);
+            flareStrength[index] = rareBrightStar ? randomBetween(random, 0.72, 1.0) : 0;
+            flareAngles[index] = random() * Math.PI * 0.25;
         }
 
         const geometry = new THREE.BufferGeometry();
@@ -144,6 +162,8 @@
         geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
         geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
         geometry.setAttribute('aTwinkle', new THREE.BufferAttribute(twinkle, 1));
+        geometry.setAttribute('aFlare', new THREE.BufferAttribute(flareStrength, 1));
+        geometry.setAttribute('aFlareAngle', new THREE.BufferAttribute(flareAngles, 1));
         return geometry;
     }
 
@@ -157,32 +177,54 @@
                 'attribute float aPhase;',
                 'attribute float aSpeed;',
                 'attribute float aTwinkle;',
+                'attribute float aFlare;',
+                'attribute float aFlareAngle;',
                 'uniform float uTime;',
                 'uniform float uPixelRatio;',
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
+                'varying float vFlare;',
+                'varying float vFlareAngle;',
                 'void main() {',
-                '    float pulse = 1.0 + aTwinkle * sin(uTime * aSpeed + aPhase);',
+                '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
+                '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
+                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.55, 1.45);',
                 '    vColor = aColor;',
-                '    vBrightness = aBrightness * clamp(pulse, 0.72, 1.12);',
+                '    vBrightness = aBrightness * pulse;',
+                '    vFlare = aFlare;',
+                '    vFlareAngle = aFlareAngle;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    // Keep stars above the sub-pixel range to prevent camera-motion scintillation.',
-                '    gl_PointSize = max(3.0, aSize * uPixelRatio);',
+                '    // Stable point size prevents camera motion from creating sub-pixel scintillation.',
+                '    float flareScale = 1.0 + aFlare * 1.65;',
+                '    gl_PointSize = max(3.0, aSize * uPixelRatio * flareScale);',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
             fragmentShader: [
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
+                'varying float vFlare;',
+                'varying float vFlareAngle;',
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
-                '    // A broad soft core keeps the visible star stable between sub-pixel camera steps.',
-                '    float core = 1.0 - smoothstep(0.52, 0.98, radius);',
-                '    float softGlow = exp(-radius * radius * 3.2) * 0.16;',
-                '    float alpha = max(core, softGlow) * vBrightness;',
+                '    float core = 1.0 - smoothstep(0.04, 0.34, radius);',
+                '    float softGlow = exp(-radius * radius * 5.5) * 0.22;',
+                '    float cosine = cos(vFlareAngle);',
+                '    float sine = sin(vFlareAngle);',
+                '    vec2 flarePoint = vec2(',
+                '        centered.x * cosine - centered.y * sine,',
+                '        centered.x * sine + centered.y * cosine',
+                '    );',
+                '    float horizontalRay = exp(-abs(flarePoint.y) * 96.0) *',
+                '        exp(-abs(flarePoint.x) * 4.2);',
+                '    float verticalRay = exp(-abs(flarePoint.x) * 96.0) *',
+                '        exp(-abs(flarePoint.y) * 4.2);',
+                '    float diffraction = max(horizontalRay, verticalRay) * vFlare * 0.25;',
+                '    float flareHalo = exp(-radius * radius * 4.2) * vFlare * 0.20;',
+                '    float alpha = clamp(max(core, softGlow) + diffraction + flareHalo, 0.0, 1.0) * vBrightness;',
                 '    vec3 color = vColor * (0.82 + vBrightness * 0.35);',
-                '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.\n' +
+                '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.',
                 '    gl_FragColor = vec4(color, alpha);',
                 '}'
             ].join('\n'),
@@ -193,7 +235,6 @@
             toneMapped: false
         });
     }
-
     function create(THREE, parent, camera, options = {}) {
         if (!THREE || !parent || !camera) {
             throw new TypeError('BlackKnightStars.create requires THREE, parent and camera.');
@@ -304,7 +345,9 @@
         });
     }
 
-    const api = Object.freeze({ CONFIG, getMapProgress, calculateLayerPosition, createRandom, create });
+    const api = Object.freeze({
+        CONFIG, getMapProgress, calculateLayerPosition, createRandom, getStarPulse, create
+    });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
