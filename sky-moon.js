@@ -15,12 +15,11 @@
         // Keep the enlarged sphere fully beneath the floor plane.
         depthBelowFloor: -292,
         reliefStrength: 5.2,
-        cameraParallaxFollow: 0.93,
         // The luminous band extends only 25% beyond the lunar limb (half the old relative reach).
         haloScale: 2.5,
         haloOpacity: 0.14,
         // Full axial texture rotation and phase cycle are intentionally independent.
-        spinCycleMs: 3 * 60 * 1000,
+        spinCycleMs: 6 * 60 * 1000,
         // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
         phaseCycleMs: 5 * 60 * 1000,
         // Lunar spin axis inclination relative to the orbital plane.
@@ -105,6 +104,52 @@
         const halfHeight = Math.abs(top - bottom) * 0.5;
         const safeRadius = Math.min(halfWidth, halfHeight) * 0.96;
         return Math.max(0.1, Math.min(1, safeRadius / CONFIG.radius));
+    }
+
+    function calculateMapParallaxPosition(options = {}) {
+        const {
+            targetX, targetZ,
+            startTargetX, startTargetZ,
+            endTargetX, endTargetZ,
+            startScreenX, startScreenY,
+            halfViewWidth, halfViewHeight,
+            moonRadiusWorld, moonY,
+            cameraHeight, cameraDepth
+        } = options;
+        const values = [
+            targetX, targetZ, startTargetX, startTargetZ, endTargetX, endTargetZ,
+            startScreenX, startScreenY, halfViewWidth, halfViewHeight,
+            moonRadiusWorld, moonY, cameraHeight, cameraDepth
+        ];
+        if (!values.every(Number.isFinite) || cameraHeight <= 0) return null;
+
+        const mapProgress = (value, start, end) => {
+            const range = end - start;
+            if (range <= 1e-6) return 0;
+            return Math.max(0, Math.min(1, (value - start) / range));
+        };
+        const progressX = mapProgress(targetX, startTargetX, endTargetX);
+        const progressY = mapProgress(targetZ, startTargetZ, endTargetZ);
+
+        // Keep the entire lunar disk inside the viewport at the far map edges.
+        const edgePadding = 8;
+        const endScreenX = Math.max(0, halfViewWidth - moonRadiusWorld - edgePadding);
+        const endScreenY = Math.max(0, halfViewHeight - moonRadiusWorld - edgePadding);
+        const screenX = startScreenX + (endScreenX - startScreenX) * progressX;
+        const screenY = startScreenY + (endScreenY - startScreenY) * progressY;
+
+        // Convert the desired screen-down offset back into world Z for the fixed camera pitch.
+        const cameraDistance = Math.hypot(cameraHeight, cameraDepth);
+        return {
+            x: targetX + screenX,
+            z: targetZ + (
+                screenY * cameraDistance + moonY * cameraDepth
+            ) / cameraHeight,
+            progressX,
+            progressY,
+            screenX,
+            screenY
+        };
     }
 
     function createHaloTexture(THREE) {
@@ -276,6 +321,15 @@
         const moonY = CONFIG.depthBelowFloor;
         const cameraHeight = Math.max(1, Number(options.cameraHeight) || 900);
         const cameraDepth = Math.max(1, Number(options.cameraDepth) || 520);
+        const gridHeight = options.grid.length;
+        const gridWidth = Math.max(
+            0,
+            ...options.grid.map(row => Array.isArray(row) ? row.length : 0)
+        );
+        const worldWidth = gridWidth * tileSize;
+        const worldDepth = gridHeight * tileSize;
+        const cameraDistance = Math.hypot(cameraHeight, cameraDepth);
+        const cameraCosPitch = cameraHeight / cameraDistance;
         const cellX = (selectedWindow.cellX + 0.5) * tileSize;
         const cellZ = (selectedWindow.cellY + 0.5) * tileSize;
         // Compensate for the fixed camera pitch so the sphere appears centered in its empty grid window.
@@ -413,19 +467,57 @@
             const targetZ = Number(cameraTargetZ);
             if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) return;
 
+            const fittedScale = getViewportFitScale(camera);
+            if (Math.abs(group.scale.x - fittedScale) > 0.0001) {
+                group.scale.setScalar(fittedScale);
+            }
+
             if (centerOnCamera === true) {
                 // F3 sky-only preview has no dungeon geometry, so frame the full disk at screen center.
                 group.position.x = targetX;
                 group.position.z = targetZ + moonY * cameraDepth / cameraHeight;
             } else {
-                const parallax = CONFIG.cameraParallaxFollow;
-                group.position.x = cellX + (targetX - initialTargetX) * parallax;
-                group.position.z = projectedCellZ + (targetZ - initialTargetZ) * parallax;
-            }
+                const halfViewWidth = Math.abs(camera.right - camera.left) * 0.5;
+                const halfViewHeight = Math.abs(camera.top - camera.bottom) * 0.5;
+                const halfViewDepth = halfViewHeight / cameraCosPitch;
+                const minTargetX = halfViewWidth;
+                const maxTargetX = Math.max(minTargetX, worldWidth - halfViewWidth);
+                const minTargetZ = halfViewDepth;
+                const maxTargetZ = Math.max(minTargetZ, worldDepth - halfViewDepth);
+                const startTargetX = Math.max(
+                    minTargetX,
+                    Math.min(maxTargetX, initialTargetX)
+                );
+                const startTargetZ = Math.max(
+                    minTargetZ,
+                    Math.min(maxTargetZ, initialTargetZ)
+                );
+                const startScreenX = cellX - startTargetX;
+                const startScreenY = (
+                    (projectedCellZ - startTargetZ) * cameraHeight -
+                    moonY * cameraDepth
+                ) / cameraDistance;
+                const parallaxPosition = calculateMapParallaxPosition({
+                    targetX,
+                    targetZ,
+                    startTargetX,
+                    startTargetZ,
+                    endTargetX: maxTargetX,
+                    endTargetZ: maxTargetZ,
+                    startScreenX,
+                    startScreenY,
+                    halfViewWidth,
+                    halfViewHeight,
+                    moonRadiusWorld: CONFIG.radius * fittedScale,
+                    moonY,
+                    cameraHeight,
+                    cameraDepth
+                });
 
-            const fittedScale = getViewportFitScale(camera);
-            if (Math.abs(group.scale.x - fittedScale) > 0.0001) {
-                group.scale.setScalar(fittedScale);
+                if (parallaxPosition) {
+                    group.position.x = parallaxPosition.x;
+                    group.position.z = parallaxPosition.z;
+                }
             }
 
             // Advance only with active game time, so pausing freezes the lunar cycle.
@@ -471,6 +563,7 @@
         getMotionState,
         getHaloAlpha,
         getViewportFitScale,
+        calculateMapParallaxPosition,
         create
     });
     root.BlackKnightMoon = api;
