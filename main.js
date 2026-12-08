@@ -114,6 +114,8 @@ const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
 const ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
     ? MOBILE_CAMERA_ZOOM
     : CAMERA_ZOOM;
+// Experimental diagonal attack sprite rotation is available only while F3 debug mode is open.
+let diagonalAttackExperimentEnabled = false;
 const MOBILE_RENDER_PROFILE = Object.freeze({
     MAX_PIXEL_RATIO: 1.25,
     MIN_PIXEL_RATIO: 0.85,
@@ -256,6 +258,9 @@ const gameState = {
         canReceiveDamage: true,
         isDead: false,
         hitFlashMs: 0,
+        attackDirection: 'south',
+        attackFrameDirection: 'south',
+        attackSpriteRotation: 0,
         hitboxes: {
             body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
             attack: { range: TILE_SIZE * 0.6175, crossWidth: TILE_SIZE * 0.828, originAtCenter: true }
@@ -302,8 +307,39 @@ function isMovementKeyPressed(direction) {
     return MOVEMENT_KEY_BINDINGS[direction].some(key => gameState.keys[key]);
 }
 
-function beginPlayerAttack(player) {
+function capturePlayerAttackPose(player, movementInput = null) {
+    let dx = Number.isFinite(movementInput?.x) ? movementInput.x : player.vx;
+    let dy = Number.isFinite(movementInput?.y) ? movementInput.y : player.vy;
+    const keyboardX = (isMovementKeyPressed('right') ? 1 : 0) -
+        (isMovementKeyPressed('left') ? 1 : 0);
+    const keyboardY = (isMovementKeyPressed('down') ? 1 : 0) -
+        (isMovementKeyPressed('up') ? 1 : 0);
+
+    if (movementInput && Number.isFinite(movementInput.x) &&
+        Number.isFinite(movementInput.y)) {
+        dx += keyboardX;
+        dy += keyboardY;
+    } else if (keyboardX || keyboardY) {
+        // A direct keyboard attack can arrive before the next movement update.
+        dx = keyboardX;
+        dy = keyboardY;
+    }
+
+    const pose = globalThis.BlackKnightPlayerAtlas?.getAttackPose?.(
+        dx, dy, diagonalAttackExperimentEnabled, player.direction
+    ) || {
+        direction: player.direction,
+        frameDirection: player.direction,
+        rotationZ: 0
+    };
+    player.attackDirection = pose.direction;
+    player.attackFrameDirection = pose.frameDirection;
+    player.attackSpriteRotation = pose.rotationZ;
+}
+
+function beginPlayerAttack(player, movementInput = null) {
     if (gameState.running) gameSfx.play('swordSwing');
+    capturePlayerAttackPose(player, movementInput);
     player.isAttacking = true;
     player.queuedAttack = false;
     player.currentAnimation = 'attack';
@@ -313,7 +349,7 @@ function beginPlayerAttack(player) {
     player.attackHitTargets.clear();
 }
 
-function requestPlayerAttack(player) {
+function requestPlayerAttack(player, movementInput = null) {
     if (!player || player.isDead || player.isShielding) return;
     const attackFrameCount =
         player.animations.attack.byDirection?.[player.direction]?.length ||
@@ -322,7 +358,7 @@ function requestPlayerAttack(player) {
         0;
     if (!player.isAttacking ||
         playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
-        beginPlayerAttack(player);
+        beginPlayerAttack(player, movementInput);
     } else {
         player.queuedAttack = true;
     }
@@ -1391,6 +1427,8 @@ playerSprite.userData.directionalAtlas = false;
 const spriteWorldUp = new THREE.Vector3(0, 1, 0);
 const spriteScreenUp = new THREE.Vector3();
 const spriteFloorAnchor = new THREE.Vector3();
+const spriteLocalNormal = new THREE.Vector3(0, 0, 1);
+const attackSpriteRotationQuaternion = new THREE.Quaternion();
 playerSprite.userData.shadowAnchor = spriteFloorAnchor;
 // All billboards share screen-space foot sorting: the lower character draws last.
 playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
@@ -2483,10 +2521,22 @@ function updateHitFlashTimer(entity, dt) {
 
 function updatePlayerSprite() {
     const player = gameState.player;
+    const experimentalAttackPose = diagonalAttackExperimentEnabled &&
+        player.currentAnimation === 'attack';
+    const frameDirection = experimentalAttackPose
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
+    const spriteRotation = experimentalAttackPose
+        ? (player.attackSpriteRotation || 0)
+        : 0;
     playerMaterial.color.setHex(player.hitFlashMs > 0 ? 0xff3438 : 0xffffff);
     // Face the camera and lift the full padded atlas cell along screen-up.
-    // This keeps the feet anchored to the same floor point without squashing height.
+    // The optional angle is applied in the billboard's local screen plane.
     playerSprite.quaternion.copy(camera.quaternion);
+    if (Math.abs(spriteRotation) > 0.0001) {
+        attackSpriteRotationQuaternion.setFromAxisAngle(spriteLocalNormal, spriteRotation);
+        playerSprite.quaternion.multiply(attackSpriteRotationQuaternion);
+    }
     spriteScreenUp.copy(spriteWorldUp).applyQuaternion(camera.quaternion).normalize();
     spriteFloorAnchor.set(
         player.x + player.width / 2,
@@ -2498,7 +2548,7 @@ function updatePlayerSprite() {
     playerSprite.scale.x = playerSprite.userData.directionalAtlas ? 1 : player.facing;
 
     const animation = player.animations[player.currentAnimation];
-    const directionalFrames = animation?.byDirection?.[player.direction];
+    const directionalFrames = animation?.byDirection?.[frameDirection];
     const frames = directionalFrames?.length ? directionalFrames : animation?.frames;
     const frame = frames?.length ? frames[player.currentFrame % frames.length] : null;
     playerSprite.userData.shadowFrame = frame || null;
@@ -2700,7 +2750,8 @@ function refreshDebugPanel() {
         'Игрок · HP ' + player.hp + '/' + player.maxHp +
         ' · потеря HP: ' + (player.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
         ' · ' + (player.canReceiveDamage ? 'уязвим' : 'неуязвим') +
-        ' · ' + player.currentAnimation + ' #' + player.currentFrame;
+        ' · ' + player.currentAnimation + ' #' + player.currentFrame +
+        ' · x8 атака: ' + (diagonalAttackExperimentEnabled ? 'ПРОБА ВКЛ' : 'ВЫКЛ');
     debugPlayerVulnerability.textContent =
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
@@ -3685,9 +3736,14 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.code === 'F3') {
         e.preventDefault();
-        debugVisible = !debugVisible;
-        debugPanel.classList.toggle('hidden', !debugVisible);
-        updateCombatDebug();
+        if (!e.repeat) {
+            debugVisible = !debugVisible;
+            diagonalAttackExperimentEnabled = debugVisible;
+            debugPanel.classList.toggle('hidden', !debugVisible);
+            updatePlayerSprite();
+            updateCombatDebug();
+            refreshDebugPanel();
+        }
         return;
     }
     gameState.keys[e.code] = true;
@@ -3757,7 +3813,7 @@ function update(timestamp) {
 
     const p = gameState.player;
     const inputMovement = inputControls.update(dt);
-    if (inputControls.consumeAttackPress()) requestPlayerAttack(p);
+    if (inputControls.consumeAttackPress()) requestPlayerAttack(p, inputMovement);
     updateHitFlashTimer(p, dt);
     for (const monster of gameState.monsters) updateHitFlashTimer(monster, dt);
 
@@ -3873,14 +3929,22 @@ function update(timestamp) {
     }
 
     // Resolve hitboxes after advancing the visible animation frame.
+    const attackHitboxDirection = diagonalAttackExperimentEnabled
+        ? (p.attackDirection || p.direction)
+        : p.direction;
+    const attackAnimationDirection = diagonalAttackExperimentEnabled
+        ? (p.attackFrameDirection || p.direction)
+        : p.direction;
     const playerAttackFrameCount =
-        p.animations.attack.byDirection?.[p.direction]?.length ||
+        p.animations.attack.byDirection?.[attackAnimationDirection]?.length ||
         p.animations.attack.length ||
         p.animations.attack.frames?.length || 0;
     const playerAttackActive = p.isAttacking &&
         combatSystem.isAttackFrameActive(p.currentFrame, playerAttackFrameCount);
     const playerAttackHitbox = playerAttackActive
-        ? combatSystem.createDirectionalAttackHitbox(p, p.direction, p.hitboxes.attack)
+        ? combatSystem.createDirectionalAttackHitbox(
+            p, attackHitboxDirection, p.hitboxes.attack
+        )
         : null;
 
     for (const monster of gameState.monsters) {
