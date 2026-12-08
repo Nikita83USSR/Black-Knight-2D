@@ -1525,56 +1525,102 @@
         return texture;
     }
 
-    function createDungeonTextures(THREE, seed = 0) {
-        if (!THREE || typeof THREE.DataTexture !== 'function') {
-            throw new TypeError('A compatible Three.js instance is required.');
-        }
+    function createDungeonTexturePixels(seed = 0, onProgress = null) {
+        const report = (progress, label) => {
+            if (typeof onProgress === 'function') onProgress(progress, label);
+        };
 
         // Generate each costly height map once. Normal and roughness maps are
-        // derived from the same byte buffer that is uploaded as the height map.
+        // derived from these same buffers rather than rebuilding the masonry.
+        report(2, 'Генерируем высотные карты камня');
         const floorHeightPixels = createFloorHeightPixels(seed);
+        report(12, 'Подготовлена высотная карта пола');
         const wallHeightPixels = createWallHeightPixels(seed);
+        report(22, 'Подготовлена карта стен');
         const wallEdgeHeightPixels = createWallEdgeHeightPixels(seed);
+        report(30, 'Подготовлена карта контуров');
         const dividerHeightPixels = createDividerHeightPixels(seed);
+        report(38, 'Подготовлена карта разделителей');
         const cornerHeightPixels = createCornerHeightPixels(seed);
+        report(45, 'Высотные карты готовы');
 
         const floorMaterialMaps = createSurfaceMaterialMaps(floorHeightPixels, seed, {
             salt: 0x1f123bb5
         });
+        report(52, 'Обрабатываем свойства пола');
         const wallMaterialMaps = createSurfaceMaterialMaps(wallHeightPixels, seed, {
             salt: 0x2c9277b5
         });
+        report(59, 'Обрабатываем свойства стен');
         const wallEdgeMaterialMaps = createSurfaceMaterialMaps(wallEdgeHeightPixels, seed, {
             salt: 0x71a4c82d
         });
+        report(66, 'Обрабатываем свойства контуров');
         const dividerMaterialMaps = createSurfaceMaterialMaps(dividerHeightPixels, seed, {
             salt: 0x3a6d2f19
         });
+        report(72, 'Обрабатываем свойства разделителей');
         const cornerMaterialMaps = createSurfaceMaterialMaps(cornerHeightPixels, seed, {
             salt: 0x4d71a3c7
         });
 
-        const wallNormal = toTexture(
-            THREE, createNormalPixels(wallHeightPixels, 2.65), THREE.NoColorSpace
-        );
-        const wallRoughness = toTexture(
-            THREE, wallMaterialMaps.roughness, THREE.NoColorSpace
-        );
-        const wallEdgeHeight = toTexture(
-            THREE, wallEdgeHeightPixels, THREE.NoColorSpace
-        );
-        const wallEdgeNormal = toTexture(
-            THREE, createNormalPixels(wallEdgeHeightPixels, 2.75), THREE.NoColorSpace
-        );
-        const wallEdgeRoughness = toTexture(
-            THREE, wallEdgeMaterialMaps.roughness, THREE.NoColorSpace
-        );
-        const dividerNormal = toTexture(
-            THREE, createNormalPixels(dividerHeightPixels, 2.4), THREE.NoColorSpace
-        );
-        const dividerRoughness = toTexture(
-            THREE, dividerMaterialMaps.roughness, THREE.NoColorSpace
-        );
+        const floorNormalPixels = createNormalPixels(floorHeightPixels, 2.75);
+        const wallNormalPixels = createNormalPixels(wallHeightPixels, 2.65);
+        const wallEdgeNormalPixels = createNormalPixels(wallEdgeHeightPixels, 2.75);
+        const dividerNormalPixels = createNormalPixels(dividerHeightPixels, 2.4);
+        const cornerNormalPixels = createNormalPixels(cornerHeightPixels, 2.4);
+        report(88, 'Рассчитаны карты нормалей');
+
+        const colorPixels = {
+            floor: createFloorPixels(seed),
+            wall: createWallPixels(seed),
+            wallEdge: createWallEdgePixels(seed),
+            divider: createWallDividerPixels(seed),
+            corner: createWallCornerPixels(seed)
+        };
+        report(100, 'Материалы уровня готовы');
+
+        return {
+            ...colorPixels,
+            floorHeight: floorHeightPixels,
+            floorNormal: floorNormalPixels,
+            floorRoughness: floorMaterialMaps.roughness,
+            wallHeight: wallHeightPixels,
+            wallNormal: wallNormalPixels,
+            wallRoughness: wallMaterialMaps.roughness,
+            wallEdgeHeight: wallEdgeHeightPixels,
+            wallEdgeNormal: wallEdgeNormalPixels,
+            wallEdgeRoughness: wallEdgeMaterialMaps.roughness,
+            dividerHeight: dividerHeightPixels,
+            dividerNormal: dividerNormalPixels,
+            dividerRoughness: dividerMaterialMaps.roughness,
+            cornerHeight: cornerHeightPixels,
+            cornerNormal: cornerNormalPixels,
+            cornerRoughness: cornerMaterialMaps.roughness
+        };
+    }
+
+    function createDungeonTexturesFromPixels(THREE, pixels) {
+        if (!THREE || typeof THREE.DataTexture !== 'function') {
+            throw new TypeError('A compatible Three.js instance is required.');
+        }
+        if (!pixels || !pixels.floor || !pixels.floorHeight || !pixels.floorNormal ||
+            !pixels.floorRoughness || !pixels.wall || !pixels.wallHeight ||
+            !pixels.wallNormal || !pixels.wallRoughness || !pixels.wallEdge ||
+            !pixels.wallEdgeHeight || !pixels.wallEdgeNormal || !pixels.wallEdgeRoughness ||
+            !pixels.divider || !pixels.dividerHeight || !pixels.dividerNormal ||
+            !pixels.dividerRoughness || !pixels.corner || !pixels.cornerHeight ||
+            !pixels.cornerNormal || !pixels.cornerRoughness) {
+            throw new TypeError('Dungeon texture pixel data is incomplete.');
+        }
+
+        const wallNormal = toTexture(THREE, pixels.wallNormal, THREE.NoColorSpace);
+        const wallRoughness = toTexture(THREE, pixels.wallRoughness, THREE.NoColorSpace);
+        const wallEdgeHeight = toTexture(THREE, pixels.wallEdgeHeight, THREE.NoColorSpace);
+        const wallEdgeNormal = toTexture(THREE, pixels.wallEdgeNormal, THREE.NoColorSpace);
+        const wallEdgeRoughness = toTexture(THREE, pixels.wallEdgeRoughness, THREE.NoColorSpace);
+        const dividerNormal = toTexture(THREE, pixels.dividerNormal, THREE.NoColorSpace);
+        const dividerRoughness = toTexture(THREE, pixels.dividerRoughness, THREE.NoColorSpace);
 
         // Upper wall faces repeat horizontally and vertically. Divider maps
         // repeat only along the masonry run, preserving a single course.
@@ -1583,7 +1629,7 @@
             texture.wrapT = THREE.RepeatWrapping;
             texture.needsUpdate = true;
         }
-        const wallEdge = toTexture(THREE, createWallEdgePixels(seed));
+        const wallEdge = toTexture(THREE, pixels.wallEdge);
         // The joint course is a single row; clamp its vertical map edges so
         // relief never wraps into a phantom second course.
         for (const texture of [
@@ -1599,33 +1645,34 @@
             texture.needsUpdate = true;
         }
         return {
-            floor: toTexture(THREE, createFloorPixels(seed)),
-            floorHeight: toTexture(THREE, floorHeightPixels, THREE.NoColorSpace),
-            floorNormal: toTexture(
-                THREE, createNormalPixels(floorHeightPixels, 2.75), THREE.NoColorSpace
-            ),
-            floorRoughness: toTexture(THREE, floorMaterialMaps.roughness, THREE.NoColorSpace),
-            wall: toTexture(THREE, createWallPixels(seed)),
-            wallHeight: toTexture(THREE, wallHeightPixels, THREE.NoColorSpace),
+            floor: toTexture(THREE, pixels.floor),
+            floorHeight: toTexture(THREE, pixels.floorHeight, THREE.NoColorSpace),
+            floorNormal: toTexture(THREE, pixels.floorNormal, THREE.NoColorSpace),
+            floorRoughness: toTexture(THREE, pixels.floorRoughness, THREE.NoColorSpace),
+            wall: toTexture(THREE, pixels.wall),
+            wallHeight: toTexture(THREE, pixels.wallHeight, THREE.NoColorSpace),
             wallNormal,
             wallRoughness,
             wallEdge,
             wallEdgeHeight,
             wallEdgeNormal,
             wallEdgeRoughness,
-            divider: toTexture(THREE, createWallDividerPixels(seed)),
-            dividerHeight: toTexture(THREE, dividerHeightPixels, THREE.NoColorSpace),
+            divider: toTexture(THREE, pixels.divider),
+            dividerHeight: toTexture(THREE, pixels.dividerHeight, THREE.NoColorSpace),
             dividerNormal,
             dividerRoughness,
-            corner: toTexture(THREE, createWallCornerPixels(seed)),
-            cornerHeight: toTexture(THREE, cornerHeightPixels, THREE.NoColorSpace),
-            cornerNormal: toTexture(
-                THREE, createNormalPixels(cornerHeightPixels, 2.4), THREE.NoColorSpace
-            ),
-            cornerRoughness: toTexture(
-                THREE, cornerMaterialMaps.roughness, THREE.NoColorSpace
-            ),
+            corner: toTexture(THREE, pixels.corner),
+            cornerHeight: toTexture(THREE, pixels.cornerHeight, THREE.NoColorSpace),
+            cornerNormal: toTexture(THREE, pixels.cornerNormal, THREE.NoColorSpace),
+            cornerRoughness: toTexture(THREE, pixels.cornerRoughness, THREE.NoColorSpace)
         };
+    }
+
+    function createDungeonTextures(THREE, seed = 0, onProgress = null) {
+        return createDungeonTexturesFromPixels(
+            THREE,
+            createDungeonTexturePixels(seed, onProgress)
+        );
     }
 
     const api = {
@@ -1649,6 +1696,8 @@
         createWallEdgeMaterialMaps,
         createDividerMaterialMaps,
         createCornerMaterialMaps,
+        createDungeonTexturePixels,
+        createDungeonTexturesFromPixels,
         sampleWorldWetness,
         getStoneFeatureLayout,
         stoneTonePalettes: STONE_TONE_PALETTES,
