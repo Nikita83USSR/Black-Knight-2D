@@ -703,6 +703,23 @@ const skyStars = skyStarsSystem?.create
         }
     })
     : { update() {}, dispose() {} };
+const skyStructuresSystem = globalThis.BlackKnightSkyStructures;
+if (!skyStructuresSystem?.create) {
+    console.warn('[Black Knight] Sky structures module is unavailable; continuing without binary stars, clusters and constellations.');
+}
+const skyStructures = skyStructuresSystem?.create
+    ? skyStructuresSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, dispose() {} };
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
@@ -3968,6 +3985,7 @@ function updateCamera(animationDeltaMs = 0) {
     camera.lookAt(tx,0,tz);
     skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
     skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
+    skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
 }
 let webglContextLost = false;
 
