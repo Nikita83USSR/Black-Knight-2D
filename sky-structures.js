@@ -421,6 +421,9 @@
         const eventPhases = new Float32Array(count);
         const magnitudes = new Float32Array(count);
         const colorIndices = new Float32Array(count);
+        const crossLengths = new Float32Array(count);
+        const crossThicknesses = new Float32Array(count);
+        const crossFlashStrengths = new Float32Array(count);
 
         for (let index = 0; index < count; index++) {
             const record = records[index];
@@ -441,6 +444,10 @@
             eventPhases[index] = Number.isFinite(record.eventPhase) ? record.eventPhase : 0;
             magnitudes[index] = Number.isFinite(record.mag) ? record.mag : 99;
             colorIndices[index] = Number.isFinite(record.bv) ? record.bv : 99;
+            crossLengths[index] = Number.isFinite(record.crossLength) ? record.crossLength : 0.82;
+            crossThicknesses[index] = Number.isFinite(record.crossThickness) ? record.crossThickness : 0.86;
+            crossFlashStrengths[index] = Number.isFinite(record.crossFlashStrength)
+                ? record.crossFlashStrength : 0;
         }
 
         const geometry = new THREE.BufferGeometry();
@@ -456,6 +463,9 @@
         geometry.setAttribute('aEventPhase', new THREE.BufferAttribute(eventPhases, 1));
         geometry.setAttribute('aApparentMagnitude', new THREE.BufferAttribute(magnitudes, 1));
         geometry.setAttribute('aBvColorIndex', new THREE.BufferAttribute(colorIndices, 1));
+        geometry.setAttribute('aCrossLength', new THREE.BufferAttribute(crossLengths, 1));
+        geometry.setAttribute('aCrossThickness', new THREE.BufferAttribute(crossThicknesses, 1));
+        geometry.setAttribute('aCrossFlashStrength', new THREE.BufferAttribute(crossFlashStrengths, 1));
         return geometry;
     }
 
@@ -476,20 +486,29 @@
                 'attribute float aBehavior;',
                 'attribute float aEventPeriod;',
                 'attribute float aEventPhase;',
+                'attribute float aCrossLength;',
+                'attribute float aCrossThickness;',
+                'attribute float aCrossFlashStrength;',
                 'uniform float uTime;',
                 'uniform float uPixelRatio;',
                 'uniform float uCrossStyle;',
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
                 'varying float vPulse;',
-                'varying float vCrossPulse;',
+                'varying float vCrossLength;',
+                'varying float vCrossThickness;',
+                'varying float vCrossFlash;',
                 'void main() {',
                 '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
                 '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
-                '    float crossPulse = 0.5 + 0.5 * sin(uTime * (0.74 + aSpeed * 0.52) + aPhase * 1.31);',
-                '    float pulse = clamp(1.0 + aTwinkle * wave + uCrossStyle * (crossPulse - 0.5) * 0.72, 0.42, 1.82);',
-                '    vCrossPulse = crossPulse;',
+                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.42, 1.82);',
                 '    float eventPeriod = max(aEventPeriod, 1.0);',
+                '    float crossCycle = mod(uTime + aEventPhase, eventPeriod) / eventPeriod;',
+                '    float crossFlashWindow = smoothstep(0.955, 0.965, crossCycle) *',
+                '        (1.0 - smoothstep(0.975, 0.985, crossCycle));',
+                '    vCrossFlash = crossFlashWindow * aCrossFlashStrength;',
+                '    vCrossLength = aCrossLength;',
+                '    vCrossThickness = aCrossThickness;',
                 '    float eclipseCycle = mod(uTime + aEventPhase, eventPeriod) / eventPeriod;',
                 '    float eclipseMask = step(4.5, aBehavior) * (1.0 - step(5.5, aBehavior));',
                 '    float eclipseEnvelope = 1.0 - smoothstep(0.027, 0.075, abs(eclipseCycle - 0.5));',
@@ -499,7 +518,7 @@
                 '    vBrightness = aBrightness * pulse * visibility;',
                 '    vPulse = pulse;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = max(4.0, aSize * uPixelRatio * (0.78 + 0.24 * pulse + uCrossStyle * 0.22 * crossPulse));',
+                '    gl_PointSize = max(4.0, aSize * uPixelRatio * (0.78 + 0.24 * pulse));',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
@@ -508,17 +527,26 @@
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
                 'varying float vPulse;',
-                'varying float vCrossPulse;',
+                'varying float vCrossLength;',
+                'varying float vCrossThickness;',
+                'varying float vCrossFlash;',
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
                 '    float core = 1.0 - smoothstep(0.08, 0.55, radius);',
                 '    float halo = exp(-radius * radius * (3.2 / max(0.6, vPulse))) * (0.14 + 0.18 * vPulse);',
-                '    float horizontalRay = exp(-abs(centered.y) * 30.0) * exp(-abs(centered.x) * 1.8);',
-                '    float verticalRay = exp(-abs(centered.x) * 30.0) * exp(-abs(centered.y) * 1.8);',
-                '    float rayPulse = 0.32 + 1.18 * vCrossPulse;',
-                '    float crossGlow = max(horizontalRay, verticalRay) * rayPulse * uCrossStyle;',
-                '    float alpha = clamp(max(max(core, halo), crossGlow) * vBrightness, 0.0, 1.0);',
+                '    float rayLimit = mix(0.27, 0.37, clamp(vCrossLength, 0.0, 1.0));',
+                '    float horizontalEnd = 1.0 - smoothstep(rayLimit * 0.72, rayLimit, abs(centered.x));',
+                '    float verticalEnd = 1.0 - smoothstep(rayLimit * 0.72, rayLimit, abs(centered.y));',
+                '    float raySharpness = 38.0 / max(0.72, vCrossThickness);',
+                '    float horizontalRay = exp(-abs(centered.y) * raySharpness) *',
+                '        exp(-abs(centered.x) * 2.4) * horizontalEnd;',
+                '    float verticalRay = exp(-abs(centered.x) * raySharpness) *',
+                '        exp(-abs(centered.y) * 2.4) * verticalEnd;',
+                '    float crossGlow = max(horizontalRay, verticalRay) * uCrossStyle;',
+                '    float starAlpha = max(core, halo) * vBrightness;',
+                '    float crossAlpha = crossGlow * vBrightness * (0.18 + 0.70 * vCrossFlash);',
+                '    float alpha = clamp(max(starAlpha, crossAlpha), 0.0, 1.0);',
                 '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
             ].join('\n'),
@@ -558,6 +586,12 @@
                     phase: idPhase * Math.PI * 2,
                     speed: isPolaris ? 0.68 : 0.58 + ((Number(star.hip) || 0) % 9) * 0.105,
                     twinkle: isPolaris ? 0.48 : 0.34 + ((Number(star.hip) || 0) % 5) * 0.025,
+                    eventPeriod: 22 + ((Number(star.hip) || 0) % 17),
+                    eventPhase: (((Number(star.hip) || 0) * 7) % 31) / 31 *
+                        (22 + ((Number(star.hip) || 0) % 17)),
+                    crossLength: 0.68 + ((Number(star.hip) || 0) % 9) * 0.032,
+                    crossThickness: 0.72 + ((Number(star.hip) || 0) % 7) * 0.04,
+                    crossFlashStrength: (Number(star.hip) || 0) % 4 === 0 ? 0.78 : 0,
                     mag: star.mag,
                     bv: star.bv,
                     spectral: star.spectral,

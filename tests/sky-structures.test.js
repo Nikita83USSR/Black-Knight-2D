@@ -61,18 +61,22 @@ function run() {
     assert.ok(!source.includes('new THREE.LineSegments') &&
         !source.includes('new THREE.LineBasicMaterial') &&
         source.includes('uCrossStyle') && source.includes('crossGlow') &&
-        source.includes('vCrossPulse') && source.includes('rayPulse'),
-        'constellation anchor stars must use visible independently pulsing four-point crosses');
+        source.includes('aCrossLength') && source.includes('aCrossThickness') &&
+        source.includes('aCrossFlashStrength'),
+        'constellation crosses must remain GPU-batched with individually varied line length and thickness');
     assert.ok(source.includes("aApparentMagnitude") && source.includes("aBvColorIndex"),
         'rendered constellation points must retain their real apparent magnitude and B-V metadata');
     assert.ok(source.includes('function setAnimationTime(timestampMs)') &&
         source.includes('material.uniforms.uTime.value = timeSeconds') &&
         source.includes('setAnimationTime,'),
         'binary stars, clusters and constellations must receive the current rendered-frame time');
-    assert.ok(source.includes('float crossPulse = 0.5 + 0.5 * sin') &&
-        source.includes('uCrossStyle * (crossPulse - 0.5) * 0.72') &&
-        source.includes('uCrossStyle * 0.22 * crossPulse'),
-        'constellation crosses must pulse independently in brightness and point size');
+    assert.ok(source.includes('float rayLimit = mix(0.27, 0.37, clamp(vCrossLength, 0.0, 1.0))') &&
+        source.includes('float raySharpness = 38.0 / max(0.72, vCrossThickness)') &&
+        source.includes('(0.18 + 0.70 * vCrossFlash)') &&
+        source.includes('smoothstep(0.955, 0.965, crossCycle)') &&
+        source.includes('22 + ((Number(star.hip) || 0) % 17)') &&
+        !source.includes('vCrossPulse'),
+        'constellation guide rays must be shorter, thinner, faint by default, and flash briefly at staggered intervals');
 
     assert.ok(CONFIG.binaryPairCount >= 24,
         'the sky should contain enough visual double-star systems');
