@@ -62,6 +62,14 @@
         return Math.max(min, Math.min(max, value));
     }
 
+    function createFrameClock() {
+        const now = typeof root.performance?.now === 'function'
+            ? () => root.performance.now()
+            : () => Date.now();
+        const start = now();
+        return () => Math.max(0, (now() - start) / 1000);
+    }
+
     function createRandom(seed) {
         let state = (Number(seed) >>> 0) || 0x9e3779b9;
         return function random() {
@@ -250,13 +258,16 @@
                 'uniform float uPixelRatio;',
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
+                'varying float vPulse;',
                 'void main() {',
                 '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
                 '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
+                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60);',
                 '    vColor = aColor;',
-                '    vBrightness = aBrightness * clamp(1.0 + aTwinkle * wave, 0.55, 1.45);',
+                '    vBrightness = aBrightness * pulse;',
+                '    vPulse = pulse;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = max(3.0, aSize * uPixelRatio);',
+                '    gl_PointSize = max(3.0, aSize * uPixelRatio * (0.72 + 0.28 * pulse));',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
@@ -264,14 +275,15 @@
                 'uniform float uCrossStyle;',
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
+                'varying float vPulse;',
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
                 '    float core = 1.0 - smoothstep(0.08, 0.55, radius);',
-                '    float halo = exp(-radius * radius * 4.5) * 0.18;',
+                '    float halo = exp(-radius * radius * (3.2 / max(0.6, vPulse))) * (0.14 + 0.18 * vPulse);',
                 '    float horizontalRay = exp(-abs(centered.y) * 24.0) * exp(-abs(centered.x) * 3.0);',
                 '    float verticalRay = exp(-abs(centered.x) * 24.0) * exp(-abs(centered.y) * 3.0);',
-                '    float crossGlow = max(horizontalRay, verticalRay) * 0.28 * uCrossStyle;',
+                '    float crossGlow = max(horizontalRay, verticalRay) * (0.22 + 0.22 * vPulse) * uCrossStyle;',
                 '    float alpha = clamp(max(max(core, halo), crossGlow) * vBrightness, 0.0, 1.0);',
                 '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
@@ -361,6 +373,7 @@
         );
         const seed = Number.isFinite(options.seed) ? options.seed : 0x424b5354;
         const groups = [];
+        const frameClock = createFrameClock();
         const pointMaterials = [];
         const geometries = [];
 
@@ -374,6 +387,10 @@
             points.name = name;
             points.renderOrder = renderOrder;
             points.frustumCulled = false;
+            // Update shader time immediately before each draw, independent of camera motion.
+            points.onBeforeRender = () => {
+                material.uniforms.uTime.value = frameClock();
+            };
             group.add(points);
             parent.add(group);
             groups.push({ group, depth, parallax });
@@ -409,6 +426,9 @@
         constellationStars.name = 'Constellation anchor stars';
         constellationStars.renderOrder = -1120;
         constellationStars.frustumCulled = false;
+        constellationStars.onBeforeRender = () => {
+            constellationStarsMaterial.uniforms.uTime.value = frameClock();
+        };
         constellationGroup.add(constellationStars);
         parent.add(constellationGroup);
         groups.push({
@@ -431,9 +451,6 @@
             const viewDepth = halfHeight * cameraDistance / cameraHeight;
             const endTargetX = Math.max(halfWidth, worldWidth - halfWidth);
             const endTargetZ = Math.max(viewDepth, worldDepth - viewDepth);
-            const elapsed = Number.isFinite(deltaMs) && deltaMs > 0
-                ? Math.min(deltaMs, 100) / 1000
-                : 0;
             const safePixelRatio = clamp(
                 Number.isFinite(pixelRatio) ? pixelRatio : 1, 0.5, 3
             );
@@ -456,7 +473,6 @@
                 if (position) item.group.position.set(position.x, position.y, position.z);
             }
             for (const material of pointMaterials) {
-                material.uniforms.uTime.value += elapsed;
                 material.uniforms.uPixelRatio.value = safePixelRatio;
             }
         }
