@@ -3875,7 +3875,7 @@ if(gameState.portal) {
     scene.add(portalGroup);
 }
 
-function updateCamera() {
+function updateCamera(animationDeltaMs = 0) {
     const p=gameState.player;
     const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
     const viewWidth=gameViewportWidth/ACTIVE_CAMERA_ZOOM;
@@ -3885,7 +3885,7 @@ function updateCamera() {
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
-    skyMoon.update(tx,tz);
+    skyMoon.update(tx,tz,animationDeltaMs);
 }
 let webglContextLost = false;
 
@@ -4553,7 +4553,7 @@ function update(timestamp) {
     }
 
     // Center the player at 2x zoom without exposing space outside the map.
-    updateCamera();
+    updateCamera(dt);
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
