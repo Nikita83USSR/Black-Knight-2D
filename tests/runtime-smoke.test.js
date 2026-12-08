@@ -41,7 +41,7 @@ assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
 assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
 assert.match(main, /p\.currentAnimation = 'death'/);
@@ -175,7 +175,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
@@ -186,11 +186,11 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const diagonalAttackExperimentEnabled = false/);
 assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-02/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 assert.match(main, /if \(!e\.repeat\)/);
 assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
 assert.match(main, /getAttackPose\?\./);
@@ -201,7 +201,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -291,8 +291,8 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=mobile-gesture-safe-area-01/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
+assert.match(html, /style\.css\?v=menu-pause-settings-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -506,7 +506,7 @@ assert.match(main, /if \(webglContextLost\)/,
     'game updates and drawing must pause while the WebGL context is unavailable');
 assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
-assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
+assert.match(main, /let ACTIVE_CAMERA_ZOOM = inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*\(selectedGameResolutionMode === 'x1' \? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM\)/);
 assert.match(main, /camera\.left = -gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/);
@@ -817,18 +817,18 @@ assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=mobile-gesture-safe-area-01/);
+assert.match(html, /style\.css\?v=menu-pause-settings-01/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
-assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
-assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
+assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
+assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-02/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
 assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
-assert.match(html, /music-player\.js\?v=lazy-music-04/);
-assert.match(html, /audio-manager\.js\?v=voice-events-01/);
+assert.match(html, /music-player\.js\?v=pause-resume-01/);
+assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
 assert.match(html, /sfx-manager\.js\?v=procedural-sfx-02/);
-assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
+assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-02/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
@@ -960,6 +960,28 @@ assert.match(css, /#intro-screen/);
 assert.match(css, /\.intro-prompt/);
 assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
+
+assert.match(main, /function pauseGame\(\)/);
+assert.match(main, /function resumeGame\(\)/);
+assert.match(main, /e\.code === 'Escape' && gameState\.running/);
+assert.match(main, /if \(gameState\.running && !gamePaused\)/);
+assert.match(main, /gameMusicPlayer\.pause\(\)/);
+assert.match(main, /gameMusicPlayer\.resume\(\)/);
+assert.match(main, /inputControls\.setGameplayActive\(false\)/);
+assert.match(main, /function applyMusicVolume\(/);
+assert.match(main, /function applySoundVolume\(/);
+assert.match(main, /function applyGameResolutionMode\(/);
+assert.match(html, /id="pause-button"/);
+assert.match(html, /id="resume-btn"/);
+assert.match(html, /id="music-volume"/);
+assert.match(html, /id="sound-volume"/);
+assert.match(html, /id="resolution-mode"/);
+assert.match(menu, /mesh\.userData\.shadowMesh\.visible = !!visible/);
+assert.match(menu, /menuScreen\.getBoundingClientRect\(\)/);
+assert.match(menu, /new ResizeObserver\(scheduleResize\)/);
+assert.match(css, /#menu-canvas\s*\{[^}]*z-index:\s*2/s);
+assert.match(css, /\.pause-button\s*\{/);
+
 
 console.log('PASS: upper contour wall face, exact foot contact, visible floor, remaining flat dividers and soundtrack.');
 
