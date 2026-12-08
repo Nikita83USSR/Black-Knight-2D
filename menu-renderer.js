@@ -626,6 +626,25 @@ if (menuScreen && menuCanvas) {
             menuResizeObserver.observe(menuScreen);
             menuResizeObserver.observe(menuCanvas);
         }
+        function watchMenuDevicePixelRatio() {
+            if (typeof window.matchMedia !== 'function') return;
+            const resolutionQuery = window.matchMedia(
+                `(resolution: ${window.devicePixelRatio || 1}dppx)`
+            );
+            const handleResolutionChange = () => {
+                resolutionQuery.removeEventListener?.('change', handleResolutionChange);
+                resolutionQuery.removeListener?.(handleResolutionChange);
+                scheduleResize();
+                watchMenuDevicePixelRatio();
+            };
+            if (typeof resolutionQuery.addEventListener === 'function') {
+                resolutionQuery.addEventListener('change', handleResolutionChange, { once: true });
+            } else {
+                resolutionQuery.addListener?.(handleResolutionChange);
+            }
+        }
+        watchMenuDevicePixelRatio();
+
         const observer = new MutationObserver(() => {
             scheduleResize();
             startAnimation();
