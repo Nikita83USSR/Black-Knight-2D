@@ -52,7 +52,7 @@ assert.match(source, /black-knight-character-light-v1/);
 
 assert.match(source, /new THREE\.CanvasTexture\(lightMaskCanvas\)/);
 assert.match(source, /new THREE\.ShaderMaterial\([\s\S]*?uLightMask/);
-assert.match(source, /uDarknessOpacity \* \(1\.0 - lightCoverage\)/);
+assert.match(source, /uDarknessOpacity \* \(1\.0 - lightCoverage\) \* dungeonCoverage/);
 assert.match(source, /context\.createRadialGradient/);
 assert.match(source, /context\.scale\(radiusX, radiusY\)/);
 assert.match(source, /context\.globalCompositeOperation = 'source-over'/);
@@ -91,6 +91,7 @@ assert.match(source, /context\.lineWidth = wallThickness \* Math\.max/);
 assert.match(source, /dungeonMaskTexture\.needsUpdate = true/);
 assert.match(source, /uDungeonMask: \{ value: dungeonMaskTexture \}/);
 assert.match(source, /lightCoverage \*= dungeonCoverage/);
+assert.match(source, /float darkness = uDarknessOpacity \* \(1\.0 - lightCoverage\) \* dungeonCoverage/);
 assert.match(source, /varying vec2 vScreenUv/);
 assert.match(source, /vScreenUv = gl_Position\.xy \/ gl_Position\.w \* 0\.5 \+ 0\.5/);
 assert.match(source, /texture2D\(uDungeonMask, vScreenUv\)/);
