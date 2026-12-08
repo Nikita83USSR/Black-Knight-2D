@@ -20,6 +20,8 @@ assert.match(source, /projectedPath\.addPath\(/);
 assert.match(source, /new root\.DOMMatrix\(\[/);
 assert.match(source, /const dungeonMaskCameraState = new Float64Array\(32\)/);
 assert.match(source, /if \(unchanged\) return/);
+assert.match(source, /function invalidateViewport\(\)/);
+assert.match(source, /lastMaskUpdateAtMs = -Infinity/);
 assert.match(source, /dungeonMaskCacheValid = false/);
 assert.match(source, /const shadowSilhouettesByImage = new WeakMap\(\)/);
 assert.match(source, /let imageCache = shadowSilhouettesByImage\.get\(image\)/);
