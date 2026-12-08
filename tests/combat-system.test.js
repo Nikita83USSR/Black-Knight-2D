@@ -33,6 +33,26 @@ assert.deepEqual(centeredSouthAttack, { x: 116, y: 132, width: 32, height: 48 })
 assert.equal(combat.intersects(eastAttack, { x: 170, y: 120, width: 12, height: 12 }), true);
 assert.equal(combat.intersects(eastAttack, { x: 220, y: 120, width: 12, height: 12 }), false);
 
+const diagonalAttack = combat.createDirectionalAttackHitbox(
+    player, 'south-east', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.ok(diagonalAttack.oriented,
+    'diagonal attacks must retain an oriented rectangle for narrow-phase checks');
+assert.ok(diagonalAttack.width > 48 && diagonalAttack.height > 32,
+    'the diagonal hitbox AABB must account for its rotated rectangle');
+assert.equal(combat.intersects(
+    diagonalAttack, { x: 164, y: 164, width: 16, height: 16 }
+), true, 'targets along the diagonal sword direction must be hit');
+assert.equal(combat.intersects(
+    diagonalAttack, { x: 150, y: 118, width: 16, height: 16 }
+), false, 'the diagonal hitbox must not hit targets outside its rotated width');
+const diagonalWestAttack = combat.createDirectionalAttackHitbox(
+    player, 'north-west', { range: 48, crossWidth: 32, originAtCenter: true }
+);
+assert.equal(combat.intersects(
+    diagonalWestAttack, { x: 92, y: 92, width: 16, height: 16 }
+), true, 'north-west attacks must mirror the oriented hitbox correctly');
+
 assert.equal(combat.gapBetween(
     { x: 0, y: 0, width: 10, height: 10 },
     { x: 15, y: 0, width: 10, height: 10 }
