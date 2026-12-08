@@ -9,14 +9,16 @@
         'https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_3_8bit.jpg';
 
     const CONFIG = Object.freeze({
-        radius: 90,
+        radius: 270,
         widthSegments: 72,
         heightSegments: 48,
-        depthBelowFloor: -104,
+        // Keep the enlarged sphere fully beneath the floor plane.
+        depthBelowFloor: -292,
         reliefStrength: 5.2,
         cameraParallaxFollow: 0.93,
-        haloScale: 3.0,
-        haloOpacity: 0.28,
+        // The luminous band extends only 25% beyond the lunar limb (half the old relative reach).
+        haloScale: 2.5,
+        haloOpacity: 0.14,
         // Full axial texture rotation and phase cycle are intentionally independent.
         spinCycleMs: 3 * 60 * 1000,
         // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
@@ -37,6 +39,7 @@
         const roomHeight = Math.max(1, Math.floor(Number(room?.h) || 1));
         const right = left + roomWidth - 1;
         const bottom = top + roomHeight - 1;
+        const roomCenterX = Number.isFinite(room?.cx) ? room.cx : (left + right) / 2;
         const roomCenterY = Number.isFinite(room?.cy) ? room.cy : (top + bottom) / 2;
 
         let best = null;
@@ -46,12 +49,11 @@
             for (let x = 1; x < Math.min(width - 1, row.length - 1); x++) {
                 if (row[x] !== 0) continue;
 
-                const dx = x < left ? left - x : (x > right ? x - right : 0);
-                const dy = y < top ? top - y : (y > bottom ? y - bottom : 0);
-                const distance = dx * dx + dy * dy;
-                // Prefer a window beyond the starting room, away from the camera-facing edge.
-                const nearSidePenalty = y > roomCenterY ? 0.35 : 0;
-                const score = distance + nearSidePenalty;
+                // Keep the Moon on the starting room's screen-height first.
+                // The nearest side window then gives the large disk horizontal headroom.
+                const verticalDistance = Math.abs(y - roomCenterY);
+                const horizontalDistance = Math.abs(x - roomCenterX);
+                const score = verticalDistance * 1000 + horizontalDistance;
                 if (!best || score < best.score) best = { cellX: x, cellY: y, score };
             }
         }
@@ -76,11 +78,33 @@
         return target;
     }
 
+    function smoothstep(edge0, edge1, value) {
+        const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+    }
+
     function getHaloAlpha(radius) {
         if (!Number.isFinite(radius) || radius < 0 || radius > 1) return 0;
-        const edgeGlow = Math.exp(-Math.pow((radius - 0.67) / 0.15, 2)) * 0.48;
-        const broadGlow = Math.exp(-Math.pow(radius / 0.98, 2)) * 0.13;
-        return Math.min(0.62, edgeGlow + broadGlow);
+
+        // The sprite reaches 1.25 lunar radii; this peak therefore sits on the limb.
+        const edgeGlow = Math.exp(-Math.pow((radius - 0.80) / 0.11, 2)) * 0.52;
+        const broadGlow = Math.exp(-Math.pow(radius / 0.92, 2)) * 0.10;
+        // Fade the whole profile smoothly to transparent instead of cutting off its Gaussian tail.
+        const edgeFade = 1 - smoothstep(0.86, 1.0, radius);
+        return Math.min(0.62, (edgeGlow + broadGlow) * edgeFade);
+    }
+
+    function getViewportFitScale(camera) {
+        const left = Number(camera?.left);
+        const right = Number(camera?.right);
+        const top = Number(camera?.top);
+        const bottom = Number(camera?.bottom);
+        if (![left, right, top, bottom].every(Number.isFinite)) return 1;
+
+        const halfWidth = Math.abs(right - left) * 0.5;
+        const halfHeight = Math.abs(top - bottom) * 0.5;
+        const safeRadius = Math.min(halfWidth, halfHeight) * 0.96;
+        return Math.max(0.1, Math.min(1, safeRadius / CONFIG.radius));
     }
 
     function createHaloTexture(THREE) {
@@ -267,6 +291,7 @@
         const group = new THREE.Group();
         group.name = 'Black Knight — NASA Moon backdrop';
         group.position.set(cellX, moonY, projectedCellZ);
+        group.scale.setScalar(getViewportFitScale(camera));
         group.visible = false;
         scene.add(group);
 
@@ -382,15 +407,26 @@
             )
         );
 
-        function update(cameraTargetX, cameraTargetZ, deltaMs = 0) {
+        function update(cameraTargetX, cameraTargetZ, deltaMs = 0, centerOnCamera = false) {
             if (disposed) return;
             const targetX = Number(cameraTargetX);
             const targetZ = Number(cameraTargetZ);
             if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) return;
 
-            const parallax = CONFIG.cameraParallaxFollow;
-            group.position.x = cellX + (targetX - initialTargetX) * parallax;
-            group.position.z = projectedCellZ + (targetZ - initialTargetZ) * parallax;
+            if (centerOnCamera === true) {
+                // F3 sky-only preview has no dungeon geometry, so frame the full disk at screen center.
+                group.position.x = targetX;
+                group.position.z = targetZ + moonY * cameraDepth / cameraHeight;
+            } else {
+                const parallax = CONFIG.cameraParallaxFollow;
+                group.position.x = cellX + (targetX - initialTargetX) * parallax;
+                group.position.z = projectedCellZ + (targetZ - initialTargetZ) * parallax;
+            }
+
+            const fittedScale = getViewportFitScale(camera);
+            if (Math.abs(group.scale.x - fittedScale) > 0.0001) {
+                group.scale.setScalar(fittedScale);
+            }
 
             // Advance only with active game time, so pausing freezes the lunar cycle.
             const frameDelta = Number(deltaMs);
@@ -429,7 +465,14 @@
         });
     }
 
-    const api = Object.freeze({ CONFIG, findMoonWindow, getMotionState, getHaloAlpha, create });
+    const api = Object.freeze({
+        CONFIG,
+        findMoonWindow,
+        getMotionState,
+        getHaloAlpha,
+        getViewportFitScale,
+        create
+    });
     root.BlackKnightMoon = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
