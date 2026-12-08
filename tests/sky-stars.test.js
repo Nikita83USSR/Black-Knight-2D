@@ -25,6 +25,12 @@ function run() {
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
         'the previous double-alpha multiplication must not return');
+    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio\)/,
+        'star sprites must remain larger than sub-pixel size during camera movement');
+    assert.match(source, /smoothstep\(0\.52, 0\.98, radius\)/,
+        'star edges must fade smoothly across the full sprite to prevent raster shimmer');
+    assert.match(source, /float softGlow = exp\(-radius \* radius \* 3\.2\) \* 0\.16/,
+        'a soft glow must support the antialiased star core');
 
     const map = { startTargetX: 500, startTargetZ: 600, endTargetX: 3500, endTargetZ: 2600 };
     const start = getMapProgress({

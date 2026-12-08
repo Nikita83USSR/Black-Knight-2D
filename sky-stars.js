@@ -166,7 +166,8 @@
                 '    vColor = aColor;',
                 '    vBrightness = aBrightness * clamp(pulse, 0.72, 1.12);',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = max(1.5, aSize * uPixelRatio);',
+                '    // Keep stars above the sub-pixel range to prevent camera-motion scintillation.',
+                '    gl_PointSize = max(3.0, aSize * uPixelRatio);',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
@@ -176,8 +177,9 @@
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
-                '    float core = 1.0 - smoothstep(0.02, 0.42, radius);',
-                '    float softGlow = exp(-radius * radius * 5.0) * 0.30;',
+                '    // A broad soft core keeps the visible star stable between sub-pixel camera steps.',
+                '    float core = 1.0 - smoothstep(0.52, 0.98, radius);',
+                '    float softGlow = exp(-radius * radius * 3.2) * 0.16;',
                 '    float alpha = max(core, softGlow) * vBrightness;',
                 '    vec3 color = vColor * (0.82 + vBrightness * 0.35);',
                 '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.\n' +
