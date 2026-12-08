@@ -114,6 +114,22 @@
         'diffraction'
     ]);
 
+    function chooseApparentMagnitude(random) {
+        const value = random();
+        if (value < 0.01) return 1;
+        if (value < 0.045) return 2;
+        if (value < 0.16) return 3;
+        if (value < 0.42) return 4;
+        if (value < 0.76) return 5;
+        return 6;
+    }
+
+    function getMagnitudeBrightness(magnitude) {
+        const brightness = [1.00, 0.94, 0.87, 0.79, 0.70, 0.61];
+        const index = clamp(Math.round(magnitude) - 1, 0, 5);
+        return brightness[index];
+    }
+
     function chooseStarType(random, diffractionChance = 0.01) {
         const value = random();
         const safeChance = clamp(
@@ -130,12 +146,17 @@
         return 5;
     }
 
-    function getStarColor(type) {
+    function getStarColor(type, random = Math.random) {
+        const warmColors = [
+            [1.00, 0.88, 0.58], // yellow
+            [1.00, 0.68, 0.40], // orange
+            [0.92, 0.48, 0.34]  // orange-red
+        ];
         const colors = [
             [0.62, 0.72, 0.90], // distant, faint blue-white
             [0.92, 0.96, 1.00], // clean white
             [0.55, 0.77, 1.00], // ice blue
-            [1.00, 0.79, 0.53], // warm gold
+            warmColors[Math.min(2, Math.floor(random() * warmColors.length))],
             [0.84, 0.93, 1.00], // variable blue-white
             [0.91, 0.96, 1.00], // luminous halo
             [1.00, 0.97, 0.88]  // diffraction highlight
@@ -156,6 +177,7 @@
         const flareStrength = new Float32Array(count);
         const flareAngles = new Float32Array(count);
         const starTypes = new Float32Array(count);
+        const magnitudes = new Float32Array(count);
         const coverageWidth = halfViewWidth * CONFIG.coverageScale;
         const coverageDepth = halfViewDepth * CONFIG.coverageScale;
 
@@ -166,11 +188,14 @@
             positions[offset + 2] = randomBetween(random, -coverageDepth, coverageDepth);
             const type = chooseStarType(random, layerConfig.flareChance);
             starTypes[index] = type;
-            const color = getStarColor(type);
+            const color = getStarColor(type, random);
             colors[offset] = color[0];
             colors[offset + 1] = color[1];
             colors[offset + 2] = color[2];
 
+            const magnitude = chooseApparentMagnitude(random);
+            magnitudes[index] = magnitude;
+            const magnitudeFactor = getMagnitudeBrightness(magnitude);
             const size = randomBetween(random, layerConfig.sizeMin, layerConfig.sizeMax);
             const sizeScale = [0.78, 0.92, 1.02, 0.98, 1.12, 1.38, 1.56][type];
             sizes[index] = size * sizeScale;
@@ -183,7 +208,7 @@
                 random, layerConfig.brightnessMin, layerConfig.brightnessMax
             );
             brightness[index] = randomBetween(random, brightnessRange[0], brightnessRange[1]) *
-                (0.88 + layerBrightness * 0.14);
+                (0.88 + layerBrightness * 0.14) * magnitudeFactor;
 
             phases[index] = random() * Math.PI * 2;
             speeds[index] = randomBetween(random, 0.42, 1.12);
@@ -208,6 +233,7 @@
         geometry.setAttribute('aFlare', new THREE.BufferAttribute(flareStrength, 1));
         geometry.setAttribute('aFlareAngle', new THREE.BufferAttribute(flareAngles, 1));
         geometry.setAttribute('aType', new THREE.BufferAttribute(starTypes, 1));
+        geometry.setAttribute('aMagnitude', new THREE.BufferAttribute(magnitudes, 1));
         return geometry;
     }
 
@@ -399,7 +425,8 @@
 
     const api = Object.freeze({
         CONFIG, STAR_TYPE_NAMES, getMapProgress, calculateLayerPosition,
-        createRandom, chooseStarType, getStarPulse, create
+        createRandom, chooseStarType, chooseApparentMagnitude,
+        getMagnitudeBrightness, getStarColor, getStarPulse, create
     });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

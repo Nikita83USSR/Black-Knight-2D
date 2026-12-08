@@ -27,6 +27,10 @@ function run() {
         'distant-pinpoint', 'white', 'ice-blue', 'warm-gold',
         'variable', 'halo', 'diffraction'
     ]);
+    assert.ok(source.includes('[1.00, 0.88, 0.58]') &&
+        source.includes('[1.00, 0.68, 0.40]') &&
+        source.includes('[0.92, 0.48, 0.34]'),
+        'yellow, orange and orange-red color variants must all exist');
     assert.ok(CONFIG.layers.every(layer => layer.flareChance > 0 && layer.flareChance < 0.1),
         'rare diffraction stars must be present in every layer but remain uncommon');
     const seededTypes = require('../sky-stars.js').chooseStarType;
@@ -41,6 +45,25 @@ function run() {
         'faint and standard stars should dominate; special stars must remain rare');
     assert.ok(source.includes("geometry.setAttribute('aType'"),
         'each point must retain its stable visual class in the GPU geometry');
+    assert.ok(source.includes("geometry.setAttribute('aMagnitude'"),
+        'each star must retain its apparent-magnitude class as stable metadata');
+    const chooseMagnitude = require('../sky-stars.js').chooseApparentMagnitude;
+    const magnitudeRandom = createRandom(99102);
+    const magnitudeCounts = Array.from({ length: 6 }, () => 0);
+    for (let index = 0; index < 20000; index++) {
+        magnitudeCounts[chooseMagnitude(magnitudeRandom) - 1]++;
+    }
+    assert.ok(magnitudeCounts.every(count => count > 0),
+        'the field should contain stars spanning apparent magnitudes one through six');
+    assert.ok(magnitudeCounts[4] > magnitudeCounts[0],
+        'fainter magnitude classes should be more numerous than the brightest class');
+    const magnitudeBrightness = require('../sky-stars.js').getMagnitudeBrightness;
+    assert.deepEqual([1,2,3,4,5,6].map(magnitudeBrightness), [1,0.94,0.87,0.79,0.70,0.61],
+        'lower magnitude numbers must map to brighter visible stars');
+    const chooseColor = require('../sky-stars.js').getStarColor;
+    const warmColor = chooseColor(3, () => 0.99);
+    assert.deepEqual(warmColor, [0.92,0.48,0.34],
+        'the warm-star class must include an orange-red naked-eye appearance');
     assert.ok(source.includes('haloGlow') && source.includes('horizontalRay') &&
         source.includes('verticalRay'),
         'halo and diffraction classes need distinct shader treatments');
@@ -65,7 +88,7 @@ function run() {
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
         'the previous double-alpha multiplication must not return');
-    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio \* flareScale\)/,
+    assert.match(source, /gl_PointSize = max\(3\.0, aSize \* uPixelRatio \* typeSizeScale \* flareScale\)/,
         'star sprites must remain larger than sub-pixel size during camera movement');
     assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
         'stars need a defined bright core with a soft halo');
