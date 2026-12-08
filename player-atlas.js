@@ -100,7 +100,56 @@
         });
     }
 
-    const api = Object.freeze({ CARDINAL_DIRECTIONS, classifyAnimation, buildAnimations });
+    function getAttackPose(x, y, enabled, fallbackDirection = 'south') {
+        const fallback = CARDINAL_DIRECTIONS.includes(fallbackDirection)
+            ? fallbackDirection
+            : 'south';
+        const dx = Number.isFinite(x) ? x : 0;
+        const dy = Number.isFinite(y) ? y : 0;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (!enabled || absX < 0.0001 || absY < 0.0001 ||
+            absX > absY * 2.41421356237 ||
+            absY > absX * 2.41421356237) {
+            const dominant = absX > absY
+                ? (dx >= 0 ? 'east' : 'west')
+                : absY > 0.0001
+                    ? (dy >= 0 ? 'south' : 'north')
+                    : fallback;
+            return Object.freeze({
+                direction: enabled && absX > 0 && absY > 0
+                    ? dominant
+                    : fallback,
+                frameDirection: enabled && absX > 0 && absY > 0
+                    ? dominant
+                    : fallback,
+                rotationZ: 0,
+                diagonal: false
+            });
+        }
+
+        const southward = dy > 0;
+        const eastward = dx > 0;
+        const direction = southward
+            ? (eastward ? 'south-east' : 'south-west')
+            : (eastward ? 'north-east' : 'north-west');
+
+        return Object.freeze({
+            direction,
+            frameDirection: southward ? 'south' : 'north',
+            // Positive Z rotates counter-clockwise in the sprite's local plane.
+            // South-east and north-east therefore use -45 degrees.
+            rotationZ: eastward ? -Math.PI / 4 : Math.PI / 4,
+            diagonal: true
+        });
+    }
+
+    const api = Object.freeze({
+        CARDINAL_DIRECTIONS,
+        classifyAnimation,
+        buildAnimations,
+        getAttackPose
+    });
     root.BlackKnightPlayerAtlas = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
