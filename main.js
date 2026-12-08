@@ -1,6 +1,15 @@
 /** Black Knight — Three.js 3D game runtime. */
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
+const loadingScreen = window.BlackKnightLoadingScreen;
+const yieldToLoadingScreen = () =>
+    new Promise(resolve => window.requestAnimationFrame(resolve));
+function updateLoadingScreen(progress, status, detail = '') {
+    loadingScreen?.update(progress, status, detail);
+}
+updateLoadingScreen(3, 'Подключаем игровой движок');
+await yieldToLoadingScreen();
+
 const canvas = document.getElementById('gameCanvas');
 const WORLD_SCALE = globalThis.BlackKnightWorldScale;
 if (!WORLD_SCALE) throw new Error('Character-based world scale module was not loaded.');
@@ -471,6 +480,12 @@ function requestPlayerAttack(player, movementInput = null) {
     }
 }
 
+// The first boot phase loads the game shell; the level phase starts when the
+// runtime begins constructing the actual dungeon.
+loadingScreen?.setMode('level');
+updateLoadingScreen(12, 'Генерируем подземелье');
+await yieldToLoadingScreen();
+
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
 // so a problematic layout can be recreated exactly.
 const dungeonSeed = resolveDungeonSeed(window.location.search, makeFreshDungeonSeed());
@@ -479,6 +494,8 @@ const dungeon = new globalThis.DungeonGenerator(GRID_WIDTH, GRID_HEIGHT, {
     tileSize: TILE_SIZE
 });
 const dungeonData = dungeon.generate();
+updateLoadingScreen(20, 'Инициализируем графику');
+await yieldToLoadingScreen();
 gameState.grid = dungeonData.grid;
 gameState.rooms = dungeonData.rooms;
 gameState.connections = dungeonData.connections;
@@ -519,6 +536,8 @@ const initialGameViewport = readGameViewportSize();
 let gameViewportWidth = initialGameViewport.width;
 let gameViewportHeight = initialGameViewport.height;
 
+updateLoadingScreen(25, 'Создаём графический контекст');
+await yieldToLoadingScreen();
 const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: !mobileRenderProfileEnabled,
@@ -606,17 +625,17 @@ const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, cam
         ? MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS
         : 0
 });
-// Legacy sprite sheet remains as a safe fallback if the PixelLab atlas cannot load.
-gameState.player.animations.idle.frames = [0,1,2,3].map(x => ({x:x*64,y:0,w:64,h:64}));
-gameState.player.animations.run.frames = [0,1,2,3].map(x => ({x:x*64,y:64,w:64,h:64}));
-gameState.player.animations.attack.frames = [0,1,2,3,4].map(x => ({x:x*64,y:128,w:64,h:64}));
-gameState.player.animations.shield.frames = [0,1,2,3].map(x => ({x:x*64,y:192,w:64,h:64}));
+// The level remains behind the loader until the real PixelLab atlas is ready.
 
 // Horizontal and vertical divider runs share one height; corner caps close their joins.
 const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
+updateLoadingScreen(34, 'Генерируем материалы подземелья',
+    'Создаём карты рельефа, нормалей и влажности');
+await yieldToLoadingScreen();
 const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
     THREE, gameState.dungeonSeed
 );
+updateLoadingScreen(48, 'Собираем геометрию уровня');
 const FLOOR_NORMAL_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('floorNormal') !== '0';
 let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
@@ -1165,7 +1184,7 @@ function registerDungeonReliefMesh(mesh, materials) {
     reliefSurfaceMeshes.push(mesh);
 }
 
-function buildDungeonScene() {
+async function buildDungeonScene() {
     const floorEntries = [];
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
         for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
@@ -1177,6 +1196,11 @@ function buildDungeonScene() {
                 y: 0,
                 z: pz + TILE_SIZE / 2
             });
+        }
+        if (tileY % 9 === 8 || tileY === GRID_HEIGHT - 1) {
+            updateLoadingScreen(48 + Math.round((tileY + 1) / GRID_HEIGHT * 5),
+                'Собираем геометрию уровня');
+            await yieldToLoadingScreen();
         }
     }
 
@@ -1199,6 +1223,14 @@ function buildDungeonScene() {
     // The billboard is intentionally rendered over the wall face.
     const cornerPoints = new Map();
     const registerCorner = (x, z) => cornerPoints.set(x + ':' + z, { x, z });
+
+    let processedWallRuns = 0;
+    const yieldAfterWallRun = async () => {
+        processedWallRuns++;
+        if (processedWallRuns % 8 !== 0) return;
+        updateLoadingScreen(54, 'Собираем стены и контуры уровня');
+        await yieldToLoadingScreen();
+    };
 
     for (const run of wallRuns) {
         const horizontal = run.orientation === 'horizontal';
@@ -1399,6 +1431,7 @@ function buildDungeonScene() {
             // The side dividers join the upper face at its visible top corners.
             registerCorner(run.startTile * TILE_SIZE, run.boundary);
             registerCorner(run.endTile * TILE_SIZE, run.boundary);
+            await yieldAfterWallRun();
             continue;
         }
         const texture = dungeonTextures.divider.clone();
@@ -1453,6 +1486,7 @@ function buildDungeonScene() {
         };
         registerDungeonReliefMesh(wall, dividerMaterials);
         scene.add(wall);
+        await yieldAfterWallRun();
     }
     const cornerGeometry = new THREE.PlaneGeometry(
         WALL_DIVIDER_DEPTH,
@@ -1474,6 +1508,7 @@ function buildDungeonScene() {
         'floor',
         'corner'
     );
+    let processedCorners = 0;
     for (const point of cornerPoints.values()) {
         const corner = new THREE.Mesh(
             cornerGeometry,
@@ -1485,9 +1520,15 @@ function buildDungeonScene() {
         corner.userData.wallCorner = true;
         registerDungeonReliefMesh(corner, cornerMaterials);
         scene.add(corner);
+        processedCorners++;
+        if (processedCorners % 64 === 0) {
+            updateLoadingScreen(60, 'Завершаем геометрию подземелья');
+            await yieldToLoadingScreen();
+        }
     }
 }
-buildDungeonScene();
+await buildDungeonScene();
+updateLoadingScreen(63, 'Загружаем настоящие спрайты персонажей');
 
 function configureSpriteTexture(texture) {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1499,20 +1540,12 @@ function configureSpriteTexture(texture) {
     texture.needsUpdate = true;
 }
 
-// Keep the previous character as a safe fallback until the PixelLab files load.
-let playerTexture = new THREE.TextureLoader().load(
-    'assets/knight.png',
-    texture => {
-        configureSpriteTexture(texture);
-        updatePlayerSprite();
-    },
-    undefined,
-    error => console.error('Could not load fallback knight sprite sheet.', error)
-);
-configureSpriteTexture(playerTexture);
+// No temporary character art is loaded. The billboard stays hidden until the
+// validated PixelLab atlas has been decoded and attached.
+let playerTexture = null;
 
 const playerMaterial = new THREE.MeshBasicMaterial({
-    map: playerTexture,
+    map: null,
     transparent: true,
     alphaTest: 0.06,
     side: THREE.DoubleSide,
@@ -1527,8 +1560,9 @@ const playerSprite = new THREE.Mesh(
     playerMaterial
 );
 playerSprite.name = '3D knight billboard';
+playerSprite.visible = false;
 playerSprite.userData.baseY = PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
-playerSprite.userData.directionalAtlas = false;
+playerSprite.userData.directionalAtlas = true;
 // The camera looks down at the dungeon, so a world-upright plane would be
 // vertically foreshortened. Keep the hero upright in screen space instead.
 const spriteWorldUp = new THREE.Vector3(0, 1, 0);
@@ -1586,47 +1620,6 @@ for (const spawn of skeletonSpawnPlan) {
 // owns independent AI and visual state.
 const ashenWarden = gameState.monsters[0] || null;
 
-function createMonsterPlaceholderTexture() {
-    const rows = [
-        '................',
-        '......bbbb......',
-        '.....bbbbbb.....',
-        '.....bdddbb.....',
-        '.....bdddbb.....',
-        '......bbbb......',
-        '.......rr.......',
-        '..bbbbbbbbbb....',
-        '.bb..bbbb..bb...',
-        '.bb..bbbb..bbrr.',
-        '.....bbbb...rr..',
-        '.....bbbb.......',
-        '.....b..b.......',
-        '....bb..bb......',
-        '....bb..bb......',
-        '...rr....rr.....'
-    ];
-    const colors = {
-        b: [190, 177, 145, 255],
-        d: [43, 34, 32, 255],
-        r: [137, 57, 38, 255]
-    };
-    const data = new Uint8Array(16 * 16 * 4);
-    rows.forEach((row, y) => {
-        for (let x = 0; x < 16; x++) {
-            const color = colors[row[x]];
-            if (color) data.set(color, (y * 16 + x) * 4);
-        }
-    });
-    const texture = new THREE.DataTexture(data, 16, 16, THREE.RGBAFormat);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
-    return texture;
-}
-
-const monsterPlaceholderTexture = createMonsterPlaceholderTexture();
 let ashenWardenAnimationSet = null;
 let monsterAtlasTexture = null;
 
@@ -1634,7 +1627,7 @@ function createMonsterVisual(monster) {
     // Materials are independent for hit flashes; the atlas texture is shared.
     // Each geometry owns UVs, so skeletons never overwrite one another's frame.
     const material = new THREE.MeshBasicMaterial({
-        map: monsterPlaceholderTexture,
+        map: null,
         transparent: true,
         alphaTest: 0.04,
         depthWrite: false,
@@ -1646,6 +1639,7 @@ function createMonsterVisual(monster) {
         material
     );
     sprite.name = 'Ashen Warden PixelLab billboard ' + monster.id;
+    sprite.visible = false;
     sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
     sprite.userData.baseY = TILE_SIZE / 2;
     const floorAnchor = new THREE.Vector3();
@@ -1696,6 +1690,10 @@ function updateMonsterSprite(monster, dt = 0) {
     const visual = monster.visual;
     if (!visual) return;
     const { sprite, material, floorAnchor } = visual;
+    if (!monsterAtlasTexture || !ashenWardenAnimationSet) {
+        sprite.visible = false;
+        return;
+    }
     sprite.quaternion.copy(camera.quaternion);
     floorAnchor.set(
         monster.x + monster.width / 2,
@@ -1786,7 +1784,8 @@ async function loadAshenWardenAtlas() {
             cellHeight: animationSet.cellHeight
         });
     } catch (error) {
-        console.error('Could not load Ashen Warden PixelLab atlas; keeping the placeholder.', error);
+        console.error('Could not load required Ashen Warden PixelLab atlas.', error);
+        throw error;
     }
 }
 
@@ -3512,8 +3511,8 @@ async function loadDungeonTorchFixtures() {
             sideWallOverlapPx: TORCH_SIDE_WALL_OVERLAP_PX
         });
     } catch (error) {
-        // Missing decoration must never stop the dungeon or player from loading.
-        console.error('Could not load wall torch atlases; continuing without torches.', error);
+        console.error('Could not load required wall torch atlases.', error);
+        throw error;
     }
 }
 
@@ -3679,7 +3678,8 @@ async function loadPixelLabPlayerAtlas() {
             cellHeight: atlas.cellHeight
         });
     } catch (error) {
-        console.error('Could not load PixelLab Black Knight atlas; keeping the fallback sprite.', error);
+        console.error('Could not load required PixelLab player atlas.', error);
+        throw error;
     }
 }
 const playerAtlasLoad = loadPixelLabPlayerAtlas();
