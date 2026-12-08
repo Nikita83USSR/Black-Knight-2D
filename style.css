@@ -172,6 +172,7 @@ body {
 }
 
 .sky-image-credit {
+    display: none;
     position: absolute;
     right: max(18px, env(safe-area-inset-right));
     bottom: max(14px, env(safe-area-inset-bottom));
@@ -186,7 +187,21 @@ body {
     line-height: 1.4;
     text-align: center;
     text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
-    pointer-events: none;
+    pointer-events: auto;
+}
+
+#intro-screen:not(.hidden) + .sky-image-credit {
+    display: block;
+}
+
+.sky-image-credit a {
+    color: rgba(225, 218, 210, 0.78);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.sky-image-credit a:hover {
+    color: rgba(255, 248, 238, 0.96);
 }
 
 #intro-screen:focus-visible {

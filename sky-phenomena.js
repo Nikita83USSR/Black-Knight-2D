@@ -147,7 +147,7 @@
         const ionAngle = Math.atan2(awayV, awayU);
         const solarDistance = Math.max(0.001, Math.hypot(awayU, awayV));
         const lateralVelocity = (velocity.u * -awayV + velocity.v * awayU) / solarDistance;
-        const dustAngle = ionAngle + clamp(lateralVelocity * 0.24, -0.22, 0.22) - 0.11;
+        const dustAngle = ionAngle + clamp(lateralVelocity * 0.10, -0.11, 0.11) - 0.06;
         return { ionAngle, dustAngle };
     }
 
@@ -584,11 +584,7 @@
             );
         }
 
-        function setRibbon(index, state, options) {
-            writeRibbon(ribbonBatch, index, state, options);
-        }
-
-        function setAnimationTime(timestampMs) {
+remove unused wrapper        function setAnimationTime(timestampMs) {
             if (disposed || !Number.isFinite(Number(timestampMs))) return;
             const elapsedSeconds = Math.max(0, Number(timestampMs)) / 1000;
             const comet = getEventState(elapsedSeconds, tracks.comet);
@@ -625,33 +621,37 @@
                 curve: 0.0, fade: 'comet'
             });
 
-            setRibbon(3, meteor, {
+            writeRibbon(ribbonBatch, 3, meteor, {
                 length: CONFIG.meteorTailLength,
                 width: 0.012, widthPower: 1.55,
+                angleOffset: Math.PI,
                 curve: 0.008, fade: 'event'
             });
 
-            setRibbon(4, fireball, {
+            writeRibbon(ribbonBatch, 4, fireball, {
                 length: CONFIG.fireballTailLength,
                 width: 0.027, widthPower: 1.20,
+                angleOffset: Math.PI,
                 curve: 0.018, fade: 'event'
             });
 
             const fragment = fireball.active ? fireball.fragmentation : 0;
-            const fragmentBase = fireball.active ? fireball : fireball;
-            writeRibbon(ribbonBatch, 5, fragmentBase, {
+            const fragmentState = fireball.active ? fireball : {
+                u: fireball.u, v: fireball.v, angle: fireball.angle, opacity: 0
+            };
+            writeRibbon(ribbonBatch, 5, fragmentState, {
                 length: 0.10, width: 0.009, widthPower: 1.35,
-                angleOffset: -0.22, curve: -0.045 * fragment,
+                angleOffset: Math.PI - 0.22, curve: -0.045 * fragment,
                 fade: 'event'
             });
-            writeRibbon(ribbonBatch, 6, fragmentBase, {
+            writeRibbon(ribbonBatch, 6, fragmentState, {
                 length: 0.085, width: 0.007, widthPower: 1.35,
-                angleOffset: 0.18, curve: 0.040 * fragment,
+                angleOffset: Math.PI + 0.18, curve: 0.040 * fragment,
                 fade: 'event'
             });
-            writeRibbon(ribbonBatch, 7, fragmentBase, {
+            writeRibbon(ribbonBatch, 7, fragmentState, {
                 length: 0.065, width: 0.006, widthPower: 1.25,
-                angleOffset: 0.34, curve: 0.055 * fragment,
+                angleOffset: Math.PI + 0.34, curve: 0.055 * fragment,
                 fade: 'event'
             });
 
@@ -664,21 +664,23 @@
             };
             writeRibbon(ribbonBatch, 8, train, {
                 length: 0.32, width: 0.010,
-                widthPower: 1.0, curve: Math.sin(elapsedSeconds * 1.4) * 0.06,
+                widthPower: 1.0, angleOffset: Math.PI,
+                curve: Math.sin(elapsedSeconds * 1.4) * 0.06,
                 fade: 'train'
             });
 
-            writeHead(0, comet, 1);
-            writeHead(1, meteor, 1);
-            writeHead(2, fireball, 1);
+            writeHead(0, comet.active ? comet : null, 1);
+            writeHead(1, meteor.active ? meteor : null, 1);
+            writeHead(2, fireball.active ? fireball : null, 1);
             const spread = fireball.active ? 0.018 * fireball.fragmentation : 0;
-            writeHead(3, fireball, 0.74, -spread * 0.72, spread * 0.35);
-            writeHead(4, fireball, 0.66, spread * 0.88, -spread * 0.48);
-            writeHead(5, fireball, 0.58, spread * 0.30, spread * 0.94);
-            writeHead(6, {
+            const fragmentHeads = fireball.active ? fireball : null;
+            writeHead(3, fragmentHeads, 0.74, -spread * 0.72, spread * 0.35);
+            writeHead(4, fragmentHeads, 0.66, spread * 0.88, -spread * 0.48);
+            writeHead(5, fragmentHeads, 0.58, spread * 0.30, spread * 0.94);
+            writeHead(6, fireball.active ? {
                 ...fireball,
-                opacity: fireball.active ? fireball.terminalFlash * fireball.opacity : 0
-            }, 1);
+                opacity: fireball.terminalFlash * fireball.opacity
+            } : null, 1);
 
             ribbonBatch.geometry.attributes.position.needsUpdate = true;
             ribbonBatch.geometry.attributes.aOpacity.needsUpdate = true;

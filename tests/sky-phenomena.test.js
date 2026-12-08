@@ -50,6 +50,12 @@ function run() {
         source.includes('cometDustMain') && source.includes('cometDustStrand') &&
         source.includes('cometIon') && source.includes('createRibbonBatch'),
         'the comet must use separately rendered diffuse dust and narrow ion ribbons');
+    assert.ok(source.includes('angleOffset: Math.PI') &&
+        source.includes('angleOffset: Math.PI - 0.22') &&
+        source.includes('angleOffset: Math.PI + 0.34'),
+        'meteor and bolide trails must extend behind the head, not in front of it');
+    assert.ok(source.includes('writeHead(2, fireball.active ? fireball : null, 1)'),
+        'the bolide head must vanish before its persistent atmospheric train');
 
     const meteor = getEventState(
         tracksA.meteor.startDelay + tracksA.meteor.duration * 0.48, tracksA.meteor
