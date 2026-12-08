@@ -179,7 +179,35 @@ async function flushPromises() {
 
     menuPlayer.stop();
     gamePlayer.stop();
-    console.log('PASS: lazy audio, missing-track fallback, looping menu track 0 and shuffled game playlist.');
+
+    // Pausing preserves the active track and resume continues the same source.
+    let pauseAudio = null;
+    const pausablePlayer = createMusicPlayer({
+        basePath: 'music/',
+        tracks: [7, 8],
+        audioFactory: () => {
+            pauseAudio = new FakeAudio();
+            return pauseAudio;
+        }
+    });
+    assert.equal(pausablePlayer.start(), true);
+    await flushPromises();
+    assert.equal(pauseAudio.src, 'music/7.mp3');
+    assert.equal(pausablePlayer.pause(), true);
+    assert.equal(pauseAudio.paused, true);
+    assert.equal(pausablePlayer.getState().started, true,
+        'pause must keep the playlist session alive');
+    assert.equal(pausablePlayer.getState().status, 'paused');
+    assert.equal(pausablePlayer.resume(), true);
+    await flushPromises();
+    assert.equal(pauseAudio.paused, false);
+    assert.equal(pausablePlayer.getState().track, 7,
+        'resume must continue the same track instead of selecting the next one');
+    assert.equal(pausablePlayer.getState().status, 'playing');
+    assert.deepEqual(pauseAudio.attempts, ['music/7.mp3', 'music/7.mp3']);
+    pausablePlayer.stop();
+
+    console.log('PASS: lazy audio, pause/resume without track loss, looping menu track 0 and shuffled game playlist.');
 })().catch(error => {
     console.error(error);
     process.exitCode = 1;
