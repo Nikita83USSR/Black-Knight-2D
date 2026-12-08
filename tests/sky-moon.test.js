@@ -25,7 +25,7 @@ function run() {
     assert.equal(CONFIG.widthSegments, 48);
     assert.equal(CONFIG.heightSegments, 32);
     assert.ok(CONFIG.radius <= 32);
-    assert.ok(CONFIG.bumpScale <= 0.3);
+    assert.ok(CONFIG.reliefStrength <= 3.0);
 }
 
 run();
