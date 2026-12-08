@@ -33,9 +33,10 @@ function run() {
 
     assert.equal(CONFIG.widthSegments, 72);
     assert.equal(CONFIG.heightSegments, 48);
-    assert.equal(CONFIG.radius, 270);
+    assert.equal(CONFIG.radius, 189,
+        'the Moon should be 30% smaller than its previous 270-unit radius');
     assert.equal(CONFIG.depthBelowFloor + CONFIG.radius, -22,
-        'the enlarged sphere must remain entirely below the floor plane');
+        'the reduced sphere must remain entirely below the floor plane');
     assert.equal(CONFIG.haloScale, 2.5);
     assert.equal(CONFIG.haloOpacity, 0.14,
         'the reduced halo should use half the previous opacity');
@@ -83,11 +84,13 @@ function run() {
         'the halo must remain transparent outside its sprite');
 
     const desktopCamera = { left: -480, right: 480, top: 270, bottom: -270 };
-    assert.ok(getViewportFitScale(desktopCamera) > 0.95,
-        'a 1080px-high viewport should preserve almost the full three-times Moon size');
+    assert.ok(Math.abs(CONFIG.radius * getViewportFitScale(desktopCamera) -
+        0.7 * 270 * 0.96) < 1e-9,
+        'a desktop viewport should show exactly 70% of the previous fitted diameter');
     const compactCamera = { left: -400, right: 400, top: 225, bottom: -225 };
-    assert.ok(Math.abs(getViewportFitScale(compactCamera) - 0.8) < 1e-9,
-        'shorter viewports should scale the disk down just enough to keep it fully visible');
+    assert.ok(Math.abs(CONFIG.radius * getViewportFitScale(compactCamera) -
+        0.7 * 270 * 0.8) < 1e-9,
+        'compact viewports should also show exactly 70% of the previous fitted diameter');
 
     const mapView = {
         startTargetX: 500,
