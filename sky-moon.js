@@ -94,6 +94,7 @@
 
     function createMaterial(THREE) {
         return new THREE.ShaderMaterial({
+            defines: { USE_TANGENT: '' },
             uniforms: {
                 uColorMap: { value: null },
                 uHeightMap: { value: null },
