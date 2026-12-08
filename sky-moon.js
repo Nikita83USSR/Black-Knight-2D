@@ -9,11 +9,11 @@
         'https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_3_8bit.jpg';
 
     const CONFIG = Object.freeze({
-        radius: 270,
+        radius: 189,
         widthSegments: 72,
         heightSegments: 48,
         // Keep the enlarged sphere fully beneath the floor plane.
-        depthBelowFloor: -292,
+        depthBelowFloor: -211,
         reliefStrength: 5.2,
         // The luminous band extends only 25% beyond the lunar limb (half the old relative reach).
         haloScale: 2.5,
@@ -102,7 +102,8 @@
 
         const halfWidth = Math.abs(right - left) * 0.5;
         const halfHeight = Math.abs(top - bottom) * 0.5;
-        const safeRadius = Math.min(halfWidth, halfHeight) * 0.96;
+        // Keep the Moon at 70% of its previous viewport-fitted diameter on every screen.
+        const safeRadius = Math.min(halfWidth, halfHeight) * 0.672;
         return Math.max(0.1, Math.min(1, safeRadius / CONFIG.radius));
     }
 
