@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict');
+const { CONFIG, getMapProgress, calculateLayerPosition, createRandom } = require('../sky-stars.js');
+
+function run() {
+    assert.equal(CONFIG.layers.length, 3,
+        'the initial starfield should use three distinct depth layers');
+    const [near, middle, far] = CONFIG.layers;
+    assert.ok(near.depth < -400 && middle.depth < near.depth && far.depth < middle.depth,
+        'every star layer must stay behind the Moon, with the far layer deepest');
+    assert.ok(near.parallax > middle.parallax && middle.parallax > far.parallax,
+        'nearer background stars must move more than distant stars');
+    assert.ok(near.parallax < 1,
+        'even the nearest star layer must have less parallax than the Moon');
+    assert.ok(CONFIG.layers.every(layer => layer.count > 0),
+        'every depth layer must contain stars');
+
+    const map = { startTargetX: 500, startTargetZ: 600, endTargetX: 3500, endTargetZ: 2600 };
+    const start = getMapProgress({
+        ...map, targetX: map.startTargetX, targetZ: map.startTargetZ
+    });
+    assert.deepEqual(start, { progressX: 0, progressY: 0 });
+    const middleProgress = getMapProgress({ ...map, targetX: 2000, targetZ: 1600 });
+    assert.equal(middleProgress.progressX, 0.5);
+    assert.equal(middleProgress.progressY, 0.5);
+    const end = getMapProgress({
+        ...map, targetX: map.endTargetX + 1000, targetZ: map.endTargetZ + 1000
+    });
+    assert.deepEqual(end, { progressX: 1, progressY: 1 },
+        'progress must clamp at the far map boundaries');
+
+    const positionInput = {
+        ...map,
+        targetX: map.startTargetX,
+        targetZ: map.startTargetZ,
+        halfViewWidth: 480,
+        halfViewHeight: 270,
+        layerDepth: near.depth,
+        parallaxFactor: near.parallax,
+        cameraHeight: 800,
+        cameraDepth: 600
+    };
+    const startPosition = calculateLayerPosition(positionInput);
+    assert.equal(startPosition.x, map.startTargetX,
+        'the initial starfield composition must not jump at the start');
+    assert.equal(startPosition.screenOffsetX, 0);
+    assert.equal(startPosition.screenOffsetY, 0);
+    assert.equal(startPosition.y, near.depth);
+
+    const endPosition = calculateLayerPosition({
+        ...positionInput, targetX: map.endTargetX, targetZ: map.endTargetZ
+    });
+    assert.equal(endPosition.progressX, 1);
+    assert.equal(endPosition.progressY, 1);
+    assert.equal(endPosition.screenOffsetX, 480 * near.parallax);
+    assert.equal(endPosition.screenOffsetY, 270 * near.parallax);
+
+    const farPosition = calculateLayerPosition({
+        ...positionInput,
+        layerDepth: far.depth,
+        parallaxFactor: far.parallax,
+        targetX: map.endTargetX,
+        targetZ: map.endTargetZ
+    });
+    assert.ok(farPosition.screenOffsetX < endPosition.screenOffsetX);
+    assert.ok(farPosition.screenOffsetY < endPosition.screenOffsetY,
+        'far stars must drift less than stars behind the Moon');
+
+    const randomA = createRandom(12345);
+    const randomB = createRandom(12345);
+    assert.deepEqual(
+        Array.from({ length: 8 }, () => randomA()),
+        Array.from({ length: 8 }, () => randomB()),
+        'procedural star positions must be deterministic for a fixed seed'
+    );
+    assert.equal(calculateLayerPosition({}), null,
+        'invalid camera/map inputs must not produce NaN transforms');
+}
+run();
+console.log('Sky stars tests passed.');

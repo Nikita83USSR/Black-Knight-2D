@@ -686,6 +686,22 @@ const skyMoon = skyMoonSystem?.create
         }
     })
     : { update() {}, dispose() {} };
+const skyStarsSystem = globalThis.BlackKnightStars;
+if (!skyStarsSystem?.create) {
+    console.warn('[Black Knight] Starfield module is unavailable; continuing without the stars.');
+}
+const skyStars = skyStarsSystem?.create
+    ? skyStarsSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, dispose() {} };
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
@@ -3950,6 +3966,7 @@ function updateCamera(animationDeltaMs = 0) {
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
     skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
+    skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
 }
 let webglContextLost = false;
 
