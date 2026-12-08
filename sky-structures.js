@@ -12,7 +12,6 @@
         clusterParallax: 0.045,
         constellationDepth: -1360,
         constellationParallax: 0.025,
-        constellationLineOpacity: 0.14,
         coverageScale: 2.1
     });
 
@@ -20,50 +19,42 @@
         Object.freeze({
             id: 'ursa-major',
             name: 'Большая Медведица',
-            points: [[-1,-0.15],[-0.35,0.02],[0.20,0.20],[0.78,0.08],[0.96,0.62],[0.42,0.86],[-0.18,0.72]],
-            edges: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,3]]
+            points: [[-1,-0.15],[-0.35,0.02],[0.20,0.20],[0.78,0.08],[0.96,0.62],[0.42,0.86],[-0.18,0.72]]
         }),
         Object.freeze({
             id: 'cassiopeia',
             name: 'Кассиопея',
-            points: [[-1,0.38],[-0.52,-0.42],[0,-0.02],[0.48,-0.48],[1,0.34]],
-            edges: [[0,1],[1,2],[2,3],[3,4]]
+            points: [[-1,0.38],[-0.52,-0.42],[0,-0.02],[0.48,-0.48],[1,0.34]]
         }),
         Object.freeze({
             id: 'orion',
             name: 'Орион',
-            points: [[-0.78,0.75],[0.78,0.75],[-0.98,-0.70],[0.94,-0.70],[-0.34,0.02],[0,0.02],[0.34,0.02],[-0.10,-0.43],[0.18,-0.43]],
-            edges: [[0,1],[0,4],[1,6],[0,2],[1,3],[2,3],[4,5],[5,6],[5,7],[7,8]]
+            points: [[-0.78,0.75],[0.78,0.75],[-0.98,-0.70],[0.94,-0.70],[-0.34,0.02],[0,0.02],[0.34,0.02],[-0.10,-0.43],[0.18,-0.43]]
         }),
         Object.freeze({
             id: 'cygnus',
             name: 'Лебедь',
-            points: [[0,0],[-0.88,0.04],[0.88,-0.04],[0.04,0.92],[-0.04,-0.92]],
-            edges: [[0,1],[0,2],[0,3],[0,4]]
+            points: [[0,0],[-0.88,0.04],[0.88,-0.04],[0.04,0.92],[-0.04,-0.92]]
         }),
         Object.freeze({
             id: 'lyra',
             name: 'Лира',
-            points: [[0.02,0.92],[-0.70,0.12],[0.12,0.02],[0.65,-0.55],[-0.27,-0.62]],
-            edges: [[0,1],[1,2],[2,3],[3,4],[4,1]]
+            points: [[0.02,0.92],[-0.70,0.12],[0.12,0.02],[0.65,-0.55],[-0.27,-0.62]]
         }),
         Object.freeze({
             id: 'scorpius',
             name: 'Скорпион',
-            points: [[-0.92,0.75],[-0.60,0.38],[-0.18,0.20],[0.25,0.05],[0.62,-0.30],[0.88,-0.70],[0.45,-0.92]],
-            edges: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]]
+            points: [[-0.92,0.75],[-0.60,0.38],[-0.18,0.20],[0.25,0.05],[0.62,-0.30],[0.88,-0.70],[0.45,-0.92]]
         }),
         Object.freeze({
             id: 'leo',
             name: 'Лев',
-            points: [[-0.78,0.78],[-0.92,0.25],[-0.48,-0.10],[-0.05,0.34],[0.32,0.84],[0.86,0.48],[0.78,-0.38],[0.20,-0.78]],
-            edges: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,4]]
+            points: [[-0.78,0.78],[-0.92,0.25],[-0.48,-0.10],[-0.05,0.34],[0.32,0.84],[0.86,0.48],[0.78,-0.38],[0.20,-0.78]]
         }),
         Object.freeze({
             id: 'pegasus',
             name: 'Пегас',
-            points: [[-0.78,0.72],[0.72,0.72],[0.72,-0.72],[-0.78,-0.72],[0.98,0.12]],
-            edges: [[0,1],[1,2],[2,3],[3,0],[1,4]]
+            points: [[-0.78,0.72],[0.72,0.72],[0.72,-0.72],[-0.78,-0.72],[0.98,0.12]]
         })
     ]);
 
@@ -162,7 +153,7 @@
                 brightness: randomBetween(random, 0.68, 0.94),
                 phase: random() * Math.PI * 2,
                 speed: randomBetween(random, 0.35, 0.85),
-                twinkle: randomBetween(random, 0.045, 0.12)
+                twinkle: randomBetween(random, 0.19, 0.31)
             });
             binaryStars.push({
                 x: centerX + dx, z: centerZ + dz, color: secondColor,
@@ -170,7 +161,7 @@
                 brightness: randomBetween(random, 0.62, 0.90),
                 phase: random() * Math.PI * 2,
                 speed: randomBetween(random, 0.35, 0.85),
-                twinkle: randomBetween(random, 0.045, 0.12)
+                twinkle: randomBetween(random, 0.19, 0.31)
             });
         }
 
@@ -195,8 +186,8 @@
                     size: randomBetween(random, 1.3, 2.4),
                     brightness: randomBetween(random, 0.48, 0.88),
                     phase: random() * Math.PI * 2,
-                    speed: randomBetween(random, 0.22, 0.68),
-                    twinkle: randomBetween(random, 0.025, 0.10)
+                    speed: randomBetween(random, 0.75, 1.45),
+                    twinkle: randomBetween(random, 0.16, 0.28)
                 });
             }
         }
@@ -241,9 +232,13 @@
         return geometry;
     }
 
-    function createStarMaterial(THREE) {
+    function createStarMaterial(THREE, crossStyle = false) {
         return new THREE.ShaderMaterial({
-            uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
+            uniforms: {
+                uTime: { value: 0 },
+                uPixelRatio: { value: 1 },
+                uCrossStyle: { value: crossStyle ? 1 : 0 }
+            },
             vertexShader: [
                 'attribute vec3 aColor;',
                 'attribute float aSize;',
@@ -266,6 +261,7 @@
                 '}'
             ].join('\n'),
             fragmentShader: [
+                'uniform float uCrossStyle;',
                 'varying vec3 vColor;',
                 'varying float vBrightness;',
                 'void main() {',
@@ -273,7 +269,10 @@
                 '    float radius = length(centered) * 2.0;',
                 '    float core = 1.0 - smoothstep(0.08, 0.55, radius);',
                 '    float halo = exp(-radius * radius * 4.5) * 0.18;',
-                '    float alpha = clamp(max(core, halo) * vBrightness, 0.0, 1.0);',
+                '    float horizontalRay = exp(-abs(centered.y) * 24.0) * exp(-abs(centered.x) * 3.0);',
+                '    float verticalRay = exp(-abs(centered.x) * 24.0) * exp(-abs(centered.y) * 3.0);',
+                '    float crossGlow = max(horizontalRay, verticalRay) * 0.28 * uCrossStyle;',
+                '    float alpha = clamp(max(max(core, halo), crossGlow) * vBrightness, 0.0, 1.0);',
                 '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
             ].join('\n'),
@@ -286,7 +285,6 @@
     }
 
     function buildConstellationGeometry(THREE, halfViewWidth, halfViewDepth) {
-        const linePositions = [];
         const records = [];
         const columnCenters = [-0.75, -0.25, 0.25, 0.75];
         const rowCenters = [-0.56, 0.56];
@@ -310,35 +308,19 @@
                     x: worldPoint.x,
                     z: worldPoint.z,
                     color,
-                    size: pointIndex === 0 ? 2.8 : 2.0,
-                    brightness: pointIndex === 0 ? 0.92 : 0.70,
+                    size: pointIndex === 0 ? 4.8 : 4.2,
+                    brightness: pointIndex === 0 ? 0.96 : 0.82,
                     phase: pointIndex * 0.71 + layoutIndex,
-                    speed: 0.46 + (pointIndex % 3) * 0.08,
-                    twinkle: 0.035
+                    speed: 0.85 + (pointIndex % 3) * 0.18,
+                    twinkle: pointIndex === 0 ? 0.25 : 0.20
                 });
                 return worldPoint;
             });
-
-            for (const [from, to] of layout.edges) {
-                const a = points[from];
-                const b = points[to];
-                linePositions.push(
-                    a.x, 0, a.z,
-                    b.x, 0, b.z
-                );
-            }
         });
 
-        const lineGeometry = new THREE.BufferGeometry();
-        lineGeometry.setAttribute(
-            'position',
-            new THREE.BufferAttribute(new Float32Array(linePositions), 3)
-        );
         const starGeometry = createStarGeometry(THREE, records, 0.45);
         return {
-            lineGeometry,
             starGeometry,
-            lineCount: linePositions.length / 6,
             anchorCount: records.length
         };
     }
@@ -381,7 +363,7 @@
         const groups = [];
         const pointMaterials = [];
         const geometries = [];
-        const lineMaterials = [];
+
 
         function addPointLayer(name, depth, parallax, records, renderOrder) {
             const group = new THREE.Group();
@@ -422,25 +404,11 @@
         const constellationGroup = new THREE.Group();
         constellationGroup.name = 'Black Knight — recognizable constellation guides';
         const constellation = buildConstellationGeometry(THREE, halfViewWidth, halfViewDepth);
-        const lineMaterial = new THREE.LineBasicMaterial({
-            color: 0x8faedb,
-            transparent: true,
-            opacity: CONFIG.constellationLineOpacity,
-            blending: THREE.AdditiveBlending,
-            depthTest: true,
-            depthWrite: false,
-            toneMapped: false
-        });
-        const lines = new THREE.LineSegments(constellation.lineGeometry, lineMaterial);
-        lines.name = 'Subtle constellation connections';
-        lines.renderOrder = -1125;
-        lines.frustumCulled = false;
-        const constellationStarsMaterial = createStarMaterial(THREE);
+        const constellationStarsMaterial = createStarMaterial(THREE, true);
         const constellationStars = new THREE.Points(constellation.starGeometry, constellationStarsMaterial);
         constellationStars.name = 'Constellation anchor stars';
         constellationStars.renderOrder = -1120;
         constellationStars.frustumCulled = false;
-        constellationGroup.add(lines);
         constellationGroup.add(constellationStars);
         parent.add(constellationGroup);
         groups.push({
@@ -448,8 +416,7 @@
             depth: CONFIG.constellationDepth,
             parallax: CONFIG.constellationParallax
         });
-        geometries.push(constellation.lineGeometry, constellation.starGeometry);
-        lineMaterials.push(lineMaterial);
+        geometries.push(constellation.starGeometry);
         pointMaterials.push(constellationStarsMaterial);
 
         let disposed = false;
@@ -500,7 +467,6 @@
             for (const item of groups) parent.remove(item.group);
             for (const geometry of geometries) geometry.dispose();
             for (const material of pointMaterials) material.dispose();
-            for (const material of lineMaterials) material.dispose();
         }
 
         return Object.freeze({
@@ -513,7 +479,6 @@
                 binaryStars: records.binaryStars.length,
                 clusterStars: records.clusterStars.length,
                 constellations: CONSTELLATION_LAYOUTS.length,
-                constellationLines: constellation.lineCount,
                 constellationAnchors: constellation.anchorCount
             })
         });
