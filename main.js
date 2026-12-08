@@ -361,6 +361,20 @@ let mobileRenderPixelRatioMin = Math.min(
     MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
 );
 let activeRenderPixelRatio = mobileRenderPixelRatioMax;
+
+function readGameViewportSize() {
+    const bounds = canvas.getBoundingClientRect?.();
+    const width = bounds?.width > 0 ? bounds.width :
+        (canvas.clientWidth || window.innerWidth || 1);
+    const height = bounds?.height > 0 ? bounds.height :
+        (canvas.clientHeight || window.innerHeight || 1);
+    return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+const initialGameViewport = readGameViewportSize();
+let gameViewportWidth = initialGameViewport.width;
+let gameViewportHeight = initialGameViewport.height;
+
 const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: !mobileRenderProfileEnabled,
@@ -368,7 +382,7 @@ const renderer = new THREE.WebGLRenderer({
     powerPreference: 'high-performance'
 });
 renderer.setPixelRatio(activeRenderPixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.setSize(gameViewportWidth, gameViewportHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 // Browser page zoom and moving the window between displays can change DPR
@@ -433,10 +447,10 @@ scene.background = new THREE.Color(0x08090c);
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
-    -window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM),
-    window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM),
-    window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM),
-    -window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM),
+    -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM),
+    -gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM),
     0.1,
     5000
 );
@@ -3320,8 +3334,8 @@ function updateFloorNormalLights() {
     // Keep torch specular and wet bounce active in both normal-map modes.
     const centerX = gameState.camera.x;
     const centerZ = gameState.camera.y;
-    const viewHalfWidth = window.innerWidth / (2 * ACTIVE_CAMERA_ZOOM);
-    const viewHalfDepth = window.innerHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const viewHalfWidth = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    const viewHalfDepth = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
     const reach = Math.hypot(viewHalfWidth, viewHalfDepth) +
         globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD;
     const reachWithRadius = Math.sqrt(reach * reach);
@@ -3555,8 +3569,8 @@ if(gameState.portal) {
 function updateCamera() {
     const p=gameState.player;
     const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
-    const viewWidth=window.innerWidth/ACTIVE_CAMERA_ZOOM;
-    const viewDepth=window.innerHeight/(ACTIVE_CAMERA_ZOOM*CAMERA_COS_PITCH);
+    const viewWidth=gameViewportWidth/ACTIVE_CAMERA_ZOOM;
+    const viewDepth=gameViewportHeight/(ACTIVE_CAMERA_ZOOM*CAMERA_COS_PITCH);
     const tx=Math.max(viewWidth/2,Math.min(worldWidth-viewWidth/2,p.x+p.width/2));
     const tz=Math.max(viewDepth/2,Math.min(worldDepth-viewDepth/2,p.y+p.height/2));
     gameState.camera.x=tx; gameState.camera.y=tz;
@@ -3564,18 +3578,45 @@ function updateCamera() {
     camera.lookAt(tx,0,tz);
 }
 function resizeGame() {
-    syncRenderPixelRatioToDevice();
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    renderer.setSize(width, height, false);
-    camera.left = -width / (2 * ACTIVE_CAMERA_ZOOM);
-    camera.right = width / (2 * ACTIVE_CAMERA_ZOOM);
-    camera.top = height / (2 * ACTIVE_CAMERA_ZOOM);
-    camera.bottom = -height / (2 * ACTIVE_CAMERA_ZOOM);
+    const dprChanged = syncRenderPixelRatioToDevice();
+    const viewport = readGameViewportSize();
+    const sizeChanged = Math.abs(viewport.width - gameViewportWidth) > 0.5 ||
+        Math.abs(viewport.height - gameViewportHeight) > 0.5;
+    if (!sizeChanged && !dprChanged) return false;
+
+    gameViewportWidth = viewport.width;
+    gameViewportHeight = viewport.height;
+    renderer.setSize(gameViewportWidth, gameViewportHeight, false);
+    camera.left = -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.right = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.top = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.bottom = -gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
     camera.updateProjectionMatrix();
     updateCamera();
+    dungeonLighting.invalidateViewport();
+    bloodReflectionSystem.invalidate();
+    return true;
 }
-window.addEventListener('resize', resizeGame, { passive: true });
+
+let viewportResizeScheduled = false;
+function scheduleViewportResize() {
+    if (viewportResizeScheduled) return;
+    viewportResizeScheduled = true;
+    window.requestAnimationFrame(() => {
+        viewportResizeScheduled = false;
+        resizeGame();
+    });
+}
+
+window.addEventListener('resize', scheduleViewportResize, { passive: true });
+window.addEventListener('orientationchange', scheduleViewportResize, { passive: true });
+window.visualViewport?.addEventListener('resize', scheduleViewportResize, { passive: true });
+
+const gameContainer = canvas.parentElement;
+if (typeof ResizeObserver === 'function' && gameContainer) {
+    const gameViewportObserver = new ResizeObserver(scheduleViewportResize);
+    gameViewportObserver.observe(gameContainer);
+}
 
 function watchDevicePixelRatio() {
     if (typeof window.matchMedia !== 'function') return;
@@ -3585,7 +3626,7 @@ function watchDevicePixelRatio() {
     const handleResolutionChange = () => {
         resolutionQuery.removeEventListener?.('change', handleResolutionChange);
         resolutionQuery.removeListener?.(handleResolutionChange);
-        resizeGame();
+        scheduleViewportResize();
         watchDevicePixelRatio();
     };
     if (typeof resolutionQuery.addEventListener === 'function') {
@@ -3876,8 +3917,8 @@ function update(timestamp) {
     const lightingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     dungeonLighting.update(
         torchAnimationClock,
-        window.innerWidth / ACTIVE_CAMERA_ZOOM,
-        window.innerHeight / ACTIVE_CAMERA_ZOOM
+        gameViewportWidth / ACTIVE_CAMERA_ZOOM,
+        gameViewportHeight / ACTIVE_CAMERA_ZOOM
     );
     if (BLOOD_PERF_ENABLED) {
         bloodPerfLastFrameLightingCpuMs = performance.now() - lightingStart;
