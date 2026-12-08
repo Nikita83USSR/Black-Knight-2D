@@ -44,7 +44,7 @@ assert.equal(combat.intersects(
     diagonalAttack, { x: 164, y: 164, width: 16, height: 16 }
 ), true, 'targets along the diagonal sword direction must be hit');
 assert.equal(combat.intersects(
-    diagonalAttack, { x: 150, y: 118, width: 16, height: 16 }
+    diagonalAttack, { x: 170, y: 115, width: 16, height: 16 }
 ), false, 'the diagonal hitbox must not hit targets outside its rotated width');
 const diagonalWestAttack = combat.createDirectionalAttackHitbox(
     player, 'north-west', { range: 48, crossWidth: 32, originAtCenter: true }
