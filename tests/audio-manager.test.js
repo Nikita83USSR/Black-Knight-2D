@@ -58,4 +58,8 @@ assert.equal(clip('черт.mp3').paused, true);
 assert.equal(clip('смерть.mp3').playCalls, 1);
 assert.equal(audio.stop(), true);
 assert.equal(audio.getState().activeEvent, null);
-console.log('PASS: Black Knight voice preload, priority, kill variation and death voice.');
+assert.equal(audio.setVolume(0.35), 0.35);
+assert.ok(created.every(item => item.volume === 0.35),
+    'changing voice volume must also update clips that were already preloaded');
+assert.equal(audio.getState().volume, 0.35);
+console.log('PASS: Black Knight voice preload, priority, kill variation, volume control and death voice.');
