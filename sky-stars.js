@@ -115,6 +115,53 @@
         'diffraction'
     ]);
 
+    const STAR_ANIMATION_BEHAVIOR_NAMES = Object.freeze([
+        'subtle', 'gentle', 'fast-scintillation', 'slow-pulsation', 'rare-flash'
+    ]);
+    const STAR_ANIMATION_PROFILES = Object.freeze([
+        Object.freeze({ speedMin: 0.25, speedMax: 0.75, amplitudeMin: 0.025, amplitudeMax: 0.075 }),
+        Object.freeze({ speedMin: 0.65, speedMax: 1.35, amplitudeMin: 0.14, amplitudeMax: 0.25 }),
+        Object.freeze({ speedMin: 7.5, speedMax: 13.5, amplitudeMin: 0.20, amplitudeMax: 0.36 }),
+        Object.freeze({ speedMin: 0.28, speedMax: 0.55, amplitudeMin: 0.30, amplitudeMax: 0.44 }),
+        Object.freeze({ speedMin: 0.45, speedMax: 0.90, amplitudeMin: 0.06, amplitudeMax: 0.12 })
+    ]);
+
+    function chooseStarAnimationBehavior(random) {
+        const value = (typeof random === 'function' ? random() : Math.random());
+        if (value < 0.60) return 0;
+        if (value < 0.85) return 1;
+        if (value < 0.95) return 2;
+        if (value < 0.99) return 3;
+        return 4;
+    }
+
+    function smoothStep(edge0, edge1, value) {
+        const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    function getStarBehaviorPulse(
+        elapsedSeconds, phase, speed, amplitude, behavior, eventPeriod = 60, eventPhase = 0
+    ) {
+        const values = [elapsedSeconds, phase, speed, amplitude, behavior, eventPeriod, eventPhase];
+        if (!values.every(Number.isFinite) || eventPeriod <= 0) return 1;
+        const slowWave = Math.sin(elapsedSeconds * speed + phase) * 0.72 +
+            Math.sin(elapsedSeconds * speed * 0.63 + phase * 1.71) * 0.28;
+        const fastWave = Math.sin(elapsedSeconds * speed + phase) * 0.56 +
+            Math.sin(elapsedSeconds * speed * 1.73 + phase * 2.11) * 0.29 +
+            Math.sin(elapsedSeconds * speed * 2.91 + phase * 0.73) * 0.15;
+        const pulseWave = Math.sin(elapsedSeconds * speed + phase) * 0.82 +
+            Math.sin(elapsedSeconds * speed * 0.37 + phase * 0.62) * 0.18;
+        const wave = behavior === 2 ? fastWave : behavior === 3 ? pulseWave : slowWave;
+        const basePulse = clamp(1 + amplitude * wave, 0.50, 1.65);
+        if (behavior !== 4) return basePulse;
+        const cycle = ((elapsedSeconds + eventPhase) % eventPeriod + eventPeriod) % eventPeriod /
+            eventPeriod;
+        const flash = smoothStep(0.955, 0.970, cycle) *
+            (1 - smoothStep(0.978, 0.992, cycle));
+        return clamp(basePulse + flash * 1.35, 0.50, 2.15);
+    }
+
     function chooseApparentMagnitude(random) {
         const value = random();
         if (value < 0.01) return 1;
@@ -175,6 +222,9 @@
         const phases = new Float32Array(count);
         const speeds = new Float32Array(count);
         const twinkle = new Float32Array(count);
+        const behaviors = new Float32Array(count);
+        const eventPeriods = new Float32Array(count);
+        const eventPhases = new Float32Array(count);
         const flareStrength = new Float32Array(count);
         const flareAngles = new Float32Array(count);
         const starTypes = new Float32Array(count);
@@ -221,14 +271,18 @@
             brightness[index] = randomBetween(random, brightnessRange[0], brightnessRange[1]) *
                 (0.88 + layerBrightness * 0.14) * magnitudeFactor;
 
+            const behavior = chooseStarAnimationBehavior(random);
+            const animationProfile = STAR_ANIMATION_PROFILES[behavior];
+            behaviors[index] = behavior;
             phases[index] = random() * Math.PI * 2;
-            speeds[index] = randomBetween(random, 0.80, 1.80);
-            const twinkleRanges = [
-                [0.13, 0.22], [0.23, 0.34], [0.25, 0.37], [0.21, 0.32],
-                [0.40, 0.52], [0.30, 0.43], [0.26, 0.39]
-            ];
-            const twinkleRange = twinkleRanges[type];
-            twinkle[index] = randomBetween(random, twinkleRange[0], twinkleRange[1]);
+            speeds[index] = randomBetween(
+                random, animationProfile.speedMin, animationProfile.speedMax
+            );
+            twinkle[index] = randomBetween(
+                random, animationProfile.amplitudeMin, animationProfile.amplitudeMax
+            );
+            eventPeriods[index] = behavior === 4 ? randomBetween(random, 48, 86) : 60;
+            eventPhases[index] = random() * eventPeriods[index];
             flareStrength[index] = type === 6 ? randomBetween(random, 0.72, 1.0) : 0;
             flareAngles[index] = random() * Math.PI * 0.25;
         }
@@ -241,6 +295,9 @@
         geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
         geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
         geometry.setAttribute('aTwinkle', new THREE.BufferAttribute(twinkle, 1));
+        geometry.setAttribute('aBehavior', new THREE.BufferAttribute(behaviors, 1));
+        geometry.setAttribute('aEventPeriod', new THREE.BufferAttribute(eventPeriods, 1));
+        geometry.setAttribute('aEventPhase', new THREE.BufferAttribute(eventPhases, 1));
         geometry.setAttribute('aFlare', new THREE.BufferAttribute(flareStrength, 1));
         geometry.setAttribute('aFlareAngle', new THREE.BufferAttribute(flareAngles, 1));
         geometry.setAttribute('aType', new THREE.BufferAttribute(starTypes, 1));
@@ -261,6 +318,9 @@
                 'attribute float aFlare;',
                 'attribute float aFlareAngle;',
                 'attribute float aType;',
+                'attribute float aBehavior;',
+                'attribute float aEventPeriod;',
+                'attribute float aEventPhase;',
                 'uniform float uTime;',
                 'uniform float uPixelRatio;',
                 'varying vec3 vColor;',
@@ -269,13 +329,32 @@
                 'varying float vFlareAngle;',
                 'varying float vStarType;',
                 'varying float vPulse;',
+                'varying float vFlash;',
+                'varying float vFastWave;',
                 'void main() {',
-                '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
+                '    float slowWave = 0.72 * sin(uTime * aSpeed + aPhase) +',
                 '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
-                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60);',
+                '    float fastWave = 0.56 * sin(uTime * aSpeed + aPhase) +',
+                '        0.29 * sin(uTime * aSpeed * 1.73 + aPhase * 2.11) +',
+                '        0.15 * sin(uTime * aSpeed * 2.91 + aPhase * 0.73);',
+                '    float pulseWave = 0.82 * sin(uTime * aSpeed + aPhase) +',
+                '        0.18 * sin(uTime * aSpeed * 0.37 + aPhase * 0.62);',
+                '    float fastMask = step(1.5, aBehavior) * (1.0 - step(2.5, aBehavior));',
+                '    float pulseMask = step(2.5, aBehavior) * (1.0 - step(3.5, aBehavior));',
+                '    float wave = mix(slowWave, fastWave, fastMask);',
+                '    wave = mix(wave, pulseWave, pulseMask);',
+                '    float eventPeriod = max(aEventPeriod, 1.0);',
+                '    float eventCycle = mod(uTime + aEventPhase, eventPeriod) / eventPeriod;',
+                '    float flash = smoothstep(0.955, 0.970, eventCycle) *',
+                '        (1.0 - smoothstep(0.978, 0.992, eventCycle));',
+                '    float flashMask = step(3.5, aBehavior);',
+                '    float eventFlash = flash * flashMask;',
+                '    float pulse = clamp(1.0 + aTwinkle * wave + eventFlash * 1.35, 0.50, 2.15);',
                 '    vColor = aColor;',
                 '    vBrightness = aBrightness * pulse;',
                 '    vPulse = pulse;',
+                '    vFlash = eventFlash;',
+                '    vFastWave = fastWave * fastMask;',
                 '    vFlare = aFlare;',
                 '    vFlareAngle = aFlareAngle;',
                 '    vStarType = aType;',
@@ -285,7 +364,7 @@
                 '        0.18 * step(5.5, aType);',
                 '    float flareScale = 1.0 + aFlare * 0.65;',
                 '    float sizePulse = 0.72 + 0.28 * pulse;',
-                '    gl_PointSize = max(3.0, aSize * uPixelRatio * typeSizeScale * flareScale * sizePulse);',
+                '    gl_PointSize = max(3.0, aSize * uPixelRatio * typeSizeScale * flareScale * sizePulse * (1.0 + vFlash * 0.65));',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
@@ -296,6 +375,8 @@
                 'varying float vFlareAngle;',
                 'varying float vStarType;',
                 'varying float vPulse;',
+                'varying float vFlash;',
+                'varying float vFastWave;',
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
@@ -319,8 +400,11 @@
                 '        exp(-abs(flarePoint.y) * 4.2);',
                 '    float diffraction = max(horizontalRay, verticalRay) * vFlare * 0.25;',
                 '    float flareHalo = exp(-radius * radius * 4.2) * vFlare * 0.20;',
-                '    float alpha = clamp(max(core, softGlow) + haloGlow + pulseGlow + diffraction + flareHalo, 0.0, 1.0) * vBrightness;',
-                '    vec3 color = vColor * (0.62 + vBrightness * 0.55);',
+                '    float flashGlow = exp(-radius * radius * 3.2) * vFlash * 0.52;',
+                '    float alpha = clamp(max(core, softGlow) + haloGlow + pulseGlow + diffraction + flareHalo + flashGlow, 0.0, 1.0) * vBrightness;',
+                '    vec3 scintillationColor = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.82, 0.65), 0.5 + 0.5 * clamp(vFastWave, -1.0, 1.0));',
+                '    vec3 color = mix(vColor, scintillationColor, abs(vFastWave) * 0.16) * (0.62 + vBrightness * 0.55);',
+                '    color = mix(color, vec3(1.0, 0.96, 0.86), vFlash * 0.38);',
                 '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.',
                 '    gl_FragColor = vec4(color, alpha);',
                 '}'
@@ -450,9 +534,10 @@
     }
 
     const api = Object.freeze({
-        CONFIG, STAR_TYPE_NAMES, getMapProgress, calculateLayerPosition,
-        createRandom, chooseStarType, chooseApparentMagnitude,
-        getMagnitudeBrightness, getStarColor, getStarPulse, create
+        CONFIG, STAR_TYPE_NAMES, STAR_ANIMATION_BEHAVIOR_NAMES, STAR_ANIMATION_PROFILES,
+        getMapProgress, calculateLayerPosition,
+        createRandom, chooseStarType, chooseStarAnimationBehavior, chooseApparentMagnitude,
+        getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse, create
     });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
