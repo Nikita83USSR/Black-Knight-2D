@@ -62,13 +62,6 @@
         return Math.max(min, Math.min(max, value));
     }
 
-    function createFrameClock() {
-        const now = typeof root.performance?.now === 'function'
-            ? () => root.performance.now()
-            : () => Date.now();
-        const start = now();
-        return () => Math.max(0, (now() - start) / 1000);
-    }
 
     function createRandom(seed) {
         let state = (Number(seed) >>> 0) || 0x9e3779b9;
@@ -344,7 +337,7 @@
         if (!Array.isArray(options.grid) || options.grid.length === 0) {
             console.warn('[BlackKnightSkyStructures] Dungeon grid unavailable; sky structures skipped.');
             return Object.freeze({
-                available: false, update() {}, dispose() {},
+                available: false, update() {}, setAnimationTime() {}, dispose() {},
                 getStatus: () => ({ available: false, binaryPairs: 0, clusterStars: 0, constellations: 0 })
             });
         }
@@ -373,7 +366,6 @@
         );
         const seed = Number.isFinite(options.seed) ? options.seed : 0x424b5354;
         const groups = [];
-        const frameClock = createFrameClock();
         const pointMaterials = [];
         const geometries = [];
 
@@ -387,10 +379,6 @@
             points.name = name;
             points.renderOrder = renderOrder;
             points.frustumCulled = false;
-            // Update shader time immediately before each draw, independent of camera motion.
-            points.onBeforeRender = () => {
-                material.uniforms.uTime.value = frameClock();
-            };
             group.add(points);
             parent.add(group);
             groups.push({ group, depth, parallax });
@@ -426,9 +414,6 @@
         constellationStars.name = 'Constellation anchor stars';
         constellationStars.renderOrder = -1120;
         constellationStars.frustumCulled = false;
-        constellationStars.onBeforeRender = () => {
-            constellationStarsMaterial.uniforms.uTime.value = frameClock();
-        };
         constellationGroup.add(constellationStars);
         parent.add(constellationGroup);
         groups.push({
@@ -440,6 +425,15 @@
         pointMaterials.push(constellationStarsMaterial);
 
         let disposed = false;
+
+        function setAnimationTime(timestampMs) {
+            const value = Number(timestampMs);
+            if (!Number.isFinite(value)) return;
+            const timeSeconds = Math.max(0, value) / 1000;
+            for (const material of pointMaterials) {
+                material.uniforms.uTime.value = timeSeconds;
+            }
+        }
 
         function update(cameraTargetX, cameraTargetZ, deltaMs = 0, pixelRatio = 1) {
             if (disposed) return;
@@ -488,6 +482,7 @@
         return Object.freeze({
             available: true,
             update,
+            setAnimationTime,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
