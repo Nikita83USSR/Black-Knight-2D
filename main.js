@@ -176,7 +176,7 @@ let mainMenuRequiresFreshRun = false;
 let levelTransitionStarted = false;
 const launchParams = new URLSearchParams(window.location.search);
 const autoStartFromDeathRestart = launchParams.get('restart') === '1';
-// Portal progression has its own marker, separate from death-screen restarts.
+// Portal progression bypasses the intro/menu after the new dungeon has loaded.
 const autoStartFromNextLevel = launchParams.get('nextLevel') === '1';
 const autoStartOnLaunch = autoStartFromDeathRestart || autoStartFromNextLevel;
 
