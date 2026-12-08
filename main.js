@@ -3918,6 +3918,11 @@ function showMainMenuOptions() {
 function pauseGame() {
     if (!gameState.running || gamePaused) return false;
     gamePaused = true;
+    if (debugVisible) {
+        debugVisible = false;
+        debugPanel.classList.add('hidden');
+        updateCombatDebug();
+    }
     gameState.lastTime = performance.now();
     gameState.keys = {};
     gameState.player.vx = 0;
