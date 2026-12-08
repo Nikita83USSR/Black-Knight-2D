@@ -66,6 +66,68 @@ if (menuScreen && menuCanvas) {
         menuShade.scale.set(width, height, 1);
         scene.add(menuShade);
 
+        // One inexpensive full-screen quad performs the blood wipe and final dark veil.
+        const deathBloodMaterial = new THREE.ShaderMaterial({
+            uniforms: {
+                uProgress: { value: 0 },
+                uDarkness: { value: 0 },
+                uTime: { value: 0 }
+            },
+            vertexShader: `
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                precision highp float;
+                uniform float uProgress;
+                uniform float uDarkness;
+                uniform float uTime;
+                varying vec2 vUv;
+                void main() {
+                    vec2 uv = vUv;
+                    float flowA = 0.5 + 0.5 * sin(uv.x * 16.0
+                        + sin(uv.y * 10.0 + uTime * 0.48) * 2.0 - uTime * 0.82);
+                    float flowB = 0.5 + 0.5 * sin(uv.y * 27.0 - uv.x * 9.0 - uTime * 0.66);
+                    float marbling = 0.5 + 0.5 * sin(uv.x * 36.0
+                        + sin(uv.y * 17.0 + uTime * 0.31) * 2.4);
+                    float frontWave = sin(uv.x * 12.0 + uTime * 0.62) * 0.018
+                        + sin(uv.x * 25.0 - uTime * 0.38) * 0.008;
+                    float front = -0.045 + uProgress * 1.105 + frontWave * (1.0 - uProgress * 0.28);
+                    float coverage = 1.0 - smoothstep(front - 0.035, front + 0.035, uv.y);
+                    if (coverage < 0.002) discard;
+                    float vein = pow(max(0.0, sin(uv.x * 12.0 - uTime * 0.76
+                        + sin(uv.y * 8.0) * 0.85)), 18.0);
+                    float glint = pow(max(0.0, sin(uv.x * 8.0 + uv.y * 4.0
+                        - uTime * 0.54)), 24.0);
+                    vec3 nearBlack = vec3(0.075, 0.0015, 0.009);
+                    vec3 deepBlood = vec3(0.30, 0.003, 0.022);
+                    vec3 freshBlood = vec3(0.62, 0.010, 0.038);
+                    vec3 wetHighlight = vec3(0.94, 0.16, 0.18);
+                    float redMix = clamp(0.20 + flowA * 0.38 + marbling * 0.24, 0.0, 1.0);
+                    vec3 blood = mix(nearBlack, deepBlood, redMix);
+                    blood = mix(blood, freshBlood, flowB * 0.19 + vein * 0.19);
+                    blood += wetHighlight * (vein * 0.25 + glint * 0.12);
+                    float edgeHighlight = exp(-abs(uv.y - front) * 95.0) * (1.0 - uProgress * 0.6);
+                    blood += vec3(0.20, 0.012, 0.026) * edgeHighlight;
+                    blood = mix(blood, vec3(0.006, 0.001, 0.004), clamp(uDarkness, 0.0, 1.0));
+                    gl_FragColor = vec4(blood, coverage);
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+            depthTest: false,
+            blending: THREE.NormalBlending
+        });
+        const deathBloodMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), deathBloodMaterial);
+        deathBloodMesh.position.set(0, 0, 5.5);
+        deathBloodMesh.renderOrder = 6;
+        deathBloodMesh.visible = false;
+        scene.add(deathBloodMesh);
+        let deathTransitionStartedAt = null;
+
         const textMeshes = [];
 
         const TEXT_MASK_PADDING_X = 2;
@@ -435,6 +497,7 @@ if (menuScreen && menuCanvas) {
             rendererSizeInitialized = true;
             fitMenuArtwork();
             menuShade.scale.set(width, height, 1);
+            deathBloodMesh.scale.set(width, height, 1);
 
             camera.left = -width / 2;
             camera.right = width / 2;
@@ -528,6 +591,14 @@ if (menuScreen && menuCanvas) {
             const elapsed = clock.elapsedTime;
 
             emberMaterial.uniforms.uTime.value = elapsed;
+            if (deathTransitionStartedAt !== null) {
+                const deathElapsed = Math.max(0, elapsed - deathTransitionStartedAt);
+                deathBloodMaterial.uniforms.uTime.value = elapsed;
+                deathBloodMaterial.uniforms.uProgress.value =
+                    Math.max(0, Math.min(1, deathElapsed / 2.12));
+                deathBloodMaterial.uniforms.uDarkness.value =
+                    Math.max(0, Math.min(1, (deathElapsed - 1.95) / 0.82));
+            }
             updateLabels(elapsed);
 
             for (let i = 0; i < emberCount; i++) {
@@ -620,6 +691,26 @@ if (menuScreen && menuCanvas) {
             frameRequested = true;
             requestAnimationFrame(animate);
         }
+
+        menuScreen.addEventListener('blackknight:death-screen', () => {
+            deathTransitionStartedAt = null;
+            deathBloodMaterial.uniforms.uProgress.value = 0;
+            deathBloodMaterial.uniforms.uDarkness.value = 0;
+            deathBloodMesh.visible = true;
+            embers.visible = false;
+            for (const petal of petals) petal.mesh.visible = false;
+            startAnimation();
+            deathTransitionStartedAt = clock.elapsedTime;
+        });
+        menuScreen.addEventListener('blackknight:death-screen-reset', () => {
+            deathTransitionStartedAt = null;
+            deathBloodMesh.visible = false;
+            deathBloodMaterial.uniforms.uProgress.value = 0;
+            deathBloodMaterial.uniforms.uDarkness.value = 0;
+            embers.visible = true;
+            for (const petal of petals) petal.mesh.visible = true;
+            startAnimation();
+        });
 
         let resizeFrame = 0;
         function scheduleResize() {

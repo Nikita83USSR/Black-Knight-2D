@@ -10,7 +10,7 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest?v=portrait-landscape-01">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=menu-blood-mobile-polish-02">
+    <link rel="stylesheet" href="style.css?v=death-screen-styling-01">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -210,6 +210,15 @@
                     </div>
                     <button id="back-btn" class="menu-action" type="button">НАЗАД</button>
                 </nav>
+
+                <div id="death-title-wrap" class="death-title-wrap hidden">
+                    <h1 id="death-title" class="menu-action death-title" aria-level="1" role="heading">СМЕРТЬ</h1>
+                </div>
+                <nav id="death-menu-options" class="menu-actions death-menu-options hidden"
+                    aria-label="После смерти">
+                    <button id="death-restart-btn" class="menu-action" type="button">НАЧАТЬ ЗАНОВО</button>
+                    <button id="death-main-menu-btn" class="menu-action" type="button">ГЛАВНОЕ МЕНЮ</button>
+                </nav>
             </section>
 
             <div id="mobile-controls" class="mobile-controls" hidden aria-hidden="true">
@@ -270,7 +279,7 @@
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
     <script src="blood-reflection.js?v=viewport-capture-invalidate-02"></script>
     <script src="player-atlas.js?v=hero-atlas-parser-02"></script>
-    <script type="module" src="main.js?v=mobile-settings-visibility-02"></script>
-    <script type="module" src="menu-renderer.js?v=blood-shader-init-scroll-01"></script>
+    <script type="module" src="main.js?v=death-screen-same-seed-01"></script>
+    <script type="module" src="menu-renderer.js?v=death-blood-overlay-01"></script>
 </body>
 </html>

@@ -163,6 +163,64 @@ let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
 let gamePaused = false;
+let mainMenuRequiresFreshRun = false;
+const launchParams = new URLSearchParams(window.location.search);
+const autoStartFromDeathRestart = launchParams.get('restart') === '1';
+
+function resolveDungeonSeed(search, fallbackSeed) {
+    const fallback = (Number(fallbackSeed) || 0) >>> 0;
+    const params = new URLSearchParams(String(search || ''));
+    const raw = params.get('seed');
+    if (raw === null || !/^\\d+$/.test(raw)) return fallback;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 0xffffffff
+        ? parsed >>> 0
+        : fallback;
+}
+
+function createSameSeedRestartUrl(locationHref, seed) {
+    const url = new URL(String(locationHref));
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('seed', String((Number(seed) || 0) >>> 0));
+    url.searchParams.set('restart', '1');
+    return url.toString();
+}
+
+function createDeathFlow(fallDurationMs = 1100, bloodDurationMs = 2850) {
+    let state = 'idle';
+    let stateStartedAt = 0;
+    return Object.freeze({
+        begin(now) {
+            const timestamp = Number(now);
+            if (state !== 'idle' || !Number.isFinite(timestamp)) return false;
+            state = 'falling';
+            stateStartedAt = timestamp;
+            return true;
+        },
+        update(now) {
+            const timestamp = Number(now);
+            const previous = state;
+            if (!Number.isFinite(timestamp)) return { previous, state, changed: false };
+            if (state === 'falling' && timestamp - stateStartedAt >= fallDurationMs) {
+                state = 'filling';
+                stateStartedAt = timestamp;
+            } else if (state === 'filling' &&
+                timestamp - stateStartedAt >= bloodDurationMs) {
+                state = 'ready';
+            }
+            return { previous, state, changed: previous !== state };
+        },
+        reset() {
+            state = 'idle';
+            stateStartedAt = 0;
+        },
+        getState: () => state
+    });
+}
+const deathFlow = createDeathFlow();
+const makeFreshDungeonSeed = () =>
+    (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
 
 function startMenuMusicFromGesture() {
     if (menuMusicStarted || gameMusicStarted) return false;
@@ -245,6 +303,10 @@ const resolutionModeInput = document.getElementById('resolution-mode');
 const resolutionModeOutput = document.getElementById('resolution-mode-value');
 const resolutionSettingRow = document.getElementById('resolution-setting-row');
 const mobileStickSettings = document.getElementById('mobile-stick-settings');
+const deathTitleWrap = document.getElementById('death-title-wrap');
+const deathMenuOptions = document.getElementById('death-menu-options');
+const deathRestartBtn = document.getElementById('death-restart-btn');
+const deathMainMenuBtn = document.getElementById('death-main-menu-btn');
 
 let lastMenuSoundTarget = null;
 menuScreen.addEventListener('pointerover', event => {
@@ -407,7 +469,7 @@ function requestPlayerAttack(player, movementInput = null) {
 
 // Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
 // so a problematic layout can be recreated exactly.
-const dungeonSeed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
+const dungeonSeed = resolveDungeonSeed(window.location.search, makeFreshDungeonSeed());
 const dungeon = new globalThis.DungeonGenerator(GRID_WIDTH, GRID_HEIGHT, {
     seed: dungeonSeed,
     tileSize: TILE_SIZE
@@ -3917,6 +3979,66 @@ function showMainMenuOptions() {
     mainMenuOptions.classList.remove('hidden');
 }
 
+function beginPlayerDeathSequence(timestamp) {
+    if (deathFlow.getState() !== 'idle' || !deathFlow.begin(timestamp)) return false;
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    gameState.player.isAttacking = false;
+    gameState.player.queuedAttack = false;
+    gameState.player.isShielding = false;
+    inputControls.setGameplayActive(false);
+    pauseButton.classList.add('hidden');
+    return true;
+}
+
+function showPlayerDeathScreen() {
+    gamePaused = true;
+    gameState.running = false;
+    gameState.keys = {};
+    inputControls.setGameplayActive(false);
+    gameSfx.stopAll();
+    gameMusicPlayer.pause();
+    hud.classList.add('hidden');
+    pauseButton.classList.add('hidden');
+    debugPanel.classList.add('hidden');
+    debugVisible = false;
+    mainMenuOptions.classList.add('hidden');
+    settingsScreen.classList.add('hidden');
+    deathTitleWrap.classList.add('hidden');
+    deathMenuOptions.classList.add('hidden');
+    menuScreen.classList.add('death-transition');
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    menuScreen.dispatchEvent(new Event('blackknight:death-screen'));
+    menuMusicPlayer.start();
+}
+
+function revealPlayerDeathMenu() {
+    deathTitleWrap.classList.remove('hidden');
+    deathMenuOptions.classList.remove('hidden');
+}
+
+function returnToMainMenuFromDeath() {
+    deathFlow.reset();
+    gamePaused = false;
+    mainMenuRequiresFreshRun = true;
+    menuScreen.classList.remove('death-transition');
+    menuScreen.dispatchEvent(new Event('blackknight:death-screen-reset'));
+    deathTitleWrap.classList.add('hidden');
+    deathMenuOptions.classList.add('hidden');
+    settingsScreen.classList.add('hidden');
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    settingsBtn.classList.remove('hidden');
+    mainMenuOptions.classList.remove('hidden');
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    menuMusicPlayer.start();
+}
+
 function pauseGame() {
     if (!gameState.running || gamePaused) return false;
     gamePaused = true;
@@ -3987,8 +4109,28 @@ backBtn.addEventListener('click', () => {
 resumeBtn.addEventListener('click', resumeGame);
 pauseButton.addEventListener('click', pauseGame);
 
+deathRestartBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
+    window.location.replace(createSameSeedRestartUrl(
+        window.location.href,
+        gameState.dungeonSeed
+    ));
+});
+
+deathMainMenuBtn.addEventListener('click', () => {
+    gameSfx.play('menuBack');
+    returnToMainMenuFromDeath();
+});
+
 startBtn.addEventListener('click', () => {
     gameSfx.play('menuConfirm');
+    if (mainMenuRequiresFreshRun) {
+        window.location.replace(createSameSeedRestartUrl(
+            window.location.href,
+            makeFreshDungeonSeed()
+        ));
+        return;
+    }
     inputControls.requestImmersiveMode();
     gamePaused = false;
     resumeBtn.classList.add('hidden');
@@ -4223,6 +4365,7 @@ function update(timestamp) {
                 knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
                 if (!damage.killed) gameSfx.play('playerHurt');
                 spawnBloodBurst(p, monster);
+                if (damage.killed) beginPlayerDeathSequence(timestamp);
             }
             monster.attackHasHit = true;
         }
@@ -4736,9 +4879,51 @@ function gameLoop(timestamp) {
         }
         draw(timestamp);
     }
+
+    const deathFlowStep = deathFlow.update(timestamp);
+    if (deathFlowStep.changed && deathFlowStep.state === 'filling') {
+        showPlayerDeathScreen();
+    } else if (deathFlowStep.changed && deathFlowStep.state === 'ready') {
+        revealPlayerDeathMenu();
+    }
+
     requestAnimationFrame(gameLoop);
 }
 requestAnimationFrame(gameLoop);
+
+if (autoStartFromDeathRestart) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('restart');
+    window.history.replaceState(null, '', cleanUrl.toString());
+    introDismissed = true;
+    introScreen.classList.add('hidden');
+    menuScreen.classList.add('hidden');
+    menuScreen.classList.remove('death-transition');
+    menuScreen.inert = true;
+    menuScreen.setAttribute('aria-hidden', 'true');
+    deathTitleWrap.classList.add('hidden');
+    deathMenuOptions.classList.add('hidden');
+    hud.classList.remove('hidden');
+    pauseButton.classList.remove('hidden');
+    gamePaused = false;
+    gameState.running = true;
+    gameState.lastTime = performance.now();
+    inputControls.setGameplayActive(true);
+
+    // Autoplay can be blocked after a navigation. Start the soundtrack on the first gesture.
+    let restartAudioPending = true;
+    const unlockRestartAudio = () => {
+        if (!restartAudioPending) return;
+        restartAudioPending = false;
+        startGameMusic();
+    };
+    window.addEventListener('pointerdown', unlockRestartAudio, {
+        once: true, capture: true
+    });
+    window.addEventListener('keydown', unlockRestartAudio, {
+        once: true, capture: true
+    });
+}
 
 let bloodTestAssetsReady = false;
 if (BLOOD_TEST_ENABLED) {

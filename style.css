@@ -299,6 +299,15 @@ body {
         top: 50%;
         gap: 16px;
     }
+    .death-title {
+        top: 13%;
+        font-size: clamp(38px, 10vw, 58px);
+    }
+    .death-menu-options {
+        top: 60%;
+        width: min(96vw, 560px);
+        gap: 18px;
+    }
 
     .menu-action {
         min-width: 0;
@@ -346,6 +355,58 @@ body {
     z-index: 1;
 }
 
+
+/* Death screen shares the main menu's blood-red type and button layout. */
+.death-title-wrap {
+    position: absolute;
+    z-index: 4;
+    inset: 0;
+    pointer-events: none;
+}
+.death-title {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    width: min(92vw, 700px);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    transform: translateX(-50%);
+    font-size: clamp(42px, 6.2vw, 76px);
+    letter-spacing: 0.22em;
+    text-align: center;
+    pointer-events: none;
+}
+.death-menu-options {
+    z-index: 4;
+    top: 61%;
+    width: min(94vw, 820px);
+    max-height: none;
+    overflow: visible;
+    gap: clamp(18px, 3vh, 30px);
+}
+.death-menu-options .menu-action {
+    width: min(100%, 720px);
+    min-width: 0;
+}
+#menu-screen.death-transition:not(.webgl-ready)::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    pointer-events: none;
+    transform: scaleY(0);
+    transform-origin: bottom center;
+    background:
+        radial-gradient(ellipse at 50% 40%, rgba(154, 8, 28, 0.96), rgba(47, 1, 12, 0.99) 72%),
+        #240008;
+    animation: death-blood-fallback 2.8s ease-in-out forwards;
+}
+@keyframes death-blood-fallback {
+    0% { transform: scaleY(0); filter: brightness(1.15); }
+    70% { transform: scaleY(1); filter: brightness(1); }
+    100% { transform: scaleY(1); filter: brightness(0.34); }
+}
 
 /* The WebGL scene renders the artwork and visible menu lettering. */
 #menu-screen.webgl-ready .menu-action,

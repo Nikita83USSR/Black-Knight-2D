@@ -955,6 +955,20 @@ assert.equal(skeletonAnimations.animations.death.length, 9);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
+assert.match(main, /function createDeathFlow/);
+assert.match(main, /resolveDungeonSeed\(window\.location\.search/);
+assert.match(main, /beginPlayerDeathSequence\(timestamp\)/);
+assert.match(main, /deathFlow\.update\(timestamp\)/);
+assert.match(main, /createSameSeedRestartUrl\([\s\S]*?gameState\.dungeonSeed/);
+assert.match(main, /autoStartFromDeathRestart/);
+assert.match(menu, /const deathBloodMaterial = new THREE\.ShaderMaterial/);
+assert.match(menu, /blackknight:death-screen/);
+assert.match(menu, /uProgress/);
+assert.match(html, /id="death-title-wrap"/);
+assert.match(html, /id="death-menu-options"/);
+assert.match(html, /id="death-restart-btn"/);
+assert.match(html, /id="death-main-menu-btn"/);
+assert.match(css, /\.death-menu-options/);
 const pixelRatioDeclarationIndex = menu.indexOf('let activePixelRatio =');
 const pixelRatioUseIndex = menu.indexOf('renderer.setPixelRatio(activePixelRatio)');
 assert.ok(pixelRatioDeclarationIndex >= 0 && pixelRatioDeclarationIndex < pixelRatioUseIndex,
