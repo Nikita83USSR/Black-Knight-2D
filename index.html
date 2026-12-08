@@ -10,7 +10,32 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest?v=portrait-landscape-01">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=dark-loading-screen-01">
+    <style>
+        html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050304; }
+        body { color: #e8ddd5; font-family: Georgia, "Times New Roman", serif; }
+        .loading-screen {
+            position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center;
+            padding: 22px 18px; background: radial-gradient(ellipse at 50% 48%, rgba(54,8,17,.28), rgba(5,3,5,.96) 72%), #050304;
+            color: #e8ddd5; opacity: 1; visibility: visible; pointer-events: auto;
+        }
+        .loading-panel {
+            width: min(100%, 430px); padding: 30px 26px; border: 1px solid rgba(172,125,111,.38);
+            border-radius: 3px; background: linear-gradient(145deg, rgba(31,17,20,.84), rgba(8,7,10,.96) 62%), #09070a;
+            box-shadow: 0 16px 42px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,220,197,.045);
+        }
+        .loading-title { margin: 0 0 25px; color: #cf4a55; font-size: clamp(24px,5.5vw,33px); font-weight: 600; letter-spacing: .11em; text-align: center; }
+        .loading-progress { height: 6px; overflow: hidden; border: 1px solid rgba(180,138,125,.32); background: #100a0d; }
+        .loading-progress-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg,#68101c,#b32d3a); }
+        .loading-meta { display: flex; justify-content: space-between; gap: 14px; margin-top: 14px; color: #d4c2b6; font: 12px/1.4 "Segoe UI",Tahoma,sans-serif; }
+        .loading-detail { min-height: 1.45em; margin: 7px 0 0; color: #95877f; font: 11px/1.45 "Segoe UI",Tahoma,sans-serif; }
+        .loading-error { margin-top: 16px; padding-top: 13px; border-top: 1px solid rgba(172,125,111,.24); color: #d6aaa1; font: 12px/1.5 "Segoe UI",Tahoma,sans-serif; }
+        .loading-error.hidden { display: none; }
+        .loading-retry { min-height: 38px; padding: 8px 14px; border: 1px solid rgba(190,74,79,.58); border-radius: 2px; background: rgba(75,14,23,.42); color: #e7c7bd; }
+        @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+    <link rel="preload" href="style.css?v=dark-loading-screen-01" as="style"
+        onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="style.css?v=dark-loading-screen-01"></noscript>
 </head>
 <body class="game-body">
     <div id="loading-screen" class="loading-screen" role="status"
