@@ -381,6 +381,72 @@
         return geometry;
     }
 
+    const MILKY_WAY_TEXTURE_URL =
+        'https://upload.wikimedia.org/wikipedia/commons/6/60/ESO_-_Milky_Way.jpg';
+    const MILKY_WAY_TEXTURE_FALLBACK_URL =
+        'https://cdn.eso.org/images/large/eso0932a.jpg';
+    const MILKY_WAY_CREDIT =
+        'ESO/S. Brunier — The Milky Way panorama — CC BY 4.0';
+
+    function createMilkyWayPhotoGeometry(THREE, width, height) {
+        // Subdivision allows the real all-sky photograph to bend into the Galactic
+        // coordinate orientation while remaining attached to the ICRS star map.
+        const geometry = new THREE.PlaneGeometry(width, height, 256, 128);
+        geometry.rotateX(Math.PI / 2);
+        const uv = geometry.attributes.uv;
+        for (let index = 0; index < uv.count; index++) {
+            const rightAscension = uv.getX(index) * 360;
+            const declination = (uv.getY(index) - 0.5) * 180;
+            const galactic = equatorialToGalactic(rightAscension, declination);
+            if (!galactic) continue;
+            // The ESO panorama is a Galactic-centred equirectangular projection:
+            // l=0° is in the middle, and b=+90° is the upper edge.
+            const longitudeU = (galactic.longitudeDegrees / 360 + 0.5) % 1;
+            const latitudeV = galactic.latitudeDegrees / 180 + 0.5;
+            uv.setXY(index, longitudeU, latitudeV);
+        }
+        uv.needsUpdate = true;
+        return geometry;
+    }
+
+    function configureMilkyWayTexture(texture, THREE) {
+        if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = THREE.ClampToEdgeWrapping;
+        texture.wrapT = THREE.ClampToEdgeWrapping;
+        texture.magFilter = THREE.LinearFilter;
+        // The source is 6000x3000 (non power of two). Disable mipmaps so it
+        // remains valid on WebGL 1 as well as WebGL 2 devices.
+        texture.minFilter = THREE.LinearFilter;
+        texture.generateMipmaps = false;
+        texture.needsUpdate = true;
+        return texture;
+    }
+
+    function loadMilkyWayTexture(THREE, onLoad, onError) {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+
+        const load = (url, sourceName, fail) => loader.load(
+            url,
+            texture => onLoad(configureMilkyWayTexture(texture, THREE), sourceName),
+            undefined,
+            fail
+        );
+
+        return load(
+            MILKY_WAY_TEXTURE_URL,
+            'Wikimedia Commons / ESO',
+            primaryError => {
+                // Retry the source institution's CDN if a browser policy blocks Commons.
+                load(
+                    MILKY_WAY_TEXTURE_FALLBACK_URL,
+                    'ESO CDN',
+                    fallbackError => onError(fallbackError || primaryError)
+                );
+            }
+        );
+    }
+
     function createMaterial(THREE) {
         return new THREE.ShaderMaterial({
             uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
