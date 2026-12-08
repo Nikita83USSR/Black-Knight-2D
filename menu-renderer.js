@@ -468,10 +468,22 @@ if (menuScreen && menuCanvas) {
             for (const mesh of textMeshes) {
                 const button = mesh.userData.button;
                 const rect = mesh.userData.textRange.getBoundingClientRect();
-                const visible = rect.width > 0 && rect.height > 0 && !button.closest('.hidden');
+                const panel = button.closest('.menu-actions');
+                const panelRect = panel?.getBoundingClientRect();
+                // Text is drawn in a shared full-screen WebGL canvas, not inside the
+                // scrolling DOM panel. Hide labels until their entire glyph bounds
+                // are inside that panel so clipped items cannot leak out as overlays.
+                const fullyInsidePanel = !panelRect || (
+                    rect.left >= panelRect.left - 1 &&
+                    rect.right <= panelRect.right + 1 &&
+                    rect.top >= panelRect.top - 1 &&
+                    rect.bottom <= panelRect.bottom + 1
+                );
+                const visible = rect.width > 0 && rect.height > 0 &&
+                    fullyInsidePanel && !button.closest('.hidden');
                 mesh.visible = !!visible;
                 // The shadow is a separate WebGL object and must follow the same
-                // visibility state or hidden menu tabs leave ghost lettering behind.
+                // visibility state or hidden/clipped menu tabs leave ghost lettering.
                 mesh.userData.shadowMesh.visible = !!visible;
 
                 if (!visible) continue;
