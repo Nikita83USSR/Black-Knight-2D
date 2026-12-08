@@ -1429,6 +1429,7 @@ playerSprite.userData.directionalAtlas = false;
 // vertically foreshortened. Keep the hero upright in screen space instead.
 const spriteWorldUp = new THREE.Vector3(0, 1, 0);
 const spriteScreenUp = new THREE.Vector3();
+const spriteScreenRight = new THREE.Vector3(1, 0, 0);
 const spriteFloorAnchor = new THREE.Vector3();
 const spriteLocalNormal = new THREE.Vector3(0, 0, 1);
 const attackSpriteRotationQuaternion = new THREE.Quaternion();
@@ -2541,13 +2542,17 @@ function updatePlayerSprite() {
         playerSprite.quaternion.multiply(attackSpriteRotationQuaternion);
     }
     spriteScreenUp.copy(spriteWorldUp).applyQuaternion(camera.quaternion).normalize();
+    spriteScreenRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
     spriteFloorAnchor.set(
         player.x + player.width / 2,
         0,
         player.y + player.height
     );
+    // Rotate around the visible feet anchor, not around the atlas-cell centre.
+    const baseY = playerSprite.userData.baseY;
     playerSprite.position.copy(spriteFloorAnchor)
-        .addScaledVector(spriteScreenUp, playerSprite.userData.baseY);
+        .addScaledVector(spriteScreenUp, baseY * Math.cos(spriteRotation))
+        .addScaledVector(spriteScreenRight, -baseY * Math.sin(spriteRotation));
     playerSprite.scale.x = playerSprite.userData.directionalAtlas ? 1 : player.facing;
 
     const animation = player.animations[player.currentAnimation];
@@ -2606,9 +2611,26 @@ function updateDebugRectangle(line, rect, opacity) {
         return;
     }
     const positions = line.geometry.attributes.position.array;
-    const x0 = rect.x, x1 = rect.x + rect.width;
-    const z0 = rect.y, z1 = rect.y + rect.height;
-    positions.set([x0, 0.35, z0, x1, 0.35, z0, x1, 0.35, z1, x0, 0.35, z1]);
+    if (rect.oriented) {
+        const shape = rect.oriented;
+        const rightX = -shape.forwardY;
+        const rightY = shape.forwardX;
+        const corners = [
+            [-1, -1], [1, -1], [1, 1], [-1, 1]
+        ].map(([along, across]) => ({
+            x: shape.centerX +
+                shape.forwardX * shape.halfLength * along +
+                rightX * shape.halfWidth * across,
+            y: shape.centerY +
+                shape.forwardY * shape.halfLength * along +
+                rightY * shape.halfWidth * across
+        }));
+        positions.set(corners.flatMap(point => [point.x, 0.35, point.y]));
+    } else {
+        const x0 = rect.x, x1 = rect.x + rect.width;
+        const z0 = rect.y, z1 = rect.y + rect.height;
+        positions.set([x0, 0.35, z0, x1, 0.35, z0, x1, 0.35, z1, x0, 0.35, z1]);
+    }
     line.geometry.attributes.position.needsUpdate = true;
     line.material.opacity = opacity;
     line.visible = true;
