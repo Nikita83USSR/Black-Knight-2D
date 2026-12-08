@@ -385,6 +385,12 @@ assert.equal(reflection.render(96), true,
 assert.equal(capturedCharacter.position.y, -56,
     'camera movement must still synchronize the latest character transform');
 assert.equal(reflectedRenderCount, 5);
+
+reflection.invalidate();
+assert.equal(reflection.render(97), true,
+    'viewport invalidation must force a fresh reflected capture');
+assert.equal(reflectedRenderCount, 6);
+
 const prop = new ReflectableObject();
 prop.position.set(4, 24, 8);
 prop.matrixWorld.makeTranslation(4, 24, 8);
