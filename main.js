@@ -646,15 +646,87 @@ const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, cam
 });
 // The level remains behind the loader until the real PixelLab atlas is ready.
 
+async function createDungeonTexturesAsync(THREE, seed) {
+    const textures = globalThis.DungeonTextures;
+    const createOnMainThread = () => textures.createDungeonTextures(
+        THREE,
+        seed,
+        (progress, label) => updateLoadingScreen(34 + Math.round(progress * 0.14), label)
+    );
+
+    if (typeof Worker !== 'function') {
+        updateLoadingScreen(34, 'Подготавливаем графику');
+        await yieldToLoadingScreen();
+        return createOnMainThread();
+    }
+
+    return new Promise((resolve, reject) => {
+        let worker;
+        try {
+            worker = new Worker(new URL(
+                './dungeon-texture-worker.js?v=texture-worker-01',
+                import.meta.url
+            ));
+        } catch (error) {
+            console.warn('Texture worker unavailable; using the main thread.', error);
+            updateLoadingScreen(34, 'Подготавливаем графику');
+            window.requestAnimationFrame(() => {
+                try { resolve(createOnMainThread()); } catch (failure) { reject(failure); }
+            });
+            return;
+        }
+
+        let settled = false;
+        const terminate = () => {
+            worker.terminate();
+        };
+        worker.addEventListener('message', event => {
+            const message = event.data;
+            if (!message || settled) return;
+            if (message.type === 'progress') {
+                updateLoadingScreen(
+                    34 + Math.round(Number(message.progress || 0) * 0.14),
+                    message.label || 'Генерируем материалы подземелья'
+                );
+                return;
+            }
+            if (message.type === 'error') {
+                settled = true;
+                terminate();
+                reject(new Error(message.message || 'Background texture generation failed.'));
+                return;
+            }
+            if (message.type === 'complete') {
+                settled = true;
+                terminate();
+                try {
+                    resolve(textures.createDungeonTexturesFromPixels(THREE, message.pixels));
+                } catch (error) {
+                    reject(error);
+                }
+            }
+        });
+        worker.addEventListener('error', event => {
+            if (settled) return;
+            settled = true;
+            terminate();
+            console.warn('Texture worker failed; retrying generation on the main thread.', event);
+            updateLoadingScreen(34, 'Завершаем подготовку графики');
+            window.requestAnimationFrame(() => {
+                try { resolve(createOnMainThread()); } catch (error) { reject(error); }
+            });
+        });
+        worker.postMessage({ type: 'generate', seed });
+    });
+}
+
 // Horizontal and vertical divider runs share one height; corner caps close their joins.
 const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
 updateLoadingScreen(34, 'Генерируем материалы подземелья',
-    'Создаём карты рельефа, нормалей и влажности');
+    'Расчёт карт выполняется в отдельном потоке — экран остаётся отзывчивым');
 await yieldToLoadingScreen();
-const dungeonTextures = globalThis.DungeonTextures.createDungeonTextures(
-    THREE, gameState.dungeonSeed
-);
-updateLoadingScreen(48, 'Собираем геометрию уровня');
+const dungeonTextures = await createDungeonTexturesAsync(THREE, gameState.dungeonSeed);
+updateLoadingScreen(50, 'Собираем геометрию уровня');
 const FLOOR_NORMAL_DEFAULT_ENABLED =
     new URLSearchParams(window.location.search).get('floorNormal') !== '0';
 let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
@@ -1235,7 +1307,7 @@ async function buildDungeonScene() {
             });
         }
         if (tileY % 9 === 8 || tileY === GRID_HEIGHT - 1) {
-            updateLoadingScreen(48 + Math.round((tileY + 1) / GRID_HEIGHT * 5),
+            updateLoadingScreen(50 + Math.round((tileY + 1) / GRID_HEIGHT * 6),
                 'Собираем геометрию уровня');
             await yieldToLoadingScreen();
         }
@@ -1265,7 +1337,7 @@ async function buildDungeonScene() {
     const yieldAfterWallRun = async () => {
         processedWallRuns++;
         if (processedWallRuns % 8 !== 0) return;
-        updateLoadingScreen(54, 'Собираем стены и контуры уровня');
+        updateLoadingScreen(58, 'Собираем стены и контуры уровня');
         await yieldToLoadingScreen();
     };
 
@@ -1559,13 +1631,13 @@ async function buildDungeonScene() {
         scene.add(corner);
         processedCorners++;
         if (processedCorners % 64 === 0) {
-            updateLoadingScreen(60, 'Завершаем геометрию подземелья');
+            updateLoadingScreen(62, 'Завершаем геометрию подземелья');
             await yieldToLoadingScreen();
         }
     }
 }
 await buildDungeonScene();
-updateLoadingScreen(63, 'Загружаем настоящие спрайты персонажей');
+updateLoadingScreen(66, 'Загружаем настоящие спрайты персонажей');
 
 function configureSpriteTexture(texture) {
     texture.colorSpace = THREE.SRGBColorSpace;
