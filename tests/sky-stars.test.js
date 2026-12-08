@@ -1,5 +1,14 @@
 const assert = require('node:assert/strict');
-const { CONFIG, getMapProgress, calculateLayerPosition, createRandom } = require('../sky-stars.js');
+const {
+    CONFIG,
+    STAR_ANIMATION_BEHAVIOR_NAMES,
+    STAR_ANIMATION_PROFILES,
+    chooseStarAnimationBehavior,
+    getStarBehaviorPulse,
+    getMapProgress,
+    calculateLayerPosition,
+    createRandom
+} = require('../sky-stars.js');
 
 function run() {
     const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sky-stars.js'), 'utf8');
@@ -27,6 +36,40 @@ function run() {
         'distant-pinpoint', 'white', 'ice-blue', 'warm-gold',
         'variable', 'halo', 'diffraction'
     ]);
+    assert.deepEqual(STAR_ANIMATION_BEHAVIOR_NAMES, [
+        'subtle', 'gentle', 'fast-scintillation', 'slow-pulsation', 'rare-flash'
+    ]);
+    assert.deepEqual(STAR_ANIMATION_PROFILES.map(profile => [
+        profile.speedMin, profile.speedMax, profile.amplitudeMin, profile.amplitudeMax
+    ]), [
+        [0.25, 0.75, 0.025, 0.075],
+        [0.65, 1.35, 0.14, 0.25],
+        [7.5, 13.5, 0.20, 0.36],
+        [0.28, 0.55, 0.30, 0.44],
+        [0.45, 0.90, 0.06, 0.12]
+    ]);
+    const behaviorRandom = createRandom(4152026);
+    const behaviorCounts = Array.from({ length: STAR_ANIMATION_BEHAVIOR_NAMES.length }, () => 0);
+    for (let index = 0; index < 20000; index++) {
+        behaviorCounts[chooseStarAnimationBehavior(behaviorRandom)]++;
+    }
+    const expectedBehaviorShares = [0.60, 0.25, 0.10, 0.04, 0.01];
+    assert.ok(behaviorCounts.every((count, index) =>
+        Math.abs(count / 20000 - expectedBehaviorShares[index]) < 0.012
+    ), 'the generated sky must follow the approved 60/25/10/4/1 animation distribution');
+    const fastSamples = Array.from({ length: 180 }, (_, index) =>
+        getStarBehaviorPulse(index * 0.035, 0.31, 10.5, 0.30, 2)
+    );
+    assert.ok(Math.max(...fastSamples) - Math.min(...fastSamples) > 0.35,
+        'fast scintillation must visibly fluctuate at a higher rate than the ordinary twinkle');
+    const flareBaseline = getStarBehaviorPulse(0, 0, 0.7, 0.08, 4, 60, 0);
+    const flarePeak = getStarBehaviorPulse(58.38, 0, 0.7, 0.08, 4, 60, 0);
+    assert.ok(flarePeak > flareBaseline + 1.0,
+        'rare-flash stars must produce a brief, bright event rather than continuous flicker');
+    assert.ok(source.includes('aBehavior') && source.includes('aEventPeriod') &&
+        source.includes('fastWave') && source.includes('pulseWave') &&
+        source.includes('eventFlash') && source.includes('flashGlow'),
+        'the GPU shader must implement independent fast, pulsating and rare-flash behavior');
     assert.ok(source.includes('[1.00, 0.88, 0.58]') &&
         source.includes('[1.00, 0.68, 0.40]') &&
         source.includes('[0.92, 0.48, 0.34]'),
@@ -67,8 +110,8 @@ function run() {
     assert.ok(source.includes('haloGlow') && source.includes('horizontalRay') &&
         source.includes('verticalRay'),
         'halo and diffraction classes need distinct shader treatments');
-    assert.ok(CONFIG.layers.every(layer => layer.twinkleMin >= 0.1),
-        'ordinary stars should have a visible but gentle base twinkle');
+    assert.ok(STAR_ANIMATION_PROFILES[0].amplitudeMax < STAR_ANIMATION_PROFILES[1].amplitudeMin,
+        'the quietest stars must remain visibly calmer than gently twinkling stars');
     const pulse = require('../sky-stars.js').getStarPulse;
     const pulseSamples = Array.from({ length: 80 }, (_, index) =>
         pulse(index * 0.19, 0.73, 0.91, 0.4)
@@ -88,16 +131,16 @@ function run() {
         source.includes('layer.material.uniforms.uTime.value = timeSeconds') &&
         source.includes('setAnimationTime,'),
         'star shader time must be explicitly set from each rendered frame, independently of camera movement');
-    assert.ok(source.includes('float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60)') &&
+    assert.ok(source.includes('float pulse = clamp(1.0 + aTwinkle * wave + eventFlash * 1.35, 0.50, 2.15)') &&
         source.includes('float pulseGlow') && source.includes('sizePulse'),
-        'ordinary star brightness, halo and size must visibly breathe together');
+        'star behavior must drive brightness, halo and size, including short flash peaks');
     assert.ok(!source.includes('material.uniforms.uTime.value += elapsedSeconds'),
         'camera updates must not be responsible for advancing the star shader clock');
     assert.ok(source.includes('pulseGlow') && source.includes('float sizePulse = 0.72 + 0.28 * pulse'),
         'star brightness, size and halo must respond to the same animated pulse');
-    assert.ok(source.includes('randomBetween(random, 0.80, 1.80)') &&
+    assert.ok(source.includes('speedMin: 7.5, speedMax: 13.5') &&
         source.includes('sizePulse'),
-        'the time-driven twinkle should be both faster and visible in brightness and size');
+        'fast atmospheric scintillation should use a distinct higher-frequency profile');
     assert.ok(source.includes('const columns = Math.max(1, Math.ceil(') &&
         source.includes('const cellWidth = (coverageWidth * 2) / columns'),
         'stars should use even spatial coverage rather than pure random clustering');
