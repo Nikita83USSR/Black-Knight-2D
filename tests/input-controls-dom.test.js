@@ -127,6 +127,16 @@ function createEnvironment(options = {}) {
             const items = documentListeners.get(type) || [];
             items.push(listener);
             documentListeners.set(type, items);
+        },
+        dispatch(type, event = {}) {
+            const payload = {
+                cancelable: true,
+                preventDefault() { this.defaultPrevented = true; },
+                stopPropagation() { this.propagationStopped = true; },
+                ...event
+            };
+            for (const listener of documentListeners.get(type) || []) listener(payload);
+            return payload;
         }
     };
     window.document = document;
@@ -310,8 +320,28 @@ function createEnvironment(options = {}) {
     assert.match(iosEnv.elements['mobile-immersive-message'].textContent, /На экран Домой/);
     assert.equal(iosEnv.elements['mobile-fullscreen-retry'].hidden, true);
 
-    // iOS Safari double-tap zoom is suppressed only during gameplay.
+    // Safari edge-swipe navigation and browser panning are blocked during gameplay.
     iosController.setGameplayActive(true);
+    const edgeBackSwipe = iosEnv.document.dispatch('touchstart', {
+        cancelable: true,
+        changedTouches: [{ clientX: 4 }]
+    });
+    assert.equal(edgeBackSwipe.defaultPrevented, true,
+        'an iOS history swipe started in the reserved edge strip must be cancelled');
+    const ordinaryTouch = iosEnv.document.dispatch('touchstart', {
+        cancelable: true,
+        changedTouches: [{ clientX: 80 }]
+    });
+    assert.equal(ordinaryTouch.defaultPrevented, undefined,
+        'ordinary in-game touch starts must not be cancelled');
+    const movementTouchMove = iosEnv.elements['movement-touch-zone'].dispatch('touchmove', {
+        cancelable: true,
+        target: iosEnv.elements['movement-touch-zone']
+    });
+    assert.equal(movementTouchMove.defaultPrevented, true,
+        'Safari must not take over joystick drags as page panning');
+
+    // iOS Safari double-tap zoom is suppressed only during gameplay.
     const iosControls = iosEnv.elements['mobile-controls'];
     const firstIosTap = iosControls.dispatch('touchend', {
         cancelable: true,
