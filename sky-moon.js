@@ -16,7 +16,14 @@
         reliefStrength: 2.6,
         cameraParallaxFollow: 0.985,
         haloScale: 3.0,
-        haloOpacity: 0.16
+        haloOpacity: 0.16,
+        // One compressed lunar phase cycle: full Moon -> new Moon -> full Moon.
+        phaseCycleMs: 24 * 60 * 1000,
+        // Libration repeats slightly faster than the phase cycle.
+        librationPeriodRatio: 27.55 / 29.53,
+        librationAmplitude: 1.35 * Math.PI / 180,
+        // Lunar spin axis inclination relative to the orbital plane.
+        axisTiltRadians: 6.68 * Math.PI / 180
     });
 
     function findMoonWindow(grid, room) {
@@ -51,6 +58,25 @@
         }
 
         return best ? { cellX: best.cellX, cellY: best.cellY } : null;
+    }
+
+    function getMotionState(elapsedMs, target = {}) {
+        const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+        const phaseAngle = (elapsed % CONFIG.phaseCycleMs) /
+            CONFIG.phaseCycleMs * Math.PI * 2;
+        const librationPeriodMs = CONFIG.phaseCycleMs * CONFIG.librationPeriodRatio;
+        const librationAngle = Math.sin(
+            (elapsed % librationPeriodMs) / librationPeriodMs * Math.PI * 2
+        ) * CONFIG.librationAmplitude;
+
+        // In view space +Z points toward the observer. Starting at +Z gives a full Moon.
+        // The negative X direction makes the phase wane first, then wax after new Moon.
+        target.phaseAngle = phaseAngle;
+        target.librationAngle = librationAngle;
+        target.lightX = -Math.sin(phaseAngle);
+        target.lightY = 0;
+        target.lightZ = Math.cos(phaseAngle);
+        return target;
     }
 
     function createHaloTexture(THREE) {
@@ -233,6 +259,11 @@
         group.visible = false;
         scene.add(group);
 
+        const lunarAxis = new THREE.Group();
+        lunarAxis.name = 'Lunar axis — Earth-facing orientation';
+        lunarAxis.rotation.z = CONFIG.axisTiltRadians;
+        group.add(lunarAxis);
+
         const geometry = new THREE.SphereGeometry(
             CONFIG.radius, CONFIG.widthSegments, CONFIG.heightSegments
         );
@@ -240,10 +271,10 @@
         const material = createMaterial(THREE);
         const moon = new THREE.Mesh(geometry, material);
         moon.name = 'NASA LROC lunar surface';
-        moon.rotation.y = -Math.PI / 2; // Move the equirectangular texture seam to the far side.
+        moon.rotation.y = -Math.PI / 2; // Near-side longitude faces the observer; seam stays at the far edge.
         moon.renderOrder = -1000;
         moon.frustumCulled = false;
-        group.add(moon);
+        lunarAxis.add(moon);
 
         const haloTexture = createHaloTexture(THREE);
         const haloMaterial = new THREE.SpriteMaterial({
@@ -269,13 +300,13 @@
 
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
-        const worldLightDirection = new THREE.Vector3(-0.82, 0.38, 0.42).normalize();
-        const inverseCameraRotation = new THREE.Quaternion();
         let disposed = false;
         let colorLoaded = false;
         let heightLoaded = false;
         let colorTexture = null;
         let heightTexture = null;
+        let lunarElapsedMs = 0;
+        const motionState = {};
 
         loader.load(
             COLOR_MAP_URL,
@@ -316,7 +347,7 @@
             )
         );
 
-        function update(cameraTargetX, cameraTargetZ) {
+        function update(cameraTargetX, cameraTargetZ, deltaMs = 0) {
             if (disposed) return;
             const targetX = Number(cameraTargetX);
             const targetZ = Number(cameraTargetZ);
@@ -326,10 +357,15 @@
             group.position.x = cellX + (targetX - initialTargetX) * parallax;
             group.position.z = projectedCellZ + (targetZ - initialTargetZ) * parallax;
 
-            inverseCameraRotation.copy(camera.quaternion).invert();
+            // Advance only with active game time, so pausing freezes the lunar cycle.
+            const frameDelta = Number(deltaMs);
+            if (Number.isFinite(frameDelta) && frameDelta > 0) {
+                lunarElapsedMs += Math.min(frameDelta, 100);
+            }
+            getMotionState(lunarElapsedMs, motionState);
+            moon.rotation.y = -Math.PI / 2 + motionState.librationAngle;
             material.uniforms.uLightDirectionView.value
-                .copy(worldLightDirection)
-                .applyQuaternion(inverseCameraRotation)
+                .set(motionState.lightX, motionState.lightY, motionState.lightZ)
                 .normalize();
         }
 
@@ -358,7 +394,7 @@
         });
     }
 
-    const api = Object.freeze({ CONFIG, findMoonWindow, create });
+    const api = Object.freeze({ CONFIG, findMoonWindow, getMotionState, create });
     root.BlackKnightMoon = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
