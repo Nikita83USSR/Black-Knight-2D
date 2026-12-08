@@ -7,6 +7,7 @@ const {
     CONSTELLATION_LAYOUTS,
     createRandom,
     createStarRecords,
+    getEclipseVisibility,
     getMapProgress,
     calculateLayerPosition
 } = require('../sky-structures.js');
@@ -48,6 +49,25 @@ function run() {
     assert.deepEqual(recordsA, recordsB,
         'binary systems and cluster stars must be deterministic for a dungeon seed');
     assert.equal(recordsA.binaryStars.length, CONFIG.binaryPairCount * 2);
+    assert.equal(recordsA.eclipsingPairIndexes.length, CONFIG.eclipsingBinaryPairCount,
+        'only the configured small number of double-star systems should eclipse');
+    const eclipsePairs = new Set(recordsA.eclipsingPairIndexes);
+    assert.equal(eclipsePairs.size, CONFIG.eclipsingBinaryPairCount,
+        'eclipsing pair selection must not duplicate a binary system');
+    for (let pairIndex = 0; pairIndex < CONFIG.binaryPairCount; pairIndex++) {
+        const pair = recordsA.binaryStars.slice(pairIndex * 2, pairIndex * 2 + 2);
+        const eclipsingComponents = pair.filter(star => star.behavior === 5);
+        assert.equal(eclipsingComponents.length, eclipsePairs.has(pairIndex) ? 1 : 0,
+            'an eclipsing system must dim only one component while its companion remains visible');
+    }
+    assert.ok(getEclipseVisibility(0, 44, 0) > 0.99);
+    assert.ok(getEclipseVisibility(22, 44, 0) < 0.20,
+        'the eclipsing component should fade deeply for a short, repeatable interval');
+    assert.ok(getEclipseVisibility(44, 44, 0) > 0.99,
+        'the eclipsing component should recover after the event');
+    assert.ok(source.includes('aBehavior') && source.includes('aEventPeriod') &&
+        source.includes('eclipseEnvelope') && source.includes('visibility = 1.0 - eclipse * 0.86'),
+        'eclipses must be calculated in the GPU shader without extra star meshes');
     assert.equal(recordsA.clusterStars.length, 71,
         'compact open clusters should contain a restrained number of individual stars');
     assert.ok(recordsA.binaryStars.every(star => star.twinkle >= 0.19),
