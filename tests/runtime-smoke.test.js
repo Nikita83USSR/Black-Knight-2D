@@ -820,7 +820,7 @@ assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=menu-pause-settings-01/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
 assert.match(html, /main\.js\?v=pause-settings-resolution-01/);
-assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-02/);
+assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-03/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
 assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
@@ -828,7 +828,7 @@ assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=pause-resume-01/);
 assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
 assert.match(html, /sfx-manager\.js\?v=procedural-sfx-02/);
-assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-02/);
+assert.match(html, /menu-renderer\.js\?v=menu-layers-resize-03/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
@@ -979,6 +979,9 @@ assert.match(html, /id="resolution-mode"/);
 assert.match(menu, /mesh\.userData\.shadowMesh\.visible = !!visible/);
 assert.match(menu, /menuScreen\.getBoundingClientRect\(\)/);
 assert.match(menu, /new ResizeObserver\(scheduleResize\)/);
+assert.match(menu, /let rendererSizeInitialized = false/);
+assert.match(menu, /if \(!sizeChanged && !pixelRatioChanged && rendererSizeInitialized\) return false/);
+assert.match(menu, /renderer\.setSize\(width, height, false\);\s*rendererSizeInitialized = true/);
 assert.match(css, /#menu-canvas\s*\{[^}]*z-index:\s*2/s);
 assert.match(css, /\.pause-button\s*\{/);
 
