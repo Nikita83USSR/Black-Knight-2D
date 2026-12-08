@@ -352,11 +352,11 @@ if (gameState.startRoom) {
 // Mobile devices use a lower initial pixel budget. Pixel-art textures are
 // intentionally crisp, so MSAA costs more than it contributes on small screens.
 const mobileRenderProfileEnabled = inputControls.isMobileDevice;
-const mobileRenderPixelRatioMax = Math.min(
+let mobileRenderPixelRatioMax = Math.min(
     window.devicePixelRatio || 1,
     mobileRenderProfileEnabled ? MOBILE_RENDER_PROFILE.MAX_PIXEL_RATIO : 1.75
 );
-const mobileRenderPixelRatioMin = Math.min(
+let mobileRenderPixelRatioMin = Math.min(
     mobileRenderPixelRatioMax,
     MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
 );
@@ -370,6 +370,32 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(activeRenderPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// Browser page zoom and moving the window between displays can change DPR
+// without reloading the game. Keep the WebGL drawing buffer synchronized.
+let trackedDevicePixelRatio = window.devicePixelRatio || 1;
+function syncRenderPixelRatioToDevice() {
+    const nextDevicePixelRatio = window.devicePixelRatio || 1;
+    if (Math.abs(nextDevicePixelRatio - trackedDevicePixelRatio) < 0.01) {
+        return false;
+    }
+
+    trackedDevicePixelRatio = nextDevicePixelRatio;
+    mobileRenderPixelRatioMax = Math.min(
+        nextDevicePixelRatio,
+        mobileRenderProfileEnabled ? MOBILE_RENDER_PROFILE.MAX_PIXEL_RATIO : 1.75
+    );
+    mobileRenderPixelRatioMin = Math.min(
+        mobileRenderPixelRatioMax,
+        MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
+    );
+
+    // On a real DPR change, start from the device's supported quality ceiling.
+    // Mobile's existing frame-time governor may lower it again when necessary.
+    activeRenderPixelRatio = mobileRenderPixelRatioMax;
+    renderer.setPixelRatio(activeRenderPixelRatio);
+    return true;
+}
 
 if (GRAPHICS_DIAGNOSTICS_ENABLED) {
     const gl = renderer.getContext();
@@ -3548,7 +3574,27 @@ function resizeGame() {
     camera.updateProjectionMatrix();
     updateCamera();
 }
-window.addEventListener('resize',resizeGame,{passive:true});
+window.addEventListener('resize', resizeGame, { passive: true });
+
+function watchDevicePixelRatio() {
+    if (typeof window.matchMedia !== 'function') return;
+    const resolutionQuery = window.matchMedia(
+        `(resolution: ${window.devicePixelRatio || 1}dppx)`
+    );
+    const handleResolutionChange = () => {
+        resolutionQuery.removeEventListener?.('change', handleResolutionChange);
+        resolutionQuery.removeListener?.(handleResolutionChange);
+        resizeGame();
+        watchDevicePixelRatio();
+    };
+    if (typeof resolutionQuery.addEventListener === 'function') {
+        resolutionQuery.addEventListener('change', handleResolutionChange, { once: true });
+    } else {
+        resolutionQuery.addListener?.(handleResolutionChange);
+    }
+}
+
+watchDevicePixelRatio();
 resizeGame();
 // Select ceiling texture from each puddle's own room/corridor tile.
 updateWaterReflectionSources();
