@@ -1,5 +1,11 @@
 const assert = require('node:assert/strict');
-const { findMoonWindow, CONFIG, getMotionState, getHaloAlpha } = require('../sky-moon.js');
+const {
+    findMoonWindow,
+    CONFIG,
+    getMotionState,
+    getHaloAlpha,
+    getViewportFitScale
+} = require('../sky-moon.js');
 
 function run() {
     const grid = Array.from({ length: 12 }, () => Array(14).fill(0));
@@ -12,8 +18,10 @@ function run() {
     assert.ok(selected, 'an empty background cell should be selected');
     assert.equal(grid[selected.cellY][selected.cellX], 0,
         'Moon must be behind a non-walkable cell');
-    assert.ok(selected.cellY < room.y,
-        'Moon should prefer a background window behind the starting room');
+    assert.equal(selected.cellY, room.cy,
+        'Moon should use a window at the starting room screen-height');
+    assert.ok(selected.cellX < room.x || selected.cellX >= room.x + room.w,
+        'Moon should use a side window so the enlarged disk does not drift above the viewport');
 
     assert.deepEqual(findMoonWindow(grid, room), selected,
         'Moon anchor must be deterministic');
@@ -24,7 +32,12 @@ function run() {
 
     assert.equal(CONFIG.widthSegments, 72);
     assert.equal(CONFIG.heightSegments, 48);
-    assert.equal(CONFIG.radius, 90);
+    assert.equal(CONFIG.radius, 270);
+    assert.equal(CONFIG.depthBelowFloor + CONFIG.radius, -22,
+        'the enlarged sphere must remain entirely below the floor plane');
+    assert.equal(CONFIG.haloScale, 2.5);
+    assert.equal(CONFIG.haloOpacity, 0.14,
+        'the reduced halo should use half the previous opacity');
     assert.ok(CONFIG.reliefStrength >= 5.0 && CONFIG.reliefStrength <= 5.5);
     assert.ok(CONFIG.cameraParallaxFollow >= 0.92 && CONFIG.cameraParallaxFollow < 1);
     assert.equal(CONFIG.spinCycleMs, 3 * 60 * 1000);
@@ -58,12 +71,23 @@ function run() {
         'the final quarter-cycle should illuminate the right side');
     assert.ok(Math.abs(waxingQuarter.lightZ) < 1e-9);
 
-    assert.ok(getHaloAlpha(0.67) > 0.55,
-        'the halo should peak just outside the visible lunar limb');
+    assert.ok(getHaloAlpha(0.80) > 0.55,
+        'the reduced halo should peak just beyond the visible lunar limb');
     assert.ok(getHaloAlpha(0.95) > 0,
-        'the broad outer glow should remain visible beyond the lunar limb');
+        'the broad outer glow should remain visible while fading out');
+    assert.ok(getHaloAlpha(0.99) < 0.01,
+        'the glow should approach transparency smoothly near the sprite edge');
+    assert.equal(getHaloAlpha(1), 0,
+        'the halo should reach full transparency at the sprite edge');
     assert.equal(getHaloAlpha(1.1), 0,
-        'the halo must fade fully at the edge of its sprite');
+        'the halo must remain transparent outside its sprite');
+
+    const desktopCamera = { left: -480, right: 480, top: 270, bottom: -270 };
+    assert.ok(getViewportFitScale(desktopCamera) > 0.95,
+        'a 1080px-high viewport should preserve almost the full three-times Moon size');
+    const compactCamera = { left: -400, right: 400, top: 225, bottom: -225 };
+    assert.ok(Math.abs(getViewportFitScale(compactCamera) - 0.8) < 1e-9,
+        'shorter viewports should scale the disk down just enough to keep it fully visible');
     assert.ok(CONFIG.axisTiltRadians > 0.11 && CONFIG.axisTiltRadians < 0.12,
         'the lunar axis should use the approximately 6.68-degree tilt');
 }
