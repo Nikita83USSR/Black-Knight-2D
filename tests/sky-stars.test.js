@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { CONFIG, getMapProgress, calculateLayerPosition, createRandom } = require('../sky-stars.js');
 
 function run() {
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sky-stars.js'), 'utf8');
     assert.equal(CONFIG.layers.length, 3,
         'the initial starfield should use three distinct depth layers');
     const [near, middle, far] = CONFIG.layers;
@@ -39,7 +40,6 @@ function run() {
         'rare bright stars should have soft four-point diffraction rays');
     assert.ok(source.includes('uTime * aSpeed'),
         'twinkle must be time-driven rather than tied to camera coordinates');
-    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sky-stars.js'), 'utf8');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
@@ -48,7 +48,7 @@ function run() {
         'star sprites must remain larger than sub-pixel size during camera movement');
     assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
         'stars need a defined bright core with a soft halo');
-    assert.match(source, /float softGlow = exp\(-radius \* radius \* 3\.2\) \* 0\.16/,
+    assert.match(source, /float softGlow = exp\(-radius \* radius \* 5\.5\) \* 0\.22/,
         'a soft glow must support the antialiased star core');
 
     const map = { startTargetX: 500, startTargetZ: 600, endTargetX: 3500, endTargetZ: 2600 };
