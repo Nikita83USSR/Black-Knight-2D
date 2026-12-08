@@ -13,15 +13,17 @@
         widthSegments: 48,
         heightSegments: 32,
         depthBelowFloor: -44,
-        reliefStrength: 2.6,
-        cameraParallaxFollow: 0.985,
+        reliefStrength: 5.2,
+        cameraParallaxFollow: 0.93,
         haloScale: 3.0,
-        haloOpacity: 0.16,
-        // One compressed lunar phase cycle: full Moon -> new Moon -> full Moon.
-        phaseCycleMs: 24 * 60 * 1000,
-        // Libration repeats slightly faster than the phase cycle.
-        librationPeriodRatio: 27.55 / 29.53,
-        librationAmplitude: 1.35 * Math.PI / 180,
+        haloOpacity: 0.28,
+        // Full axial texture rotation and phase cycle are intentionally independent.
+        spinCycleMs: 60 * 1000,
+        // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
+        phaseCycleMs: 5 * 60 * 1000,
+        // Render after darkness and shadow overlays, before front-facing torches.
+        moonRenderOrder: 9.3,
+        haloRenderOrder: 9.4,
         // Lunar spin axis inclination relative to the orbital plane.
         axisTiltRadians: 6.68 * Math.PI / 180
     });
@@ -64,30 +66,35 @@
         const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
         const phaseAngle = (elapsed % CONFIG.phaseCycleMs) /
             CONFIG.phaseCycleMs * Math.PI * 2;
-        const librationPeriodMs = CONFIG.phaseCycleMs * CONFIG.librationPeriodRatio;
-        const librationAngle = Math.sin(
-            (elapsed % librationPeriodMs) / librationPeriodMs * Math.PI * 2
-        ) * CONFIG.librationAmplitude;
+        const spinAngle = (elapsed % CONFIG.spinCycleMs) /
+            CONFIG.spinCycleMs * Math.PI * 2;
 
         // In view space +Z points toward the observer. Starting at +Z gives a full Moon.
         // The negative X direction makes the phase wane first, then wax after new Moon.
         target.phaseAngle = phaseAngle;
-        target.librationAngle = librationAngle;
+        target.spinAngle = spinAngle;
         target.lightX = -Math.sin(phaseAngle);
         target.lightY = 0;
         target.lightZ = Math.cos(phaseAngle);
         return target;
     }
 
+    function getHaloAlpha(radius) {
+        if (!Number.isFinite(radius) || radius < 0 || radius > 1) return 0;
+        const edgeGlow = Math.exp(-Math.pow((radius - 0.67) / 0.15, 2)) * 0.48;
+        const broadGlow = Math.exp(-Math.pow(radius / 0.98, 2)) * 0.13;
+        return Math.min(0.62, edgeGlow + broadGlow);
+    }
+
     function createHaloTexture(THREE) {
-        const size = 48;
+        const size = 64;
         const pixels = new Uint8Array(size * size * 4);
         for (let y = 0; y < size; y++) {
             for (let x = 0; x < size; x++) {
                 const dx = (x + 0.5 - size / 2) / (size / 2);
                 const dy = (y + 0.5 - size / 2) / (size / 2);
                 const radius = Math.sqrt(dx * dx + dy * dy);
-                const alpha = Math.pow(Math.max(0, 1 - radius), 3.2) * 255;
+                const alpha = getHaloAlpha(radius) * 255;
                 const offset = (y * size + x) * 4;
                 pixels[offset] = 255;
                 pixels[offset + 1] = 255;
@@ -193,9 +200,16 @@
 
                     vec3 lightDirection = normalize(uLightDirectionView);
                     float nDotL = dot(normal, lightDirection);
-                    float terminator = smoothstep(-0.12, 0.10, nDotL);
-                    float daylight = max(nDotL, 0.0);
-                    float illumination = 0.075 + terminator * (0.92 * daylight + 0.025);
+                    float terminator = smoothstep(-0.06, 0.08, nDotL);
+                    float daylight = pow(max(nDotL, 0.0), 0.85);
+                    float illumination = 0.035 +
+                        terminator * (0.96 * daylight + 0.018);
+                    float viewFacing = max(
+                        dot(normal, normalize(vViewDirection)), 0.0
+                    );
+                    float limbShading = mix(
+                        0.58, 1.0, smoothstep(0.02, 0.88, viewFacing)
+                    );
 
                     vec3 albedo = texture2D(uColorMap, vUv).rgb;
                     float luminance = dot(albedo, vec3(0.299, 0.587, 0.114));
@@ -206,8 +220,8 @@
                         1.0 - max(dot(normal, normalize(vViewDirection)), 0.0),
                         3.0
                     );
-                    vec3 color = lunarColor * illumination +
-                        vec3(0.10, 0.14, 0.22) * rim * 0.18;
+                    vec3 color = lunarColor * illumination * limbShading +
+                        vec3(0.10, 0.14, 0.22) * rim * 0.12;
 
                     gl_FragColor = vec4(color, 1.0);
                     #include <tonemapping_fragment>
@@ -294,7 +308,7 @@
         const moon = new THREE.Mesh(geometry, material);
         moon.name = 'NASA LROC lunar surface';
         moon.rotation.y = -Math.PI / 2; // Near-side longitude faces the observer; seam stays at the far edge.
-        moon.renderOrder = -1000;
+        moon.renderOrder = CONFIG.moonRenderOrder; // Depth test still hides it behind floor and walls.
         moon.frustumCulled = false;
         lunarAxis.add(moon);
 
@@ -316,7 +330,7 @@
             CONFIG.radius * CONFIG.haloScale,
             1
         );
-        halo.renderOrder = -999;
+        halo.renderOrder = CONFIG.haloRenderOrder;
         halo.frustumCulled = false;
         group.add(halo);
 
@@ -342,6 +356,7 @@
                 material.uniforms.uHeightMap.value = colorTexture;
                 colorLoaded = true;
                 group.visible = true;
+                console.info('[BlackKnightMoon] NASA color map loaded.');
             },
             undefined,
             error => console.warn(
@@ -361,6 +376,7 @@
                 material.uniforms.uHeightMap.value = heightTexture;
                 material.uniforms.uHasHeightMap.value = 1;
                 heightLoaded = true;
+                console.info('[BlackKnightMoon] NASA height map loaded; surface relief enabled.');
             },
             undefined,
             error => console.warn(
@@ -385,7 +401,7 @@
                 lunarElapsedMs += Math.min(frameDelta, 100);
             }
             getMotionState(lunarElapsedMs, motionState);
-            moon.rotation.y = -Math.PI / 2 + motionState.librationAngle;
+            moon.rotation.y = -Math.PI / 2 + motionState.spinAngle;
             material.uniforms.uLightDirectionView.value
                 .set(motionState.lightX, motionState.lightY, motionState.lightZ)
                 .normalize();
@@ -416,7 +432,7 @@
         });
     }
 
-    const api = Object.freeze({ CONFIG, findMoonWindow, getMotionState, create });
+    const api = Object.freeze({ CONFIG, findMoonWindow, getMotionState, getHaloAlpha, create });
     root.BlackKnightMoon = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
