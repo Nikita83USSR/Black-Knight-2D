@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { findMoonWindow, CONFIG } = require('../sky-moon.js');
+const { findMoonWindow, CONFIG, getMotionState } = require('../sky-moon.js');
 
 function run() {
     const grid = Array.from({ length: 12 }, () => Array(14).fill(0));
@@ -26,6 +26,36 @@ function run() {
     assert.equal(CONFIG.heightSegments, 32);
     assert.ok(CONFIG.radius <= 32);
     assert.ok(CONFIG.reliefStrength <= 3.0);
+
+    const fullMoon = getMotionState(0);
+    assert.ok(Math.abs(fullMoon.lightX) < 1e-9);
+    assert.ok(Math.abs(fullMoon.lightY) < 1e-9);
+    assert.ok(Math.abs(fullMoon.lightZ - 1) < 1e-9,
+        'the cycle should begin at full Moon');
+
+    const waningQuarter = getMotionState(CONFIG.phaseCycleMs / 4);
+    assert.ok(waningQuarter.lightX < -0.999,
+        'the first quarter-cycle should illuminate the left side');
+    assert.ok(Math.abs(waningQuarter.lightZ) < 1e-9);
+
+    const newMoon = getMotionState(CONFIG.phaseCycleMs / 2);
+    assert.ok(Math.abs(newMoon.lightX) < 1e-9);
+    assert.ok(Math.abs(newMoon.lightZ + 1) < 1e-9,
+        'half a cycle should reach new Moon');
+
+    const waxingQuarter = getMotionState(CONFIG.phaseCycleMs * 3 / 4);
+    assert.ok(waxingQuarter.lightX > 0.999,
+        'the final quarter-cycle should illuminate the right side');
+    assert.ok(Math.abs(waxingQuarter.lightZ) < 1e-9);
+
+    const librationPeakTime =
+        CONFIG.phaseCycleMs * CONFIG.librationPeriodRatio / 4;
+    const librationPeak = getMotionState(librationPeakTime);
+    assert.ok(Math.abs(librationPeak.librationAngle -
+        CONFIG.librationAmplitude) < 1e-9,
+        'libration should remain small and bounded');
+    assert.ok(CONFIG.axisTiltRadians > 0.11 && CONFIG.axisTiltRadians < 0.12,
+        'the lunar axis should use the approximately 6.68-degree tilt');
 }
 
 run();
