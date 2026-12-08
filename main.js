@@ -176,6 +176,9 @@ let mainMenuRequiresFreshRun = false;
 let levelTransitionStarted = false;
 const launchParams = new URLSearchParams(window.location.search);
 const autoStartFromDeathRestart = launchParams.get('restart') === '1';
+// Portal progression has its own marker, separate from death-screen restarts.
+const autoStartFromNextLevel = launchParams.get('nextLevel') === '1';
+const autoStartOnLaunch = autoStartFromDeathRestart || autoStartFromNextLevel;
 
 function resolveDungeonSeed(search, fallbackSeed) {
     const fallback = (Number(fallbackSeed) || 0) >>> 0;
@@ -209,13 +212,24 @@ function createSameSeedRestartUrl(locationHref, seed, level = 1) {
     return url.toString();
 }
 
-function createNextLevelUrl(locationHref, nextLevel) {
+function createNextLevelUrl(locationHref, nextLevel, currentDungeonSeed) {
     const url = new URL(String(locationHref));
     url.search = '';
     url.hash = '';
-    url.searchParams.set('seed', String(makeFreshDungeonSeed()));
-    url.searchParams.set('level', String(Math.max(2, Math.floor(Number(nextLevel) || 2))));
-    url.searchParams.set('restart', '1');
+
+    // Guarantee that the next dungeon does not reuse the current seed.
+    const currentSeed = (Number(currentDungeonSeed) || 0) >>> 0;
+    let nextSeed = makeFreshDungeonSeed();
+    if (nextSeed === currentSeed) nextSeed = (nextSeed + 1) >>> 0;
+
+    const nextLevelNumber = Math.min(
+        9999,
+        Math.max(2, Math.floor(Number(nextLevel) || 2))
+    );
+    url.searchParams.set('seed', String(nextSeed));
+    url.searchParams.set('level', String(nextLevelNumber));
+    // A dedicated flag makes the portal transition explicitly auto-start.
+    url.searchParams.set('nextLevel', '1');
     return url.toString();
 }
 
@@ -2800,6 +2814,7 @@ function updatePlayerSprite() {
 }
 
 const debugPanel = document.getElementById('debug-panel');
+const debugLevelStatus = document.getElementById('debug-level-status');
 const debugPlayerStatus = document.getElementById('debug-player-status');
 const debugMonsterStatus = document.getElementById('debug-monster-status');
 const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
@@ -2999,6 +3014,9 @@ function setSurfaceMaterialMapsEnabled(enabled, showNotice = true) {
 
 function refreshDebugPanel() {
     if (!debugVisible) return;
+    if (debugLevelStatus) {
+        debugLevelStatus.textContent = 'УРОВЕНЬ: ' + resolveLevelNumber(window.location.search);
+    }
     const player = gameState.player;
     const monster = ashenWarden;
     debugPlayerStatus.textContent =
@@ -4554,7 +4572,8 @@ function update(timestamp) {
             loadingScreen?.update(0, 'Подготавливаем следующий уровень');
             const nextLevelUrl = createNextLevelUrl(
                 window.location.href,
-                resolveLevelNumber(window.location.search) + 1
+                resolveLevelNumber(window.location.search) + 1,
+                gameState.dungeonSeed
             );
             window.requestAnimationFrame(() => {
                 window.requestAnimationFrame(() => window.location.replace(nextLevelUrl));
@@ -5104,9 +5123,10 @@ async function completeGameStartup() {
         updateLoadingScreen(100, 'Уровень готов');
         await yieldToLoadingScreen();
 
-        if (autoStartFromDeathRestart) {
+        if (autoStartOnLaunch) {
             const cleanUrl = new URL(window.location.href);
             cleanUrl.searchParams.delete('restart');
+            cleanUrl.searchParams.delete('nextLevel');
             window.history.replaceState(null, '', cleanUrl.toString());
             introDismissed = true;
             introScreen.classList.add('hidden');
