@@ -401,10 +401,10 @@ assert.match(main, /polygonOffsetUnits: -2/);
 assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFootContact/);
 assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
-assert.match(main, /renderer\.setSize\(window\.innerWidth, window\.innerHeight, false\)/);
-assert.match(main, /-window\.innerWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
+assert.match(main, /renderer\.setSize\(gameViewportWidth, gameViewportHeight, false\)/);
+assert.match(main, /-gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
-assert.match(main, /const viewDepth=window\.innerHeight\/\(ACTIVE_CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
+assert.match(main, /const viewDepth=gameViewportHeight\/\(ACTIVE_CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
 assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.match(main, /geometry\.rotateY\(Math\.PI \/ 2\)/);
@@ -482,7 +482,7 @@ assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
 assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
-assert.match(main, /const viewWidth=window\.innerWidth\/ACTIVE_CAMERA_ZOOM/);
+assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
