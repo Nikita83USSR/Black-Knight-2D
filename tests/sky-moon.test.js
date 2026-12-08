@@ -4,7 +4,8 @@ const {
     CONFIG,
     getMotionState,
     getHaloAlpha,
-    getViewportFitScale
+    getViewportFitScale,
+    calculateMapParallaxPosition
 } = require('../sky-moon.js');
 
 function run() {
@@ -39,8 +40,7 @@ function run() {
     assert.equal(CONFIG.haloOpacity, 0.14,
         'the reduced halo should use half the previous opacity');
     assert.ok(CONFIG.reliefStrength >= 5.0 && CONFIG.reliefStrength <= 5.5);
-    assert.ok(CONFIG.cameraParallaxFollow >= 0.92 && CONFIG.cameraParallaxFollow < 1);
-    assert.equal(CONFIG.spinCycleMs, 3 * 60 * 1000);
+    assert.equal(CONFIG.spinCycleMs, 6 * 60 * 1000);
     assert.equal(CONFIG.phaseCycleMs, 5 * 60 * 1000);
 
     const fullMoon = getMotionState(0);
@@ -51,10 +51,10 @@ function run() {
 
     const quarterSpin = getMotionState(CONFIG.spinCycleMs / 4);
     assert.ok(Math.abs(quarterSpin.spinAngle - Math.PI / 2) < 1e-9,
-        '45 seconds should rotate the lunar surface by 90 degrees');
+        '90 seconds should rotate the lunar surface by 90 degrees');
     const completedSpin = getMotionState(CONFIG.spinCycleMs);
     assert.ok(Math.abs(completedSpin.spinAngle) < 1e-9,
-        'the surface should complete one full rotation every three minutes');
+        'the surface should complete one full rotation every six minutes');
 
     const waningQuarter = getMotionState(CONFIG.phaseCycleMs / 4);
     assert.ok(waningQuarter.lightX < -0.999,
@@ -88,6 +88,61 @@ function run() {
     const compactCamera = { left: -400, right: 400, top: 225, bottom: -225 };
     assert.ok(Math.abs(getViewportFitScale(compactCamera) - 0.8) < 1e-9,
         'shorter viewports should scale the disk down just enough to keep it fully visible');
+
+    const mapView = {
+        startTargetX: 500,
+        startTargetZ: 600,
+        endTargetX: 3500,
+        endTargetZ: 2600,
+        startScreenX: -128,
+        startScreenY: -64,
+        halfViewWidth: 480,
+        halfViewHeight: 270,
+        moonRadiusWorld: 250,
+        moonY: CONFIG.depthBelowFloor,
+        cameraHeight: 800,
+        cameraDepth: 600
+    };
+    const startPosition = calculateMapParallaxPosition({
+        ...mapView, targetX: mapView.startTargetX, targetZ: mapView.startTargetZ
+    });
+    assert.equal(startPosition.progressX, 0);
+    assert.equal(startPosition.progressY, 0);
+    assert.equal(startPosition.x, 372,
+        'the initial screen position must stay exactly where the Moon currently appears');
+    assert.equal(startPosition.screenY, mapView.startScreenY);
+
+    const rightPosition = calculateMapParallaxPosition({
+        ...mapView, targetX: mapView.endTargetX, targetZ: mapView.startTargetZ
+    });
+    assert.equal(rightPosition.progressX, 1);
+    assert.equal(rightPosition.progressY, 0);
+    assert.equal(rightPosition.screenX, 222,
+        'reaching the far right of the map should move the Moon to the right screen edge');
+
+    const bottomPosition = calculateMapParallaxPosition({
+        ...mapView, targetX: mapView.startTargetX, targetZ: mapView.endTargetZ
+    });
+    assert.equal(bottomPosition.progressX, 0);
+    assert.equal(bottomPosition.progressY, 1);
+    assert.equal(bottomPosition.screenY, 12,
+        'reaching the bottom of the map should move the Moon to the bottom screen edge');
+
+    const cornerPosition = calculateMapParallaxPosition({
+        ...mapView, targetX: mapView.endTargetX, targetZ: mapView.endTargetZ
+    });
+    assert.equal(cornerPosition.progressX, 1);
+    assert.equal(cornerPosition.progressY, 1,
+        'the bottom-right map corner should place the Moon at the bottom-right viewport corner');
+
+    const midMapPosition = calculateMapParallaxPosition({
+        ...mapView,
+        targetX: (mapView.startTargetX + mapView.endTargetX) / 2,
+        targetZ: (mapView.startTargetZ + mapView.endTargetZ) / 2
+    });
+    assert.equal(midMapPosition.progressX, 0.5);
+    assert.equal(midMapPosition.progressY, 0.5,
+        'Moon parallax should move proportionally and smoothly through the map');
     assert.ok(CONFIG.axisTiltRadians > 0.11 && CONFIG.axisTiltRadians < 0.12,
         'the lunar axis should use the approximately 6.68-degree tilt');
 }
