@@ -3,8 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
     CONFIG,
+    RIBBON_SPECS,
     createEventTracks,
     getEventState,
+    getCometTailOrientation,
     calculateLayerPosition
 } = require('../sky-phenomena.js');
 
@@ -13,66 +15,82 @@ function run() {
     const tracksA = createEventTracks(123456);
     const tracksB = createEventTracks(123456);
     assert.deepEqual(tracksA, tracksB,
-        'transient sky events must be deterministic for a dungeon seed');
+        'sky events must remain deterministic for a dungeon seed');
+
     assert.ok(tracksA.comet.period >= CONFIG.cometPeriodMin &&
         tracksA.comet.period <= CONFIG.cometPeriodMax &&
         tracksA.meteor.period >= CONFIG.meteorPeriodMin &&
         tracksA.meteor.period <= CONFIG.meteorPeriodMax &&
         tracksA.fireball.period >= CONFIG.fireballPeriodMin &&
         tracksA.fireball.period <= CONFIG.fireballPeriodMax,
-        'each astronomical event must have a separate sparse recurrence interval');
+        'comet, meteor and bolide events must have separate recurrence periods');
     assert.ok(tracksA.comet.duration >= CONFIG.cometDurationMin &&
         tracksA.comet.duration <= CONFIG.cometDurationMax &&
-        tracksA.meteor.duration < 1 &&
-        tracksA.fireball.duration < 1.5,
-        'comets, meteors and fireballs must retain their distinct timescales');
+        tracksA.meteor.duration > 0.55 && tracksA.meteor.duration < 0.9 &&
+        tracksA.fireball.duration > 1 && tracksA.fireball.duration < 1.4,
+        'the comet must drift slowly while meteors and bolides cross the sky quickly');
 
     const comet = getEventState(
         tracksA.comet.startDelay + tracksA.comet.duration * 0.5, tracksA.comet
     );
     assert.ok(comet.active && comet.opacity > 0.7 &&
-        comet.u > tracksA.comet.startU && comet.u < tracksA.comet.endU,
-        'a comet must travel slowly across the sky with a fading head and two trailing tails');
-    assert.ok(source.includes('float isDustTail') && source.includes('float isIonTail') &&
-        source.includes('float isCometHead') && source.includes('float cometTailWidth'),
-        'a comet must use separate broad dust, narrow ion and coma sprites');
+        comet.u > tracksA.comet.startU && comet.u < tracksA.comet.endU &&
+        Number.isFinite(comet.velocity.u) && Number.isFinite(comet.velocity.v),
+        'the comet head must follow a curved, smooth path');
+    const solar = getCometTailOrientation(comet.u, comet.v, CONFIG.sunPosition, comet.velocity);
+    const awayFromSun = Math.atan2(comet.v - CONFIG.sunPosition.v, comet.u - CONFIG.sunPosition.u);
+    assert.ok(Math.abs(Math.atan2(
+        Math.sin(solar.ionAngle - awayFromSun),
+        Math.cos(solar.ionAngle - awayFromSun)
+    )) < 1e-8,
+    'the ion tail must point directly away from the Sun rather than behind the motion vector');
+    assert.ok(Number.isFinite(solar.dustAngle) && Math.abs(solar.dustAngle - solar.ionAngle) < 0.23,
+        'the broad dust tail must curve gently near the anti-solar direction');
+    assert.ok(source.includes('float isDustTail') === false &&
+        source.includes('cometDustMain') && source.includes('cometDustStrand') &&
+        source.includes('cometIon') && source.includes('createRibbonBatch'),
+        'the comet must use separately rendered diffuse dust and narrow ion ribbons');
 
     const meteor = getEventState(
-        tracksA.meteor.startDelay + tracksA.meteor.duration * 0.5, tracksA.meteor
+        tracksA.meteor.startDelay + tracksA.meteor.duration * 0.48, tracksA.meteor
     );
-    assert.ok(meteor.active && meteor.opacity > 0.7 && Number.isFinite(meteor.angle) &&
-        tracksA.meteor.startU >= 0.30 && tracksA.meteor.startU <= 0.70 &&
-        tracksA.meteor.startV >= 0.30 && tracksA.meteor.startV <= 0.70,
-        'a sporadic meteor must form a sharp, short-lived streak inside the visible sky');
+    assert.ok(meteor.active && meteor.opacity > 0.65 &&
+        Number.isFinite(meteor.angle) && meteor.u > 0 && meteor.u < 1 &&
+        meteor.v > 0 && meteor.v < 1,
+        'the meteor must be a fast, clearly visible atmospheric streak across the sky');
 
-    const fireball = getEventState(
-        tracksA.fireball.startDelay + tracksA.fireball.duration * 0.5, tracksA.fireball
+    const bolide = getEventState(
+        tracksA.fireball.startDelay + tracksA.fireball.duration * 0.90, tracksA.fireball
     );
-    assert.ok(fireball.active && fireball.opacity > 0.95 &&
-        tracksA.fireball.startU >= 0.30 && tracksA.fireball.startU <= 0.70 &&
-        tracksA.fireball.startV >= 0.30 && tracksA.fireball.startV <= 0.70,
-        'a fireball must briefly peak brightly within the visible sky');
+    assert.ok(bolide.active && bolide.terminalFlash > 0.4 &&
+        bolide.fragmentation > 0.5 && bolide.opacity > 0.2,
+        'a bolide must brighten sharply, fragment and produce a terminal flash');
     const train = getEventState(
         tracksA.fireball.startDelay + tracksA.fireball.duration +
             tracksA.fireball.trainDuration * 0.35, tracksA.fireball
     );
-    assert.ok(!train.active && train.train && train.opacity > 0 && train.opacity < 0.44,
-        'the fireball may leave a separate luminous train which quickly fades');
+    assert.ok(!train.active && train.train && train.opacity > 0 && train.opacity < 0.48,
+        'the bolide head must disappear before its wind-distorted luminous train fades');
     const expired = getEventState(
         tracksA.fireball.startDelay + tracksA.fireball.duration +
             tracksA.fireball.trainDuration + 0.1, tracksA.fireball
     );
     assert.equal(expired.opacity, 0,
-        'the meteor train must fully disappear rather than remain as a permanent line');
+        'the persistent atmospheric train must eventually disappear');
 
-    assert.ok(source.includes('points.renderOrder = -1080') &&
-        source.includes('THREE.AdditiveBlending') &&
+    assert.ok(RIBBON_SPECS.length >= 8 &&
+        source.includes('new THREE.Mesh(ribbonBatch.geometry, ribbonMaterial)') &&
         source.includes('depthWrite: false') &&
+        source.includes('THREE.AdditiveBlending') &&
         source.includes('geometry.attributes.position.needsUpdate = true'),
-        'transient effects must be GPU-batched, additive, depth-safe and updated without new meshes');
-    assert.ok(source.includes('gl_PointSize = min(220.0') &&
-        source.includes('spriteSizes: Object.freeze([176, 176, 62, 92, 120, 150])'),
-        'all comet and meteor elements must stay within a controlled GPU point size');
+        'trails must be tapered triangle ribbons batched into one depth-safe additive mesh');
+    assert.ok(source.includes('headCount: headSizes.length') &&
+        source.includes('fragmentation') && source.includes('terminalFlash') &&
+        source.includes('persistentTrain'),
+        'the point layer must show separate glowing heads, fragments and terminal flash');
+    assert.ok(source.includes('Math.sin(t * Math.PI)') &&
+        source.includes('const dirX = Math.cos(angle) * coverageWidth'),
+        'ribbon paths must support curvature and view-aspect-correct trail widths');
 
     const start = calculateLayerPosition({
         targetX: 500, targetZ: 600,

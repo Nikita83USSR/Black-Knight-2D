@@ -1,5 +1,6 @@
-/* Black Knight — lightweight layered procedural starfield.
- * GPU point layers sit behind the entire NASA Moon and remain occluded by dungeon geometry.
+/* Black Knight — layered starfield with a photographed 360-degree Milky Way panorama.
+ * The Milky Way texture is ESO/S. Brunier (CC BY 4.0); the procedural 4,200-star field
+ * and catalogue constellations remain independent GPU layers.
  */
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
@@ -380,78 +381,6 @@
         return geometry;
     }
 
-    function createMilkyWayMaterial(THREE) {
-        return new THREE.ShaderMaterial({
-            uniforms: { uOpacity: { value: 0.90 } },
-            vertexShader: [
-                'varying vec2 vUv;',
-                'void main() {',
-                '    vUv = uv;',
-                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-                '}'
-            ].join('\\n'),
-            fragmentShader: [
-                'varying vec2 vUv;',
-                'uniform float uOpacity;',
-                'const float PI = 3.141592653589793;',
-                'const float TAU = 6.283185307179586;',
-                'float hash21(vec2 p) {',
-                '    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);',
-                '}',
-                'float periodicNoise(vec2 p, float periodX) {',
-                '    vec2 i = floor(p);',
-                '    vec2 f = fract(p);',
-                '    vec2 w = f * f * (3.0 - 2.0 * f);',
-                '    float x0 = mod(i.x, periodX);',
-                '    float x1 = mod(i.x + 1.0, periodX);',
-                '    float a = mix(hash21(vec2(x0, i.y)), hash21(vec2(x1, i.y)), w.x);',
-                '    float b = mix(hash21(vec2(x0, i.y + 1.0)), hash21(vec2(x1, i.y + 1.0)), w.x);',
-                '    return mix(a, b, w.y);',
-                '}',
-                'void main() {',
-                '    float ra = vUv.x * TAU;',
-                '    float dec = (vUv.y - 0.5) * PI;',
-                '    vec3 eq = vec3(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec));',
-                '    float galX = dot(eq, vec3(-0.05487556, -0.87343709, -0.48383502));',
-                '    float galY = dot(eq, vec3( 0.49410943, -0.44482963,  0.74698224));',
-                '    float galZ = dot(eq, vec3(-0.86766615, -0.19807637,  0.45598378));',
-                '    float latitude = asin(clamp(galZ, -1.0, 1.0));',
-                '    float longitude = atan(galY, galX);',
-                '    float longitude01 = (longitude + PI) / TAU;',
-                '    float centerDistance = abs(atan(sin(longitude), cos(longitude)));',
-                '    float galacticCore = exp(-pow(centerDistance / 0.58, 2.0) - pow(latitude / 0.24, 2.0));',
-                '    float bandWidth = mix(0.105, 0.185, galacticCore);',
-                '    float plane = exp(-0.5 * pow(latitude / bandWidth, 2.0));',
-                '    float broadHalo = exp(-abs(latitude) / 0.34) * 0.10;',
-                '    float cloudsA = periodicNoise(vec2(longitude01 * 8.0, latitude * 24.0), 8.0);',
-                '    float cloudsB = periodicNoise(vec2(longitude01 * 19.0, latitude * 54.0), 19.0);',
-                '    float cloudsC = periodicNoise(vec2(longitude01 * 37.0, latitude * 96.0), 37.0);',
-                '    float cloudStructure = clamp(cloudsA * 0.48 + cloudsB * 0.34 + cloudsC * 0.18, 0.0, 1.0);',
-                '    float ridgeA = 0.010 + 0.010 * sin(longitude * 1.35 + 0.4) + 0.005 * sin(longitude * 4.1 + 1.2);',
-                '    float ridgeB = -0.024 + 0.012 * sin(longitude * 1.9 - 0.8) + 0.004 * sin(longitude * 5.2 + 0.6);',
-                '    float dustA = exp(-pow((latitude - ridgeA) / 0.017, 2.0));',
-                '    float dustB = exp(-pow((latitude - ridgeB) / 0.026, 2.0));',
-                '    float dustContrast = clamp((dustA * 0.62 + dustB * 0.38) * smoothstep(0.34, 0.72, cloudStructure), 0.0, 0.76);',
-                '    float cloudLight = (0.13 + cloudStructure * 0.87) * (1.0 - dustContrast);',
-                '    float centralBulge = galacticCore * 0.24;',
-                '    float emission = plane * cloudLight * 0.48 + broadHalo + centralBulge;',
-                '    vec3 coolDust = vec3(0.28, 0.33, 0.45);',
-                '    vec3 coreDust = vec3(0.66, 0.59, 0.49);',
-                '    vec3 color = mix(coolDust, coreDust, clamp(galacticCore * 0.78, 0.0, 0.78));',
-                '    color *= 0.58 + cloudStructure * 0.62;',
-                '    float alpha = clamp(emission * uOpacity, 0.0, 0.38);',
-                '    gl_FragColor = vec4(color, alpha);',
-                '}'
-            ].join('\\n'),
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthTest: true,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            toneMapped: false
-        });
-    }
-
     function createMaterial(THREE) {
         return new THREE.ShaderMaterial({
             uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
@@ -607,24 +536,51 @@
         let disposed = false;
 
         const milkyWayGroup = new THREE.Group();
-        milkyWayGroup.name = 'Black Knight — Milky Way (ICRS Galactic plane)';
-        const milkyWayGeometry = new THREE.PlaneGeometry(
+        milkyWayGroup.name = 'Black Knight — photographed ESO Milky Way panorama';
+        const milkyWayGeometry = createMilkyWayPhotoGeometry(
+            THREE,
             halfViewWidth * CONFIG.coverageScale * 2,
             halfViewDepth * CONFIG.coverageScale * 2
         );
-        milkyWayGeometry.rotateX(Math.PI / 2);
-        const milkyWayMaterial = createMilkyWayMaterial(THREE);
-        const milkyWayMesh = new THREE.Mesh(milkyWayGeometry, milkyWayMaterial);
-        milkyWayMesh.name = 'Milky Way — galactic core, star clouds and dust lanes';
-        milkyWayMesh.renderOrder = -1300;
-        milkyWayMesh.frustumCulled = false;
-        milkyWayGroup.add(milkyWayMesh);
+        const milkyWayPhoto = new THREE.Mesh(
+            milkyWayGeometry,
+            new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: false,
+                side: THREE.DoubleSide,
+                depthTest: true,
+                depthWrite: false,
+                toneMapped: false
+            })
+        );
+        milkyWayPhoto.name = 'ESO/S. Brunier — real 360-degree Milky Way photograph';
+        milkyWayPhoto.renderOrder = -1300;
+        milkyWayPhoto.frustumCulled = false;
+        milkyWayPhoto.visible = false;
+        milkyWayGroup.add(milkyWayPhoto);
         milkyWayGroup.position.set(
             startTargetX,
             CONFIG.milkyWayDepth,
             startTargetZ + CONFIG.milkyWayDepth * cameraDepth / cameraHeight
         );
         parent.add(milkyWayGroup);
+
+        let milkyWayPhotoLoaded = false;
+        let milkyWayPhotoFailed = false;
+        let milkyWayTexture = loadMilkyWayTexture(
+            THREE,
+            texture => {
+                milkyWayTexture = texture;
+                milkyWayPhoto.material.map = texture;
+                milkyWayPhoto.material.needsUpdate = true;
+                milkyWayPhoto.visible = true;
+                milkyWayPhotoLoaded = true;
+            },
+            error => {
+                milkyWayPhotoFailed = true;
+                console.warn('[BlackKnightStars] ESO Milky Way panorama could not be loaded.', error);
+            }
+        );
 
         CONFIG.layers.forEach((layerConfig, index) => {
             const group = new THREE.Group();
@@ -699,7 +655,9 @@
             }
             parent.remove(milkyWayGroup);
             milkyWayGeometry.dispose();
-            milkyWayMaterial.dispose();
+            milkyWayPhoto.material.map = null;
+            milkyWayPhoto.material.dispose();
+            milkyWayTexture?.dispose?.();
         }
 
         return Object.freeze({
@@ -712,6 +670,9 @@
                 layerCount: layers.length + 1,
                 starCount: CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0),
                 milkyWay: true,
+                milkyWayPhotoLoaded,
+                milkyWayPhotoFailed,
+                milkyWayCredit: MILKY_WAY_CREDIT,
                 galacticStarFraction: CONFIG.galacticStarFraction
             })
         });
@@ -722,7 +683,9 @@
         getMapProgress, calculateLayerPosition,
         createRandom, chooseStarType, chooseStarAnimationBehavior, chooseApparentMagnitude,
         getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse,
-        equatorialToGalactic, galacticToEquatorial, sampleSkyDirection, create
+        equatorialToGalactic, galacticToEquatorial, sampleSkyDirection,
+        createMilkyWayPhotoGeometry, MILKY_WAY_TEXTURE_URL,
+        MILKY_WAY_TEXTURE_FALLBACK_URL, MILKY_WAY_CREDIT, create
     });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

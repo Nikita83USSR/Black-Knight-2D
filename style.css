@@ -171,6 +171,24 @@ body {
     animation: intro-pulse 2.2s ease-in-out infinite alternate;
 }
 
+.sky-image-credit {
+    position: absolute;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: max(18px, env(safe-area-inset-left));
+    z-index: 1;
+    display: block;
+    color: rgba(224, 220, 218, 0.58);
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    font-size: clamp(10px, 1.1vw, 12px);
+    font-weight: 400;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+    text-align: center;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
+    pointer-events: none;
+}
+
 #intro-screen:focus-visible {
     outline: 2px solid rgba(216, 65, 75, 0.82);
     outline-offset: -8px;

@@ -200,7 +200,7 @@ assert.match(html, /main\.js\?v=draw-loop-shimmer-clock-02/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const skyLayer = new THREE\.Group\(\)/);
 assert.match(main, /skyMoonSystem\.create\(THREE, skyLayer, camera/);
-assert.ok(html.includes('sky-stars.js?v=icrs-galactic-milkyway-02'));
+assert.ok(html.includes('sky-stars.js?v=photographic-eso-milkyway-01'));
 assert.ok(main.includes('const skyStarsSystem = globalThis.BlackKnightStars'));
 assert.ok(main.includes('skyStarsSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('seed: gameState.dungeonSeed'));
@@ -208,7 +208,7 @@ assert.ok(main.includes('skyStars.update(tx,tz,animationDeltaMs,renderer.getPixe
 assert.ok(main.includes('skyStars.setAnimationTime(timestamp)'));
 assert.ok(main.includes('skyStructures.setAnimationTime(timestamp)'));
 assert.ok(html.includes('sky-structures.js?v=constellation-crosses-visible-flash-02'));
-assert.ok(html.includes('sky-phenomena.js?v=rare-comet-meteor-events-02'));
+assert.ok(html.includes('sky-phenomena.js?v=curved-comet-realistic-bolide-01'));
 assert.ok(main.includes('const skyStructuresSystem = globalThis.BlackKnightSkyStructures'));
 assert.ok(main.includes('skyStructuresSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));

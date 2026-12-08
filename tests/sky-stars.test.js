@@ -146,11 +146,12 @@ function run() {
         'fast atmospheric scintillation should use a distinct higher-frequency profile');
     assert.ok(source.includes('function sampleSkyDirection(') &&
         source.includes('CONFIG.galacticStarFraction') &&
-        source.includes('Milky Way — galactic core, star clouds and dust lanes') &&
-        source.includes('float dustContrast') && source.includes('float galacticCore') &&
-        source.includes("].join('\\n'),") &&
-        source.includes('milkyWayGroup.position.set('),
-        'the unchanged 4,200-point field must follow a Galactic-plane distribution with a working GLSL shader and initial placement');
+        source.includes('ESO/S. Brunier — The Milky Way panorama — CC BY 4.0') &&
+        source.includes('https://upload.wikimedia.org/wikipedia/commons/6/60/ESO_-_Milky_Way.jpg') &&
+        source.includes('createMilkyWayPhotoGeometry') &&
+        source.includes('THREE.TextureLoader') &&
+        source.includes('equatorialToGalactic(rightAscension, declination)'),
+        'the 4,200-point field must sit over a real 360-degree ESO panorama remapped into Galactic coordinates');
 
     const galacticCenter = equatorialToGalactic(266.4051, -28.936175);
     assert.ok(galacticCenter && Math.min(galacticCenter.longitudeDegrees, 360 - galacticCenter.longitudeDegrees) < 0.02 &&
