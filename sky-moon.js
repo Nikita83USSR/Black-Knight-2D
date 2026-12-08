@@ -261,7 +261,29 @@
 
         const lunarAxis = new THREE.Group();
         lunarAxis.name = 'Lunar axis — Earth-facing orientation';
-        lunarAxis.rotation.z = CONFIG.axisTiltRadians;
+        // The camera is positioned by updateCamera() later in startup, so derive its
+        // initial view line from the same target/height/depth values instead of
+        // reading the camera's still-uninitialized transform here.
+        const observerPosition = new THREE.Vector3(
+            initialTargetX,
+            cameraHeight,
+            initialTargetZ + cameraDepth
+        );
+        const observerDirection = observerPosition.sub(group.position).normalize();
+        const lunarNorth = new THREE.Vector3(0, 1, 0);
+        lunarNorth.addScaledVector(
+            observerDirection,
+            -lunarNorth.dot(observerDirection)
+        ).normalize();
+        lunarNorth.applyAxisAngle(observerDirection, CONFIG.axisTiltRadians).normalize();
+        const lunarEast = new THREE.Vector3()
+            .crossVectors(lunarNorth, observerDirection)
+            .normalize();
+        lunarNorth.crossVectors(observerDirection, lunarEast).normalize();
+        const lunarOrientation = new THREE.Matrix4().makeBasis(
+            lunarEast, lunarNorth, observerDirection
+        );
+        lunarAxis.quaternion.setFromRotationMatrix(lunarOrientation);
         group.add(lunarAxis);
 
         const geometry = new THREE.SphereGeometry(
