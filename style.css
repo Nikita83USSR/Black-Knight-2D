@@ -15,12 +15,19 @@ body {
     height: 100%;
     margin: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    touch-action: none;
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
     background: #050304;
     color: #eee;
     font-family: Georgia, "Times New Roman", serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 }
 
 #game-container {
@@ -28,7 +35,10 @@ body {
     inset: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
     background: #050304;
 }
 
@@ -476,7 +486,7 @@ body {
     top: 0;
     bottom: 0;
     z-index: 1;
-    width: 50%;
+    width: calc(50% - max(30px, env(safe-area-inset-left, 0px)));
     background: transparent;
     pointer-events: auto;
     touch-action: none;
@@ -484,11 +494,12 @@ body {
 }
 
 .movement-touch-zone {
-    left: 0;
+    left: max(30px, env(safe-area-inset-left, 0px));
 }
 
 .attack-touch-zone {
-    right: 0;
+    right: max(30px, env(safe-area-inset-right, 0px));
+    width: calc(50% - max(30px, env(safe-area-inset-right, 0px)));
 }
 
 .movement-joystick {
