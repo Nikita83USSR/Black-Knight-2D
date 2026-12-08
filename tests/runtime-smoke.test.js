@@ -41,7 +41,7 @@ assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
-assert.match(html, /main\.js\?v=hero-atlas-metadata-02/);
+assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
 assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
 assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
 assert.match(main, /p\.currentAnimation = 'death'/);
