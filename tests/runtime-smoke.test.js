@@ -185,7 +185,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=staged-level-loading-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-02/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
