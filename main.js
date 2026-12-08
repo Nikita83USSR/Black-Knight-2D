@@ -3564,6 +3564,7 @@ function updateCamera() {
     camera.lookAt(tx,0,tz);
 }
 function resizeGame() {
+    syncRenderPixelRatioToDevice();
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height, false);
