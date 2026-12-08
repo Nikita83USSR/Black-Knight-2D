@@ -478,6 +478,17 @@ assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewp
 assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
 assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
 assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
+assert.match(main, /function resizeGame\(forceRefresh = false\)/);
+assert.match(main, /stableFrameCount < 2/,
+    'mobile orientation changes must wait for viewport dimensions to settle');
+assert.match(main, /scheduleViewportResize\(true\)/,
+    'initial layout and resumed pages must force graphics-resource refresh');
+assert.match(main, /canvas\.addEventListener\('webglcontextlost'/);
+assert.match(main, /canvas\.addEventListener\('webglcontextrestored'/);
+assert.match(main, /window\.addEventListener\('pageshow', refreshGraphicsAfterPageResume/);
+assert.match(main, /document\.addEventListener\('visibilitychange'/);
+assert.match(main, /if \(webglContextLost\)/,
+    'game updates and drawing must pause while the WebGL context is unavailable');
 assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
