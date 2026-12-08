@@ -788,6 +788,13 @@
             return true;
         }
 
+        function invalidateViewport() {
+            dungeonMaskCacheValid = false;
+            dungeonMaskViewWidth = 0;
+            dungeonMaskViewHeight = 0;
+            lastMaskUpdateAtMs = -Infinity;
+        }
+
         function update(elapsedMs, viewWidth, viewHeight) {
             const width = Math.max(1, Number(viewWidth) || 1);
             const height = Math.max(1, Number(viewHeight) || 1);
@@ -884,6 +891,7 @@
             unregisterSource,
             registerCharacter,
             unregisterCharacter,
+            invalidateViewport,
             update,
             dispose
         });
