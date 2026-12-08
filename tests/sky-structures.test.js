@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname, '..', 'sky-structures.js'), 'utf8');
 const {
     CONFIG,
     CONSTELLATION_LAYOUTS,
@@ -16,15 +19,14 @@ function run() {
         'Лира', 'Скорпион', 'Лев', 'Пегас'
     ];
     assert.deepEqual(CONSTELLATION_LAYOUTS.map(item => item.name), required);
-    assert.ok(CONSTELLATION_LAYOUTS.every(item => item.points.length >= 4 && item.edges.length >= 3),
-        'each constellation must have a useful connected star pattern');
-    for (const item of CONSTELLATION_LAYOUTS) {
-        for (const [from, to] of item.edges) {
-            assert.ok(from >= 0 && to >= 0 && from < item.points.length && to < item.points.length,
-                item.name + ' must only connect existing guide stars');
-            assert.notEqual(from, to, item.name + ' must not contain zero-length links');
-        }
-    }
+    assert.ok(CONSTELLATION_LAYOUTS.every(item => item.points.length >= 4),
+        'each constellation must remain recognizable from its anchor-star arrangement');
+    assert.ok(CONSTELLATION_LAYOUTS.every(item => !Object.prototype.hasOwnProperty.call(item, 'edges')),
+        'constellation outlines and connector lines must be removed');
+    assert.ok(!source.includes('new THREE.LineSegments') &&
+        !source.includes('new THREE.LineBasicMaterial') &&
+        source.includes('uCrossStyle') && source.includes('crossGlow'),
+        'constellations should render only larger stars with a subtle four-point cross');
 
     assert.ok(CONFIG.binaryPairCount >= 24,
         'the sky should contain enough visual double-star systems');
@@ -41,6 +43,10 @@ function run() {
     assert.equal(recordsA.binaryStars.length, CONFIG.binaryPairCount * 2);
     assert.equal(recordsA.clusterStars.length, 71,
         'compact open clusters should contain a restrained number of individual stars');
+    assert.ok(recordsA.binaryStars.every(star => star.twinkle >= 0.19),
+        'double stars should show visible time-driven shimmer');
+    assert.ok(recordsA.clusterStars.every(star => star.twinkle >= 0.16),
+        'cluster stars should also shimmer gently');
     for (let index = 0; index < recordsA.binaryStars.length; index += 2) {
         const a = recordsA.binaryStars[index];
         const b = recordsA.binaryStars[index + 1];
