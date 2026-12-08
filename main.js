@@ -5030,11 +5030,19 @@ function gameLoop(timestamp) {
 requestAnimationFrame(gameLoop);
 
 let bloodTestAssetsReady = false;
+let completedStartupAssetCount = 0;
+const reportStartupAssetReady = label => {
+    completedStartupAssetCount++;
+    updateLoadingScreen(
+        66 + Math.round(completedStartupAssetCount / 4 * 10),
+        'Загружено: ' + label
+    );
+};
 const requiredStartupAssets = Promise.all([
-    ashenWardenAtlasLoad,
-    dungeonTorchFixturesLoad,
-    playerAtlasLoad,
-    ceilingTexturesLoad
+    ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас монстров')),
+    dungeonTorchFixturesLoad.then(() => reportStartupAssetReady('спрайты факелов')),
+    playerAtlasLoad.then(() => reportStartupAssetReady('атлас игрока')),
+    ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка'))
 ]);
 // Attach a rejection handler immediately; the same promise is awaited by the
 // startup coordinator below, which owns the visible error and retry state.
@@ -5129,7 +5137,7 @@ if (BLOOD_TEST_ENABLED) {
     window.__BlackKnightBloodTest = Object.freeze({
         isReady: () => bloodTestAssetsReady,
         getAssetStatus: () => ({
-            playerAtlasLoaded: Boolean(playerTexture.image?.width),
+            playerAtlasLoaded: Boolean(playerTexture?.image?.width),
             monsterAtlasLoaded: Boolean(monsterAtlasTexture),
             torchFixtureCount: torchFixtures.length,
             torchReflectionCount: bloodReflectionSystem.getRegisteredObjectCountsByKind().torch || 0,
