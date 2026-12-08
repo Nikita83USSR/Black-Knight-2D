@@ -34,6 +34,14 @@
         return Math.max(min, Math.min(max, value));
     }
 
+    function createFrameClock() {
+        const now = typeof root.performance?.now === 'function'
+            ? () => root.performance.now()
+            : () => Date.now();
+        const start = now();
+        return () => Math.max(0, (now() - start) / 1000);
+    }
+
     function getMapProgress(options = {}) {
         const { targetX, targetZ, startTargetX, startTargetZ, endTargetX, endTargetZ } = options;
         const values = [targetX, targetZ, startTargetX, startTargetZ, endTargetX, endTargetZ];
@@ -267,21 +275,23 @@
                 'varying float vFlare;',
                 'varying float vFlareAngle;',
                 'varying float vStarType;',
+                'varying float vPulse;',
                 'void main() {',
                 '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
                 '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
-                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.55, 1.45);',
+                '    float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60);',
                 '    vColor = aColor;',
                 '    vBrightness = aBrightness * pulse;',
+                '    vPulse = pulse;',
                 '    vFlare = aFlare;',
                 '    vFlareAngle = aFlareAngle;',
                 '    vStarType = aType;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    // Preserve stable raster size while giving halo and diffraction classes more presence.',
+                '    // Twinkle now changes brightness, apparent point size and halo spread.',
                 '    float typeSizeScale = 1.0 + 0.30 * step(4.5, aType) +',
                 '        0.18 * step(5.5, aType);',
                 '    float flareScale = 1.0 + aFlare * 0.65;',
-                '    float sizePulse = 0.90 + 0.10 * pulse;',
+                '    float sizePulse = 0.72 + 0.28 * pulse;',
                 '    gl_PointSize = max(3.0, aSize * uPixelRatio * typeSizeScale * flareScale * sizePulse);',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
@@ -292,13 +302,18 @@
                 'varying float vFlare;',
                 'varying float vFlareAngle;',
                 'varying float vStarType;',
+                'varying float vPulse;',
                 'void main() {',
                 '    vec2 centered = gl_PointCoord - vec2(0.5);',
                 '    float radius = length(centered) * 2.0;',
                 '    float core = 1.0 - smoothstep(0.04, 0.34, radius);',
                 '    float softGlow = exp(-radius * radius * 5.5) * 0.22;',
                 '    float haloType = 1.0 - smoothstep(4.5, 5.5, vStarType);',
-                '    float haloGlow = exp(-radius * radius * 1.8) * 0.34 * haloType;',
+                '    float haloSpread = 1.35 / max(0.55, vPulse);',
+                '    float haloGlow = exp(-radius * radius * haloSpread) *',
+                '        (0.22 + 0.18 * vPulse) * haloType;',
+                '    float pulseGlow = exp(-radius * radius * 2.6) *',
+                '        max(0.0, vPulse - 0.75) * 0.16;',
                 '    float cosine = cos(vFlareAngle);',
                 '    float sine = sin(vFlareAngle);',
                 '    vec2 flarePoint = vec2(',
@@ -311,8 +326,8 @@
                 '        exp(-abs(flarePoint.y) * 4.2);',
                 '    float diffraction = max(horizontalRay, verticalRay) * vFlare * 0.25;',
                 '    float flareHalo = exp(-radius * radius * 4.2) * vFlare * 0.20;',
-                '    float alpha = clamp(max(core, softGlow) + haloGlow + diffraction + flareHalo, 0.0, 1.0) * vBrightness;',
-                '    vec3 color = vColor * (0.82 + vBrightness * 0.35);',
+                '    float alpha = clamp(max(core, softGlow) + haloGlow + pulseGlow + diffraction + flareHalo, 0.0, 1.0) * vBrightness;',
+                '    vec3 color = vColor * (0.62 + vBrightness * 0.55);',
                 '    // AdditiveBlending applies source alpha; keep RGB un-premultiplied to avoid alpha squared.',
                 '    gl_FragColor = vec4(color, alpha);',
                 '}'
@@ -364,6 +379,7 @@
         );
         const seed = Number.isFinite(options.seed) ? options.seed : 0x4b4e4947;
         const layers = [];
+        const frameClock = createFrameClock();
         let disposed = false;
 
         CONFIG.layers.forEach((layerConfig, index) => {
@@ -379,6 +395,10 @@
             points.name = layerConfig.name;
             points.renderOrder = -1200 + index * 10;
             points.frustumCulled = false;
+            // Three.js invokes this once per rendered frame, even while the camera is still.
+            points.onBeforeRender = () => {
+                material.uniforms.uTime.value = frameClock();
+            };
             group.add(points);
             parent.add(group);
             layers.push({ config: layerConfig, group, geometry, material });
@@ -394,9 +414,6 @@
             const viewDepth = halfHeight * cameraDistance / cameraHeight;
             const endTargetX = Math.max(halfWidth, worldWidth - halfWidth);
             const endTargetZ = Math.max(viewDepth, worldDepth - viewDepth);
-            const frameDelta = Number(deltaMs);
-            const elapsedSeconds = Number.isFinite(frameDelta) && frameDelta > 0
-                ? Math.min(frameDelta, 100) / 1000 : 0;
             const safePixelRatio = clamp(Number.isFinite(pixelRatio) ? pixelRatio : 1, 0.5, 3);
 
             for (const layer of layers) {
@@ -407,7 +424,6 @@
                     cameraHeight, cameraDepth
                 });
                 if (position) layer.group.position.set(position.x, position.y, position.z);
-                layer.material.uniforms.uTime.value += elapsedSeconds;
                 layer.material.uniforms.uPixelRatio.value = safePixelRatio;
             }
         }
