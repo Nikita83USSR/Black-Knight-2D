@@ -21,9 +21,6 @@
         spinCycleMs: 60 * 1000,
         // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
         phaseCycleMs: 5 * 60 * 1000,
-        // Render after darkness and shadow overlays, before front-facing torches.
-        moonRenderOrder: 9.3,
-        haloRenderOrder: 9.4,
         // Lunar spin axis inclination relative to the orbital plane.
         axisTiltRadians: 6.68 * Math.PI / 180
     });
@@ -308,7 +305,7 @@
         const moon = new THREE.Mesh(geometry, material);
         moon.name = 'NASA LROC lunar surface';
         moon.rotation.y = -Math.PI / 2; // Near-side longitude faces the observer; seam stays at the far edge.
-        moon.renderOrder = CONFIG.moonRenderOrder; // Depth test still hides it behind floor and walls.
+        moon.renderOrder = -1000; // Draw the opaque Moon behind dungeon geometry.
         moon.frustumCulled = false;
         lunarAxis.add(moon);
 
@@ -330,7 +327,7 @@
             CONFIG.radius * CONFIG.haloScale,
             1
         );
-        halo.renderOrder = CONFIG.haloRenderOrder;
+        halo.renderOrder = -999;
         halo.frustumCulled = false;
         group.add(halo);
 
