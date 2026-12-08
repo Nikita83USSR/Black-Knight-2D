@@ -21,6 +21,7 @@ if (menuScreen && menuCanvas) {
         let width = Math.max(1, initialBounds.width || window.visualViewport?.width || window.innerWidth || 1);
         let height = Math.max(1, initialBounds.height || window.visualViewport?.height || window.innerHeight || 1);
         let activePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        let rendererSizeInitialized = false;
         const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
         camera.position.set(0, 0, 20);
         camera.lookAt(0, 0, 0);
@@ -422,7 +423,7 @@ if (menuScreen && menuCanvas) {
             const sizeChanged = Math.abs(nextWidth - width) > 0.5 ||
                 Math.abs(nextHeight - height) > 0.5;
             const pixelRatioChanged = Math.abs(nextPixelRatio - activePixelRatio) > 0.01;
-            if (!sizeChanged && !pixelRatioChanged) return false;
+            if (!sizeChanged && !pixelRatioChanged && rendererSizeInitialized) return false;
 
             width = nextWidth;
             height = nextHeight;
@@ -431,6 +432,7 @@ if (menuScreen && menuCanvas) {
                 renderer.setPixelRatio(activePixelRatio);
             }
             renderer.setSize(width, height, false);
+            rendererSizeInitialized = true;
             fitMenuArtwork();
             menuShade.scale.set(width, height, 1);
 
