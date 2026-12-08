@@ -663,6 +663,23 @@ const camera = new THREE.OrthographicCamera(
     0.1,
     5000
 );
+const skyMoonSystem = globalThis.BlackKnightMoon;
+if (!skyMoonSystem?.create) {
+    console.warn('[Black Knight] Moon background module is unavailable; continuing without the Moon.');
+}
+const skyMoon = skyMoonSystem?.create
+    ? skyMoonSystem.create(THREE, scene, camera, {
+        grid: gameState.grid,
+        startRoom: gameState.startRoom,
+        tileSize: TILE_SIZE,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: (gameState.startRoom.cx + 0.5) * TILE_SIZE,
+            z: (gameState.startRoom.cy + 0.5) * TILE_SIZE
+        }
+    })
+    : { update() {}, dispose() {} };
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
@@ -3868,6 +3885,7 @@ function updateCamera() {
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
+    skyMoon.update(tx,tz);
 }
 let webglContextLost = false;
 
