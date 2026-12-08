@@ -12,13 +12,15 @@ if (menuScreen && menuCanvas) {
             powerPreference: 'low-power'
         });
 
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(activePixelRatio);
         renderer.setClearColor(0x000000, 0);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         const scene = new THREE.Scene();
-        let width = window.innerWidth;
-        let height = window.innerHeight;
+        const initialBounds = menuScreen.getBoundingClientRect();
+        let width = Math.max(1, initialBounds.width || window.visualViewport?.width || window.innerWidth || 1);
+        let height = Math.max(1, initialBounds.height || window.visualViewport?.height || window.innerHeight || 1);
+        let activePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
         camera.position.set(0, 0, 20);
         camera.lookAt(0, 0, 0);
@@ -410,10 +412,24 @@ if (menuScreen && menuCanvas) {
         }
 
         function resize() {
+            const bounds = menuScreen.getBoundingClientRect();
+            const nextWidth = Math.max(1, bounds.width || window.visualViewport?.width || window.innerWidth || 1);
+            const nextHeight = Math.max(1, bounds.height || window.visualViewport?.height || window.innerHeight || 1);
+            if (!Number.isFinite(nextWidth) || !Number.isFinite(nextHeight)) return false;
             const oldWidth = width;
             const oldHeight = height;
-            width = window.innerWidth;
-            height = window.innerHeight;
+            const nextPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+            const sizeChanged = Math.abs(nextWidth - width) > 0.5 ||
+                Math.abs(nextHeight - height) > 0.5;
+            const pixelRatioChanged = Math.abs(nextPixelRatio - activePixelRatio) > 0.01;
+            if (!sizeChanged && !pixelRatioChanged) return false;
+
+            width = nextWidth;
+            height = nextHeight;
+            if (pixelRatioChanged) {
+                activePixelRatio = nextPixelRatio;
+                renderer.setPixelRatio(activePixelRatio);
+            }
             renderer.setSize(width, height, false);
             fitMenuArtwork();
             menuShade.scale.set(width, height, 1);
@@ -443,6 +459,7 @@ if (menuScreen && menuCanvas) {
             for (const mesh of textMeshes) {
                 mesh.userData.textureReady = false;
             }
+            return true;
         }
 
         function updateLabels(time) {
@@ -451,6 +468,9 @@ if (menuScreen && menuCanvas) {
                 const rect = mesh.userData.textRange.getBoundingClientRect();
                 const visible = rect.width > 0 && rect.height > 0 && !button.closest('.hidden');
                 mesh.visible = !!visible;
+                // The shadow is a separate WebGL object and must follow the same
+                // visibility state or hidden menu tabs leave ghost lettering behind.
+                mesh.userData.shadowMesh.visible = !!visible;
 
                 if (!visible) continue;
 
@@ -587,10 +607,34 @@ if (menuScreen && menuCanvas) {
             requestAnimationFrame(animate);
         }
 
+        let resizeFrame = 0;
+        function scheduleResize() {
+            if (resizeFrame) return;
+            resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = 0;
+                resize();
+            });
+        }
+
         resize();
-        window.addEventListener('resize', resize, { passive: true });
-        const observer = new MutationObserver(startAnimation);
-        observer.observe(menuScreen, { attributes: true, attributeFilter: ['class'] });
+        window.addEventListener('resize', scheduleResize, { passive: true });
+        window.addEventListener('orientationchange', scheduleResize, { passive: true });
+        window.visualViewport?.addEventListener('resize', scheduleResize, { passive: true });
+        window.visualViewport?.addEventListener('scroll', scheduleResize, { passive: true });
+        if (typeof ResizeObserver === 'function') {
+            const menuResizeObserver = new ResizeObserver(scheduleResize);
+            menuResizeObserver.observe(menuScreen);
+            menuResizeObserver.observe(menuCanvas);
+        }
+        const observer = new MutationObserver(() => {
+            scheduleResize();
+            startAnimation();
+        });
+        observer.observe(menuScreen, {
+            attributes: true,
+            attributeFilter: ['class'],
+            subtree: true
+        });
 
         // DOM buttons stay clickable; the visible lettering is rendered only by the 3D scene.
         menuScreen.classList.add('webgl-ready');
