@@ -46,6 +46,7 @@ jobs:
           node --check sfx-manager.js
           node --check player-animation.js
           node --check player-atlas.js
+          node --check sky-moon.js
       - name: Run regression tests
         run: |
           node tests/ceiling-reflection-layout.test.js
@@ -62,6 +63,7 @@ jobs:
           node tests/sfx-manager.test.js
           node tests/player-animation.test.js
           node tests/player-atlas.test.js
+          node tests/sky-moon.test.js
           node tests/combat-system.test.js
           node tests/impact-effects.test.js
           node tests/blood-stains.test.js
