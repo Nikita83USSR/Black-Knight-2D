@@ -22,12 +22,12 @@ function run() {
     assert.equal(findMoonWindow(fullGrid, { x: 2, y: 2, w: 3, h: 3 }), null,
         'the module must handle a grid with no empty cells');
 
-    assert.equal(CONFIG.widthSegments, 48);
-    assert.equal(CONFIG.heightSegments, 32);
-    assert.ok(CONFIG.radius <= 32);
+    assert.equal(CONFIG.widthSegments, 72);
+    assert.equal(CONFIG.heightSegments, 48);
+    assert.equal(CONFIG.radius, 90);
     assert.ok(CONFIG.reliefStrength >= 5.0 && CONFIG.reliefStrength <= 5.5);
     assert.ok(CONFIG.cameraParallaxFollow >= 0.92 && CONFIG.cameraParallaxFollow < 1);
-    assert.equal(CONFIG.spinCycleMs, 60 * 1000);
+    assert.equal(CONFIG.spinCycleMs, 3 * 60 * 1000);
     assert.equal(CONFIG.phaseCycleMs, 5 * 60 * 1000);
 
     const fullMoon = getMotionState(0);
@@ -38,10 +38,10 @@ function run() {
 
     const quarterSpin = getMotionState(CONFIG.spinCycleMs / 4);
     assert.ok(Math.abs(quarterSpin.spinAngle - Math.PI / 2) < 1e-9,
-        'one quarter of a minute should rotate the lunar surface by 90 degrees');
+        '45 seconds should rotate the lunar surface by 90 degrees');
     const completedSpin = getMotionState(CONFIG.spinCycleMs);
     assert.ok(Math.abs(completedSpin.spinAngle) < 1e-9,
-        'the surface should complete one full rotation per minute');
+        'the surface should complete one full rotation every three minutes');
 
     const waningQuarter = getMotionState(CONFIG.phaseCycleMs / 4);
     assert.ok(waningQuarter.lightX < -0.999,
