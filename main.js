@@ -3949,7 +3949,7 @@ function updateCamera(animationDeltaMs = 0) {
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
-    skyMoon.update(tx,tz,animationDeltaMs);
+    skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
 }
 let webglContextLost = false;
 
