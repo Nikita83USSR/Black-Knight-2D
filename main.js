@@ -653,6 +653,12 @@ if (GRAPHICS_DIAGNOSTICS_ENABLED) {
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
+// One dedicated root keeps the Moon and future sky objects together for F3 preview mode.
+const skyLayer = new THREE.Group();
+skyLayer.name = 'Black Knight — sky layer';
+scene.add(skyLayer);
+const skyPreviewTargetX = (gameState.startRoom.cx + 0.5) * TILE_SIZE;
+const skyPreviewTargetZ = (gameState.startRoom.cy + 0.5) * TILE_SIZE;
 // Walls and floor use unlit materials: their texture must stay readable
 // and must not acquire fake wall-shaped shadows from moving light sources.
 const camera = new THREE.OrthographicCamera(
@@ -668,15 +674,15 @@ if (!skyMoonSystem?.create) {
     console.warn('[Black Knight] Moon background module is unavailable; continuing without the Moon.');
 }
 const skyMoon = skyMoonSystem?.create
-    ? skyMoonSystem.create(THREE, scene, camera, {
+    ? skyMoonSystem.create(THREE, skyLayer, camera, {
         grid: gameState.grid,
         startRoom: gameState.startRoom,
         tileSize: TILE_SIZE,
         cameraHeight: CAMERA_HEIGHT,
         cameraDepth: CAMERA_DEPTH,
         initialTarget: {
-            x: (gameState.startRoom.cx + 0.5) * TILE_SIZE,
-            z: (gameState.startRoom.cy + 0.5) * TILE_SIZE
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
         }
     })
     : { update() {}, dispose() {} };
@@ -2832,6 +2838,7 @@ function updatePlayerSprite() {
 
 const debugPanel = document.getElementById('debug-panel');
 const debugLevelStatus = document.getElementById('debug-level-status');
+const debugSkyOnly = document.getElementById('debug-sky-only');
 const debugPlayerStatus = document.getElementById('debug-player-status');
 const debugMonsterStatus = document.getElementById('debug-monster-status');
 const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
@@ -2845,6 +2852,48 @@ const debugUnifiedWaterReflections = document.getElementById('debug-unified-wate
 const debugWaterVirtualLights = document.getElementById('debug-water-virtual-lights');
 const debugWaterVirtualLightSettings = document.getElementById('debug-water-virtual-settings');
 let debugVisible = false;
+let skyOnlyMode = false;
+const skyOnlySceneVisibility = new Map();
+
+function updateSkyOnlyControl() {
+    if (!debugSkyOnly) return;
+    debugSkyOnly.textContent = skyOnlyMode
+        ? 'Вернуть подземелье'
+        : 'Показать только небо';
+    debugSkyOnly.setAttribute('aria-pressed', skyOnlyMode ? 'true' : 'false');
+}
+
+function setSkyOnlyMode(enabled) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === skyOnlyMode) return true;
+    if (!skyLayer || skyLayer.parent !== scene) return false;
+
+    if (nextEnabled) {
+        skyOnlySceneVisibility.clear();
+        for (const child of scene.children) {
+            skyOnlySceneVisibility.set(child, child.visible);
+            child.visible = child === skyLayer;
+        }
+        skyOnlyMode = true;
+        gameState.keys = {};
+        gameState.player.vx = 0;
+        gameState.player.vy = 0;
+        inputControls.setGameplayActive(false);
+    } else {
+        skyOnlyMode = false;
+        for (const [child, wasVisible] of skyOnlySceneVisibility) {
+            if (child.parent === scene) child.visible = wasVisible;
+        }
+        skyOnlySceneVisibility.clear();
+        if (gameState.running && !gamePaused) {
+            inputControls.setGameplayActive(true);
+        }
+    }
+
+    updateCamera(0);
+    updateSkyOnlyControl();
+    return true;
+}
 
 function createDebugRectangle(color, opacity) {
     const geometry = new THREE.BufferGeometry();
@@ -3047,6 +3096,7 @@ function refreshDebugPanel() {
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
+    updateSkyOnlyControl();
     updateWaterReflectionControls();
     updateUnifiedWaterReflectionControls();
     updateWaterVirtualLightControls();
@@ -3109,6 +3159,12 @@ function updateCombatDebug() {
     refreshDebugPanel();
 }
 
+if (debugSkyOnly) {
+    debugSkyOnly.addEventListener('click', () => {
+        setSkyOnlyMode(!skyOnlyMode);
+        refreshDebugPanel();
+    });
+}
 debugPlayerVulnerability.addEventListener('click', () => {
     gameState.player.debugNoHpLoss = !gameState.player.debugNoHpLoss;
     refreshDebugPanel();
@@ -3880,8 +3936,12 @@ function updateCamera(animationDeltaMs = 0) {
     const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
     const viewWidth=gameViewportWidth/ACTIVE_CAMERA_ZOOM;
     const viewDepth=gameViewportHeight/(ACTIVE_CAMERA_ZOOM*CAMERA_COS_PITCH);
-    const tx=Math.max(viewWidth/2,Math.min(worldWidth-viewWidth/2,p.x+p.width/2));
-    const tz=Math.max(viewDepth/2,Math.min(worldDepth-viewDepth/2,p.y+p.height/2));
+    const tx = skyOnlyMode
+        ? skyPreviewTargetX
+        : Math.max(viewWidth / 2, Math.min(worldWidth - viewWidth / 2, p.x + p.width / 2));
+    const tz = skyOnlyMode
+        ? skyPreviewTargetZ
+        : Math.max(viewDepth / 2, Math.min(worldDepth - viewDepth / 2, p.y + p.height / 2));
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
@@ -4212,6 +4272,7 @@ function returnToMainMenuFromDeath() {
 
 function pauseGame() {
     if (!gameState.running || gamePaused) return false;
+    if (skyOnlyMode) setSkyOnlyMode(false);
     gamePaused = true;
     if (debugVisible) {
         debugVisible = false;
@@ -4330,6 +4391,12 @@ function update(timestamp) {
 
     // The browser benchmark isolates the real blood simulation from unrelated
     // AI, lighting and WebGL work so virtual-GPU scheduling cannot distort it.
+    if (skyOnlyMode) {
+        // Freeze gameplay and keep only the sky animation/camera alive for visual inspection.
+        updateCamera(dt);
+        return;
+    }
+
     if (BLOOD_TEST_SKIP_RENDER) {
         if (bloodTestSession) bloodTestSession.simulatedElapsedMs += dt;
         const bloodEffectsStart = performance.now();
@@ -4832,7 +4899,7 @@ function draw(timestamp) {
     const hasActiveBloodReflection = bloodStains.some(
         stain => stain.reflectionMask > 0 && stain.currentOpacity > 0.05
     ) && !BLOOD_NO_REFLECTION_ENABLED;
-    if (waterReflectionsEnabled || hasActiveBloodReflection) {
+    if (!skyOnlyMode && (waterReflectionsEnabled || hasActiveBloodReflection)) {
         if (BLOOD_PERF_ENABLED) {
             const reflectionStart = performance.now();
             bloodReflectionSystem.render(timestamp);
