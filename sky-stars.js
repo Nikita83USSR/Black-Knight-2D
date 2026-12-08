@@ -180,19 +180,19 @@
         const magnitudes = new Float32Array(count);
         const coverageWidth = halfViewWidth * CONFIG.coverageScale;
         const coverageDepth = halfViewDepth * CONFIG.coverageScale;
+        const columns = Math.max(1, Math.ceil(
+            Math.sqrt(count * coverageWidth / Math.max(1, coverageDepth))
+        ));
+        const rows = Math.ceil(count / columns);
+        const cellWidth = (coverageWidth * 2) / columns;
+        const cellDepth = (coverageDepth * 2) / rows;
 
         for (let index = 0; index < count; index++) {
             const offset = index * 3;
             // Stratified sampling gives every part of the sky its share of stars.
             // Random-in-cell jitter keeps the field organic without large accidental voids.
-            const columns = Math.max(1, Math.ceil(
-                Math.sqrt(count * coverageWidth / Math.max(1, coverageDepth))
-            ));
-            const rows = Math.ceil(count / columns);
             const column = index % columns;
             const row = Math.floor(index / columns);
-            const cellWidth = (coverageWidth * 2) / columns;
-            const cellDepth = (coverageDepth * 2) / rows;
             positions[offset] = -coverageWidth + (column + random()) * cellWidth;
             positions[offset + 1] = 0;
             positions[offset + 2] = -coverageDepth + (row + random()) * cellDepth;
