@@ -10,9 +10,98 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest?v=portrait-landscape-01">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=death-transition-no-menu-flash-02">
+    <link rel="stylesheet" href="style.css?v=dark-loading-screen-01">
 </head>
 <body class="game-body">
+    <div id="loading-screen" class="loading-screen" role="status"
+        aria-live="polite" aria-atomic="true" aria-hidden="false">
+        <section class="loading-panel" aria-label="Загрузка">
+            <h1 id="loading-title" class="loading-title">Загрузка игры</h1>
+            <div id="loading-progress" class="loading-progress" role="progressbar"
+                aria-label="Прогресс загрузки" aria-valuemin="0" aria-valuemax="100"
+                aria-valuenow="0">
+                <span id="loading-progress-fill" class="loading-progress-fill"></span>
+            </div>
+            <div class="loading-meta">
+                <span id="loading-status">Подготавливаем игровой движок</span>
+                <span id="loading-percent">0%</span>
+            </div>
+            <p id="loading-detail" class="loading-detail"></p>
+            <div id="loading-error" class="loading-error hidden">
+                <p id="loading-error-message"></p>
+                <button id="loading-retry" class="loading-retry" type="button">
+                    ПОВТОРИТЬ ЗАГРУЗКУ
+                </button>
+            </div>
+        </section>
+    </div>
+    <script>
+    (() => {
+        const screen = document.getElementById('loading-screen');
+        const title = document.getElementById('loading-title');
+        const progress = document.getElementById('loading-progress');
+        const fill = document.getElementById('loading-progress-fill');
+        const status = document.getElementById('loading-status');
+        const percent = document.getElementById('loading-percent');
+        const detail = document.getElementById('loading-detail');
+        const errorPanel = document.getElementById('loading-error');
+        const errorMessage = document.getElementById('loading-error-message');
+        const retry = document.getElementById('loading-retry');
+        let currentProgress = 0;
+        let failed = false;
+
+        const setMode = mode => {
+            title.textContent = mode === 'level' ? 'Загрузка уровня' : 'Загрузка игры';
+        };
+        const update = (value, nextStatus, nextDetail = '') => {
+            if (failed) return;
+            const next = Number(value);
+            currentProgress = Math.max(currentProgress, Math.min(100,
+                Math.max(0, Number.isFinite(next) ? next : currentProgress)));
+            const rounded = Math.round(currentProgress);
+            fill.style.transform = 'scaleX(' + (currentProgress / 100) + ')';
+            percent.textContent = rounded + '%';
+            progress.setAttribute('aria-valuenow', String(rounded));
+            if (nextStatus) status.textContent = String(nextStatus);
+            detail.textContent = String(nextDetail || '');
+        };
+        const show = mode => {
+            failed = false;
+            currentProgress = 0;
+            errorPanel.classList.add('hidden');
+            setMode(mode || 'level');
+            update(0, 'Подготавливаем следующий уровень');
+            screen.classList.remove('is-hidden');
+            screen.setAttribute('aria-hidden', 'false');
+        };
+        const hide = () => {
+            screen.classList.add('is-hidden');
+            screen.setAttribute('aria-hidden', 'true');
+        };
+        const fail = message => {
+            failed = true;
+            status.textContent = 'Не удалось завершить загрузку';
+            detail.textContent = '';
+            errorMessage.textContent = String(message || 'Проверьте соединение и повторите загрузку.');
+            errorPanel.classList.remove('hidden');
+        };
+        retry.addEventListener('click', () => window.location.reload());
+        window.BlackKnightLoadingScreen = Object.freeze({ setMode, update, show, hide, fail });
+
+        const params = new URLSearchParams(window.location.search);
+        setMode(params.has('level') ? 'level' : 'game');
+        window.addEventListener('unhandledrejection', () => {
+            if (!screen.classList.contains('is-hidden')) {
+                fail('Не удалось запустить игровой движок или загрузить ресурсы.');
+            }
+        });
+        window.addEventListener('error', event => {
+            if (event.target === window && !screen.classList.contains('is-hidden')) {
+                fail('Произошла ошибка при подготовке игры. Повторите загрузку.');
+            }
+        });
+    })();
+    </script>
     <div id="game-container">
         <canvas id="gameCanvas" aria-label="Игровое поле"></canvas>
         <div id="ui-layer">
@@ -249,9 +338,8 @@
                 </div>
             </aside>
 
-            <button id="intro-screen" class="intro-screen" type="button"
+            <button id="intro-screen" class="intro-screen hidden" type="button"
                 aria-label="Нажмите, чтобы открыть главное меню">
-                <span class="intro-brand">BLACK KNIGHT</span>
                 <span id="intro-prompt" class="intro-prompt">НАЖМИТЕ ЛЮБУЮ КЛАВИШУ</span>
             </button>
         </div>
@@ -279,7 +367,7 @@
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
     <script src="blood-reflection.js?v=viewport-capture-invalidate-02"></script>
     <script src="player-atlas.js?v=hero-atlas-parser-02"></script>
-    <script type="module" src="main.js?v=death-screen-same-seed-01"></script>
+    <script type="module" src="main.js?v=staged-level-loading-01"></script>
     <script type="module" src="menu-renderer.js?v=death-wipe-top-down-01"></script>
 </body>
 </html>
