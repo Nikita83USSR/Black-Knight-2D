@@ -112,7 +112,8 @@ const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
         playerDeath: 'смерть.mp3',
         enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
     },
-    volume: initialGameSettings.soundVolume
+    // Keep the original voice/effects balance while scaling both from one master slider.
+    volume: Math.min(1, initialGameSettings.soundVolume * (0.96 / 0.58))
 });
 // Buffer the short voice lines without trying to play audio before a user gesture.
 knightAudio.preload();
@@ -140,7 +141,6 @@ const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
 let ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
     ? MOBILE_CAMERA_ZOOM
     : (selectedGameResolutionMode === 'x1' ? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM);
-// Experimental diagonal attack sprite rotation is available only while F3 debug mode is open.
 // Reserved for future diagonal attack atlas frames. Keep disabled until x8 textures exist.
 const diagonalAttackExperimentEnabled = false;
 const MOBILE_RENDER_PROFILE = Object.freeze({
@@ -3880,7 +3880,7 @@ function applyMusicVolume(value, persist = true) {
 function applySoundVolume(value, persist = true) {
     soundVolume = clampSettingVolume(value, soundVolume);
     gameSfx.setVolume(soundVolume);
-    knightAudio.setVolume(soundVolume);
+    knightAudio.setVolume(Math.min(1, soundVolume * (0.96 / 0.58)));
     if (soundVolumeInput) soundVolumeInput.value = String(Math.round(soundVolume * 100));
     if (soundVolumeOutput) soundVolumeOutput.textContent = Math.round(soundVolume * 100) + '%';
     if (persist) saveGameSettings();
