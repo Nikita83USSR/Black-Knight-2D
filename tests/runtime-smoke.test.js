@@ -429,8 +429,8 @@ assert.equal(WORLD_SCALE.TILE_SIZE, WORLD_SCALE.CHARACTER_WORLD_SIZE);
 assert.equal(WORLD_SCALE.WALL_DEPTH, WORLD_SCALE.CHARACTER_WORLD_SIZE / 6);
 assert.equal(WORLD_SCALE.CAMERA_ZOOM, 2);
 assert.match(main, /width: PLAYER_WORLD_SIZE,[\s\S]*?height: PLAYER_WORLD_SIZE/);
-assert.match(main, /spriteWidth = cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /spriteHeight = cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
+assert.match(main, /spriteWidth = atlas\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
+assert.match(main, /spriteHeight = atlas\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /2x nearest-neighbour scale/);
 assert.match(main, /const WALL_DIVIDER_LIFT = 0\.1/);
 assert.match(main, /const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT \+ 0\.01/);
@@ -845,8 +845,10 @@ assert.match(main, /gameSfx\.play\('menuBack'\)/);
 assert.match(main, /blackknight:item-pickup/);
 assert.match(main, /knightAudio\.play\(damage\.killed \? 'playerDeath' : 'playerDamage'\)/);
 
-const atlasManifest = JSON.parse(fs.readFileSync(path.join(root, 'Black_knight_in_black_st-Idle.json'), 'utf8'));
-const atlasPng = fs.readFileSync(path.join(root, atlasManifest.spritesheet.path));
+const atlasManifest = JSON.parse(fs.readFileSync(
+    path.join(root, 'assets/Black_knight_in_black_st-Idle.json'), 'utf8'
+));
+const atlasPng = fs.readFileSync(path.join(root, 'assets', atlasManifest.spritesheet.path));
 assert.equal(atlasPng.readUInt32BE(16), atlasManifest.spritesheet.sheet_size.width);
 assert.equal(atlasPng.readUInt32BE(20), atlasManifest.spritesheet.sheet_size.height);
 assert.equal(atlasPng[25], 6, 'PixelLab PNG must retain its alpha channel');
@@ -858,10 +860,18 @@ assert.equal(rotationRow?.frame_count, 8);
 for (const direction of ['south', 'east', 'north', 'west']) {
     const idleRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Idle' && row.direction === direction);
     const runRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Running' && row.direction === direction);
-    const attackRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.direction === direction && row.animation !== 'Idle' && row.animation !== 'Running');
+    const attackRow = atlasManifest.spritesheet.rows.find(row =>
+        row.type === 'animation' && row.direction === direction &&
+        /wind up|attack|sword|swing/.test(String(row.animation).toLowerCase())
+    );
+    const deathRow = atlasManifest.spritesheet.rows.find(row =>
+        row.type === 'animation' && row.direction === direction &&
+        /collapse|death|dead|defeat/.test(String(row.animation).toLowerCase())
+    );
     assert.equal(idleRow?.frame_count, 8, 'Idle must have 8 frames for ' + direction);
     assert.equal(runRow?.frame_count, 8, 'Run must have 8 frames for ' + direction);
-    assert.equal(attackRow?.frame_count, 9, 'Attack must have 9 frames for ' + direction);
+    assert.equal(attackRow?.frame_count, 9, 'Attack x4 must have 9 frames for ' + direction);
+    assert.equal(deathRow?.frame_count, 9, 'Death x4 must have 9 frames for ' + direction);
 }
 assert.match(main, /loadPixelLabPlayerAtlas/);
 assert.match(main, /byDirection/);
@@ -873,16 +883,16 @@ assert.match(main, /playerAnimation\.canChainAttack\(player\.currentFrame, attac
 assert.match(main, /player\.queuedAttack = true/);
 assert.match(main, /if \(p\.queuedAttack\)[\s\S]*?p\.currentFrame = 0/);
 assert.match(main, /attack: \{ frames: \[\], byDirection: \{\}, length: 5, speed: 58 \}/);
-assert.match(main, /attack: \{ frames: \[\], byDirection: \{\}, length: 0, speed: 58 \}/);
+assert.match(main, /atlasBuilder\.buildAnimations\(manifest/);
 assert.match(html, /player-animation\.js\?v=attack-combo-02/);
 assert.match(main, /p\.direction = horizontalDominant/);
-assert.match(main, /const spriteWidth = cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /const spriteHeight = cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
+assert.match(main, /const spriteWidth = atlas\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
+assert.match(main, /const spriteHeight = atlas\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
 assert.match(main, /character\.size\.width !== PLAYER_ARTWORK_SIZE/);
 assert.match(main, /character\.size\.height !== PLAYER_ARTWORK_SIZE/);
 assert.match(main, /character\.size\.height \* PIXEL_ART_SCALE \/ \(2 \* CAMERA_ZOOM\)/);
 assert.doesNotMatch(main, /const visualWidth = gameState\.player\.width|const visualHeight = 52|spriteScale = visualWidth/);
-assert.match(main, /const directionalFrames = anim\?\.byDirection\?\.\[p\.direction\]/);
+assert.match(main, /const directionalFrames = anim\?\.byDirection\?\.\[animationDirection\]/);
 assert.match(main, /const frameCount = frameList\?\.length \|\| 0/);
 assert.match(main, /if \(anim && frameCount > 0\)/);
 assert.match(main, /Never leave movement locked if an animation clip is missing/);
