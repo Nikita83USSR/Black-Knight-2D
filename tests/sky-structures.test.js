@@ -70,13 +70,14 @@ function run() {
         source.includes('material.uniforms.uTime.value = timeSeconds') &&
         source.includes('setAnimationTime,'),
         'binary stars, clusters and constellations must receive the current rendered-frame time');
-    assert.ok(source.includes('float rayLimit = mix(0.27, 0.37, clamp(vCrossLength, 0.0, 1.0))') &&
-        source.includes('float raySharpness = 38.0 / max(0.72, vCrossThickness)') &&
-        source.includes('(0.18 + 0.70 * vCrossFlash)') &&
+    assert.ok(source.includes('float rayLimit = mix(0.34, 0.42, clamp(vCrossLength, 0.0, 1.0))') &&
+        source.includes('float rayHalfWidth = mix(0.055, 0.075, clamp(vCrossThickness, 0.0, 1.0))') &&
+        source.includes('(0.38 + 0.62 * vCrossFlash)') &&
         source.includes('smoothstep(0.955, 0.965, crossCycle)') &&
+        source.includes('crossFlashStrength: 0.72') &&
         source.includes('22 + ((Number(star.hip) || 0) % 17)') &&
         !source.includes('vCrossPulse'),
-        'constellation guide rays must be shorter, thinner, faint by default, and flash briefly at staggered intervals');
+        'constellation crosses must remain visible at rest, be moderately shortened, and flash independently at staggered intervals');
 
     assert.ok(CONFIG.binaryPairCount >= 24,
         'the sky should contain enough visual double-star systems');
