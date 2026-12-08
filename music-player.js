@@ -277,6 +277,39 @@
                 return true;
             },
 
+            pause() {
+                if (!started || !audio) return false;
+                try {
+                    audio.pause();
+                    emit('paused');
+                    return true;
+                } catch (error) {
+                    emit('unavailable', { error });
+                    return false;
+                }
+            },
+
+            resume() {
+                if (!started || !audio || !currentTrack) return false;
+                try {
+                    const trackAtResume = currentTrack;
+                    const result = audio.play();
+                    if (result && typeof result.then === 'function') {
+                        result.then(() => {
+                            if (started && currentTrack === trackAtResume) emit('playing');
+                        }).catch(error => {
+                            if (started && currentTrack === trackAtResume) emit('blocked', { error });
+                        });
+                    } else {
+                        emit('playing');
+                    }
+                    return true;
+                } catch (error) {
+                    emit('blocked', { error });
+                    return false;
+                }
+            },
+
             stop() {
                 started = false;
                 attemptId++;
