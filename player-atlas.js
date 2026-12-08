@@ -108,21 +108,24 @@
         const dy = Number.isFinite(y) ? y : 0;
         const absX = Math.abs(dx);
         const absY = Math.abs(dy);
-        if (!enabled || absX < 0.0001 || absY < 0.0001 ||
+        if (!enabled || (absX < 0.0001 && absY < 0.0001)) {
+            return Object.freeze({
+                direction: fallback,
+                frameDirection: fallback,
+                rotationZ: 0,
+                diagonal: false
+            });
+        }
+
+        if (absX < 0.0001 || absY < 0.0001 ||
             absX > absY * 2.41421356237 ||
             absY > absX * 2.41421356237) {
             const dominant = absX > absY
                 ? (dx >= 0 ? 'east' : 'west')
-                : absY > 0.0001
-                    ? (dy >= 0 ? 'south' : 'north')
-                    : fallback;
+                : (dy >= 0 ? 'south' : 'north');
             return Object.freeze({
-                direction: enabled && absX > 0 && absY > 0
-                    ? dominant
-                    : fallback,
-                frameDirection: enabled && absX > 0 && absY > 0
-                    ? dominant
-                    : fallback,
+                direction: dominant,
+                frameDirection: dominant,
                 rotationZ: 0,
                 diagonal: false
             });
