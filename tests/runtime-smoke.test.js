@@ -473,7 +473,7 @@ assert.match(main, /gameMusicPlayer\.start\(\)/);
 assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
 assert.match(main, /function readGameViewportSize\(\)/,
     'camera, canvas and screen-space effects must share actual canvas bounds');
-assert.match(main, /canvas\.getBoundingClientRect\(\)/);
+assert.match(main, /canvas\.getBoundingClientRect\?\.\(\)/);
 assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewportResize/);
 assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
 assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
