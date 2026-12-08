@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { findMoonWindow, CONFIG, getMotionState } = require('../sky-moon.js');
+const { findMoonWindow, CONFIG, getMotionState, getHaloAlpha } = require('../sky-moon.js');
 
 function run() {
     const grid = Array.from({ length: 12 }, () => Array(14).fill(0));
@@ -25,13 +25,25 @@ function run() {
     assert.equal(CONFIG.widthSegments, 48);
     assert.equal(CONFIG.heightSegments, 32);
     assert.ok(CONFIG.radius <= 32);
-    assert.ok(CONFIG.reliefStrength <= 3.0);
+    assert.ok(CONFIG.reliefStrength >= 5.0 && CONFIG.reliefStrength <= 5.5);
+    assert.ok(CONFIG.cameraParallaxFollow >= 0.92 && CONFIG.cameraParallaxFollow < 1);
+    assert.equal(CONFIG.spinCycleMs, 60 * 1000);
+    assert.equal(CONFIG.phaseCycleMs, 5 * 60 * 1000);
+    assert.ok(CONFIG.moonRenderOrder > 9.2 && CONFIG.moonRenderOrder < 9.5);
+    assert.ok(CONFIG.haloRenderOrder > CONFIG.moonRenderOrder && CONFIG.haloRenderOrder < 9.5);
 
     const fullMoon = getMotionState(0);
     assert.ok(Math.abs(fullMoon.lightX) < 1e-9);
     assert.ok(Math.abs(fullMoon.lightY) < 1e-9);
     assert.ok(Math.abs(fullMoon.lightZ - 1) < 1e-9,
         'the cycle should begin at full Moon');
+
+    const quarterSpin = getMotionState(CONFIG.spinCycleMs / 4);
+    assert.ok(Math.abs(quarterSpin.spinAngle - Math.PI / 2) < 1e-9,
+        'one quarter of a minute should rotate the lunar surface by 90 degrees');
+    const completedSpin = getMotionState(CONFIG.spinCycleMs);
+    assert.ok(Math.abs(completedSpin.spinAngle) < 1e-9,
+        'the surface should complete one full rotation per minute');
 
     const waningQuarter = getMotionState(CONFIG.phaseCycleMs / 4);
     assert.ok(waningQuarter.lightX < -0.999,
@@ -48,12 +60,12 @@ function run() {
         'the final quarter-cycle should illuminate the right side');
     assert.ok(Math.abs(waxingQuarter.lightZ) < 1e-9);
 
-    const librationPeakTime =
-        CONFIG.phaseCycleMs * CONFIG.librationPeriodRatio / 4;
-    const librationPeak = getMotionState(librationPeakTime);
-    assert.ok(Math.abs(librationPeak.librationAngle -
-        CONFIG.librationAmplitude) < 1e-9,
-        'libration should remain small and bounded');
+    assert.ok(getHaloAlpha(0.67) > 0.55,
+        'the halo should peak just outside the visible lunar limb');
+    assert.ok(getHaloAlpha(0.95) > 0,
+        'the broad outer glow should remain visible beyond the lunar limb');
+    assert.equal(getHaloAlpha(1.1), 0,
+        'the halo must fade fully at the edge of its sprite');
     assert.ok(CONFIG.axisTiltRadians > 0.11 && CONFIG.axisTiltRadians < 0.12,
         'the lunar axis should use the approximately 6.68-degree tilt');
 }
