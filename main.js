@@ -2879,6 +2879,8 @@ function setSkyOnlyMode(enabled) {
         gameState.player.vx = 0;
         gameState.player.vy = 0;
         inputControls.setGameplayActive(false);
+        hud.classList.add('hidden');
+        pauseButton.classList.add('hidden');
     } else {
         skyOnlyMode = false;
         for (const [child, wasVisible] of skyOnlySceneVisibility) {
@@ -2887,6 +2889,8 @@ function setSkyOnlyMode(enabled) {
         skyOnlySceneVisibility.clear();
         if (gameState.running && !gamePaused) {
             inputControls.setGameplayActive(true);
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
         }
     }
 
@@ -4220,6 +4224,7 @@ function beginPlayerDeathSequence(timestamp) {
 }
 
 function showPlayerDeathScreen() {
+    if (skyOnlyMode) setSkyOnlyMode(false);
     gamePaused = true;
     gameState.running = false;
     gameState.keys = {};
