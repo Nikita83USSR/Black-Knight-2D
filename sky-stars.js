@@ -619,6 +619,11 @@
         milkyWayMesh.renderOrder = -1300;
         milkyWayMesh.frustumCulled = false;
         milkyWayGroup.add(milkyWayMesh);
+        milkyWayGroup.position.set(
+            startTargetX,
+            CONFIG.milkyWayDepth,
+            startTargetZ + CONFIG.milkyWayDepth * cameraDepth / cameraHeight
+        );
         parent.add(milkyWayGroup);
 
         CONFIG.layers.forEach((layerConfig, index) => {

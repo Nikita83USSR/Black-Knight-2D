@@ -147,8 +147,10 @@ function run() {
     assert.ok(source.includes('function sampleSkyDirection(') &&
         source.includes('CONFIG.galacticStarFraction') &&
         source.includes('Milky Way — galactic core, star clouds and dust lanes') &&
-        source.includes('float dustContrast') && source.includes('float galacticCore'),
-        'the unchanged 4,200-point field must follow a Galactic-plane distribution with a visible cloudy band and dust lanes');
+        source.includes('float dustContrast') && source.includes('float galacticCore') &&
+        source.includes("].join('\\n'),") &&
+        source.includes('milkyWayGroup.position.set('),
+        'the unchanged 4,200-point field must follow a Galactic-plane distribution with a working GLSL shader and initial placement');
 
     const galacticCenter = equatorialToGalactic(266.4051, -28.936175);
     assert.ok(galacticCenter && Math.min(galacticCenter.longitudeDegrees, 360 - galacticCenter.longitudeDegrees) < 0.02 &&
