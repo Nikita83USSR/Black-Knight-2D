@@ -196,11 +196,11 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=staged-level-loading-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-02/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const diagonalAttackExperimentEnabled = false/);
 assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
-assert.match(html, /main\.js\?v=staged-level-loading-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-02/);
 assert.match(main, /if \(!e\.repeat\)/);
 assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
 assert.match(main, /getAttackPose\?\./);
@@ -211,7 +211,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=staged-level-loading-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-02/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -302,7 +302,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /main\.js\?v=staged-level-loading-01/);
+assert.match(html, /main\.js\?v=staged-level-loading-02/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
