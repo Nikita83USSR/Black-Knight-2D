@@ -3577,12 +3577,16 @@ function updateCamera() {
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
 }
-function resizeGame() {
+let webglContextLost = false;
+
+function resizeGame(forceRefresh = false) {
+    if (webglContextLost) return false;
+
     const dprChanged = syncRenderPixelRatioToDevice();
     const viewport = readGameViewportSize();
     const sizeChanged = Math.abs(viewport.width - gameViewportWidth) > 0.5 ||
         Math.abs(viewport.height - gameViewportHeight) > 0.5;
-    if (!sizeChanged && !dprChanged) return false;
+    if (!sizeChanged && !dprChanged && !forceRefresh) return false;
 
     gameViewportWidth = viewport.width;
     gameViewportHeight = viewport.height;
@@ -3599,24 +3603,85 @@ function resizeGame() {
 }
 
 let viewportResizeScheduled = false;
-function scheduleViewportResize() {
+let viewportRefreshRequested = false;
+
+function scheduleViewportResize(forceRefresh = false) {
+    viewportRefreshRequested = viewportRefreshRequested || forceRefresh === true;
     if (viewportResizeScheduled) return;
     viewportResizeScheduled = true;
-    window.requestAnimationFrame(() => {
+
+    // Mobile browsers can publish several intermediate viewport sizes while
+    // rotating or showing/hiding browser chrome. Wait for a stable CSS size
+    // before touching the WebGL drawing buffer and screen-space render caches.
+    let previousWidth = 0;
+    let previousHeight = 0;
+    let stableFrameCount = 0;
+    let checkedFrameCount = 0;
+
+    const settleViewport = () => {
+        const viewport = readGameViewportSize();
+        const isStable = Math.abs(viewport.width - previousWidth) <= 0.5 &&
+            Math.abs(viewport.height - previousHeight) <= 0.5;
+
+        stableFrameCount = isStable ? stableFrameCount + 1 : 0;
+        previousWidth = viewport.width;
+        previousHeight = viewport.height;
+        checkedFrameCount++;
+
+        if ((checkedFrameCount < 3 || stableFrameCount < 2) && checkedFrameCount < 12) {
+            window.requestAnimationFrame(settleViewport);
+            return;
+        }
+
         viewportResizeScheduled = false;
-        resizeGame();
-    });
+        const forceRefreshNow = viewportRefreshRequested;
+        viewportRefreshRequested = false;
+        resizeGame(forceRefreshNow);
+    };
+
+    window.requestAnimationFrame(settleViewport);
 }
 
 window.addEventListener('resize', scheduleViewportResize, { passive: true });
 window.addEventListener('orientationchange', scheduleViewportResize, { passive: true });
 window.visualViewport?.addEventListener('resize', scheduleViewportResize, { passive: true });
+window.visualViewport?.addEventListener('scroll', scheduleViewportResize, { passive: true });
 
 const gameContainer = canvas.parentElement;
 if (typeof ResizeObserver === 'function' && gameContainer) {
     const gameViewportObserver = new ResizeObserver(scheduleViewportResize);
     gameViewportObserver.observe(gameContainer);
+    gameViewportObserver.observe(canvas);
 }
+
+function refreshGraphicsAfterPageResume() {
+    if (document.hidden || webglContextLost) return;
+    // Do not simulate a large time jump after the browser has suspended RAF.
+    gameState.lastTime = performance.now();
+    scheduleViewportResize(true);
+}
+
+window.addEventListener('pageshow', refreshGraphicsAfterPageResume, { passive: true });
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshGraphicsAfterPageResume();
+});
+
+canvas.addEventListener('webglcontextlost', event => {
+    // Three.js can restore its renderer only when the browser is allowed to
+    // restore this context. Keep the game loop alive but pause GPU work.
+    event.preventDefault();
+    webglContextLost = true;
+    console.warn('[Black Knight] WebGL context lost; waiting for browser recovery.');
+}, false);
+
+canvas.addEventListener('webglcontextrestored', () => {
+    webglContextLost = false;
+    gameState.lastTime = performance.now();
+    // Rebuild size-dependent masks and the offscreen reflection capture even
+    // when the CSS viewport itself did not change.
+    scheduleViewportResize(true);
+    console.info('[Black Knight] WebGL context restored; refreshing render resources.');
+}, false);
 
 function watchDevicePixelRatio() {
     if (typeof window.matchMedia !== 'function') return;
@@ -3638,6 +3703,9 @@ function watchDevicePixelRatio() {
 
 watchDevicePixelRatio();
 resizeGame();
+// Re-check after the first browser layout pass; mobile viewport units can settle
+// after the module has already initialized the renderer.
+scheduleViewportResize(true);
 // Select ceiling texture from each puddle's own room/corridor tile.
 updateWaterReflectionSources();
 updatePlayerSprite();
@@ -4307,6 +4375,10 @@ function updateMobileRenderProfile(timestamp) {
 }
 
 function gameLoop(timestamp) {
+    if (webglContextLost) {
+        requestAnimationFrame(gameLoop);
+        return;
+    }
     updateMobileRenderProfile(timestamp);
     if (BLOOD_PERF_ENABLED) {
         if (bloodMergePerfPending && bloodMergePerfPending.frameTimestamp !== timestamp) {
