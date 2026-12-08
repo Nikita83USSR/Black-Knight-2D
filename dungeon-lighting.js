@@ -141,7 +141,7 @@
                 '    float lightCoverage = texture2D(uLightMask, vMaskUv).r;',
                 '    float dungeonCoverage = texture2D(uDungeonMask, vMaskUv).r;',
                 '    lightCoverage *= dungeonCoverage;',
-                '    float darkness = uDarknessOpacity * (1.0 - lightCoverage);',
+                '    float darkness = uDarknessOpacity * (1.0 - lightCoverage) * dungeonCoverage;',
                 '    gl_FragColor = vec4(0.0, 0.0, 0.0, darkness);',
                 '}'
             ].join('\n')
