@@ -7,7 +7,10 @@ const {
     getStarBehaviorPulse,
     getMapProgress,
     calculateLayerPosition,
-    createRandom
+    createRandom,
+    equatorialToGalactic,
+    galacticToEquatorial,
+    sampleSkyDirection
 } = require('../sky-stars.js');
 
 function run() {
@@ -141,9 +144,45 @@ function run() {
     assert.ok(source.includes('speedMin: 7.5, speedMax: 13.5') &&
         source.includes('sizePulse'),
         'fast atmospheric scintillation should use a distinct higher-frequency profile');
-    assert.ok(source.includes('const columns = Math.max(1, Math.ceil(') &&
-        source.includes('const cellWidth = (coverageWidth * 2) / columns'),
-        'stars should use even spatial coverage rather than pure random clustering');
+    assert.ok(source.includes('function sampleSkyDirection(') &&
+        source.includes('CONFIG.galacticStarFraction') &&
+        source.includes('Milky Way — galactic core, star clouds and dust lanes') &&
+        source.includes('float dustContrast') && source.includes('float galacticCore'),
+        'the unchanged 4,200-point field must follow a Galactic-plane distribution with a visible cloudy band and dust lanes');
+
+    const galacticCenter = equatorialToGalactic(266.4051, -28.936175);
+    assert.ok(galacticCenter && Math.min(galacticCenter.longitudeDegrees, 360 - galacticCenter.longitudeDegrees) < 0.02 &&
+        Math.abs(galacticCenter.latitudeDegrees) < 0.02,
+        'the ICRS Galactic-centre reference must transform to l=0°, b=0°');
+    const northGalacticPole = equatorialToGalactic(192.85948, 27.12825);
+    assert.ok(northGalacticPole && Math.abs(northGalacticPole.latitudeDegrees - 90) < 0.02,
+        'the IAU north Galactic pole must transform to b=+90°');
+    const centerRoundTrip = galacticToEquatorial(0, 0);
+    assert.ok(Math.abs(centerRoundTrip.raDegrees - 266.4051) < 0.02 &&
+        Math.abs(centerRoundTrip.decDegrees + 28.936175) < 0.02,
+        'the Galactic-to-ICRS inverse must recover the Galactic-centre reference');
+
+    const directionRandomA = createRandom(82173);
+    const directionRandomB = createRandom(82173);
+    const directionsA = Array.from({ length: 2000 }, (_, index) =>
+        sampleSkyDirection(directionRandomA, index, 2000));
+    const directionsB = Array.from({ length: 2000 }, (_, index) =>
+        sampleSkyDirection(directionRandomB, index, 2000));
+    assert.deepEqual(directionsA, directionsB,
+        'the Galactic star distribution must remain deterministic for the dungeon seed');
+    const bandStars = directionsA.filter(direction => direction.inMilkyWayBand);
+    assert.ok(Math.abs(bandStars.length / directionsA.length - CONFIG.galacticStarFraction) < 0.04,
+        'the selected portion of generated stars must be concentrated in the Galactic plane');
+    assert.ok(bandStars.every(direction => Number.isFinite(direction.raDegrees) &&
+        direction.raDegrees >= 0 && direction.raDegrees < 360 &&
+        Number.isFinite(direction.decDegrees) && direction.decDegrees >= -90 &&
+        direction.decDegrees <= 90),
+        'all generated Galactic-plane stars must map back to valid equatorial coordinates');
+    const meanAbsLatitude = bandStars.reduce((sum, star) =>
+        sum + Math.abs(equatorialToGalactic(star.raDegrees, star.decDegrees).latitudeDegrees), 0
+    ) / bandStars.length;
+    assert.ok(meanAbsLatitude < 12.5,
+        'the generated Galactic-plane population must stay concentrated near b=0°');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,

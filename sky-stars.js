@@ -4,6 +4,9 @@
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
         coverageScale: 2.4,
+        galacticStarFraction: 0.62,
+        milkyWayDepth: -1440,
+        milkyWayParallax: 0.015,
         // The Moon reaches approximately Y=-400 at its back edge. Every star layer is farther away.
         layers: Object.freeze([
             Object.freeze({
@@ -94,6 +97,85 @@
 
     function randomBetween(random, min, max) {
         return min + (max - min) * random();
+    }
+
+    // ICRS/J2000 -> Galactic rotation adopted by the IAU (equatorial to Galactic frame).
+    const ICRS_TO_GALACTIC = Object.freeze([
+        Object.freeze([-0.0548755604162154, -0.8734370902348850, -0.4838350155487132]),
+        Object.freeze([ 0.4941094278755837, -0.4448296299600112,  0.7469822444972189]),
+        Object.freeze([-0.8676661490190047, -0.1980763734312015,  0.4559837761750669])
+    ]);
+
+    function equatorialToGalactic(raDegrees, decDegrees) {
+        if (!Number.isFinite(raDegrees) || !Number.isFinite(decDegrees) ||
+            decDegrees < -90 || decDegrees > 90) return null;
+        const ra = raDegrees * Math.PI / 180;
+        const dec = decDegrees * Math.PI / 180;
+        const cosDec = Math.cos(dec);
+        const x = cosDec * Math.cos(ra);
+        const y = cosDec * Math.sin(ra);
+        const z = Math.sin(dec);
+        const galX = ICRS_TO_GALACTIC[0][0] * x +
+            ICRS_TO_GALACTIC[0][1] * y + ICRS_TO_GALACTIC[0][2] * z;
+        const galY = ICRS_TO_GALACTIC[1][0] * x +
+            ICRS_TO_GALACTIC[1][1] * y + ICRS_TO_GALACTIC[1][2] * z;
+        const galZ = ICRS_TO_GALACTIC[2][0] * x +
+            ICRS_TO_GALACTIC[2][1] * y + ICRS_TO_GALACTIC[2][2] * z;
+        return {
+            longitudeDegrees: (Math.atan2(galY, galX) * 180 / Math.PI + 360) % 360,
+            latitudeDegrees: Math.asin(clamp(galZ, -1, 1)) * 180 / Math.PI
+        };
+    }
+
+    function galacticToEquatorial(longitudeDegrees, latitudeDegrees) {
+        if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees) ||
+            latitudeDegrees < -90 || latitudeDegrees > 90) return null;
+        const longitude = longitudeDegrees * Math.PI / 180;
+        const latitude = latitudeDegrees * Math.PI / 180;
+        const cosLatitude = Math.cos(latitude);
+        const galX = cosLatitude * Math.cos(longitude);
+        const galY = cosLatitude * Math.sin(longitude);
+        const galZ = Math.sin(latitude);
+        // The inverse of an orthonormal rotation is its transpose.
+        const x = ICRS_TO_GALACTIC[0][0] * galX +
+            ICRS_TO_GALACTIC[1][0] * galY + ICRS_TO_GALACTIC[2][0] * galZ;
+        const y = ICRS_TO_GALACTIC[0][1] * galX +
+            ICRS_TO_GALACTIC[1][1] * galY + ICRS_TO_GALACTIC[2][1] * galZ;
+        const z = ICRS_TO_GALACTIC[0][2] * galX +
+            ICRS_TO_GALACTIC[1][2] * galY + ICRS_TO_GALACTIC[2][2] * galZ;
+        return {
+            raDegrees: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360,
+            decDegrees: Math.asin(clamp(z, -1, 1)) * 180 / Math.PI
+        };
+    }
+
+    function randomNormal(random) {
+        const u1 = Math.max(1e-7, random());
+        const u2 = random();
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(Math.PI * 2 * u2);
+    }
+
+    function sampleSkyDirection(random, index = 0, count = 1) {
+        if (typeof random !== 'function') return null;
+        const safeCount = Math.max(1, Math.floor(Number(count) || 1));
+        const safeIndex = Math.max(0, Math.floor(Number(index) || 0));
+        if (random() < CONFIG.galacticStarFraction) {
+            // Galactic stars concentrate around b=0°, with a broad scale-height
+            // so the band is natural rather than a razor-thin mathematical line.
+            const longitudeDegrees = ((safeIndex + random()) / safeCount) * 360;
+            const latitudeDegrees = clamp(randomNormal(random) * 11, -34, 34);
+            const equatorial = galacticToEquatorial(longitudeDegrees, latitudeDegrees);
+            return { ...equatorial, inMilkyWayBand: true };
+        }
+        // Remaining stars fill the whole celestial sphere; sin(Dec) is uniform
+        // so equal sky areas receive equal sampling instead of crowding the poles.
+        const raDegrees = ((safeIndex + random()) / safeCount) * 360;
+        const sinDeclination = -1 + 2 * random();
+        return {
+            raDegrees,
+            decDegrees: Math.asin(clamp(sinDeclination, -1, 1)) * 180 / Math.PI,
+            inMilkyWayBand: false
+        };
     }
 
     // CPU-side reference for tests; the GPU shader uses the same two-frequency wave.
@@ -234,19 +316,12 @@
         const columns = Math.max(1, Math.ceil(
             Math.sqrt(count * coverageWidth / Math.max(1, coverageDepth))
         ));
-        const rows = Math.ceil(count / columns);
-        const cellWidth = (coverageWidth * 2) / columns;
-        const cellDepth = (coverageDepth * 2) / rows;
-
         for (let index = 0; index < count; index++) {
             const offset = index * 3;
-            // Stratified sampling gives every part of the sky its share of stars.
-            // Random-in-cell jitter keeps the field organic without large accidental voids.
-            const column = index % columns;
-            const row = Math.floor(index / columns);
-            positions[offset] = -coverageWidth + (column + random()) * cellWidth;
+            const direction = sampleSkyDirection(random, index, count);
+            positions[offset] = (direction.raDegrees / 360 * 2 - 1) * coverageWidth;
             positions[offset + 1] = 0;
-            positions[offset + 2] = -coverageDepth + (row + random()) * cellDepth;
+            positions[offset + 2] = (direction.decDegrees / 90) * coverageDepth;
             const type = chooseStarType(random, layerConfig.flareChance);
             starTypes[index] = type;
             const color = getStarColor(type, random);
@@ -303,6 +378,78 @@
         geometry.setAttribute('aType', new THREE.BufferAttribute(starTypes, 1));
         geometry.setAttribute('aMagnitude', new THREE.BufferAttribute(magnitudes, 1));
         return geometry;
+    }
+
+    function createMilkyWayMaterial(THREE) {
+        return new THREE.ShaderMaterial({
+            uniforms: { uOpacity: { value: 0.90 } },
+            vertexShader: [
+                'varying vec2 vUv;',
+                'void main() {',
+                '    vUv = uv;',
+                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+                '}'
+            ].join('\\n'),
+            fragmentShader: [
+                'varying vec2 vUv;',
+                'uniform float uOpacity;',
+                'const float PI = 3.141592653589793;',
+                'const float TAU = 6.283185307179586;',
+                'float hash21(vec2 p) {',
+                '    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);',
+                '}',
+                'float periodicNoise(vec2 p, float periodX) {',
+                '    vec2 i = floor(p);',
+                '    vec2 f = fract(p);',
+                '    vec2 w = f * f * (3.0 - 2.0 * f);',
+                '    float x0 = mod(i.x, periodX);',
+                '    float x1 = mod(i.x + 1.0, periodX);',
+                '    float a = mix(hash21(vec2(x0, i.y)), hash21(vec2(x1, i.y)), w.x);',
+                '    float b = mix(hash21(vec2(x0, i.y + 1.0)), hash21(vec2(x1, i.y + 1.0)), w.x);',
+                '    return mix(a, b, w.y);',
+                '}',
+                'void main() {',
+                '    float ra = vUv.x * TAU;',
+                '    float dec = (vUv.y - 0.5) * PI;',
+                '    vec3 eq = vec3(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec));',
+                '    float galX = dot(eq, vec3(-0.05487556, -0.87343709, -0.48383502));',
+                '    float galY = dot(eq, vec3( 0.49410943, -0.44482963,  0.74698224));',
+                '    float galZ = dot(eq, vec3(-0.86766615, -0.19807637,  0.45598378));',
+                '    float latitude = asin(clamp(galZ, -1.0, 1.0));',
+                '    float longitude = atan(galY, galX);',
+                '    float longitude01 = (longitude + PI) / TAU;',
+                '    float centerDistance = abs(atan(sin(longitude), cos(longitude)));',
+                '    float galacticCore = exp(-pow(centerDistance / 0.58, 2.0) - pow(latitude / 0.24, 2.0));',
+                '    float bandWidth = mix(0.105, 0.185, galacticCore);',
+                '    float plane = exp(-0.5 * pow(latitude / bandWidth, 2.0));',
+                '    float broadHalo = exp(-abs(latitude) / 0.34) * 0.10;',
+                '    float cloudsA = periodicNoise(vec2(longitude01 * 8.0, latitude * 24.0), 8.0);',
+                '    float cloudsB = periodicNoise(vec2(longitude01 * 19.0, latitude * 54.0), 19.0);',
+                '    float cloudsC = periodicNoise(vec2(longitude01 * 37.0, latitude * 96.0), 37.0);',
+                '    float cloudStructure = clamp(cloudsA * 0.48 + cloudsB * 0.34 + cloudsC * 0.18, 0.0, 1.0);',
+                '    float ridgeA = 0.010 + 0.010 * sin(longitude * 1.35 + 0.4) + 0.005 * sin(longitude * 4.1 + 1.2);',
+                '    float ridgeB = -0.024 + 0.012 * sin(longitude * 1.9 - 0.8) + 0.004 * sin(longitude * 5.2 + 0.6);',
+                '    float dustA = exp(-pow((latitude - ridgeA) / 0.017, 2.0));',
+                '    float dustB = exp(-pow((latitude - ridgeB) / 0.026, 2.0));',
+                '    float dustContrast = clamp((dustA * 0.62 + dustB * 0.38) * smoothstep(0.34, 0.72, cloudStructure), 0.0, 0.76);',
+                '    float cloudLight = (0.13 + cloudStructure * 0.87) * (1.0 - dustContrast);',
+                '    float centralBulge = galacticCore * 0.24;',
+                '    float emission = plane * cloudLight * 0.48 + broadHalo + centralBulge;',
+                '    vec3 coolDust = vec3(0.28, 0.33, 0.45);',
+                '    vec3 coreDust = vec3(0.66, 0.59, 0.49);',
+                '    vec3 color = mix(coolDust, coreDust, clamp(galacticCore * 0.78, 0.0, 0.78));',
+                '    color *= 0.58 + cloudStructure * 0.62;',
+                '    float alpha = clamp(emission * uOpacity, 0.0, 0.38);',
+                '    gl_FragColor = vec4(color, alpha);',
+                '}'
+            ].join('\\n'),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false
+        });
     }
 
     function createMaterial(THREE) {
@@ -459,6 +606,21 @@
         const layers = [];
         let disposed = false;
 
+        const milkyWayGroup = new THREE.Group();
+        milkyWayGroup.name = 'Black Knight — Milky Way (ICRS Galactic plane)';
+        const milkyWayGeometry = new THREE.PlaneGeometry(
+            halfViewWidth * CONFIG.coverageScale * 2,
+            halfViewDepth * CONFIG.coverageScale * 2
+        );
+        milkyWayGeometry.rotateX(Math.PI / 2);
+        const milkyWayMaterial = createMilkyWayMaterial(THREE);
+        const milkyWayMesh = new THREE.Mesh(milkyWayGeometry, milkyWayMaterial);
+        milkyWayMesh.name = 'Milky Way — galactic core, star clouds and dust lanes';
+        milkyWayMesh.renderOrder = -1300;
+        milkyWayMesh.frustumCulled = false;
+        milkyWayGroup.add(milkyWayMesh);
+        parent.add(milkyWayGroup);
+
         CONFIG.layers.forEach((layerConfig, index) => {
             const group = new THREE.Group();
             group.name = 'Black Knight — ' + layerConfig.name;
@@ -508,6 +670,18 @@
                 if (position) layer.group.position.set(position.x, position.y, position.z);
                 layer.material.uniforms.uPixelRatio.value = safePixelRatio;
             }
+            const galaxyPosition = calculateLayerPosition({
+                targetX, targetZ, startTargetX, startTargetZ, endTargetX, endTargetZ,
+                halfViewWidth: halfWidth, halfViewHeight: halfHeight,
+                layerDepth: CONFIG.milkyWayDepth,
+                parallaxFactor: CONFIG.milkyWayParallax,
+                cameraHeight, cameraDepth
+            });
+            if (galaxyPosition) {
+                milkyWayGroup.position.set(
+                    galaxyPosition.x, galaxyPosition.y, galaxyPosition.z
+                );
+            }
         }
 
         function dispose() {
@@ -518,6 +692,9 @@
                 layer.geometry.dispose();
                 layer.material.dispose();
             }
+            parent.remove(milkyWayGroup);
+            milkyWayGeometry.dispose();
+            milkyWayMaterial.dispose();
         }
 
         return Object.freeze({
@@ -527,8 +704,10 @@
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
-                layerCount: layers.length,
-                starCount: CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0)
+                layerCount: layers.length + 1,
+                starCount: CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0),
+                milkyWay: true,
+                galacticStarFraction: CONFIG.galacticStarFraction
             })
         });
     }
@@ -537,7 +716,8 @@
         CONFIG, STAR_TYPE_NAMES, STAR_ANIMATION_BEHAVIOR_NAMES, STAR_ANIMATION_PROFILES,
         getMapProgress, calculateLayerPosition,
         createRandom, chooseStarType, chooseStarAnimationBehavior, chooseApparentMagnitude,
-        getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse, create
+        getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse,
+        equatorialToGalactic, galacticToEquatorial, sampleSkyDirection, create
     });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
