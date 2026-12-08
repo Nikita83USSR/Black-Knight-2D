@@ -9,16 +9,16 @@
         'https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_3_8bit.jpg';
 
     const CONFIG = Object.freeze({
-        radius: 30,
-        widthSegments: 48,
-        heightSegments: 32,
-        depthBelowFloor: -44,
+        radius: 90,
+        widthSegments: 72,
+        heightSegments: 48,
+        depthBelowFloor: -104,
         reliefStrength: 5.2,
         cameraParallaxFollow: 0.93,
         haloScale: 3.0,
         haloOpacity: 0.28,
         // Full axial texture rotation and phase cycle are intentionally independent.
-        spinCycleMs: 60 * 1000,
+        spinCycleMs: 3 * 60 * 1000,
         // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
         phaseCycleMs: 5 * 60 * 1000,
         // Lunar spin axis inclination relative to the orbital plane.
