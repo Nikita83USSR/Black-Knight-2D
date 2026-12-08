@@ -34,13 +34,6 @@
         return Math.max(min, Math.min(max, value));
     }
 
-    function createFrameClock() {
-        const now = typeof root.performance?.now === 'function'
-            ? () => root.performance.now()
-            : () => Date.now();
-        const start = now();
-        return () => Math.max(0, (now() - start) / 1000);
-    }
 
     function getMapProgress(options = {}) {
         const { targetX, targetZ, startTargetX, startTargetZ, endTargetX, endTargetZ } = options;
@@ -348,6 +341,7 @@
             return Object.freeze({
                 available: false,
                 update() {},
+                setAnimationTime() {},
                 dispose() {},
                 getStatus: () => ({ available: false, layerCount: 0 })
             });
@@ -379,7 +373,6 @@
         );
         const seed = Number.isFinite(options.seed) ? options.seed : 0x4b4e4947;
         const layers = [];
-        const frameClock = createFrameClock();
         let disposed = false;
 
         CONFIG.layers.forEach((layerConfig, index) => {
@@ -395,14 +388,19 @@
             points.name = layerConfig.name;
             points.renderOrder = -1200 + index * 10;
             points.frustumCulled = false;
-            // Three.js invokes this once per rendered frame, even while the camera is still.
-            points.onBeforeRender = () => {
-                material.uniforms.uTime.value = frameClock();
-            };
             group.add(points);
             parent.add(group);
             layers.push({ config: layerConfig, group, geometry, material });
         });
+
+        function setAnimationTime(timestampMs) {
+            const value = Number(timestampMs);
+            if (!Number.isFinite(value)) return;
+            const timeSeconds = Math.max(0, value) / 1000;
+            for (const layer of layers) {
+                layer.material.uniforms.uTime.value = timeSeconds;
+            }
+        }
 
         function update(cameraTargetX, cameraTargetZ, deltaMs = 0, pixelRatio = 1) {
             if (disposed) return;
@@ -441,6 +439,7 @@
         return Object.freeze({
             available: true,
             update,
+            setAnimationTime,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
