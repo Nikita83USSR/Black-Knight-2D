@@ -867,7 +867,7 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
-assert.match(html, /input-controls\.js\?v=floating-controls-03/);
+assert.match(html, /input-controls\.js\?v=floating-controls-05/);
 assert.match(html, /id="mobile-controls"/);
 assert.match(html, /id="movement-touch-zone"/);
 assert.match(html, /id="attack-touch-zone"/);
@@ -878,6 +878,8 @@ assert.match(html, /id="stick-position-y"/);
 assert.match(html, /id="stick-size"/);
 assert.match(html, /id="stick-opacity"/);
 assert.match(html, /manifest\.webmanifest/);
+const webAppManifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+assert.equal(webAppManifest.orientation, "any", "the installed web app must allow portrait and landscape");
 assert.match(main, /BlackKnightInputControls/);
 assert.match(main, /inputControls\.requestImmersiveMode\(\)/);
 assert.match(main, /inputControls\.setGameplayActive\(true\)/);
