@@ -188,7 +188,9 @@ assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/)
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
 assert.match(html, /main\.js\?v=hero-atlas-diagonal-attack-01/);
 assert.match(main, /e\.code === 'F3'/);
-assert.match(main, /diagonalAttackExperimentEnabled = debugVisible/);
+assert.match(main, /const diagonalAttackExperimentEnabled = false/);
+assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
+assert.match(html, /main\\.js\\?v=hero-atlas-diagonal-attack-02/);
 assert.match(main, /if \(!e\.repeat\)/);
 assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
 assert.match(main, /getAttackPose\?\./);
