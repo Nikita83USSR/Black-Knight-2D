@@ -820,7 +820,7 @@ assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=death-transition-no-menu-flash-02/);
 assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-02/);
 assert.match(html, /main\.js\?v=death-screen-same-seed-01/);
-assert.match(html, /menu-renderer\.js\?v=death-transition-no-menu-flash-02/);
+assert.match(html, /menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
 assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
@@ -828,7 +828,7 @@ assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=pause-resume-01/);
 assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
 assert.match(html, /sfx-manager\.js\?v=procedural-sfx-02/);
-assert.match(html, /menu-renderer\.js\?v=death-transition-no-menu-flash-02/);
+assert.match(html, /menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
@@ -970,6 +970,10 @@ assert.ok(menu.includes('menuArtwork.visible = true'));
 assert.ok(menu.includes('death-overlay-ready'));
 assert.ok(css.includes('#menu-screen.death-transition:not(.death-overlay-ready) #menu-canvas'));
 assert.ok(css.includes('#menu-screen.death-transition #main-menu-options'));
+assert.match(menu, /float front = 1\.045 - uProgress \* 1\.105/,
+    'death blood wipe must start at the top edge and travel downward');
+assert.match(menu, /float coverage = smoothstep\(front - 0\.035, front \+ 0\.035, uv\.y\)/,
+    'death blood coverage must expand from the top toward the bottom');
 assert.match(menu, /uProgress/);
 assert.match(html, /id="death-title-wrap"/);
 assert.match(html, /id="death-menu-options"/);
