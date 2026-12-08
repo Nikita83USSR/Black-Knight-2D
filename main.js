@@ -5070,7 +5070,6 @@ async function completeGameStartup() {
         updateLoadingScreen(76, 'Загружаем обязательные ресурсы уровня',
             'Проверяем атласы персонажей, факелы и потолочные текстуры');
         await requiredStartupAssets;
-        bloodTestAssetsReady = true;
 
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');
         await yieldToLoadingScreen();
@@ -5100,6 +5099,7 @@ async function completeGameStartup() {
         bloodReflectionSystem.render(performance.now());
         renderer.render(scene, camera);
         await yieldToLoadingScreen();
+        bloodTestAssetsReady = true;
 
         updateLoadingScreen(100, 'Уровень готов');
         await yieldToLoadingScreen();
