@@ -310,6 +310,36 @@ function createEnvironment(options = {}) {
     assert.match(iosEnv.elements['mobile-immersive-message'].textContent, /На экран Домой/);
     assert.equal(iosEnv.elements['mobile-fullscreen-retry'].hidden, true);
 
+    // iOS Safari double-tap zoom is suppressed only during gameplay.
+    iosController.setGameplayActive(true);
+    const iosControls = iosEnv.elements['mobile-controls'];
+    const firstIosTap = iosControls.dispatch('touchend', {
+        cancelable: true,
+        timeStamp: 1000
+    });
+    assert.equal(firstIosTap.defaultPrevented, undefined,
+        'the first gameplay tap remains untouched');
+    const secondIosTap = iosControls.dispatch('touchend', {
+        cancelable: true,
+        timeStamp: 1200
+    });
+    assert.equal(secondIosTap.defaultPrevented, true,
+        'a rapid second tap is cancelled to prevent Safari page zoom');
+    const laterIosTap = iosControls.dispatch('touchend', {
+        cancelable: true,
+        timeStamp: 1600
+    });
+    assert.equal(laterIosTap.defaultPrevented, undefined,
+        'ordinary taps after the double-tap window remain untouched');
+    iosEnv.elements['attack-touch-zone'].dispatch('pointerdown', {
+        pointerId: 77,
+        clientX: 320,
+        clientY: 260
+    });
+    assert.equal(iosController.consumeAttackPress(), true,
+        'iOS attack is still queued on pointerdown');
+    iosController.setGameplayActive(false);
+
     // Fullscreen may succeed while the browser/OS refuses to lock landscape.
     const orientationDeniedEnv = createEnvironment({ orientationBehavior: 'reject' });
     const orientationDeniedController = createController(orientationDeniedEnv.window);
