@@ -14,7 +14,7 @@ assert.equal(lighting.CONFIG.MASK_MAX_DIMENSION, 640);
 assert.equal(typeof lighting.create, 'function');
 assert.match(source, /options\.maskUpdateIntervalMs/);
 assert.match(source, /let lastMaskUpdateAtMs = -Infinity/);
-assert.match(source, /if \(maskUpdateIntervalMs <= 0 \|\|[\s\S]*?elapsedMs - lastMaskUpdateAtMs >= maskUpdateIntervalMs\)/);
+assert.match(source, /if \(maskUpdateIntervalMs <= 0 \|\|[\s\S]*?currentElapsedMs - lastMaskUpdateAtMs >= maskUpdateIntervalMs\)/);
 assert.match(source, /const floorMaskPath = typeof root\.Path2D === 'function'/);
 assert.match(source, /projectedPath\.addPath\(/);
 assert.match(source, /new root\.DOMMatrix\(\[/);
