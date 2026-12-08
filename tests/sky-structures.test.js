@@ -4,7 +4,12 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'sky-structures.js'), 'utf8');
 const {
     CONFIG,
+    STAR_CATALOG,
     CONSTELLATION_LAYOUTS,
+    getStarColorFromBv,
+    getStarSizeFromMagnitude,
+    getStarBrightnessFromMagnitude,
+    projectConstellationStars,
     createRandom,
     createStarRecords,
     getEclipseVisibility,
@@ -13,21 +18,53 @@ const {
 } = require('../sky-structures.js');
 
 function run() {
-    assert.equal(CONSTELLATION_LAYOUTS.length, 8,
-        'the sky map should contain eight recognizable main constellations');
+    assert.equal(CONSTELLATION_LAYOUTS.length, 10,
+        'the sky map should contain ten real constellation patterns');
     const required = [
-        'Большая Медведица', 'Кассиопея', 'Орион', 'Лебедь',
-        'Лира', 'Скорпион', 'Лев', 'Пегас'
+        'Большая Медведица', 'Кассиопея', 'Орион', 'Лебедь', 'Лира',
+        'Скорпион', 'Лев', 'Пегас', 'Малая Медведица', 'Большой Пёс'
     ];
     assert.deepEqual(CONSTELLATION_LAYOUTS.map(item => item.name), required);
-    assert.ok(CONSTELLATION_LAYOUTS.every(item => item.points.length >= 4),
-        'each constellation must remain recognizable from its anchor-star arrangement');
+    assert.equal(STAR_CATALOG.reduce((sum, item) => sum + item.stars.length, 0), 79,
+        'the constellation chart should contain 79 individually catalogued stars');
+    assert.ok(CONSTELLATION_LAYOUTS.every(item => item.stars.length >= 5),
+        'each constellation must include enough real anchor stars to remain recognizable');
     assert.ok(CONSTELLATION_LAYOUTS.every(item => !Object.prototype.hasOwnProperty.call(item, 'edges')),
-        'constellation outlines and connector lines must be removed');
+        'constellation outlines and connector lines must remain removed');
+    const catalogStars = STAR_CATALOG.flatMap(item => item.stars);
+    assert.ok(catalogStars.every(star => Number.isFinite(star.ra) &&
+        Number.isFinite(star.dec) && Number.isFinite(star.mag) &&
+        Number.isFinite(star.bv) && typeof star.spectral === 'string' &&
+        typeof star.designation === 'string' && Number.isFinite(star.hip)),
+        'every real constellation star must retain J2000 coordinates, V magnitude, B-V, spectral type and catalogue ID');
+    const polaris = catalogStars.find(star => star.name === 'Polaris');
+    const sirius = catalogStars.find(star => star.name === 'Sirius');
+    assert.ok(polaris && polaris.poleStar && polaris.ra === 2.52975 &&
+        polaris.dec > 89.2 && polaris.mag === 1.97,
+        'Polaris must be included at its real northern-sky coordinates and apparent magnitude');
+    assert.ok(sirius && sirius.brightest && sirius.mag === -1.44 &&
+        STAR_CATALOG.find(item => item.id === 'canis-major').stars.includes(sirius),
+        'Sirius must be represented in Canis Major with its real brightest-star magnitude');
+    assert.ok(getStarSizeFromMagnitude(sirius.mag) > getStarSizeFromMagnitude(polaris.mag) &&
+        getStarBrightnessFromMagnitude(sirius.mag) > getStarBrightnessFromMagnitude(polaris.mag),
+        'apparent magnitude must influence star size and brightness');
+    assert.equal(getStarColorFromBv(sirius.bv).length, 3,
+        'catalogue B-V colour indices must map to a visible RGB star colour');
+    for (const constellation of STAR_CATALOG) {
+        const projected = projectConstellationStars(constellation.stars);
+        assert.equal(projected.length, constellation.stars.length,
+            'all catalogue stars must project into their real constellation pattern');
+        assert.ok(projected.every(star => Number.isFinite(star.x) && Number.isFinite(star.z) &&
+            Math.abs(star.x) <= 1 && Math.abs(star.z) <= 1),
+            'gnomonic constellation projection must produce finite normalized sky coordinates');
+    }
     assert.ok(!source.includes('new THREE.LineSegments') &&
         !source.includes('new THREE.LineBasicMaterial') &&
-        source.includes('uCrossStyle') && source.includes('crossGlow'),
-        'constellations should render only larger stars with a subtle four-point cross');
+        source.includes('uCrossStyle') && source.includes('crossGlow') &&
+        source.includes('vCrossPulse') && source.includes('rayPulse'),
+        'constellation anchor stars must use visible independently pulsing four-point crosses');
+    assert.ok(source.includes("aApparentMagnitude") && source.includes("aBvColorIndex"),
+        'rendered constellation points must retain their real apparent magnitude and B-V metadata');
     assert.ok(source.includes('function setAnimationTime(timestampMs)') &&
         source.includes('material.uniforms.uTime.value = timeSeconds') &&
         source.includes('setAnimationTime,'),
