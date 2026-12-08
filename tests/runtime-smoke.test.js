@@ -186,7 +186,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=mobile-performance-01/);
+assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -277,7 +277,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=floating-controls-03/);
-assert.match(html, /main\.js\?v=mobile-performance-01/);
+assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -790,7 +790,7 @@ assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=floating-controls-03/);
 assert.match(html, /dungeon-lighting\.js\?v=desktop-mask-cache-02/);
-assert.match(html, /main\.js\?v=mobile-performance-01/);
+assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
