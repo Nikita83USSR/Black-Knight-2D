@@ -14,6 +14,32 @@ const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
 const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
 const COLLISION_EPSILON = 0.001;
 const CAMERA_ZOOM = WORLD_SCALE.CAMERA_ZOOM;
+const GAME_SETTINGS_STORAGE_KEY = 'black-knight.game-settings.v1';
+
+function clampSettingVolume(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : fallback;
+}
+
+function loadInitialGameSettings() {
+    let stored = {};
+    try {
+        stored = JSON.parse(window.localStorage.getItem(GAME_SETTINGS_STORAGE_KEY) || '{}') || {};
+    } catch (_) {
+        stored = {};
+    }
+    if (typeof stored !== 'object' || Array.isArray(stored)) stored = {};
+    return {
+        musicVolume: clampSettingVolume(stored.musicVolume, 0.42),
+        soundVolume: clampSettingVolume(stored.soundVolume, 0.58),
+        resolutionMode: stored.resolutionMode === 'x1' ? 'x1' : 'x2'
+    };
+}
+
+const initialGameSettings = loadInitialGameSettings();
+let musicVolume = initialGameSettings.musicVolume;
+let soundVolume = initialGameSettings.soundVolume;
+let selectedGameResolutionMode = initialGameSettings.resolutionMode;
 const PIXEL_ART_SCALE = WORLD_SCALE.PIXEL_ART_SCALE;
 const PLAYER_ARTWORK_SIZE = WORLD_SCALE.CHARACTER_ARTWORK_SIZE;
 const PLAYER_WORLD_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
@@ -63,7 +89,7 @@ const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     basePath: 'music/',
     tracks: [0],
     loopSingle: true,
-    volume: 0.42
+    volume: initialGameSettings.musicVolume
 });
 // Fetch the title theme as soon as the game module initializes. Playback still
 // begins only inside the first real user gesture.
@@ -73,7 +99,7 @@ const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
     basePath: 'music/',
     tracks: Array.from({ length: 20 }, (_, index) => index + 1),
     shuffle: true,
-    volume: 0.42
+    volume: initialGameSettings.musicVolume
 });
 
 const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
@@ -86,14 +112,14 @@ const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
         playerDeath: 'смерть.mp3',
         enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
     },
-    volume: 0.96
+    volume: initialGameSettings.soundVolume
 });
 // Buffer the short voice lines without trying to play audio before a user gesture.
 knightAudio.preload();
 
 // Synthesized effects are rendered to short AudioBuffers once, then mixed independently of voice lines.
 const gameSfx = globalThis.BlackKnightSfx.createSoundEffectsManager({
-    volume: 0.58,
+    volume: initialGameSettings.soundVolume,
     maxVoices: 14
 });
 gameSfx.preload();
@@ -111,9 +137,9 @@ const inputControls = inputControlsModule.createController();
 // Phones show exactly twice the world area: effective camera zoom 2 -> 1.
 // Sprite geometry remains at the desktop pixel-art scale; only the camera frustum changes.
 const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
-const ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
+let ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
     ? MOBILE_CAMERA_ZOOM
-    : CAMERA_ZOOM;
+    : (selectedGameResolutionMode === 'x1' ? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM);
 // Experimental diagonal attack sprite rotation is available only while F3 debug mode is open.
 // Reserved for future diagonal attack atlas frames. Keep disabled until x8 textures exist.
 const diagonalAttackExperimentEnabled = false;
@@ -136,6 +162,7 @@ const GRAPHICS_DIAGNOSTICS_ENABLED = MOBILE_PERF_DEBUG ||
 let introDismissed = false;
 let menuMusicStarted = false;
 let gameMusicStarted = false;
+let gamePaused = false;
 
 function startMenuMusicFromGesture() {
     if (menuMusicStarted || gameMusicStarted) return false;
@@ -208,6 +235,15 @@ const startBtn = document.getElementById('start-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const backBtn = document.getElementById('back-btn');
 const hud = document.getElementById('hud');
+const pauseButton = document.getElementById('pause-button');
+const resumeBtn = document.getElementById('resume-btn');
+const musicVolumeInput = document.getElementById('music-volume');
+const musicVolumeOutput = document.getElementById('music-volume-value');
+const soundVolumeInput = document.getElementById('sound-volume');
+const soundVolumeOutput = document.getElementById('sound-volume-value');
+const resolutionModeInput = document.getElementById('resolution-mode');
+const resolutionModeOutput = document.getElementById('resolution-mode-value');
+const resolutionSettingRow = document.getElementById('resolution-setting-row');
 
 let lastMenuSoundTarget = null;
 menuScreen.addEventListener('pointerover', event => {
@@ -3757,6 +3793,24 @@ updateCharacterDepthOrder();
 
 // Input Handlers
 window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && gameState.running) {
+        e.preventDefault();
+        if (!e.repeat) {
+            if (gamePaused) {
+                if (!settingsScreen.classList.contains('hidden')) {
+                    gameSfx.play('menuBack');
+                    settingsScreen.classList.add('hidden');
+                    mainMenuOptions.classList.remove('hidden');
+                } else {
+                    resumeGame();
+                }
+            } else {
+                pauseGame();
+            }
+        }
+        return;
+    }
+    if (gamePaused) return;
     if (e.code === 'KeyM') {
         e.preventDefault();
         if (!e.repeat) setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
@@ -3802,6 +3856,116 @@ window.addEventListener('keyup', (e) => {
     }
 });
 
+function saveGameSettings() {
+    try {
+        window.localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify({
+            musicVolume,
+            soundVolume,
+            resolutionMode: selectedGameResolutionMode
+        }));
+    } catch (_) {
+        // Storage can be unavailable in private or restricted browser contexts.
+    }
+}
+
+function applyMusicVolume(value, persist = true) {
+    musicVolume = clampSettingVolume(value, musicVolume);
+    menuMusicPlayer.setVolume(musicVolume);
+    gameMusicPlayer.setVolume(musicVolume);
+    if (musicVolumeInput) musicVolumeInput.value = String(Math.round(musicVolume * 100));
+    if (musicVolumeOutput) musicVolumeOutput.textContent = Math.round(musicVolume * 100) + '%';
+    if (persist) saveGameSettings();
+}
+
+function applySoundVolume(value, persist = true) {
+    soundVolume = clampSettingVolume(value, soundVolume);
+    gameSfx.setVolume(soundVolume);
+    knightAudio.setVolume(soundVolume);
+    if (soundVolumeInput) soundVolumeInput.value = String(Math.round(soundVolume * 100));
+    if (soundVolumeOutput) soundVolumeOutput.textContent = Math.round(soundVolume * 100) + '%';
+    if (persist) saveGameSettings();
+}
+
+function applyGameResolutionMode(mode, persist = true) {
+    selectedGameResolutionMode = mode === 'x1' ? 'x1' : 'x2';
+    ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
+        ? MOBILE_CAMERA_ZOOM
+        : (selectedGameResolutionMode === 'x1' ? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM);
+    gameState.camera.zoom = ACTIVE_CAMERA_ZOOM;
+    if (resolutionModeInput) resolutionModeInput.value = selectedGameResolutionMode;
+    if (resolutionModeOutput) {
+        resolutionModeOutput.textContent = selectedGameResolutionMode === 'x1' ? '×1' : '×2';
+    }
+    resizeGame(true);
+    if (persist) saveGameSettings();
+}
+
+function initializeGameSettingsControls() {
+    applyMusicVolume(musicVolume, false);
+    applySoundVolume(soundVolume, false);
+    if (resolutionSettingRow) resolutionSettingRow.hidden = inputControls.isMobileDevice;
+    if (resolutionModeInput) resolutionModeInput.value = selectedGameResolutionMode;
+    if (resolutionModeOutput) {
+        resolutionModeOutput.textContent = selectedGameResolutionMode === 'x1' ? '×1' : '×2';
+    }
+}
+
+function showMainMenuOptions() {
+    settingsScreen.classList.add('hidden');
+    mainMenuOptions.classList.remove('hidden');
+}
+
+function pauseGame() {
+    if (!gameState.running || gamePaused) return false;
+    gamePaused = true;
+    gameState.lastTime = performance.now();
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    inputControls.setGameplayActive(false);
+    gameSfx.stopAll();
+    knightAudio.stop();
+    gameMusicPlayer.pause();
+
+    hud.classList.add('hidden');
+    pauseButton.classList.add('hidden');
+    resumeBtn.classList.remove('hidden');
+    startBtn.classList.add('hidden');
+    showMainMenuOptions();
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    menuMusicPlayer.start();
+    gameSfx.play('menuOpen');
+    return true;
+}
+
+function resumeGame() {
+    if (!gameState.running || !gamePaused) return false;
+    gamePaused = false;
+    gameState.lastTime = performance.now();
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    menuScreen.classList.add('hidden');
+    menuScreen.inert = true;
+    menuScreen.setAttribute('aria-hidden', 'true');
+    hud.classList.remove('hidden');
+    pauseButton.classList.remove('hidden');
+    inputControls.setGameplayActive(true);
+    menuMusicPlayer.stop();
+    if (!gameMusicPlayer.resume()) gameMusicPlayer.start();
+    gameSfx.play('menuConfirm');
+    return true;
+}
+
+initializeGameSettingsControls();
+musicVolumeInput?.addEventListener('input', () => applyMusicVolume(Number(musicVolumeInput.value) / 100));
+soundVolumeInput?.addEventListener('input', () => applySoundVolume(Number(soundVolumeInput.value) / 100));
+resolutionModeInput?.addEventListener('change', () => applyGameResolutionMode(resolutionModeInput.value));
+
 settingsBtn.addEventListener('click', () => {
     gameSfx.play('menuConfirm');
     mainMenuOptions.classList.add('hidden');
@@ -3810,16 +3974,25 @@ settingsBtn.addEventListener('click', () => {
 
 backBtn.addEventListener('click', () => {
     gameSfx.play('menuBack');
-    settingsScreen.classList.add('hidden');
-    mainMenuOptions.classList.remove('hidden');
+    showMainMenuOptions();
 });
+
+resumeBtn.addEventListener('click', resumeGame);
+pauseButton.addEventListener('click', pauseGame);
 
 startBtn.addEventListener('click', () => {
     gameSfx.play('menuConfirm');
     inputControls.requestImmersiveMode();
+    gamePaused = false;
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
     menuScreen.classList.add('hidden');
+    menuScreen.inert = true;
+    menuScreen.setAttribute('aria-hidden', 'true');
     hud.classList.remove('hidden');
+    pauseButton.classList.remove('hidden');
     gameState.running = true;
+    gameState.lastTime = performance.now();
     inputControls.setGameplayActive(true);
     startGameMusic();
     knightAudio.play('dungeonIntro');
@@ -3827,7 +4000,7 @@ startBtn.addEventListener('click', () => {
 
 // Update logic
 function update(timestamp) {
-    if (!gameState.running) return;
+    if (!gameState.running || gamePaused) return;
 
     let dt = timestamp - gameState.lastTime;
     gameState.lastTime = timestamp;
@@ -4460,7 +4633,7 @@ function gameLoop(timestamp) {
         requestAnimationFrame(gameLoop);
         return;
     }
-    updateMobileRenderProfile(timestamp);
+    if (!gamePaused) updateMobileRenderProfile(timestamp);
     if (BLOOD_PERF_ENABLED) {
         if (bloodMergePerfPending && bloodMergePerfPending.frameTimestamp !== timestamp) {
             bloodMergePerfPending.nextFrameIntervalMs =
@@ -4475,7 +4648,7 @@ function gameLoop(timestamp) {
             ? timestamp - bloodPerfPreviousFrameTimestamp
             : 0;
         bloodPerfCurrentFrameIntervalMs = frameIntervalMs;
-        if (gameState.running && frameIntervalMs > 0) {
+        if (gameState.running && !gamePaused && frameIntervalMs > 0) {
             bloodPerfFrameIntervals.push(frameIntervalMs);
             if (bloodPerfFrameIntervals.length > 600) bloodPerfFrameIntervals.shift();
             if (timestamp - bloodPerfLastSummaryAt >= 5000) {
@@ -4514,7 +4687,7 @@ function gameLoop(timestamp) {
             bloodPerfLastFrameRenderGpuAgeFrames = gpuMeasurement.ageFrames;
         }
         const diagnosticNow = performance.now();
-        if (gameState.running && frameIntervalMs >= 25 &&
+        if (gameState.running && !gamePaused && frameIntervalMs >= 25 &&
             diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000) {
             console.warn('[BloodPerf] long frame', {
                 frameIntervalMs,
@@ -4544,7 +4717,7 @@ function gameLoop(timestamp) {
         bloodPerfPreviousFrameTimestamp = timestamp;
     }
 
-    if (gameState.running) {
+    if (gameState.running && !gamePaused) {
         const updateStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
         update(timestamp);
         if (BLOOD_PERF_ENABLED) {
@@ -4613,8 +4786,11 @@ if (BLOOD_TEST_ENABLED) {
             menuScreen.inert = true;
             menuScreen.setAttribute('aria-hidden', 'true');
             hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+            gamePaused = false;
             gameState.running = true;
             gameState.lastTime = performance.now();
+            inputControls.setGameplayActive(true);
             return true;
         },
         startScenario: startBloodTestScenario,
