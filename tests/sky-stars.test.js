@@ -106,8 +106,10 @@ function run() {
         'star sprites must remain larger than sub-pixel size while twinkling gently');
     assert.match(source, /smoothstep\(0\.04, 0\.34, radius\)/,
         'stars need a defined bright core with a soft halo');
-    assert.match(source, /float haloGlow = exp\(-radius \* radius \* 1\.8\) \* 0\.34 \* haloType/,
-        'bright halo stars need a broader glow than ordinary stars');
+    assert.match(source, /float haloSpread = 1\.35 \/ max\(0\.55, vPulse\)/,
+        'bright halo stars need a pulse-responsive glow spread');
+    assert.ok(source.includes('pulseGlow'),
+        'the shader should visibly brighten the halo as the star pulses');
     assert.match(source, /float softGlow = exp\(-radius \* radius \* 5\.5\) \* 0\.22/,
         'a soft glow must support the antialiased star core');
 
