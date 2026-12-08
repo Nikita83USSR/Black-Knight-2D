@@ -680,6 +680,9 @@ if (menuScreen && menuCanvas) {
             }
 
             renderer.render(scene, camera);
+            if (deathTransitionStartedAt !== null) {
+                menuScreen.classList.add('death-overlay-ready');
+            }
             frameRequested = true;
             requestAnimationFrame(animate);
         }
@@ -693,6 +696,10 @@ if (menuScreen && menuCanvas) {
         }
 
         menuScreen.addEventListener('blackknight:death-screen', () => {
+            // Hide the previous title-screen frame until the first blood frame is ready.
+            menuScreen.classList.remove('death-overlay-ready');
+            menuArtwork.visible = false;
+            menuShade.visible = false;
             deathTransitionStartedAt = null;
             deathBloodMaterial.uniforms.uProgress.value = 0;
             deathBloodMaterial.uniforms.uDarkness.value = 0;
@@ -707,8 +714,11 @@ if (menuScreen && menuCanvas) {
             deathBloodMesh.visible = false;
             deathBloodMaterial.uniforms.uProgress.value = 0;
             deathBloodMaterial.uniforms.uDarkness.value = 0;
+            menuArtwork.visible = true;
+            menuShade.visible = true;
             embers.visible = true;
             for (const petal of petals) petal.mesh.visible = true;
+            menuScreen.classList.remove('death-overlay-ready');
             startAnimation();
         });
 

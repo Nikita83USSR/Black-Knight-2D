@@ -356,6 +356,21 @@ body {
 }
 
 
+/* A death transition must never reveal the regular title-screen artwork or buttons. */
+#menu-screen.death-transition {
+    background-color: #050104;
+    background-image: none !important;
+}
+#menu-screen.death-transition:not(.death-overlay-ready) #menu-canvas {
+    opacity: 0;
+}
+#menu-screen.death-transition #main-menu-options,
+#menu-screen.death-transition #settings-screen {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
 /* Death screen shares the main menu's blood-red type and button layout. */
 .death-title-wrap {
     position: absolute;
