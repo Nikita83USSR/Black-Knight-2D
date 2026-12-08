@@ -13,10 +13,8 @@
         widthSegments: 48,
         heightSegments: 32,
         depthBelowFloor: -44,
-        bumpScale: 0.24,
+        reliefStrength: 2.6,
         cameraParallaxFollow: 0.985,
-        ambientLightIntensity: 0.20,
-        directionalLightIntensity: 1.65,
         haloScale: 3.0,
         haloOpacity: 0.16
     });
@@ -33,7 +31,6 @@
         const roomHeight = Math.max(1, Math.floor(Number(room?.h) || 1));
         const right = left + roomWidth - 1;
         const bottom = top + roomHeight - 1;
-        const roomCenterX = Number.isFinite(room?.cx) ? room.cx : (left + right) / 2;
         const roomCenterY = Number.isFinite(room?.cy) ? room.cy : (top + bottom) / 2;
 
         let best = null;
@@ -95,6 +92,108 @@
         return texture;
     }
 
+    function createMaterial(THREE) {
+        return new THREE.ShaderMaterial({
+            uniforms: {
+                uColorMap: { value: null },
+                uHeightMap: { value: null },
+                uHasHeightMap: { value: 0 },
+                uHeightTexel: { value: new THREE.Vector2(1 / 1024, 1 / 512) },
+                uReliefStrength: { value: CONFIG.reliefStrength },
+                uLightDirectionView: { value: new THREE.Vector3(-0.82, 0.38, 0.42).normalize() }
+            },
+            vertexShader: `
+                varying vec2 vUv;
+                varying vec3 vNormalView;
+                varying vec3 vTangentView;
+                varying vec3 vBitangentView;
+                varying vec3 vViewDirection;
+
+                void main() {
+                    vUv = uv;
+                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                    vec3 normalView = normalize(normalMatrix * normal);
+                    vec3 tangentView = normalize(mat3(modelViewMatrix) * tangent.xyz);
+                    tangentView = normalize(tangentView - normalView * dot(tangentView, normalView));
+
+                    vNormalView = normalView;
+                    vTangentView = tangentView;
+                    vBitangentView = normalize(cross(normalView, tangentView)) * tangent.w;
+                    vViewDirection = normalize(-mvPosition.xyz);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `
+                uniform sampler2D uColorMap;
+                uniform sampler2D uHeightMap;
+                uniform float uHasHeightMap;
+                uniform vec2 uHeightTexel;
+                uniform float uReliefStrength;
+                uniform vec3 uLightDirectionView;
+
+                varying vec2 vUv;
+                varying vec3 vNormalView;
+                varying vec3 vTangentView;
+                varying vec3 vBitangentView;
+                varying vec3 vViewDirection;
+
+                void main() {
+                    vec3 normal = normalize(vNormalView);
+
+                    if (uHasHeightMap > 0.5) {
+                        float leftHeight = texture2D(
+                            uHeightMap, vUv - vec2(uHeightTexel.x, 0.0)
+                        ).r;
+                        float rightHeight = texture2D(
+                            uHeightMap, vUv + vec2(uHeightTexel.x, 0.0)
+                        ).r;
+                        float downHeight = texture2D(
+                            uHeightMap, vUv - vec2(0.0, uHeightTexel.y)
+                        ).r;
+                        float upHeight = texture2D(
+                            uHeightMap, vUv + vec2(0.0, uHeightTexel.y)
+                        ).r;
+
+                        vec2 gradient = vec2(
+                            rightHeight - leftHeight,
+                            upHeight - downHeight
+                        );
+                        normal = normalize(
+                            normal - (vTangentView * gradient.x +
+                                      vBitangentView * gradient.y) * uReliefStrength
+                        );
+                    }
+
+                    vec3 lightDirection = normalize(uLightDirectionView);
+                    float nDotL = dot(normal, lightDirection);
+                    float terminator = smoothstep(-0.12, 0.10, nDotL);
+                    float daylight = max(nDotL, 0.0);
+                    float illumination = 0.075 + terminator * (0.92 * daylight + 0.025);
+
+                    vec3 albedo = texture2D(uColorMap, vUv).rgb;
+                    float luminance = dot(albedo, vec3(0.299, 0.587, 0.114));
+                    albedo = mix(vec3(luminance), albedo, 0.28);
+                    vec3 lunarColor = albedo * vec3(0.91, 0.94, 1.0);
+
+                    float rim = pow(
+                        1.0 - max(dot(normal, normalize(vViewDirection)), 0.0),
+                        3.0
+                    );
+                    vec3 color = lunarColor * illumination +
+                        vec3(0.10, 0.14, 0.22) * rim * 0.18;
+
+                    gl_FragColor = vec4(color, 1.0);
+                    #include <tonemapping_fragment>
+                    #include <colorspace_fragment>
+                }
+            `,
+            depthTest: true,
+            depthWrite: true,
+            transparent: false,
+            toneMapped: true
+        });
+    }
+
     function create(THREE, scene, camera, options = {}) {
         if (!THREE || !scene || !camera) {
             throw new TypeError('BlackKnightMoon.create requires THREE, scene and camera.');
@@ -112,7 +211,6 @@
             });
         }
 
-        const radius = CONFIG.radius;
         const moonY = CONFIG.depthBelowFloor;
         const cameraHeight = Math.max(1, Number(options.cameraHeight) || 900);
         const cameraDepth = Math.max(1, Number(options.cameraDepth) || 520);
@@ -134,24 +232,16 @@
         group.visible = false;
         scene.add(group);
 
-        // A separate camera layer confines the Moon's dedicated lights to the Moon only.
-        camera.layers.enable(1);
-
-        const material = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            roughness: 0.98,
-            metalness: 0,
-            bumpScale: CONFIG.bumpScale
-        });
         const geometry = new THREE.SphereGeometry(
-            radius, CONFIG.widthSegments, CONFIG.heightSegments
+            CONFIG.radius, CONFIG.widthSegments, CONFIG.heightSegments
         );
+        geometry.computeTangents();
+        const material = createMaterial(THREE);
         const moon = new THREE.Mesh(geometry, material);
         moon.name = 'NASA LROC lunar surface';
         moon.rotation.y = -Math.PI / 2; // Move the equirectangular texture seam to the far side.
         moon.renderOrder = -1000;
         moon.frustumCulled = false;
-        moon.layers.set(1);
         group.add(moon);
 
         const haloTexture = createHaloTexture(THREE);
@@ -167,27 +257,19 @@
         });
         const halo = new THREE.Sprite(haloMaterial);
         halo.name = 'Moon soft atmospheric halo';
-        halo.scale.set(radius * CONFIG.haloScale, radius * CONFIG.haloScale, 1);
+        halo.scale.set(
+            CONFIG.radius * CONFIG.haloScale,
+            CONFIG.radius * CONFIG.haloScale,
+            1
+        );
         halo.renderOrder = -999;
         halo.frustumCulled = false;
-        halo.layers.set(1);
         group.add(halo);
-
-        const ambient = new THREE.AmbientLight(0x8290aa, CONFIG.ambientLightIntensity);
-        ambient.layers.set(1);
-        group.add(ambient);
-
-        const keyLight = new THREE.DirectionalLight(
-            0xfff0dc, CONFIG.directionalLightIntensity
-        );
-        keyLight.position.set(-120, 50, 45);
-        keyLight.target.position.set(0, 0, 0);
-        keyLight.layers.set(1);
-        keyLight.target.layers.set(1);
-        group.add(keyLight, keyLight.target);
 
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
+        const worldLightDirection = new THREE.Vector3(-0.82, 0.38, 0.42).normalize();
+        const inverseCameraRotation = new THREE.Quaternion();
         let disposed = false;
         let colorLoaded = false;
         let heightLoaded = false;
@@ -202,8 +284,8 @@
                     return;
                 }
                 colorTexture = configureTexture(texture, THREE, true);
-                material.map = colorTexture;
-                material.needsUpdate = true;
+                material.uniforms.uColorMap.value = colorTexture;
+                material.uniforms.uHeightMap.value = colorTexture;
                 colorLoaded = true;
                 group.visible = true;
             },
@@ -222,9 +304,8 @@
                     return;
                 }
                 heightTexture = configureTexture(texture, THREE, false);
-                material.bumpMap = heightTexture;
-                material.bumpScale = CONFIG.bumpScale;
-                material.needsUpdate = true;
+                material.uniforms.uHeightMap.value = heightTexture;
+                material.uniforms.uHasHeightMap.value = 1;
                 heightLoaded = true;
             },
             undefined,
@@ -243,6 +324,12 @@
             const parallax = CONFIG.cameraParallaxFollow;
             group.position.x = cellX + (targetX - initialTargetX) * parallax;
             group.position.z = projectedCellZ + (targetZ - initialTargetZ) * parallax;
+
+            inverseCameraRotation.copy(camera.quaternion).invert();
+            material.uniforms.uLightDirectionView.value
+                .copy(worldLightDirection)
+                .applyQuaternion(inverseCameraRotation)
+                .normalize();
         }
 
         function dispose() {
