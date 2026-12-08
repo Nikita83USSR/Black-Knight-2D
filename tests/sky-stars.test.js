@@ -14,8 +14,8 @@ function run() {
         'even the nearest star layer must have less parallax than the Moon');
     assert.ok(CONFIG.layers.every(layer => layer.count > 0),
         'every depth layer must contain stars');
-    assert.equal(CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0), 3260,
-        'the starfield should contain enough points for a clearly visible sky');
+    assert.equal(CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0), 4200,
+        'the sky should have a dense base field with more even coverage');
     assert.ok(near.sizeMin >= 1.5 && middle.sizeMin >= 1.2 && far.sizeMin >= 1.0,
         'stars must have a visible minimum pixel size');
     assert.ok(near.brightnessMin > middle.brightnessMin &&
@@ -73,7 +73,7 @@ function run() {
     const pulseSamples = Array.from({ length: 80 }, (_, index) =>
         pulse(index * 0.19, 0.73, 0.91, 0.4)
     );
-    assert.ok(Math.max(...pulseSamples) - Math.min(...pulseSamples) > 0.25,
+    assert.ok(Math.max(...pulseSamples) - Math.min(...pulseSamples) > 0.40,
         'star brightness must visibly breathe as elapsed time advances');
     assert.ok(pulseSamples.every(value => value >= 0.55 && value <= 1.45),
         'twinkle must never extinguish stars or produce runaway flashes');
@@ -84,6 +84,12 @@ function run() {
         'rare diffraction stars should have soft four-point rays');
     assert.ok(source.includes('uTime * aSpeed'),
         'twinkle must be time-driven rather than tied to camera coordinates');
+    assert.ok(source.includes('randomBetween(random, 0.80, 1.80)') &&
+        source.includes('sizePulse'),
+        'the time-driven twinkle should be both faster and visible in brightness and size');
+    assert.ok(source.includes('const columns = Math.max(1, Math.ceil(') &&
+        source.includes('const cellWidth = (coverageWidth * 2) / columns'),
+        'stars should use even spatial coverage rather than pure random clustering');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
