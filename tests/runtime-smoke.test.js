@@ -867,7 +867,7 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
-assert.match(html, /input-controls\.js\?v=floating-controls-05/);
+assert.match(html, /input-controls\.js\?v=floating-controls-06/);
 assert.match(html, /id="mobile-controls"/);
 assert.match(html, /id="movement-touch-zone"/);
 assert.match(html, /id="attack-touch-zone"/);
