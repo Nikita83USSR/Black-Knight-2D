@@ -169,8 +169,8 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
-assert.match(html, /dungeon-lighting\.js\?v=desktop-mask-cache-02/);
+assert.match(html, /main\.js\?v=actual-canvas-viewport-02/);
+assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -180,13 +180,13 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
+assert.match(html, /main\.js\?v=actual-canvas-viewport-02/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
+assert.match(html, /main\.js\?v=actual-canvas-viewport-02/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -267,7 +267,7 @@ assert.match(main, /createBloodPuddles\(landedBloodCircles,/);
 assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
 assert.doesNotMatch(main, /createBloodStainTexture|collectMergeBatch|BLOOD_BLOB_BATCH/);
 assert.doesNotMatch(html, /blood-stains\.js/);
-assert.match(html, /blood-reflection\.js\?v=reflection-sync-fast-path-01/);
+assert.match(html, /blood-reflection\.js\?v=viewport-capture-invalidate-01/);
 assert.match(reflectionSource, /function captureObjectState\(/);
 assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
@@ -276,8 +276,8 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=floating-controls-03/);
-assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
+assert.match(html, /style\.css\?v=mobile-gesture-safe-area-01/);
+assert.match(html, /main\.js\?v=actual-canvas-viewport-02/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
@@ -403,7 +403,7 @@ assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
 assert.match(main, /renderer\.setSize\(window\.innerWidth, window\.innerHeight, false\)/);
 assert.match(main, /-window\.innerWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
-assert.match(main, /const viewWidth=window\.innerWidth\/ACTIVE_CAMERA_ZOOM/);
+assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /const viewDepth=window\.innerHeight\/\(ACTIVE_CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
 assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
@@ -471,16 +471,19 @@ assert.match(main, /gameMusicPlayer\.start\(\)/);
 
 
 assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
-assert.match(main, /function syncRenderPixelRatioToDevice\(\)/,
-    'browser zoom and display DPR changes must refresh the WebGL drawing buffer');
-assert.match(main, /function resizeGame\(\) \{\s*syncRenderPixelRatioToDevice\(\)/,
-    'the WebGL drawing buffer DPR must be synchronized on viewport resize');
+assert.match(main, /function readGameViewportSize\(\)/,
+    'camera, canvas and screen-space effects must share actual canvas bounds');
+assert.match(main, /canvas\.getBoundingClientRect\(\)/);
+assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewportResize/);
+assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
+assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
+assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
 assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
 assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=window\.innerWidth\/ACTIVE_CAMERA_ZOOM/);
-assert.match(main, /window\.innerWidth \/ ACTIVE_CAMERA_ZOOM/);
+assert.match(main, /gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-surface relief must be enabled by default and switchable by URL');
@@ -788,9 +791,9 @@ assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=flat-brick-divider-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=floating-controls-03/);
-assert.match(html, /dungeon-lighting\.js\?v=desktop-mask-cache-02/);
-assert.match(html, /main\.js\?v=scale-aware-render-ratio-01/);
+assert.match(html, /style\.css\?v=mobile-gesture-safe-area-01/);
+assert.match(html, /dungeon-lighting\.js\?v=viewport-mask-invalidate-01/);
+assert.match(html, /main\.js\?v=actual-canvas-viewport-02/);
 assert.match(html, /menu-renderer\.js\?v=menu-cover-art-01/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
@@ -873,7 +876,7 @@ assert.match(main, /isMovementKeyPressed\('down'\)/);
 assert.match(main, /isMovementKeyPressed\('left'\)/);
 assert.match(main, /isMovementKeyPressed\('right'\)/);
 
-assert.match(html, /input-controls\.js\?v=floating-controls-06/);
+assert.match(html, /input-controls\.js\?v=ios-gesture-guard-01/);
 assert.match(html, /id="mobile-controls"/);
 assert.match(html, /id="movement-touch-zone"/);
 assert.match(html, /id="attack-touch-zone"/);
