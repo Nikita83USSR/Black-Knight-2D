@@ -472,6 +472,42 @@
             introPrompt.textContent = 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ';
         }
 
+        // iOS Safari owns history swipes that begin at the physical screen edge.
+        // Keep a small edge strip reserved for the browser and cancel touchstart
+        // there before Safari turns it into Back/Forward navigation.
+        const IOS_EDGE_GESTURE_GUARD_PX = 30;
+        if (isIosDevice && doc && doc.addEventListener) {
+            doc.addEventListener('touchstart', event => {
+                if (!gameplayActive || !event.cancelable) return;
+                const touches = event.changedTouches?.length
+                    ? event.changedTouches
+                    : event.touches;
+                if (!touches) return;
+                const viewportWidth = Math.max(1,
+                    finiteNumber(win && win.innerWidth, 0));
+                for (let index = 0; index < touches.length; index++) {
+                    const x = finiteNumber(touches[index]?.clientX, NaN);
+                    if (Number.isFinite(x) &&
+                        (x <= IOS_EDGE_GESTURE_GUARD_PX ||
+                            x >= viewportWidth - IOS_EDGE_GESTURE_GUARD_PX)) {
+                        event.preventDefault();
+                        return;
+                    }
+                }
+            }, { capture: true, passive: false });
+        }
+
+        if (mobileControls) {
+            mobileControls.addEventListener('touchmove', event => {
+                if (!gameplayActive || !event.cancelable) return;
+                // Cancel browser panning only for touches owned by the game zones.
+                // The Pointer Events handlers continue to process the same drag.
+                if (event.target === movementZone || event.target === attackZone) {
+                    event.preventDefault();
+                }
+            }, { passive: false });
+        }
+
         // Older iOS Safari versions may still treat two fast taps as a page-zoom gesture
         // even when touch-action is disabled. Attacks are queued on pointerdown, so
         // cancelling only the second touchend prevents browser zoom without losing hits.
