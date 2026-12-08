@@ -6,6 +6,7 @@
 
     const CONFIG = Object.freeze({
         binaryPairCount: 36,
+        eclipsingBinaryPairCount: 2,
         binaryDepth: -620,
         binaryParallax: 0.19,
         clusterDepth: -1140,
@@ -60,6 +61,20 @@
 
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    function smoothStep(edge0, edge1, value) {
+        const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    function getEclipseVisibility(elapsedSeconds, eventPeriod, eventPhase = 0) {
+        const values = [elapsedSeconds, eventPeriod, eventPhase];
+        if (!values.every(Number.isFinite) || eventPeriod <= 0) return 1;
+        const cycle = ((elapsedSeconds + eventPhase) % eventPeriod + eventPeriod) %
+            eventPeriod / eventPeriod;
+        const eclipse = 1 - smoothStep(0.027, 0.075, Math.abs(cycle - 0.5));
+        return 1 - eclipse * 0.86;
     }
 
 
@@ -136,6 +151,13 @@
     function createStarRecords(seed, halfViewWidth, halfViewDepth) {
         const random = createRandom(seed);
         const binaryStars = [];
+        const eclipsingPairIndexes = [];
+        while (eclipsingPairIndexes.length < CONFIG.eclipsingBinaryPairCount) {
+            const pairIndex = Math.floor(random() * CONFIG.binaryPairCount);
+            if (!eclipsingPairIndexes.includes(pairIndex)) eclipsingPairIndexes.push(pairIndex);
+        }
+        eclipsingPairIndexes.sort((a, b) => a - b);
+        const eclipsingPairs = new Set(eclipsingPairIndexes);
         const coverageWidth = halfViewWidth * CONFIG.coverageScale;
         const coverageDepth = halfViewDepth * CONFIG.coverageScale;
 
@@ -148,13 +170,19 @@
             const dz = Math.sin(angle) * separation * 0.5;
             const firstColor = chooseColor(random);
             const secondColor = chooseColor(random);
+            const isEclipsingPair = eclipsingPairs.has(pair);
+            const eventPeriod = randomBetween(random, 38, 54);
+            const eventPhase = randomBetween(random, 0, eventPeriod);
             binaryStars.push({
                 x: centerX - dx, z: centerZ - dz, color: firstColor,
                 size: randomBetween(random, 1.8, 2.8),
                 brightness: randomBetween(random, 0.68, 0.94),
                 phase: random() * Math.PI * 2,
                 speed: randomBetween(random, 0.35, 0.85),
-                twinkle: randomBetween(random, 0.19, 0.31)
+                twinkle: randomBetween(random, 0.19, 0.31),
+                behavior: isEclipsingPair ? 5 : 1,
+                eventPeriod,
+                eventPhase
             });
             binaryStars.push({
                 x: centerX + dx, z: centerZ + dz, color: secondColor,
@@ -162,7 +190,10 @@
                 brightness: randomBetween(random, 0.62, 0.90),
                 phase: random() * Math.PI * 2,
                 speed: randomBetween(random, 0.35, 0.85),
-                twinkle: randomBetween(random, 0.19, 0.31)
+                twinkle: randomBetween(random, 0.19, 0.31),
+                behavior: 1,
+                eventPeriod,
+                eventPhase
             });
         }
 
@@ -193,7 +224,7 @@
             }
         }
 
-        return { binaryStars, clusterStars };
+        return { binaryStars, clusterStars, eclipsingPairIndexes };
     }
 
     function createStarGeometry(THREE, records, yOffset = 0.35) {
@@ -205,6 +236,9 @@
         const phases = new Float32Array(count);
         const speeds = new Float32Array(count);
         const twinkle = new Float32Array(count);
+        const behaviors = new Float32Array(count);
+        const eventPeriods = new Float32Array(count);
+        const eventPhases = new Float32Array(count);
 
         for (let index = 0; index < count; index++) {
             const record = records[index];
@@ -220,6 +254,9 @@
             phases[index] = record.phase;
             speeds[index] = record.speed;
             twinkle[index] = record.twinkle;
+            behaviors[index] = Number.isFinite(record.behavior) ? record.behavior : 1;
+            eventPeriods[index] = Number.isFinite(record.eventPeriod) ? record.eventPeriod : 60;
+            eventPhases[index] = Number.isFinite(record.eventPhase) ? record.eventPhase : 0;
         }
 
         const geometry = new THREE.BufferGeometry();
@@ -230,6 +267,9 @@
         geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
         geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
         geometry.setAttribute('aTwinkle', new THREE.BufferAttribute(twinkle, 1));
+        geometry.setAttribute('aBehavior', new THREE.BufferAttribute(behaviors, 1));
+        geometry.setAttribute('aEventPeriod', new THREE.BufferAttribute(eventPeriods, 1));
+        geometry.setAttribute('aEventPhase', new THREE.BufferAttribute(eventPhases, 1));
         return geometry;
     }
 
@@ -247,6 +287,9 @@
                 'attribute float aPhase;',
                 'attribute float aSpeed;',
                 'attribute float aTwinkle;',
+                'attribute float aBehavior;',
+                'attribute float aEventPeriod;',
+                'attribute float aEventPhase;',
                 'uniform float uTime;',
                 'uniform float uPixelRatio;',
                 'varying vec3 vColor;',
@@ -256,8 +299,14 @@
                 '    float wave = 0.72 * sin(uTime * aSpeed + aPhase) +',
                 '        0.28 * sin(uTime * aSpeed * 0.63 + aPhase * 1.71);',
                 '    float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60);',
+                '    float eventPeriod = max(aEventPeriod, 1.0);',
+                '    float eclipseCycle = mod(uTime + aEventPhase, eventPeriod) / eventPeriod;',
+                '    float eclipseMask = step(4.5, aBehavior) * (1.0 - step(5.5, aBehavior));',
+                '    float eclipseEnvelope = 1.0 - smoothstep(0.027, 0.075, abs(eclipseCycle - 0.5));',
+                '    float eclipse = eclipseEnvelope * eclipseMask;',
+                '    float visibility = 1.0 - eclipse * 0.86;',
                 '    vColor = aColor;',
-                '    vBrightness = aBrightness * pulse;',
+                '    vBrightness = aBrightness * pulse * visibility;',
                 '    vPulse = pulse;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
                 '    gl_PointSize = max(3.0, aSize * uPixelRatio * (0.72 + 0.28 * pulse));',
@@ -338,7 +387,10 @@
             console.warn('[BlackKnightSkyStructures] Dungeon grid unavailable; sky structures skipped.');
             return Object.freeze({
                 available: false, update() {}, setAnimationTime() {}, dispose() {},
-                getStatus: () => ({ available: false, binaryPairs: 0, clusterStars: 0, constellations: 0 })
+                getStatus: () => ({
+                    available: false, binaryPairs: 0, eclipsingBinaryPairs: 0,
+                    clusterStars: 0, constellations: 0
+                })
             });
         }
 
@@ -487,6 +539,7 @@
             getStatus: () => Object.freeze({
                 available: !disposed,
                 binaryPairs: CONFIG.binaryPairCount,
+                eclipsingBinaryPairs: records.eclipsingPairIndexes.length,
                 binaryStars: records.binaryStars.length,
                 clusterStars: records.clusterStars.length,
                 constellations: CONSTELLATION_LAYOUTS.length,
@@ -502,6 +555,7 @@
         getMapProgress,
         calculateLayerPosition,
         createStarRecords,
+        getEclipseVisibility,
         create
     });
     root.BlackKnightSkyStructures = api;
