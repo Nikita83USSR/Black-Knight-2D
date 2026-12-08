@@ -379,22 +379,8 @@
             immersiveHint.hidden = false;
         }
 
-        function handleLandscapeLockResult(locked) {
-            const portrait = finiteNumber(win && win.innerHeight, 0) >
-                finiteNumber(win && win.innerWidth, 0);
-            // If rotation is still portrait and the browser lacks/rejects the API,
-            // keep the game usable and explain the one manual device setting.
-            if (portrait && (locked === false || locked === null)) {
-                showImmersiveHint(
-                    'Полный экран включён, но браузер не смог повернуть экран автоматически. ' +
-                    'Включите «Автоповорот» в быстрых настройках телефона и поверните его горизонтально.',
-                    false
-                );
-            }
-        }
-
         function requestImmersiveMode() {
-            // Do not change fullscreen, orientation or prompts on desktop.
+            // Fullscreen is optional. The player may use either portrait or landscape orientation.
             if (!isMobileDevice || !doc || !doc.documentElement) return false;
             const standalone = Boolean(nav.standalone) || Boolean(
                 win && win.matchMedia &&
@@ -403,7 +389,6 @@
             );
             if (standalone || doc.fullscreenElement || doc.webkitFullscreenElement) {
                 hideImmersiveHint();
-                lockLandscape().then(handleLandscapeLockResult);
                 return true;
             }
 
@@ -418,11 +403,12 @@
             }
             if (!request) {
                 const message = isIosDevice
-                    ? 'На iPhone/iPad Safari полный экран для обычной вкладки недоступен. ' +
-                      'Нажмите «Поделиться» → «На экран Домой», затем запустите игру с новой иконки. ' +
-                      'Для горизонтального режима включите «Автоповорот».'
+                    ? 'В Safari на iPhone/iPad обычная вкладка не поддерживает полный экран. ' +
+                      'При желании добавьте игру на экран «Домой», чтобы запускать её отдельно. ' +
+                      'Играть можно и в вертикальном, и в горизонтальном положении.'
                     : 'Этот браузер не разрешает игре включить полный экран автоматически. ' +
-                      'Откройте меню браузера и выберите «Полный экран», затем включите «Автоповорот» на телефоне.';
+                      'При желании откройте меню браузера и выберите «Полный экран». ' +
+                      'Игра работает в вертикальном и горизонтальном положении.';
                 showImmersiveHint(message, false);
                 return false;
             }
@@ -433,10 +419,7 @@
                     ? request.call(element, { navigationUI: 'hide' })
                     : request.call(element);
                 if (result && typeof result.then === 'function') {
-                    result.then(() => {
-                        hideImmersiveHint();
-                        return lockLandscape();
-                    }).then(handleLandscapeLockResult).catch(() => {
+                    result.then(hideImmersiveHint).catch(() => {
                         showImmersiveHint(
                             'Браузер не разрешил полный экран автоматически. ' +
                             'Нажмите «Повторить запрос» или включите полный экран в меню браузера.'
@@ -444,7 +427,6 @@
                     });
                 } else {
                     hideImmersiveHint();
-                    lockLandscape().then(handleLandscapeLockResult);
                 }
                 return true;
             } catch {
@@ -453,21 +435,6 @@
                     'Нажмите «Повторить запрос» или включите полный экран в меню браузера.'
                 );
                 return false;
-            }
-        }
-
-        function lockLandscape() {
-            try {
-                const orientation = win && win.screen && win.screen.orientation;
-                if (!orientation || typeof orientation.lock !== 'function') {
-                    return Promise.resolve(null);
-                }
-                return Promise.resolve(orientation.lock('landscape')).then(
-                    () => true,
-                    () => false
-                );
-            } catch {
-                return Promise.resolve(false);
             }
         }
 
