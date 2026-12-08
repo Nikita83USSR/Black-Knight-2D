@@ -40,14 +40,18 @@ function run() {
     const meteor = getEventState(
         tracksA.meteor.startDelay + tracksA.meteor.duration * 0.5, tracksA.meteor
     );
-    assert.ok(meteor.active && meteor.opacity > 0.7 && Number.isFinite(meteor.angle),
-        'a sporadic meteor must form a sharp, short-lived streak');
+    assert.ok(meteor.active && meteor.opacity > 0.7 && Number.isFinite(meteor.angle) &&
+        tracksA.meteor.startU >= 0.30 && tracksA.meteor.startU <= 0.70 &&
+        tracksA.meteor.startV >= 0.30 && tracksA.meteor.startV <= 0.70,
+        'a sporadic meteor must form a sharp, short-lived streak inside the visible sky');
 
     const fireball = getEventState(
         tracksA.fireball.startDelay + tracksA.fireball.duration * 0.5, tracksA.fireball
     );
-    assert.ok(fireball.active && fireball.opacity > 0.95,
-        'a fireball must briefly peak brighter than an ordinary meteor');
+    assert.ok(fireball.active && fireball.opacity > 0.95 &&
+        tracksA.fireball.startU >= 0.30 && tracksA.fireball.startU <= 0.70 &&
+        tracksA.fireball.startV >= 0.30 && tracksA.fireball.startV <= 0.70,
+        'a fireball must briefly peak brightly within the visible sky');
     const train = getEventState(
         tracksA.fireball.startDelay + tracksA.fireball.duration +
             tracksA.fireball.trainDuration * 0.35, tracksA.fireball

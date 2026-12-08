@@ -78,8 +78,9 @@
             period: randomBetween(random, CONFIG.meteorPeriodMin, CONFIG.meteorPeriodMax),
             duration: randomBetween(random, CONFIG.meteorDurationMin, CONFIG.meteorDurationMax),
             startDelay: randomBetween(random, CONFIG.meteorStartDelayMin, CONFIG.meteorStartDelayMax),
-            startU: randomBetween(random, 0.14, 0.86),
-            startV: randomBetween(random, 0.24, 0.86),
+            // Spawn within the visible central sky window so short flashes are not wasted off-screen.
+            startU: randomBetween(random, 0.30, 0.70),
+            startV: randomBetween(random, 0.30, 0.70),
             angle: randomBetween(random, -Math.PI * 0.82, Math.PI * 0.82),
             distance: randomBetween(random, 0.18, 0.27)
         };
@@ -90,8 +91,8 @@
             duration: randomBetween(random, CONFIG.fireballDurationMin, CONFIG.fireballDurationMax),
             startDelay: randomBetween(random, CONFIG.fireballStartDelayMin, CONFIG.fireballStartDelayMax),
             trainDuration: CONFIG.fireballTrainDuration,
-            startU: randomBetween(random, 0.20, 0.80),
-            startV: randomBetween(random, 0.26, 0.84),
+            startU: randomBetween(random, 0.30, 0.70),
+            startV: randomBetween(random, 0.30, 0.70),
             angle: randomBetween(random, -Math.PI * 0.84, Math.PI * 0.84),
             distance: randomBetween(random, 0.13, 0.21)
         };
