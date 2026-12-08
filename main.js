@@ -171,7 +171,11 @@ function resolveDungeonSeed(search, fallbackSeed) {
     const fallback = (Number(fallbackSeed) || 0) >>> 0;
     const params = new URLSearchParams(String(search || ''));
     const raw = params.get('seed');
-    if (raw === null || !/^\\d+$/.test(raw)) return fallback;
+    if (raw === null || raw.length === 0) return fallback;
+    for (let index = 0; index < raw.length; index++) {
+        const character = raw.charCodeAt(index);
+        if (character < 48 || character > 57) return fallback;
+    }
     const parsed = Number(raw);
     return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 0xffffffff
         ? parsed >>> 0

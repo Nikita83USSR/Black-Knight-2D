@@ -956,6 +956,8 @@ assert.equal(skeletonAnimations.animations.death.length, 9);
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
 assert.match(main, /function createDeathFlow/);
+assert.match(main, /for \(let index = 0; index < raw\.length; index\+\+\)/,
+    'same-seed restart must validate decimal digits without rejecting valid seed values');
 assert.match(main, /resolveDungeonSeed\(window\.location\.search/);
 assert.match(main, /beginPlayerDeathSequence\(timestamp\)/);
 assert.match(main, /deathFlow\.update\(timestamp\)/);
