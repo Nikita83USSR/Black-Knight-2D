@@ -962,6 +962,7 @@ assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
 assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
 
 assert.match(main, /function pauseGame\(\)/);
+assert.match(main, /if \(debugVisible\) \{\s*debugVisible = false;\s*debugPanel\.classList\.add\('hidden'\);\s*updateCombatDebug\(\);\s*\}/);
 assert.match(main, /function resumeGame\(\)/);
 assert.match(main, /e\.code === 'Escape' && gameState\.running/);
 assert.match(main, /if \(gameState\.running && !gamePaused\)/);
