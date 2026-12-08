@@ -793,11 +793,28 @@
             dungeonMaskViewWidth = 0;
             dungeonMaskViewHeight = 0;
             lastMaskUpdateAtMs = -Infinity;
+
+            // These masks are generated in Canvas2D but sampled by WebGL.
+            // Force Three.js to upload fresh copies after resize or context restore.
+            lightMaskTexture.needsUpdate = true;
+            dungeonMaskTexture.needsUpdate = true;
+            shadowMaskTexture.needsUpdate = true;
         }
 
         function update(elapsedMs, viewWidth, viewHeight) {
             const width = Math.max(1, Number(viewWidth) || 1);
             const height = Math.max(1, Number(viewHeight) || 1);
+            const currentElapsedMs = Number.isFinite(elapsedMs) ? elapsedMs : 0;
+            const viewportChanged = dungeonMaskViewWidth <= 0 ||
+                dungeonMaskViewHeight <= 0 ||
+                Math.abs(width - dungeonMaskViewWidth) > 0.5 ||
+                Math.abs(height - dungeonMaskViewHeight) > 0.5;
+            const elapsedTimeRewound = Number.isFinite(lastMaskUpdateAtMs) &&
+                currentElapsedMs < lastMaskUpdateAtMs;
+
+            // A browser may skip resize events, and mobile lifecycle changes can
+            // reset the animation clock. Detect both here instead of trusting events.
+            if (viewportChanged || elapsedTimeRewound) invalidateViewport();
 
             camera.updateMatrixWorld(true);
             camera.getWorldDirection(cameraForward);
@@ -811,10 +828,10 @@
             shadowMesh.quaternion.copy(camera.quaternion);
             shadowMesh.scale.set(width, height, 1);
             if (maskUpdateIntervalMs <= 0 ||
-                elapsedMs - lastMaskUpdateAtMs >= maskUpdateIntervalMs) {
-                drawLightMask(elapsedMs, width, height);
-                drawCharacterShadows(elapsedMs, width, height);
-                lastMaskUpdateAtMs = elapsedMs;
+                currentElapsedMs - lastMaskUpdateAtMs >= maskUpdateIntervalMs) {
+                drawLightMask(currentElapsedMs, width, height);
+                drawCharacterShadows(currentElapsedMs, width, height);
+                lastMaskUpdateAtMs = currentElapsedMs;
             }
 
             if (!glowMesh) return;
