@@ -355,6 +355,7 @@
                     gameplayActive && touchCapable ? 'false' : 'true');
             }
             if (!gameplayActive) {
+                lastIosGameplayTouchEnd = null;
                 resetStickVisual();
                 resetAttackVisual();
                 smoothedMovement = { x: 0, y: 0 };
