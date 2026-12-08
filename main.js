@@ -702,7 +702,7 @@ const skyStars = skyStarsSystem?.create
             z: skyPreviewTargetZ
         }
     })
-    : { update() {}, dispose() {} };
+    : { update() {}, setAnimationTime() {}, dispose() {} };
 const skyStructuresSystem = globalThis.BlackKnightSkyStructures;
 if (!skyStructuresSystem?.create) {
     console.warn('[Black Knight] Sky structures module is unavailable; continuing without binary stars, clusters and constellations.');
@@ -719,7 +719,7 @@ const skyStructures = skyStructuresSystem?.create
             z: skyPreviewTargetZ
         }
     })
-    : { update() {}, dispose() {} };
+    : { update() {}, setAnimationTime() {}, dispose() {} };
 const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
     resolutionScale: 0.5,
     maxWidth: 1024,
@@ -4930,6 +4930,12 @@ function recordBloodTestFrame(timestamp) {
 
 // Entire gameplay frame is rendered by Three.js WebGL.
 function draw(timestamp) {
+    if (!BLOOD_TEST_SKIP_RENDER) {
+        // Drive the sky shader clocks from the exact frame being rendered.
+        // This does not depend on camera movement or updateCamera() calls.
+        skyStars.setAnimationTime(timestamp);
+        skyStructures.setAnimationTime(timestamp);
+    }
     const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
     const deathEvents = BLOOD_PERF_ENABLED ? bloodDeathPerfPending : [];
     if (BLOOD_TEST_SKIP_RENDER) {
