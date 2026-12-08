@@ -159,11 +159,10 @@
         const touchCapable = finiteNumber(nav.maxTouchPoints) > 0 ||
             coarsePointer || Boolean(win && ('ontouchstart' in win));
         const userAgent = String(nav.userAgent || '');
-        const isMobileDevice = /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(userAgent) ||
-            (touchCapable && Math.min(
-                finiteNumber(win && win.innerWidth, 0),
-                finiteNumber(win && win.innerHeight, 0)
-            ) <= 600);
+        const isIPadOS = nav.platform === 'MacIntel' && finiteNumber(nav.maxTouchPoints) > 1;
+        const isMobileDevice = Boolean(nav.userAgentData && nav.userAgentData.mobile === true) ||
+            /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(userAgent) ||
+            isIPadOS;
         const isIosDevice = /iPhone|iPad|iPod/i.test(userAgent) ||
             (nav.platform === 'MacIntel' && finiteNumber(nav.maxTouchPoints) > 1);
         let gameplayActive = false;
@@ -350,9 +349,9 @@
         function setGameplayActive(active) {
             gameplayActive = Boolean(active);
             if (mobileControls) {
-                mobileControls.hidden = !(gameplayActive && touchCapable);
+                mobileControls.hidden = !(gameplayActive && isMobileDevice);
                 mobileControls.setAttribute('aria-hidden',
-                    gameplayActive && touchCapable ? 'false' : 'true');
+                    gameplayActive && isMobileDevice ? 'false' : 'true');
             }
             if (!gameplayActive) {
                 lastIosGameplayTouchEnd = null;
@@ -468,7 +467,7 @@
             return pressed;
         }
 
-        if (touchCapable && introPrompt) {
+        if (isMobileDevice && introPrompt) {
             introPrompt.textContent = 'КОСНИТЕСЬ, ЧТОБЫ ПРОДОЛЖИТЬ';
         }
 

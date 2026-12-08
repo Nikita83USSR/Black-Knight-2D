@@ -5,23 +5,23 @@ const menuCanvas = document.getElementById('menu-canvas');
 
 if (menuScreen && menuCanvas) {
     try {
+        const initialBounds = menuScreen.getBoundingClientRect();
+        let width = Math.max(1, initialBounds.width || window.visualViewport?.width || window.innerWidth || 1);
+        let height = Math.max(1, initialBounds.height || window.visualViewport?.height || window.innerHeight || 1);
+        let activePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        let rendererSizeInitialized = false;
+
         const renderer = new THREE.WebGLRenderer({
             canvas: menuCanvas,
             alpha: true,
             antialias: true,
             powerPreference: 'low-power'
         });
-
         renderer.setPixelRatio(activePixelRatio);
         renderer.setClearColor(0x000000, 0);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         const scene = new THREE.Scene();
-        const initialBounds = menuScreen.getBoundingClientRect();
-        let width = Math.max(1, initialBounds.width || window.visualViewport?.width || window.innerWidth || 1);
-        let height = Math.max(1, initialBounds.height || window.visualViewport?.height || window.innerHeight || 1);
-        let activePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-        let rendererSizeInitialized = false;
         const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
         camera.position.set(0, 0, 20);
         camera.lookAt(0, 0, 0);

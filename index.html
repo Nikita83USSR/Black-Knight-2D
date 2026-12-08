@@ -10,7 +10,7 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest?v=portrait-landscape-01">
     <link rel="apple-touch-icon" href="assets/main.jpg">
-    <link rel="stylesheet" href="style.css?v=menu-pause-settings-01">
+    <link rel="stylesheet" href="style.css?v=menu-blood-mobile-polish-02">
 </head>
 <body class="game-body">
     <div id="game-container">
@@ -181,32 +181,33 @@
                             </select>
                         </label>
 
-                        <div class="settings-heading">
-                            <span>НАСТРОЙКА УПРАВЛЕНИЯ</span>
-                            <strong>МОБИЛЬНЫЙ СТИК</strong>
-                        </div>
-                        <p class="settings-description">Настройте положение и ощущение джойстика под свою руку.</p>
+                        <section id="mobile-stick-settings" class="mobile-stick-settings" hidden>
+                            <div class="settings-heading">
+                                <span>НАСТРОЙКА УПРАВЛЕНИЯ</span>
+                                <strong>МОБИЛЬНЫЙ СТИК</strong>
+                            </div>
+                            <p class="settings-description">Настройте положение и ощущение джойстика под свою руку.</p>
 
-                        <label class="settings-range" for="stick-position-x">
-                            <span>Положение по горизонтали <output id="stick-position-x-value">9%</output></span>
-                            <input id="stick-position-x" type="range" min="4" max="42" step="1" value="9">
-                        </label>
-                        <label class="settings-range" for="stick-position-y">
-                            <span>Положение по вертикали <output id="stick-position-y-value">7%</output></span>
-                            <input id="stick-position-y" type="range" min="3" max="24" step="1" value="7">
-                        </label>
-                        <label class="settings-range" for="stick-size">
-                            <span>Размер стика <output id="stick-size-value">152 px</output></span>
-                            <input id="stick-size" type="range" min="120" max="188" step="2" value="152">
-                        </label>
-                        <label class="settings-range" for="stick-opacity">
-                            <span>Прозрачность <output id="stick-opacity-value">78%</output></span>
-                            <input id="stick-opacity" type="range" min="35" max="85" step="1" value="68">
-                        </label>
-
+                            <label class="settings-range" for="stick-position-x">
+                                <span>Положение по горизонтали <output id="stick-position-x-value">9%</output></span>
+                                <input id="stick-position-x" type="range" min="4" max="42" step="1" value="9">
+                            </label>
+                            <label class="settings-range" for="stick-position-y">
+                                <span>Положение по вертикали <output id="stick-position-y-value">7%</output></span>
+                                <input id="stick-position-y" type="range" min="3" max="24" step="1" value="7">
+                            </label>
+                            <label class="settings-range" for="stick-size">
+                                <span>Размер стика <output id="stick-size-value">152 px</output></span>
+                                <input id="stick-size" type="range" min="120" max="188" step="2" value="152">
+                            </label>
+                            <label class="settings-range" for="stick-opacity">
+                                <span>Прозрачность <output id="stick-opacity-value">78%</output></span>
+                                <input id="stick-opacity" type="range" min="35" max="85" step="1" value="68">
+                            </label>
+                            <button id="reset-stick-settings" class="settings-reset" type="button">ПО УМОЛЧАНИЮ</button>
+                        </section>
                         <p class="settings-gamepad-hint">Геймпад: левый стик или крестовина — движение, A / ✕ — удар.</p>
                     </div>
-                    <button id="reset-stick-settings" class="settings-reset" type="button">ПО УМОЛЧАНИЮ</button>
                     <button id="back-btn" class="menu-action" type="button">НАЗАД</button>
                 </nav>
             </section>
@@ -260,7 +261,7 @@
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
     <script src="dungeon-textures.js?v=upper-wall-joint-stone-row-01"></script>
     <script src="player-animation.js?v=attack-combo-02"></script>
-    <script src="input-controls.js?v=ios-gesture-guard-01"></script>
+    <script src="input-controls.js?v=mobile-platform-controls-02"></script>
     <script src="music-player.js?v=pause-resume-01"></script>
     <script src="audio-manager.js?v=voice-volume-02"></script>
     <script src="sfx-manager.js?v=procedural-sfx-02"></script>
@@ -269,7 +270,7 @@
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
     <script src="blood-reflection.js?v=viewport-capture-invalidate-02"></script>
     <script src="player-atlas.js?v=hero-atlas-parser-02"></script>
-    <script type="module" src="main.js?v=pause-settings-resolution-01"></script>
-    <script type="module" src="menu-renderer.js?v=menu-layers-resize-03"></script>
+    <script type="module" src="main.js?v=mobile-settings-visibility-02"></script>
+    <script type="module" src="menu-renderer.js?v=blood-shader-init-scroll-01"></script>
 </body>
 </html>

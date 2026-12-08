@@ -203,6 +203,17 @@ body {
     pointer-events: none;
 }
 
+/* Main menu items always fit the menu layout; scrolling belongs only to the settings panel. */
+#main-menu-options.menu-actions {
+    max-height: none;
+    overflow: visible;
+    scrollbar-width: none;
+}
+
+#main-menu-options.menu-actions::-webkit-scrollbar {
+    display: none;
+}
+
 .menu-actions {
     position: absolute;
     z-index: 3;
@@ -657,8 +668,24 @@ body {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 12px 12px 18px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(180, 105, 91, 0.55) transparent;
+    scrollbar-width: none;
+    scrollbar-color: transparent transparent;
+}
+
+.settings-screen::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.mobile-stick-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.mobile-stick-settings[hidden] {
+    display: none !important;
 }
 
 .settings-content {
@@ -914,6 +941,7 @@ body {
     cursor: pointer;
 }
 #resolution-setting-row[hidden] { display: none !important; }
+#mobile-stick-settings[hidden] { display: none !important; }
 
 @media (max-height: 560px) {
     .menu-actions { gap: 8px; }

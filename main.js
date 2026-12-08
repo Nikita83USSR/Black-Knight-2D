@@ -244,6 +244,7 @@ const soundVolumeOutput = document.getElementById('sound-volume-value');
 const resolutionModeInput = document.getElementById('resolution-mode');
 const resolutionModeOutput = document.getElementById('resolution-mode-value');
 const resolutionSettingRow = document.getElementById('resolution-setting-row');
+const mobileStickSettings = document.getElementById('mobile-stick-settings');
 
 let lastMenuSoundTarget = null;
 menuScreen.addEventListener('pointerover', event => {
@@ -3904,6 +3905,7 @@ function initializeGameSettingsControls() {
     applyMusicVolume(musicVolume, false);
     applySoundVolume(soundVolume, false);
     if (resolutionSettingRow) resolutionSettingRow.hidden = inputControls.isMobileDevice;
+    if (mobileStickSettings) mobileStickSettings.hidden = !inputControls.isMobileDevice;
     if (resolutionModeInput) resolutionModeInput.value = selectedGameResolutionMode;
     if (resolutionModeOutput) {
         resolutionModeOutput.textContent = selectedGameResolutionMode === 'x1' ? '×1' : '×2';

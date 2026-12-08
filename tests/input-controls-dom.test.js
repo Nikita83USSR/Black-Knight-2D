@@ -76,7 +76,8 @@ function createEnvironment(options = {}) {
     };
     const navigator = {
         maxTouchPoints: options.maxTouchPoints ?? 5,
-        userAgent: options.userAgent || '',
+        userAgent: options.userAgent ||
+            'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
         platform: options.platform || '',
         getGamepads: () => [gamepad]
     };
@@ -387,6 +388,24 @@ function createEnvironment(options = {}) {
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(noOrientationApiEnv.elements['mobile-immersive-hint'].hidden, true);
     assert.equal(noOrientationApiEnv.getOrientationLocks(), 0);
+
+    // A Windows touchscreen desktop is touch-capable, but must not expose the
+    // mobile stick/attack overlay or the mobile-only settings on the PC.
+    const touchDesktopEnv = createEnvironment({
+        width: 1440,
+        height: 900,
+        maxTouchPoints: 10,
+        coarsePointer: true,
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0 Safari/537.36'
+    });
+    const touchDesktopController = createController(touchDesktopEnv.window);
+    assert.equal(touchDesktopController.isTouchDevice, true);
+    assert.equal(touchDesktopController.isMobileDevice, false,
+        'touchscreen capability alone must not classify a Windows desktop as mobile');
+    touchDesktopController.setGameplayActive(true);
+    assert.equal(touchDesktopEnv.elements['mobile-controls'].hidden, true,
+        'mobile controls stay hidden on a touch-capable Windows desktop');
+    assert.equal(touchDesktopController.requestImmersiveMode(), false);
 
     // Desktop remains untouched even when this module is used on the same page.
     const desktopEnv = createEnvironment({

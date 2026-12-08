@@ -955,6 +955,20 @@ assert.equal(skeletonAnimations.animations.death.length, 9);
 
 const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
 assert.match(menu, /shadowMaterial/);
+const pixelRatioDeclarationIndex = menu.indexOf('let activePixelRatio =');
+const pixelRatioUseIndex = menu.indexOf('renderer.setPixelRatio(activePixelRatio)');
+assert.ok(pixelRatioDeclarationIndex >= 0 && pixelRatioDeclarationIndex < pixelRatioUseIndex,
+    'menu renderer must initialize activePixelRatio before passing it to WebGLRenderer');
+assert.match(menu, /const bloodShader\s*=/,
+    'the animated blood shader must remain enabled for WebGL menu lettering');
+assert.match(css, /#main-menu-options\.menu-actions\s*\{[^}]*overflow:\s*visible/s,
+    'the main menu must not display a scroll container or scrollbar');
+assert.match(css, /\.settings-screen::-webkit-scrollbar\s*\{[^}]*display:\s*none/s,
+    'settings may scroll without a visible browser scrollbar');
+assert.match(html, /id="mobile-stick-settings"[^>]*hidden/,
+    'mobile stick settings must start hidden until the device is classified');
+assert.match(main, /mobileStickSettings\.hidden = !inputControls\.isMobileDevice/,
+    'only mobile devices may expose stick settings');
 assert.match(menu, /shadow\.position\.set\(centerX \+ 2\.5, centerY - 3, 6\.82\)/);
 assert.match(css, /#intro-screen/);
 assert.match(css, /\.intro-prompt/);
