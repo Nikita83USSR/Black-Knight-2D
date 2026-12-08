@@ -481,7 +481,7 @@ assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
 assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
-assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
+assert.match(main, /camera\.left = -gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/);
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
