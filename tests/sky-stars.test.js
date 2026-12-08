@@ -84,14 +84,17 @@ function run() {
         'rare diffraction stars should have soft four-point rays');
     assert.ok(source.includes('uTime * aSpeed'),
         'twinkle must be time-driven rather than tied to camera coordinates');
-    assert.ok(source.includes('points.onBeforeRender = () =>') &&
-        source.includes('material.uniforms.uTime.value = frameClock()'),
-        'star shader time must advance on every actual render, independently of camera movement');
+    assert.ok(source.includes('function setAnimationTime(timestampMs)') &&
+        source.includes('layer.material.uniforms.uTime.value = timeSeconds') &&
+        source.includes('setAnimationTime,'),
+        'star shader time must be explicitly set from each rendered frame, independently of camera movement');
     assert.ok(source.includes('float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60)') &&
         source.includes('float pulseGlow') && source.includes('sizePulse'),
         'ordinary star brightness, halo and size must visibly breathe together');
     assert.ok(!source.includes('material.uniforms.uTime.value += elapsedSeconds'),
         'camera updates must not be responsible for advancing the star shader clock');
+    assert.ok(source.includes('pulseGlow') && source.includes('float sizePulse = 0.72 + 0.28 * pulse'),
+        'star brightness, size and halo must respond to the same animated pulse');
     assert.ok(source.includes('randomBetween(random, 0.80, 1.80)') &&
         source.includes('sizePulse'),
         'the time-driven twinkle should be both faster and visible in brightness and size');
