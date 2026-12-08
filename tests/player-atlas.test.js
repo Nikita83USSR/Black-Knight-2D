@@ -39,6 +39,38 @@ assert.equal(atlas.animations.death.byDirection.west[0].y, 1288);
 assert.equal(atlas.animations.death.speed, 115);
 assert.equal(atlas.animations.shield.byDirection, atlas.animations.idle.byDirection);
 
+const southeast = playerAtlas.getAttackPose(1, 1, true, 'west');
+assert.deepEqual(southeast, {
+    direction: 'south-east',
+    frameDirection: 'south',
+    rotationZ: -Math.PI / 4,
+    diagonal: true
+});
+const southwest = playerAtlas.getAttackPose(-1, 1, true, 'east');
+assert.equal(southwest.direction, 'south-west');
+assert.equal(southwest.frameDirection, 'south');
+assert.equal(southwest.rotationZ, Math.PI / 4);
+const northeast = playerAtlas.getAttackPose(1, -1, true, 'south');
+assert.equal(northeast.direction, 'north-east');
+assert.equal(northeast.frameDirection, 'north');
+assert.equal(northeast.rotationZ, -Math.PI / 4);
+const northwest = playerAtlas.getAttackPose(-1, -1, true, 'south');
+assert.equal(northwest.direction, 'north-west');
+assert.equal(northwest.frameDirection, 'north');
+assert.equal(northwest.rotationZ, Math.PI / 4);
+
+assert.equal(playerAtlas.getAttackPose(1, 0, true, 'south').direction, 'east');
+assert.equal(playerAtlas.getAttackPose(-1, 0, true, 'south').direction, 'west');
+assert.equal(playerAtlas.getAttackPose(0, 1, true, 'north').direction, 'south');
+assert.equal(playerAtlas.getAttackPose(0, -1, true, 'south').direction, 'north');
+assert.deepEqual(
+    playerAtlas.getAttackPose(1, 1, false, 'west'),
+    { direction: 'west', frameDirection: 'west', rotationZ: 0, diagonal: false },
+    'the experimental pose must remain disabled unless the F3 flag is enabled'
+);
+assert.equal(playerAtlas.getAttackPose(1, 0.2, true, 'south').direction, 'east',
+    'shallow angles must resolve to the nearest cardinal direction');
+
 assert.throws(() => playerAtlas.buildAnimations({
     ...manifest,
     spritesheet: { ...manifest.spritesheet, sheet_size: { width: 1, height: 1 } }
