@@ -1,5 +1,6 @@
-/* Black Knight — binary stars, compact clusters and quiet constellation guides.
- * Everything is deterministic per dungeon seed, GPU-batched, and kept behind the Moon.
+/* Black Knight — binary systems, compact clusters and real catalogue constellations.
+ * Procedural systems use the dungeon seed; catalogue stars retain HYG J2000 data.
+ * All sky structures are GPU-batched and kept behind the Moon.
  */
 (function attachBlackKnightSkyStructures(root) {
     'use strict';
