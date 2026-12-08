@@ -264,6 +264,18 @@ function startMenuMusicFromGesture() {
     return started;
 }
 
+let menuRendererLoadPromise = null;
+function ensureMenuRenderer() {
+    if (!menuRendererLoadPromise) {
+        menuRendererLoadPromise = import('./menu-renderer.js?v=death-wipe-top-down-01')
+            .catch(error => {
+                console.warn('Menu renderer unavailable; using the lightweight CSS menu.', error);
+                return null;
+            });
+    }
+    return menuRendererLoadPromise;
+}
+
 function enterMainMenuFromGesture(event) {
     if (introDismissed) return;
     introDismissed = true;
@@ -291,6 +303,7 @@ function enterMainMenuFromGesture(event) {
     menuScreen.classList.remove('hidden');
     menuScreen.inert = false;
     menuScreen.setAttribute('aria-hidden', 'false');
+    ensureMenuRenderer();
     gameSfx.play('menuOpen');
     startMenuMusicFromGesture();
 }
@@ -4129,7 +4142,11 @@ function showPlayerDeathScreen() {
     menuScreen.classList.remove('hidden');
     menuScreen.inert = false;
     menuScreen.setAttribute('aria-hidden', 'false');
-    menuScreen.dispatchEvent(new Event('blackknight:death-screen'));
+    ensureMenuRenderer().then(() => {
+        if (menuScreen.classList.contains('death-transition')) {
+            menuScreen.dispatchEvent(new Event('blackknight:death-screen'));
+        }
+    });
     menuMusicPlayer.start();
 }
 
