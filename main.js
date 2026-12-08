@@ -173,6 +173,7 @@ let menuMusicStarted = false;
 let gameMusicStarted = false;
 let gamePaused = false;
 let mainMenuRequiresFreshRun = false;
+let levelTransitionStarted = false;
 const launchParams = new URLSearchParams(window.location.search);
 const autoStartFromDeathRestart = launchParams.get('restart') === '1';
 
@@ -191,11 +192,29 @@ function resolveDungeonSeed(search, fallbackSeed) {
         : fallback;
 }
 
-function createSameSeedRestartUrl(locationHref, seed) {
+function resolveLevelNumber(search) {
+    const parsed = Number(new URLSearchParams(String(search || '')).get('level'));
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? Math.min(parsed, 9999) : 1;
+}
+
+function createSameSeedRestartUrl(locationHref, seed, level = 1) {
     const url = new URL(String(locationHref));
     url.search = '';
     url.hash = '';
     url.searchParams.set('seed', String((Number(seed) || 0) >>> 0));
+    if (Number.isSafeInteger(level) && level > 1) {
+        url.searchParams.set('level', String(level));
+    }
+    url.searchParams.set('restart', '1');
+    return url.toString();
+}
+
+function createNextLevelUrl(locationHref, nextLevel) {
+    const url = new URL(String(locationHref));
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('seed', String(makeFreshDungeonSeed()));
+    url.searchParams.set('level', String(Math.max(2, Math.floor(Number(nextLevel) || 2))));
     url.searchParams.set('restart', '1');
     return url.toString();
 }
@@ -683,18 +702,36 @@ const unifiedWaterReflectionWorldRepeatUniform = {
 };
 const unifiedWaterReflectionCameraGridPositionUniform = { value: new THREE.Vector2() };
 function loadCeilingReflectionTexture(url) {
-    const texture = new THREE.TextureLoader().load(url);
+    let resolveReady;
+    let rejectReady;
+    const ready = new Promise((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+    });
+    const texture = new THREE.TextureLoader().load(
+        url,
+        loadedTexture => resolveReady(loadedTexture),
+        undefined,
+        error => rejectReady(error instanceof Error ? error : new Error('Ceiling texture failed: ' + url))
+    );
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.generateMipmaps = true;
-    return texture;
+    return { texture, ready };
 }
 const ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720;
-const unifiedRoomCeilingTexture = loadCeilingReflectionTexture('assets/room.jpg?v=ceiling-textures-01');
-const unifiedCorridorCeilingTexture = loadCeilingReflectionTexture('assets/corridor.jpg?v=ceiling-textures-01');
+const roomCeilingAsset = loadCeilingReflectionTexture('assets/room.jpg?v=ceiling-textures-01');
+const corridorCeilingAsset = loadCeilingReflectionTexture('assets/corridor.jpg?v=ceiling-textures-01');
+const unifiedRoomCeilingTexture = roomCeilingAsset.texture;
+const unifiedCorridorCeilingTexture = corridorCeilingAsset.texture;
+const ceilingTexturesLoad = Promise.all([
+    roomCeilingAsset.ready,
+    corridorCeilingAsset.ready
+]);
+ceilingTexturesLoad.catch(() => {});
 const unifiedWaterReflectionCeilingGridSizeUniform = { value: new THREE.Vector2(GRID_WIDTH, GRID_HEIGHT) };
 const unifiedWaterReflectionCeilingTileSizeUniform = { value: TILE_SIZE };
 const unifiedWaterReflectionRoomTextureAspectUniform = { value: ROOM_CEILING_TEXTURE_ASPECT };
@@ -2627,6 +2664,10 @@ function updateHitFlashTimer(entity, dt) {
 }
 
 function updatePlayerSprite() {
+    if (!playerTexture?.image?.width) {
+        playerSprite.visible = false;
+        return;
+    }
     const player = gameState.player;
     const experimentalAttackPose = diagonalAttackExperimentEnabled &&
         player.currentAnimation === 'attack';
@@ -2670,6 +2711,7 @@ function updatePlayerSprite() {
         playerTexture.offset.set(frame.x / image.width, 1 - (frame.y + frame.h) / image.height);
         playerTexture.updateMatrix();
     }
+    playerSprite.visible = Boolean(frame && image?.width && image?.height);
 }
 
 const debugPanel = document.getElementById('debug-panel');
@@ -4117,7 +4159,8 @@ deathRestartBtn.addEventListener('click', () => {
     gameSfx.play('menuConfirm');
     window.location.replace(createSameSeedRestartUrl(
         window.location.href,
-        gameState.dungeonSeed
+        gameState.dungeonSeed,
+        resolveLevelNumber(window.location.search)
     ));
 });
 
@@ -4131,7 +4174,8 @@ startBtn.addEventListener('click', () => {
     if (mainMenuRequiresFreshRun) {
         window.location.replace(createSameSeedRestartUrl(
             window.location.href,
-            makeFreshDungeonSeed()
+            makeFreshDungeonSeed(),
+            1
         ));
         return;
     }
@@ -4405,9 +4449,27 @@ function update(timestamp) {
         const playerCenterX = p.x + p.width / 2;
         const playerCenterY = p.y + p.height / 2;
         const dist = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
-        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS) {
-            alert("Уровень пройден! Вы победили!");
-            location.reload();
+        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS && !levelTransitionStarted) {
+            levelTransitionStarted = true;
+            gameState.running = false;
+            gamePaused = true;
+            gameState.keys = {};
+            inputControls.setGameplayActive(false);
+            gameSfx.stopAll();
+            knightAudio.stop();
+            gameMusicPlayer.pause();
+            hud.classList.add('hidden');
+            pauseButton.classList.add('hidden');
+
+            loadingScreen?.show('level');
+            loadingScreen?.update(0, 'Подготавливаем следующий уровень');
+            const nextLevelUrl = createNextLevelUrl(
+                window.location.href,
+                resolveLevelNumber(window.location.search) + 1
+            );
+            window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(() => window.location.replace(nextLevelUrl));
+            });
         }
     }
 
