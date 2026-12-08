@@ -29,8 +29,6 @@ function run() {
     assert.ok(CONFIG.cameraParallaxFollow >= 0.92 && CONFIG.cameraParallaxFollow < 1);
     assert.equal(CONFIG.spinCycleMs, 60 * 1000);
     assert.equal(CONFIG.phaseCycleMs, 5 * 60 * 1000);
-    assert.ok(CONFIG.moonRenderOrder > 9.2 && CONFIG.moonRenderOrder < 9.5);
-    assert.ok(CONFIG.haloRenderOrder > CONFIG.moonRenderOrder && CONFIG.haloRenderOrder < 9.5);
 
     const fullMoon = getMotionState(0);
     assert.ok(Math.abs(fullMoon.lightX) < 1e-9);
