@@ -473,9 +473,9 @@ assert.match(main, /gameMusicPlayer\.start\(\)/);
 assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
 assert.match(main, /function syncRenderPixelRatioToDevice\(\)/,
     'browser zoom and display DPR changes must refresh the WebGL drawing buffer');
-assert.match(main, /function resizeGame\(\) \{\\s*syncRenderPixelRatioToDevice\(\)/,
+assert.match(main, /function resizeGame\(\) \{\s*syncRenderPixelRatioToDevice\(\)/,
     'the WebGL drawing buffer DPR must be synchronized on viewport resize');
-assert.match(main, /resolution: \\${window\.devicePixelRatio \|\| 1\}dppx/,
+assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
     'DPR changes must be observed even without a full page reload');
 assert.match(main, /inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*CAMERA_ZOOM/);
 assert.match(main, /camera\.left = -width \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
