@@ -131,10 +131,12 @@ class ReflectableObject {
     updateMatrixWorld() {}
 }
 
+let lastCreatedRenderTarget = null;
 class WebGLRenderTarget {
     constructor(width, height) {
         this.width = width; this.height = height;
         this.texture = {}; this.disposed = false;
+        lastCreatedRenderTarget = this;
     }
     setSize(width, height) { this.width = width; this.height = height; }
     dispose() { this.disposed = true; }
@@ -203,6 +205,8 @@ const reflection = bloodReflection.create(THREE, renderer, sourceScene, camera, 
     maxHeight: 768,
     updateIntervalMs: 0
 });
+const reflectionRenderTarget = lastCreatedRenderTarget;
+assert.ok(reflectionRenderTarget, 'reflection system must allocate its render target');
 assert.equal(typeof reflection.render, 'function');
 assert.equal(typeof reflection.applyTo, 'function');
 assert.equal(typeof reflection.registerObject, 'function');
@@ -387,7 +391,7 @@ assert.equal(capturedCharacter.position.y, -56,
 assert.equal(reflectedRenderCount, 5);
 
 reflection.invalidate();
-assert.equal(target.disposed, true,
+assert.equal(reflectionRenderTarget.disposed, true,
     'invalidating viewport or context must release the stale GPU render target');
 assert.equal(reflection.render(97), true,
     'viewport invalidation must force a fresh reflected capture');
