@@ -351,8 +351,11 @@ function beginPlayerAttack(player, movementInput = null) {
 
 function requestPlayerAttack(player, movementInput = null) {
     if (!player || player.isDead || player.isShielding) return;
+    const attackFrameDirection = diagonalAttackExperimentEnabled
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
     const attackFrameCount =
-        player.animations.attack.byDirection?.[player.direction]?.length ||
+        player.animations.attack.byDirection?.[attackFrameDirection]?.length ||
         player.animations.attack.length ||
         player.animations.attack.frames?.length ||
         0;
@@ -2791,8 +2794,14 @@ function updateCombatDebug() {
         refreshDebugPanel();
         return;
     }
+    const playerAttackFrameDirection = diagonalAttackExperimentEnabled
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
+    const playerAttackDirection = diagonalAttackExperimentEnabled
+        ? (player.attackDirection || player.direction)
+        : player.direction;
     const playerFrames =
-        player.animations.attack.byDirection?.[player.direction]?.length ||
+        player.animations.attack.byDirection?.[playerAttackFrameDirection]?.length ||
         player.animations.attack.length ||
         player.animations.attack.frames?.length || 0;
     const playerAttackIsActive = player.isAttacking &&
@@ -2802,7 +2811,9 @@ function updateCombatDebug() {
     updateDebugRectangle(debugRectangles.playerBody,
         combatSystem.getBodyHitbox(player), player.canReceiveDamage ? 0.95 : 0.3);
     updateDebugRectangle(debugRectangles.playerAttack,
-        combatSystem.createDirectionalAttackHitbox(player, player.direction, player.hitboxes.attack),
+        combatSystem.createDirectionalAttackHitbox(
+            player, playerAttackDirection, player.hitboxes.attack
+        ),
         playerAttackIsActive ? 0.95 : 0.25);
     updateDebugRectangle(debugRectangles.monsterBody,
         combatSystem.getBodyHitbox(monster), monster.canReceiveDamage ? 0.95 : 0.3);
@@ -3885,7 +3896,11 @@ function update(timestamp) {
 
     // Animation Update — new atlas clips are stored in byDirection, not frames.
     const anim = p.animations[p.currentAnimation];
-    const directionalFrames = anim?.byDirection?.[p.direction];
+    const animationDirection = diagonalAttackExperimentEnabled &&
+        p.currentAnimation === 'attack'
+        ? (p.attackFrameDirection || p.direction)
+        : p.direction;
+    const directionalFrames = anim?.byDirection?.[animationDirection];
     const frameList = directionalFrames?.length ? directionalFrames : anim?.frames;
     const frameCount = frameList?.length || 0;
     if (anim && frameCount > 0) {
