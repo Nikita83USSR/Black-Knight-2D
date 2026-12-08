@@ -387,6 +387,8 @@ assert.equal(capturedCharacter.position.y, -56,
 assert.equal(reflectedRenderCount, 5);
 
 reflection.invalidate();
+assert.equal(target.disposed, true,
+    'invalidating viewport or context must release the stale GPU render target');
 assert.equal(reflection.render(97), true,
     'viewport invalidation must force a fresh reflected capture');
 assert.equal(reflectedRenderCount, 6);
