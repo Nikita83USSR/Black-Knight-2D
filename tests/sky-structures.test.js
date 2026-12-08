@@ -69,9 +69,10 @@ function run() {
         source.includes('material.uniforms.uTime.value = timeSeconds') &&
         source.includes('setAnimationTime,'),
         'binary stars, clusters and constellations must receive the current rendered-frame time');
-    assert.ok(source.includes('float pulse = clamp(1.0 + aTwinkle * wave, 0.45, 1.60)') &&
-        source.includes('aSize * uPixelRatio * (0.72 + 0.28 * pulse)'),
-        'the special sky objects must show visible brightness and size shimmer');
+    assert.ok(source.includes('float crossPulse = 0.5 + 0.5 * sin') &&
+        source.includes('uCrossStyle * (crossPulse - 0.5) * 0.72') &&
+        source.includes('uCrossStyle * 0.22 * crossPulse'),
+        'constellation crosses must pulse independently in brightness and point size');
 
     assert.ok(CONFIG.binaryPairCount >= 24,
         'the sky should contain enough visual double-star systems');
