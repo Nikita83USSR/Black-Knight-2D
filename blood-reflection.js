@@ -302,6 +302,11 @@
             targetHeight = 0;
             lastCameraState = null;
             lastRenderTime = -Infinity;
+
+            // A render target may hold an attachment allocated for an obsolete
+            // drawing buffer or WebGL context. Release it so the next capture
+            // creates a clean GPU allocation before the puddle shader samples it.
+            target.dispose();
         }
 
         function updateReflectionCamera() {
