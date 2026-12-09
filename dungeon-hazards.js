@@ -297,6 +297,7 @@
             targetDensity: requestedDensity,
             eligibleZoneCount: zoneCount,
             selectedZoneCount: actualZoneIds.size,
+            selectedZoneIds: Array.from(actualZoneIds).sort(),
             actualDensity: zoneCount ? actualZoneIds.size / zoneCount : 0,
             traps
         };
@@ -568,14 +569,515 @@
         });
     }
 
+
+    const TYPE_FALLING_FLOOR = 'falling-floor';
+    const PIT_VARIANTS = Object.freeze({
+        cracked_stone: Object.freeze({
+            id: 'cracked_stone',
+            typeId: TYPE_FALLING_FLOOR,
+            warningMs: 620,
+            collapseMs: 280,
+            openMs: 2600,
+            recoverMs: 420,
+            cooldownMs: 850,
+            plateColor: 0x55514c,
+            warningColor: 0x94613d,
+            crackColor: 0x211f1c,
+            rimColor: 0x484746,
+            wallColor: 0x252629,
+            depthColor: 0x08090b
+        })
+    });
+
+    function rasterizeConnectionLanes(connections) {
+        const lanes = new Set();
+        const add = (x, y) => {
+            for (let offsetY = -1; offsetY <= 1; offsetY++) {
+                for (let offsetX = -1; offsetX <= 1; offsetX++) {
+                    lanes.add((x + offsetX) + ':' + (y + offsetY));
+                }
+            }
+        };
+        for (const connection of connections) {
+            const route = connection.route || [];
+            for (let index = 0; index < route.length - 1; index++) {
+                const a = route[index];
+                const b = route[index + 1];
+                if (a.x === b.x) {
+                    const step = a.y <= b.y ? 1 : -1;
+                    for (let y = a.y; ; y += step) {
+                        add(a.x, y);
+                        if (y === b.y) break;
+                    }
+                } else if (a.y === b.y) {
+                    const step = a.x <= b.x ? 1 : -1;
+                    for (let x = a.x; ; x += step) {
+                        add(x, a.y);
+                        if (x === b.x) break;
+                    }
+                }
+            }
+        }
+        return lanes;
+    }
+
+    function allRoomsReachableWithoutPits(grid, rooms, startRoom, portalRoom, blockedKeys) {
+        if (!grid?.length || !rooms?.length || !startRoom) return false;
+        const height = grid.length;
+        const width = grid[0].length;
+        const startX = startRoom.cx;
+        const startY = startRoom.cy;
+        if (!isFloor(grid, startX, startY) || blockedKeys.has(startX + ':' + startY)) return false;
+
+        const visited = new Uint8Array(width * height);
+        const queue = new Int32Array(width * height);
+        let head = 0;
+        let tail = 0;
+        const startId = startY * width + startX;
+        visited[startId] = 1;
+        queue[tail++] = startId;
+
+        while (head < tail) {
+            const id = queue[head++];
+            const x = id % width;
+            const y = Math.floor(id / width);
+            const neighbours = [
+                x > 0 ? id - 1 : -1,
+                x + 1 < width ? id + 1 : -1,
+                y > 0 ? id - width : -1,
+                y + 1 < height ? id + width : -1
+            ];
+            for (const nextId of neighbours) {
+                if (nextId < 0 || visited[nextId]) continue;
+                const nextX = nextId % width;
+                const nextY = Math.floor(nextId / width);
+                if (!isFloor(grid, nextX, nextY) ||
+                    blockedKeys.has(nextX + ':' + nextY)) continue;
+                visited[nextId] = 1;
+                queue[tail++] = nextId;
+            }
+        }
+
+        for (const room of rooms) {
+            if (!visited[room.cy * width + room.cx]) return false;
+        }
+        if (portalRoom &&
+            !visited[portalRoom.cy * width + portalRoom.cx]) return false;
+        return true;
+    }
+
+    function createPitPlan(options = {}) {
+        const { grid, rooms, connections, startRoom, portalRoom, portal } = options;
+        const tileSize = Number(options.tileSize) || root.BlackKnightWorldScale?.TILE_SIZE || 64;
+        const wallDartPlan = options.wallDartPlan;
+        if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) ||
+            !Array.isArray(connections) || !wallDartPlan ||
+            !Array.isArray(wallDartPlan.selectedZoneIds) || tileSize <= 0) {
+            throw new TypeError('Falling-floor planning requires a grid, room graph and wall-dart zone plan.');
+        }
+
+        const seed = (Number(options.seed) || 0) >>> 0;
+        const random = createRandom(seed ^ 0x50495453);
+        const roomZones = new Set(
+            wallDartPlan.selectedZoneIds.filter(id => String(id).startsWith('room:'))
+        );
+        const dartCountByZone = new Map();
+        const dartLaneCells = new Set();
+        for (const dart of wallDartPlan.traps || []) {
+            dartCountByZone.set(dart.zoneId, (dartCountByZone.get(dart.zoneId) || 0) + 1);
+            for (const cell of dart.pathCells || []) {
+                for (let offsetY = -1; offsetY <= 1; offsetY++) {
+                    for (let offsetX = -1; offsetX <= 1; offsetX++) {
+                        dartLaneCells.add((cell.x + offsetX) + ':' + (cell.y + offsetY));
+                    }
+                }
+            }
+        }
+
+        const connectionLanes = rasterizeConnectionLanes(connections);
+        const monsterSpawns = Array.isArray(options.monsterSpawns) ? options.monsterSpawns : [];
+        const portalX = portal?.tileX ?? (Number.isFinite(portal?.x) ? Math.floor(portal.x / tileSize) : -Infinity);
+        const portalY = portal?.tileY ?? (Number.isFinite(portal?.y) ? Math.floor(portal.y / tileSize) : -Infinity);
+        const occupiedPitKeys = new Set();
+        const traps = [];
+
+        const eligibleRooms = rooms.filter(room =>
+            roomZones.has('room:' + room.id) &&
+            room.id !== startRoom?.id &&
+            room.id !== portalRoom?.id &&
+            (dartCountByZone.get('room:' + room.id) || 0) === 1 &&
+            room.w >= 6 && room.h >= 6
+        );
+
+        for (const room of shuffle(eligibleRooms, random)) {
+            // Some rooms keep only their dart mechanism; mixed rooms remain varied.
+            if (random() > 0.58) continue;
+
+            const candidates = [];
+            for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
+                for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
+                    const key = x + ':' + y;
+                    if (!isFloor(grid, x, y) || connectionLanes.has(key) ||
+                        dartLaneCells.has(key) || occupiedPitKeys.has(key)) continue;
+
+                    let clearPatch = true;
+                    for (let oy = -1; oy <= 1 && clearPatch; oy++) {
+                        for (let ox = -1; ox <= 1; ox++) {
+                            if (!isFloor(grid, x + ox, y + oy)) {
+                                clearPatch = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!clearPatch) continue;
+
+                    if (Number.isFinite(portalX) &&
+                        Math.hypot(x - portalX, y - portalY) < 2.4) continue;
+
+                    let nearMonster = false;
+                    for (const spawn of monsterSpawns) {
+                        if (Math.hypot(x - spawn.tileX, y - spawn.tileY) < 1.55) {
+                            nearMonster = true;
+                            break;
+                        }
+                    }
+                    if (nearMonster) continue;
+
+                    candidates.push({ tileX: x, tileY: y, tie: random() });
+                }
+            }
+            candidates.sort((a, b) => a.tie - b.tie);
+
+            // A pit tile is treated as unavailable in the permanent safe-path graph.
+            // If any room anchor or the portal becomes unreachable, reject that tile.
+            for (const candidate of candidates) {
+                const key = candidate.tileX + ':' + candidate.tileY;
+                const blocked = new Set(occupiedPitKeys);
+                blocked.add(key);
+                if (!allRoomsReachableWithoutPits(
+                    grid, rooms, startRoom, portalRoom, blocked
+                )) continue;
+
+                const variantId = 'cracked_stone';
+                const variant = PIT_VARIANTS[variantId];
+                traps.push({
+                    id: 'falling-floor-' + String(traps.length + 1).padStart(3, '0'),
+                    typeId: TYPE_FALLING_FLOOR,
+                    variantId,
+                    zoneId: 'room:' + room.id,
+                    roomId: room.id,
+                    tileX: candidate.tileX,
+                    tileY: candidate.tileY,
+                    center: {
+                        x: (candidate.tileX + 0.5) * tileSize,
+                        z: (candidate.tileY + 0.5) * tileSize
+                    },
+                    behavior: {
+                        warningMs: variant.warningMs,
+                        collapseMs: variant.collapseMs,
+                        openMs: variant.openMs,
+                        recoverMs: variant.recoverMs,
+                        cooldownMs: variant.cooldownMs
+                    }
+                });
+                occupiedPitKeys.add(key);
+                break;
+            }
+        }
+
+        return {
+            seed,
+            tileSize,
+            typeId: TYPE_FALLING_FLOOR,
+            variantIds: Array.from(new Set(traps.map(trap => trap.variantId))).sort(),
+            eligibleRoomCount: eligibleRooms.length,
+            traps,
+            blockedTileKeys: Array.from(occupiedPitKeys).sort()
+        };
+    }
+
+    function createPitRuntime(THREE, scene, plan, options = {}) {
+        if (!THREE || !scene || !plan || !Array.isArray(plan.traps)) {
+            throw new TypeError('Falling-floor runtime requires THREE, a scene and a generated pit plan.');
+        }
+        const tileSize = Number(options.tileSize) || plan.tileSize || 64;
+        const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
+        const variantCache = new Map();
+        const states = [];
+        const makeMesh = (geometry, material, renderOrder = 8.82) => {
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.renderOrder = renderOrder;
+            mesh.frustumCulled = false;
+            return mesh;
+        };
+
+        const holeGeometry = new THREE.PlaneGeometry(tileSize * 0.72, tileSize * 0.72);
+        holeGeometry.rotateX(-Math.PI / 2);
+        const innerWallHeight = tileSize * 0.62;
+        const innerWallThickness = 3.2;
+        const rimHeight = 4;
+        const plateGeometry = new THREE.BoxGeometry(tileSize * 0.88, 4.2, tileSize * 0.88);
+        const crackGeometry = new THREE.BoxGeometry(tileSize * 0.53, 0.9, 1.35);
+        const crackBranchGeometry = new THREE.BoxGeometry(tileSize * 0.27, 0.9, 1.1);
+        const rimLongGeometry = new THREE.BoxGeometry(tileSize, rimHeight, 6);
+        const rimShortGeometry = new THREE.BoxGeometry(6, rimHeight, tileSize - 12);
+        const wallLongGeometry = new THREE.BoxGeometry(tileSize * 0.72, innerWallHeight, innerWallThickness);
+        const wallShortGeometry = new THREE.BoxGeometry(innerWallThickness, innerWallHeight, tileSize * 0.72);
+
+        function getMaterials(variant) {
+            if (variantCache.has(variant.id)) return variantCache.get(variant.id);
+            const materials = {
+                depth: new THREE.MeshBasicMaterial({ color: variant.depthColor }),
+                wall: new THREE.MeshBasicMaterial({ color: variant.wallColor }),
+                rim: new THREE.MeshBasicMaterial({ color: variant.rimColor }),
+                plate: new THREE.MeshBasicMaterial({ color: variant.plateColor }),
+                warning: new THREE.MeshBasicMaterial({ color: variant.warningColor }),
+                crack: new THREE.MeshBasicMaterial({ color: variant.crackColor })
+            };
+            variantCache.set(variant.id, materials);
+            return materials;
+        }
+
+        function setPlateAtRest(state) {
+            state.plate.visible = true;
+            state.plate.position.set(0, 0.05, 0);
+            state.plate.rotation.x = 0;
+            state.plate.rotation.z = 0;
+            state.plateMesh.material = state.materials.plate;
+        }
+
+        for (const trap of plan.traps) {
+            const variant = PIT_VARIANTS[trap.variantId];
+            if (!variant) continue;
+            const materials = getMaterials(variant);
+            const group = new THREE.Group();
+            group.name = trap.id + ' — fatal falling floor';
+            group.position.set(trap.center.x, 0, trap.center.z);
+
+            const depth = makeMesh(holeGeometry, materials.depth, 8.80);
+            depth.position.y = -innerWallHeight - 3;
+            group.add(depth);
+
+            const northWall = makeMesh(wallLongGeometry, materials.wall);
+            northWall.position.set(0, -innerWallHeight / 2, -tileSize * 0.36);
+            group.add(northWall);
+            const southWall = makeMesh(wallLongGeometry, materials.wall);
+            southWall.position.set(0, -innerWallHeight / 2, tileSize * 0.36);
+            group.add(southWall);
+            const westWall = makeMesh(wallShortGeometry, materials.wall);
+            westWall.position.set(-tileSize * 0.36, -innerWallHeight / 2, 0);
+            group.add(westWall);
+            const eastWall = makeMesh(wallShortGeometry, materials.wall);
+            eastWall.position.set(tileSize * 0.36, -innerWallHeight / 2, 0);
+            group.add(eastWall);
+
+            const rimNorth = makeMesh(rimLongGeometry, materials.rim);
+            rimNorth.position.set(0, -0.1, -tileSize / 2 + 3);
+            group.add(rimNorth);
+            const rimSouth = makeMesh(rimLongGeometry, materials.rim);
+            rimSouth.position.set(0, -0.1, tileSize / 2 - 3);
+            group.add(rimSouth);
+            const rimWest = makeMesh(rimShortGeometry, materials.rim);
+            rimWest.position.set(-tileSize / 2 + 3, -0.1, 0);
+            group.add(rimWest);
+            const rimEast = makeMesh(rimShortGeometry, materials.rim);
+            rimEast.position.set(tileSize / 2 - 3, -0.1, 0);
+            group.add(rimEast);
+
+            const plate = new THREE.Group();
+            plate.name = trap.id + ' — retracting stone tile';
+            plate.position.set(0, 0.05, 0);
+            const plateMesh = makeMesh(plateGeometry, materials.plate, 8.84);
+            plateMesh.position.y = 1.8;
+            plate.add(plateMesh);
+            const crackA = makeMesh(crackGeometry, materials.crack, 8.85);
+            crackA.position.set(-2, 4.1, 0);
+            crackA.rotation.y = -0.48;
+            plate.add(crackA);
+            const crackB = makeMesh(crackBranchGeometry, materials.crack, 8.85);
+            crackB.position.set(tileSize * 0.12, 4.12, -tileSize * 0.12);
+            crackB.rotation.y = 0.74;
+            plate.add(crackB);
+            group.add(plate);
+            scene.add(group);
+
+            states.push({
+                definition: trap,
+                variant,
+                materials,
+                group,
+                plate,
+                plateMesh,
+                phase: 'armed',
+                timerMs: 0,
+                animationMs: 0
+            });
+        }
+
+        function isTargetOnTile(target, trap) {
+            if (!target) return false;
+            const centerX = target.x + target.width / 2;
+            const centerZ = target.y + target.height / 2;
+            return Math.floor(centerX / tileSize) === trap.tileX &&
+                Math.floor(centerZ / tileSize) === trap.tileY;
+        }
+
+        function emit(type, trap) {
+            if (!onEvent) return;
+            try { onEvent({ type, trap }); } catch (_) { /* effects must not interrupt pit simulation */ }
+        }
+
+        function update(deltaMs, target) {
+            const dt = Math.max(0, Math.min(100, Number(deltaMs) || 0));
+            const fatalHits = [];
+            for (const state of states) {
+                const onTile = !target?.isDead && isTargetOnTile(target, state.definition);
+                const { variant } = state;
+
+                if (state.phase === 'armed' && onTile) {
+                    state.phase = 'warning';
+                    state.timerMs = variant.warningMs;
+                    state.animationMs = 0;
+                    state.plateMesh.material = state.materials.warning;
+                    emit('warning', state.definition);
+                } else if (state.phase === 'warning') {
+                    if (!onTile) {
+                        state.phase = 'cooldown';
+                        state.timerMs = variant.cooldownMs * 0.55;
+                        setPlateAtRest(state);
+                    } else {
+                        state.timerMs -= dt;
+                        state.animationMs += dt;
+                        const wobble = Math.sin(state.animationMs * 0.055) * 0.025;
+                        state.plate.rotation.z = wobble;
+                        state.plate.position.y = 0.05 + Math.abs(wobble) * 5;
+                        if (state.timerMs <= 0) {
+                            state.phase = 'collapsing';
+                            state.timerMs = variant.collapseMs;
+                            state.animationMs = 0;
+                            emit('collapse', state.definition);
+                        }
+                    }
+                } else if (state.phase === 'collapsing') {
+                    if (!onTile) {
+                        state.phase = 'cooldown';
+                        state.timerMs = variant.cooldownMs;
+                        setPlateAtRest(state);
+                    } else {
+                        state.timerMs -= dt;
+                        state.animationMs += dt;
+                        const progress = Math.max(0, Math.min(
+                            1, state.animationMs / variant.collapseMs
+                        ));
+                        state.plate.position.y = 0.05 - tileSize * 0.86 * progress;
+                        state.plate.rotation.x = -0.22 * progress;
+                        state.plate.rotation.z = 0.14 * progress;
+                        if (progress >= 1) {
+                            state.phase = 'open';
+                            state.timerMs = variant.openMs;
+                            state.plate.visible = false;
+                            fatalHits.push({
+                                trapId: state.definition.id,
+                                typeId: TYPE_FALLING_FLOOR,
+                                fatal: true,
+                                tileX: state.definition.tileX,
+                                tileY: state.definition.tileY
+                            });
+                        }
+                    }
+                } else if (state.phase === 'open') {
+                    if (onTile) {
+                        fatalHits.push({
+                            trapId: state.definition.id,
+                            typeId: TYPE_FALLING_FLOOR,
+                            fatal: true,
+                            tileX: state.definition.tileX,
+                            tileY: state.definition.tileY
+                        });
+                    } else {
+                        state.timerMs -= dt;
+                        if (state.timerMs <= 0) {
+                            state.phase = 'recovering';
+                            state.timerMs = variant.recoverMs;
+                            state.animationMs = 0;
+                        }
+                    }
+                } else if (state.phase === 'recovering') {
+                    if (onTile) {
+                        fatalHits.push({
+                            trapId: state.definition.id,
+                            typeId: TYPE_FALLING_FLOOR,
+                            fatal: true,
+                            tileX: state.definition.tileX,
+                            tileY: state.definition.tileY
+                        });
+                    } else {
+                        state.timerMs -= dt;
+                        state.animationMs += dt;
+                        const progress = Math.max(0, Math.min(
+                            1, state.animationMs / variant.recoverMs
+                        ));
+                        state.plate.position.y = -tileSize * 0.86 * (1 - progress) + 0.05;
+                        state.plate.rotation.x = -0.22 * (1 - progress);
+                        state.plate.rotation.z = 0.14 * (1 - progress);
+                        if (progress >= 1) {
+                            setPlateAtRest(state);
+                            state.phase = 'cooldown';
+                            state.timerMs = variant.cooldownMs;
+                        }
+                    }
+                } else if (state.phase === 'cooldown') {
+                    state.timerMs -= dt;
+                    if (state.timerMs <= 0) state.phase = 'armed';
+                }
+            }
+            return fatalHits;
+        }
+
+        function dispose() {
+            for (const state of states) scene.remove(state.group);
+            for (const geometry of [
+                holeGeometry, wallLongGeometry, wallShortGeometry,
+                plateGeometry, crackGeometry, crackBranchGeometry,
+                rimLongGeometry, rimShortGeometry
+            ]) geometry.dispose();
+            for (const materials of variantCache.values()) {
+                for (const material of Object.values(materials)) material.dispose();
+            }
+            variantCache.clear();
+            states.length = 0;
+        }
+
+        return Object.freeze({
+            update,
+            dispose,
+            inspect() {
+                return states.map(state => ({
+                    id: state.definition.id,
+                    zoneId: state.definition.zoneId,
+                    variantId: state.definition.variantId,
+                    tileX: state.definition.tileX,
+                    tileY: state.definition.tileY,
+                    phase: state.phase,
+                    tileVisible: state.plate.visible
+                }));
+            }
+        });
+    }
+
     const api = Object.freeze({
         TYPE_WALL_DART,
+        TYPE_FALLING_FLOOR,
         DEFAULT_VARIANT,
         DEFAULTS,
         VARIANTS,
+        PIT_VARIANTS,
         createPlan,
+        createPitPlan,
         createRuntime,
-        segmentIntersectsAabb
+        createPitRuntime,
+        segmentIntersectsAabb,
+        allRoomsReachableWithoutPits
     });
     root.DungeonHazards = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
