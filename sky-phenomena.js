@@ -1,7 +1,6 @@
-/* Black Knight — volumetric comet, meteor and bolide rendering.
- * The comet uses 3D meshes for its coma, nucleus, dust plume and ion tail.
- * Fast meteors and bolides remain in a lightweight batched GPU trail renderer.
- * Events are artistic, not date/location-specific astronomical ephemerides.
+/* Black Knight — meteor and bolide rendering.
+ * Fast atmospheric events use batched GPU trail geometry and luminous heads.
+ * Events are deterministic artistic effects, not date-specific ephemerides.
  */
 (function attachBlackKnightSkyPhenomena(root) {
     'use strict';
@@ -9,12 +8,6 @@
     const CONFIG = Object.freeze({
         depth: -470,
         parallax: 0.34,
-        cometPeriodMin: 230,
-        cometPeriodMax: 310,
-        cometDurationMin: 25,
-        cometDurationMax: 34,
-        cometStartDelayMin: 12,
-        cometStartDelayMax: 19,
         meteorPeriodMin: 38,
         meteorPeriodMax: 58,
         meteorDurationMin: 0.58,
@@ -30,8 +23,7 @@
         fireballTrainDuration: 3.8,
         meteorTailLength: 0.22,
         fireballTailLength: 0.30,
-        ribbonSegments: Object.freeze([26, 30, 18, 18, 18, 42]),
-        sunPosition: Object.freeze({ u: 0.50, v: -0.34 })
+        ribbonSegments: Object.freeze([26, 30, 18, 18, 18, 42])
     });
 
     const RIBBON_SPECS = Object.freeze([
@@ -74,19 +66,6 @@
     function createEventTracks(seed) {
         const random = createRandom((Number(seed) ^ 0x4B4E4556) >>> 0);
 
-        const comet = {
-            kind: 'comet',
-            period: randomBetween(random, CONFIG.cometPeriodMin, CONFIG.cometPeriodMax),
-            duration: randomBetween(random, CONFIG.cometDurationMin, CONFIG.cometDurationMax),
-            startDelay: randomBetween(random, CONFIG.cometStartDelayMin, CONFIG.cometStartDelayMax),
-            startU: randomBetween(random, 0.12, 0.25),
-            startV: randomBetween(random, 0.35, 0.68),
-            controlU: randomBetween(random, 0.42, 0.62),
-            controlV: randomBetween(random, 0.78, 0.92),
-            endU: randomBetween(random, 0.78, 0.90),
-            endV: randomBetween(random, 0.50, 0.82)
-        };
-
         const meteorDirection = random() < 0.5 ? 1 : -1;
         const meteor = {
             kind: 'meteor',
@@ -118,33 +97,9 @@
         };
 
         return Object.freeze({
-            comet: Object.freeze(comet),
             meteor: Object.freeze(meteor),
             fireball: Object.freeze(fireball)
         });
-    }
-
-    function quadraticPoint(start, control, end, t) {
-        const inverse = 1 - t;
-        return {
-            u: inverse * inverse * start.u + 2 * inverse * t * control.u + t * t * end.u,
-            v: inverse * inverse * start.v + 2 * inverse * t * control.v + t * t * end.v
-        };
-    }
-
-    function getCometTailOrientation(u, v, sun = CONFIG.sunPosition, velocity = { u: 0, v: 0 }) {
-        if (![u, v, sun?.u, sun?.v, velocity?.u, velocity?.v].every(Number.isFinite)) {
-            return { ionAngle: -Math.PI / 2, dustAngle: -Math.PI / 2 };
-        }
-        // The ion tail points directly away from the Sun, not backwards along
-        // the comet's direction of travel. The dust tail is gently curved.
-        const awayU = u - sun.u;
-        const awayV = v - sun.v;
-        const ionAngle = Math.atan2(awayV, awayU);
-        const solarDistance = Math.max(0.001, Math.hypot(awayU, awayV));
-        const lateralVelocity = (velocity.u * -awayV + velocity.v * awayU) / solarDistance;
-        const dustAngle = ionAngle + clamp(lateralVelocity * 0.10, -0.11, 0.11) - 0.06;
-        return { ionAngle, dustAngle };
     }
 
     function getEventState(elapsedSeconds, track) {
@@ -162,36 +117,6 @@
         const cycle = positiveModulo(elapsedSeconds - track.startDelay, track.period);
         if (cycle <= track.duration) {
             const raw = clamp(cycle / track.duration, 0, 1);
-
-            if (track.kind === 'comet') {
-                const point = quadraticPoint(
-                    { u: track.startU, v: track.startV },
-                    { u: track.controlU, v: track.controlV },
-                    { u: track.endU, v: track.endV },
-                    raw
-                );
-                const next = quadraticPoint(
-                    { u: track.startU, v: track.startV },
-                    { u: track.controlU, v: track.controlV },
-                    { u: track.endU, v: track.endV },
-                    Math.min(1, raw + 0.002)
-                );
-                const previous = quadraticPoint(
-                    { u: track.startU, v: track.startV },
-                    { u: track.controlU, v: track.controlV },
-                    { u: track.endU, v: track.endV },
-                    Math.max(0, raw - 0.002)
-                );
-                const fadeIn = smoothStep(0.0, 0.08, raw);
-                const fadeOut = 1 - smoothStep(0.88, 1.0, raw);
-                return {
-                    active: true, train: false, progress: raw,
-                    u: point.u, v: point.v,
-                    velocity: { u: next.u - previous.u, v: next.v - previous.v },
-                    angle: Math.atan2(next.v - previous.v, next.u - previous.u),
-                    opacity: 0.88 * fadeIn * fadeOut
-                };
-            }
 
             const progress = Math.pow(raw, track.kind === 'fireball' ? 0.86 : 0.94);
             const curve = Math.sin(progress * Math.PI) * (track.kind === 'fireball' ? 0.018 : 0.010);
@@ -283,325 +208,6 @@
     }
 
 
-
-    function gaussianRandom(random) {
-        const u = Math.max(1e-6, random());
-        const v = random();
-        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-    }
-
-    function createCometParticleGeometry(THREE, records) {
-        const count = records.length;
-        const positions = new Float32Array(count * 3);
-        const sizes = new Float32Array(count);
-        const alphas = new Float32Array(count);
-        const colors = new Float32Array(count * 3);
-        const seeds = new Float32Array(count);
-
-        for (let i = 0; i < count; i++) {
-            const record = records[i];
-            const p = i * 3;
-            positions[p] = record.x;
-            positions[p + 1] = record.y;
-            positions[p + 2] = record.z;
-            sizes[i] = record.size;
-            alphas[i] = record.alpha;
-            colors[p] = record.color[0];
-            colors[p + 1] = record.color[1];
-            colors[p + 2] = record.color[2];
-            seeds[i] = record.seed ?? i * 0.61803398875;
-        }
-
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-        geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
-        geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-        geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
-        if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere();
-        return geometry;
-    }
-
-    function createCometParticleMaterial(THREE) {
-        return new THREE.ShaderMaterial({
-            uniforms: {
-                uPixelRatio: { value: 1 },
-                uOpacity: { value: 0 },
-                uTime: { value: 0 }
-            },
-            vertexShader: [
-                'attribute float aSize;',
-                'attribute float aAlpha;',
-                'attribute vec3 aColor;',
-                'attribute float aSeed;',
-                'uniform float uPixelRatio;',
-                'varying float vAlpha;',
-                'varying vec3 vColor;',
-                'varying float vSeed;',
-                'void main() {',
-                '    vAlpha = aAlpha;',
-                '    vColor = aColor;',
-                '    vSeed = aSeed;',
-                '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = min(48.0, max(1.0, aSize * uPixelRatio));',
-                '    gl_Position = projectionMatrix * mvPosition;',
-                '}'
-            ].join('\n'),
-            fragmentShader: [
-                'uniform float uOpacity;',
-                'uniform float uTime;',
-                'varying float vAlpha;',
-                'varying vec3 vColor;',
-                'varying float vSeed;',
-                'void main() {',
-                '    vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0;',
-                '    float r2 = dot(p, p);',
-                '    if (r2 > 1.0) discard;',
-                '    float softCore = exp(-r2 * 3.6);',
-                '    float feather = 1.0 - smoothstep(0.22, 1.0, r2);',
-                '    float fineVariation = 0.94 + 0.06 * sin(vSeed * 71.0 + uTime * 0.17);',
-                '    float alpha = softCore * feather * vAlpha * fineVariation * uOpacity;',
-                '    gl_FragColor = vec4(vColor, alpha);',
-                '}'
-            ].join('\n'),
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthTest: false,
-            depthWrite: false,
-            toneMapped: false
-        });
-    }
-
-    function createCometNucleusMaterial(THREE) {
-        return new THREE.ShaderMaterial({
-            vertexShader: [
-                'varying vec3 vNormalView;',
-                'varying vec3 vView;',
-                'void main() {',
-                '    vNormalView = normalize(normalMatrix * normal);',
-                '    vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-                '    vView = normalize(-mv.xyz);',
-                '    gl_Position = projectionMatrix * mv;',
-                '}'
-            ].join('\n'),
-            fragmentShader: [
-                'varying vec3 vNormalView;',
-                'varying vec3 vView;',
-                'void main() {',
-                '    vec3 n = normalize(vNormalView);',
-                '    vec3 viewDir = normalize(vView);',
-                '    vec3 lightDir = normalize(vec3(-0.62, 0.48, 0.61));',
-                '    float light = max(dot(n, lightDir), 0.0);',
-                '    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8);',
-                '    vec3 darkStone = vec3(0.012, 0.017, 0.024);',
-                '    vec3 coldRim = vec3(0.10, 0.15, 0.20);',
-                '    vec3 surface = darkStone + coldRim * (0.12 + 0.34 * light + 0.28 * rim);',
-                '    gl_FragColor = vec4(surface, 1.0);',
-                '}'
-            ].join('\n'),
-            transparent: false,
-            depthTest: true,
-            depthWrite: true,
-            toneMapped: false
-        });
-    }
-
-    function createCometParticleRecords(minDimension, seed) {
-        const random = createRandom((Number(seed) ^ 0x434F4D45) >>> 0);
-        const records = [];
-        const dimension = Math.max(1, minDimension);
-        const comaRadius = dimension * 0.013;
-        const dustLength = dimension * 0.48;
-        const dustWidth = dimension * 0.035;
-        const ionLength = dimension * 0.63;
-        const ionWidth = dimension * 0.0045;
-        const comaColors = [
-            [0.62, 0.76, 0.91],
-            [0.78, 0.84, 0.91],
-            [0.94, 0.91, 0.83],
-            [0.72, 0.80, 0.91]
-        ];
-        const dustColors = [
-            [0.78, 0.75, 0.69],
-            [0.88, 0.83, 0.73],
-            [0.72, 0.75, 0.78],
-            [0.91, 0.88, 0.81]
-        ];
-        const ionColors = [
-            [0.27, 0.48, 0.77],
-            [0.39, 0.61, 0.91],
-            [0.55, 0.72, 0.96]
-        ];
-
-        // Dense, soft coma around the nucleus. The depth spread makes it a
-        // volume instead of a flat circular sprite.
-        for (let i = 0; i < 980; i++) {
-            const x = gaussianRandom(random) * comaRadius * 0.46;
-            const y = gaussianRandom(random) * comaRadius * 0.24;
-            const z = gaussianRandom(random) * comaRadius * 0.46;
-            const radius = Math.hypot(x, z) / comaRadius;
-            const fade = Math.exp(-radius * radius * 1.7);
-            records.push({
-                x, y, z,
-                size: randomBetween(random, 5.5, 15.5),
-                alpha: randomBetween(random, 0.045, 0.105) * fade,
-                color: comaColors[Math.floor(random() * comaColors.length)],
-                seed: random()
-            });
-        }
-
-        // Broad dusty tail: thousands of overlapping, soft particles create
-        // a continuous plume without intersecting transparent tube surfaces.
-        for (let i = 0; i < 5600; i++) {
-            const t = random();
-            const spread = dustWidth * (0.045 + 0.955 * Math.pow(t, 0.88));
-            const lateral = gaussianRandom(random) * spread * 0.34;
-            const depth = gaussianRandom(random) * (2.5 + spread * 0.16);
-            const gentleBend = Math.sin(t * Math.PI * 1.15) * dustWidth * 0.025;
-            const filament = random() < 0.29
-                ? (random() < 0.5 ? -1 : 1) * spread * randomBetween(random, 0.12, 0.52)
-                : 0;
-            const centerline = comaRadius * 0.30 + t * dustLength;
-            const alphaFade = 1 - t * 0.42;
-            records.push({
-                x: centerline + gaussianRandom(random) * dustLength * 0.0018,
-                y: depth,
-                z: lateral + gentleBend + filament,
-                size: randomBetween(random, 4.5, 12.5) * (1.0 - t * 0.18),
-                alpha: randomBetween(random, 0.030, 0.082) * alphaFade,
-                color: dustColors[Math.floor(random() * dustColors.length)],
-                seed: random()
-            });
-        }
-
-        // The blue ion component is much narrower and longer than the dust
-        // tail. Its slight depth variation keeps the plume genuinely 3D.
-        for (let i = 0; i < 1550; i++) {
-            const t = random();
-            const spread = ionWidth * (0.22 + 0.78 * t);
-            const lateral = gaussianRandom(random) * spread * 0.48;
-            const depth = gaussianRandom(random) * (0.8 + spread * 0.55);
-            records.push({
-                x: comaRadius * 0.45 + t * ionLength,
-                y: depth,
-                z: lateral + Math.sin(t * Math.PI) * ionWidth * 0.18,
-                size: randomBetween(random, 2.8, 6.8),
-                alpha: randomBetween(random, 0.055, 0.125) * (1 - t * 0.28),
-                color: ionColors[Math.floor(random() * ionColors.length)],
-                seed: random()
-            });
-        }
-
-        return {
-            coma: records.slice(0, 980),
-            dust: records.slice(980, 980 + 5600),
-            ion: records.slice(980 + 5600)
-        };
-    }
-
-    function getCometWorldTailOrientation(u, v, sun, velocity, coverageWidth, coverageDepth) {
-        if (![u, v, sun?.u, sun?.v, velocity?.u, velocity?.v,
-            coverageWidth, coverageDepth].every(Number.isFinite) ||
-            coverageWidth <= 0 || coverageDepth <= 0) {
-            return { ionAngle: -Math.PI / 2, dustAngle: -Math.PI / 2 };
-        }
-        const awayX = (u - sun.u) * coverageWidth;
-        const awayZ = (v - sun.v) * coverageDepth;
-        const speedX = velocity.u * coverageWidth;
-        const speedZ = velocity.v * coverageDepth;
-        const distance = Math.max(0.001, Math.hypot(awayX, awayZ));
-        const ionAngle = Math.atan2(awayZ, awayX);
-        const lateralVelocity = (speedX * -awayZ + speedZ * awayX) / distance;
-        const dustAngle = ionAngle + clamp(lateralVelocity * 0.012, -0.075, 0.075) - 0.018;
-        return { ionAngle, dustAngle };
-    }
-
-    function createCometPointLayer(THREE, records, name) {
-        const geometry = createCometParticleGeometry(THREE, records);
-        const material = createCometParticleMaterial(THREE);
-        const points = new THREE.Points(geometry, material);
-        points.name = name;
-        points.renderOrder = -1070;
-        points.frustumCulled = false;
-        return { points, geometry, material };
-    }
-
-    function createCometModel(THREE, minDimension, seed) {
-        const root = new THREE.Group();
-        root.name = 'Volumetric comet particle system';
-        root.visible = false;
-
-        const layouts = createCometParticleRecords(minDimension, seed);
-        const coma = createCometPointLayer(THREE, layouts.coma, 'Dense three-dimensional coma');
-        const dustRoot = new THREE.Group();
-        dustRoot.name = 'Broad dust tail — volume particle field';
-        const dust = createCometPointLayer(THREE, layouts.dust, 'Diffuse warm dust plume');
-        dustRoot.add(dust.points);
-
-        const ionRoot = new THREE.Group();
-        ionRoot.name = 'Narrow ion tail — volume particle field';
-        const ion = createCometPointLayer(THREE, layouts.ion, 'Blue anti-solar ion stream');
-        ionRoot.add(ion.points);
-
-        root.add(coma.points);
-        root.add(dustRoot);
-        root.add(ionRoot);
-
-        const nucleusRadius = Math.max(2.2, minDimension * 0.0021);
-        const nucleus = new THREE.Mesh(
-            new THREE.IcosahedronGeometry(nucleusRadius, 2),
-            createCometNucleusMaterial(THREE)
-        );
-        nucleus.name = 'Small irregular dark comet nucleus';
-        nucleus.renderOrder = -1065;
-        nucleus.frustumCulled = false;
-        root.add(nucleus);
-
-        const layers = [coma, dust, ion];
-        let pixelRatio = 1;
-        return {
-            group: root,
-            materials: layers.map(layer => layer.material),
-            setState(state, orientation, timeSeconds, coverageWidth, coverageDepth) {
-                if (!state || !state.active) {
-                    root.visible = false;
-                    return;
-                }
-                root.visible = true;
-                root.position.set(
-                    (state.u - 0.5) * coverageWidth,
-                    0,
-                    (state.v - 0.5) * coverageDepth
-                );
-                dustRoot.rotation.y = -orientation.dustAngle;
-                ionRoot.rotation.y = -orientation.ionAngle;
-                for (const layer of layers) {
-                    layer.material.uniforms.uOpacity.value = state.opacity;
-                    layer.material.uniforms.uTime.value = timeSeconds;
-                    layer.material.uniforms.uPixelRatio.value = pixelRatio;
-                }
-            },
-            setPixelRatio(value) {
-                pixelRatio = clamp(Number.isFinite(value) ? value : 1, 0.5, 3);
-            },
-            dispose() {
-                for (const layer of layers) {
-                    layer.geometry.dispose();
-                    layer.material.dispose();
-                }
-                nucleus.geometry.dispose();
-                nucleus.material.dispose();
-            },
-            getStatus() {
-                return {
-                    pointCount: layouts.coma.length + layouts.dust.length + layouts.ion.length,
-                    comaPoints: layouts.coma.length,
-                    dustPoints: layouts.dust.length,
-                    ionPoints: layouts.ion.length
-                };
-            }
-        };
-    }
 
     function createRibbonBatch(THREE, coverageWidth, coverageDepth) {
         const vertexCount = RIBBON_SPECS.reduce(
@@ -722,19 +328,17 @@
                 'void main() {',
                 '    vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0;',
                 '    float r = length(p);',
-                '    float isComet = 1.0 - step(0.5, vKind);',
-                '    float isMeteor = step(0.5, vKind) * (1.0 - step(1.5, vKind));',
+                '    float isMeteor = 1.0 - step(1.5, vKind);',
                 '    float isBolide = step(1.5, vKind) * (1.0 - step(2.5, vKind));',
                 '    float isFragment = step(2.5, vKind) * (1.0 - step(3.5, vKind));',
                 '    float isFlash = step(3.5, vKind);',
-                '    float coma = exp(-r * r * 4.5) * isComet * 0.52;',
                 '    float hardCore = 1.0 - smoothstep(0.035, 0.22, r);',
                 '    float meteorGlow = exp(-r * r * 5.5) * isMeteor * 0.34;',
                 '    float bolideGlow = exp(-r * r * 2.8) * isBolide * 0.64;',
                 '    float fragmentGlow = exp(-r * r * 5.0) * isFragment * 0.56;',
                 '    float flashGlow = exp(-r * r * 2.0) * isFlash * 0.58;',
-                '    float radial = max(max(coma, meteorGlow), max(bolideGlow, max(fragmentGlow, flashGlow)));',
-                '    float core = hardCore * (isComet + isMeteor + isBolide + isFragment + isFlash);',
+                '    float radial = max(max(meteorGlow, bolideGlow), max(fragmentGlow, flashGlow));',
+                '    float core = hardCore * (isMeteor + isBolide + isFragment + isFlash);',
                 '    float alpha = clamp((radial + core) * vOpacity, 0.0, 1.0);',
                 '    vec3 color = mix(vColor, vec3(1.0, 0.97, 0.87), core * 0.70);',
                 '    gl_FragColor = vec4(color, alpha);',
@@ -792,9 +396,7 @@
 
             const fade = options.fade === 'train'
                 ? (0.12 + 0.88 * t)
-                : options.fade === 'comet'
-                    ? (0.25 + 0.75 * t)
-                    : (0.10 + 0.90 * t);
+                : (0.10 + 0.90 * t);
             opacities[left] = safeOpacity * fade;
             opacities[right] = safeOpacity * fade;
         }
@@ -859,13 +461,6 @@
         ribbonMesh.frustumCulled = false;
         group.add(ribbonMesh);
 
-        const cometModel = createCometModel(
-            THREE,
-            Math.min(coverageWidth, coverageDepth),
-            Number.isFinite(options.seed) ? options.seed : 0x424B4E53
-        );
-        group.add(cometModel.group);
-
         const headPositions = new Float32Array(6 * 3);
         const headSizes = new Float32Array([18, 34, 12, 12, 12, 92]);
         const headOpacities = new Float32Array(6);
@@ -886,7 +481,7 @@
         headGeometry.setAttribute('aKind', new THREE.BufferAttribute(headKinds, 1));
         const headMaterial = createHeadMaterial(THREE);
         const heads = new THREE.Points(headGeometry, headMaterial);
-        heads.name = 'Comet nucleus, meteor heads, bolide fragments and terminal flare';
+        heads.name = 'Meteor heads, bolide fragments and terminal flare';
         heads.renderOrder = -1070;
         heads.frustumCulled = false;
         group.add(heads);
@@ -910,17 +505,8 @@
         function setAnimationTime(timestampMs) {
             if (disposed || !Number.isFinite(Number(timestampMs))) return;
             const elapsedSeconds = Math.max(0, Number(timestampMs)) / 1000;
-            const comet = getEventState(elapsedSeconds, tracks.comet);
             const meteor = getEventState(elapsedSeconds, tracks.meteor);
             const fireball = getEventState(elapsedSeconds, tracks.fireball);
-
-            const cometOrientation = comet.active
-                ? getCometWorldTailOrientation(
-                    comet.u, comet.v, CONFIG.sunPosition, comet.velocity,
-                    coverageWidth, coverageDepth
-                )
-                : { ionAngle: 0, dustAngle: 0 };
-            cometModel.setState(comet, cometOrientation, elapsedSeconds, coverageWidth, coverageDepth);
 
             writeRibbon(ribbonBatch, 0, meteor, {
                 length: CONFIG.meteorTailLength,
@@ -1008,7 +594,6 @@
             });
             if (position) group.position.set(position.x, position.y, position.z);
             headMaterial.uniforms.uPixelRatio.value = currentPixelRatio;
-            cometModel.setPixelRatio(currentPixelRatio);
         }
 
         function dispose() {
@@ -1019,7 +604,6 @@
             ribbonMaterial.dispose();
             headGeometry.dispose();
             headMaterial.dispose();
-            cometModel.dispose();
         }
 
         return Object.freeze({
@@ -1029,12 +613,9 @@
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
-                cometPeriod: tracks.comet.period,
                 meteorPeriod: tracks.meteor.period,
                 fireballPeriod: tracks.fireball.period,
                 ribbonCount: RIBBON_SPECS.length,
-                cometRendering: 'volumetric-3d-particle-cloud',
-                ...cometModel.getStatus(),
                 headCount: headSizes.length
             })
         });
@@ -1046,14 +627,8 @@
         createRandom,
         createEventTracks,
         getEventState,
-        getCometTailOrientation,
-        getCometWorldTailOrientation,
         calculateLayerPosition,
         createRibbonBatch,
-        gaussianRandom,
-        createCometParticleGeometry,
-        createCometParticleRecords,
-        createCometModel,
         create
     });
     root.BlackKnightSkyPhenomena = api;
