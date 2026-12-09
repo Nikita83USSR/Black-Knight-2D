@@ -145,13 +145,13 @@ function run() {
         source.includes('sizePulse'),
         'fast atmospheric scintillation should use a distinct higher-frequency profile');
     assert.ok(source.includes('function sampleSkyDirection(') &&
-        source.includes('CONFIG.galacticStarFraction') &&
+        !source.includes('galacticStarFraction') &&
         source.includes('ESO/S. Brunier — The Milky Way panorama — CC BY 4.0') &&
         source.includes('https://upload.wikimedia.org/wikipedia/commons/6/60/ESO_-_Milky_Way.jpg') &&
         source.includes('createMilkyWayPhotoGeometry') &&
         source.includes('THREE.TextureLoader') &&
         source.includes('equatorialToGalactic(rightAscension, declination)'),
-        'the 4,200-point field must sit over a real 360-degree ESO panorama remapped into Galactic coordinates');
+        'the ESO panorama must carry the Galactic band while procedural stars remain independently distributed');
 
     const galacticCenter = equatorialToGalactic(266.4051, -28.936175);
     assert.ok(galacticCenter && Math.min(galacticCenter.longitudeDegrees, 360 - galacticCenter.longitudeDegrees) < 0.02 &&
@@ -167,25 +167,28 @@ function run() {
 
     const directionRandomA = createRandom(82173);
     const directionRandomB = createRandom(82173);
-    const directionsA = Array.from({ length: 2000 }, (_, index) =>
-        sampleSkyDirection(directionRandomA, index, 2000));
-    const directionsB = Array.from({ length: 2000 }, (_, index) =>
-        sampleSkyDirection(directionRandomB, index, 2000));
+    const directionsA = Array.from({ length: 4200 }, () => sampleSkyDirection(directionRandomA));
+    const directionsB = Array.from({ length: 4200 }, () => sampleSkyDirection(directionRandomB));
     assert.deepEqual(directionsA, directionsB,
-        'the Galactic star distribution must remain deterministic for the dungeon seed');
-    const bandStars = directionsA.filter(direction => direction.inMilkyWayBand);
-    assert.ok(Math.abs(bandStars.length / directionsA.length - CONFIG.galacticStarFraction) < 0.04,
-        'the selected portion of generated stars must be concentrated in the Galactic plane');
-    assert.ok(bandStars.every(direction => Number.isFinite(direction.raDegrees) &&
-        direction.raDegrees >= 0 && direction.raDegrees < 360 &&
-        Number.isFinite(direction.decDegrees) && direction.decDegrees >= -90 &&
-        direction.decDegrees <= 90),
-        'all generated Galactic-plane stars must map back to valid equatorial coordinates');
-    const meanAbsLatitude = bandStars.reduce((sum, star) =>
-        sum + Math.abs(equatorialToGalactic(star.raDegrees, star.decDegrees).latitudeDegrees), 0
-    ) / bandStars.length;
-    assert.ok(meanAbsLatitude < 12.5,
-        'the generated Galactic-plane population must stay concentrated near b=0°');
+        'the uniformly distributed starfield must remain deterministic for the dungeon seed');
+    assert.ok(directionsA.every(direction => direction.inMilkyWayBand === false &&
+        Number.isFinite(direction.raDegrees) && direction.raDegrees >= 0 &&
+        direction.raDegrees < 360 && Number.isFinite(direction.decDegrees) &&
+        direction.decDegrees >= -90 && direction.decDegrees <= 90),
+        'procedural stars must be independent of the Milky Way band and cover the full screen rectangle');
+    const screenBuckets = new Array(12 * 6).fill(0);
+    for (const direction of directionsA) {
+        const column = Math.min(11, Math.floor(direction.raDegrees / 360 * 12));
+        const row = Math.min(5, Math.floor((direction.decDegrees + 90) / 180 * 6));
+        screenBuckets[row * 12 + column]++;
+    }
+    assert.ok(Math.min(...screenBuckets) > 20 && Math.max(...screenBuckets) < 100,
+        'random stars must fill every screen region without forming a narrow galactic stripe');
+    const meanAbsoluteScreenLatitude = directionsA.reduce(
+        (sum, direction) => sum + Math.abs(direction.decDegrees), 0
+    ) / directionsA.length;
+    assert.ok(meanAbsoluteScreenLatitude > 43 && meanAbsoluteScreenLatitude < 47,
+        'random star positions must remain evenly spread from the top to the bottom of the screen');
     assert.match(source, /gl_FragColor = vec4\(color, alpha\)/,
         'additive blending must receive un-premultiplied RGB so alpha is not applied twice');
     assert.doesNotMatch(source, /gl_FragColor = vec4\(color \* alpha, alpha\)/,
