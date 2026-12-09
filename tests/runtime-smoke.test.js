@@ -9,6 +9,10 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const reflectionSource = fs.readFileSync(path.join(root, 'blood-reflection.js'), 'utf8');
 const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
+const moonSource = fs.readFileSync(path.join(root, 'sky-moon.js'), 'utf8');
+const starsSource = fs.readFileSync(path.join(root, 'sky-stars.js'), 'utf8');
+const structuresSource = fs.readFileSync(path.join(root, 'sky-structures.js'), 'utf8');
+const phenomenaSource = fs.readFileSync(path.join(root, 'sky-phenomena.js'), 'utf8');
 const texturesSource = fs.readFileSync(path.join(root, 'dungeon-textures.js'), 'utf8');
 const textureWorkerSource = fs.readFileSync(path.join(root, 'dungeon-texture-worker.js'), 'utf8');
 const torchAnimation = require('../torch-animation.js');
@@ -200,15 +204,15 @@ assert.match(html, /main\.js\?v=draw-loop-shimmer-clock-02/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const skyLayer = new THREE\.Group\(\)/);
 assert.match(main, /skyMoonSystem\.create\(THREE, skyLayer, camera/);
-assert.ok(html.includes('sky-stars.js?v=photographic-eso-milkyway-01'));
+assert.ok(html.includes('sky-stars.js?v=cosmic-layer-toggle-01'));
 assert.ok(main.includes('const skyStarsSystem = globalThis.BlackKnightStars'));
 assert.ok(main.includes('skyStarsSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('seed: gameState.dungeonSeed'));
 assert.ok(main.includes('skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
 assert.ok(main.includes('skyStars.setAnimationTime(timestamp)'));
 assert.ok(main.includes('skyStructures.setAnimationTime(timestamp)'));
-assert.ok(html.includes('sky-structures.js?v=constellation-crosses-visible-flash-02'));
-assert.ok(html.includes('sky-phenomena.js?v=fine-meteor-points-01'));
+assert.ok(html.includes('sky-structures.js?v=cosmic-layer-toggle-01'));
+assert.ok(html.includes('sky-phenomena.js?v=cosmic-layer-toggle-01'));
 assert.ok(main.includes('const skyStructuresSystem = globalThis.BlackKnightSkyStructures'));
 assert.ok(main.includes('skyStructuresSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
@@ -227,6 +231,22 @@ assert.match(main, /child\.visible = child === skyLayer/);
 assert.match(main, /const tx = skyOnlyMode\s*\?\s*skyPreviewTargetX/);
 assert.match(main, /if \(skyOnlyMode\) \{[\s\S]*?updateCamera\(dt\);\s*return;/);
 assert.match(html, /id="debug-sky-only"/);
+assert.match(moonSource, /function setVisible\(enabled\)[\s\S]*?group\.visible = layerVisible && colorLoaded/);
+assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
+assert.match(starsSource, /milkyWayPhoto\.visible = visible && milkyWayPhotoLoaded/);
+assert.match(structuresSource, /id: 'binaries'[\s\S]*?id: 'clusters'[\s\S]*?id: 'constellations'/);
+assert.match(structuresSource, /function setLayerVisible\(layerId, enabled\)/);
+assert.match(phenomenaSource, /layerVisibility = \{ meteors: true, bolides: true \}/);
+assert.match(phenomenaSource, /opacityScale: layerVisibility\.meteors \? 1 : 0/);
+assert.match(phenomenaSource, /opacityScale: layerVisibility\.bolides \? 1 : 0/);
+assert.match(main, /const cosmicLayerControls = \[/);
+assert.match(main, /function setCosmicLayerVisibility\(key, enabled\)/);
+for (const id of [
+    'debug-sky-moon', 'debug-sky-milky-way', 'debug-sky-stars-near',
+    'debug-sky-stars-middle', 'debug-sky-stars-far', 'debug-sky-binaries',
+    'debug-sky-clusters', 'debug-sky-constellations', 'debug-sky-meteors',
+    'debug-sky-bolides'
+]) assert.ok(html.includes('id="' + id + '"'), 'F3 cosmic layer control is missing: ' + id);
 assert.match(main, /const diagonalAttackExperimentEnabled = false/);
 assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
 assert.match(html, /main\.js\?v=draw-loop-shimmer-clock-02/);
