@@ -333,7 +333,9 @@
     function writeRibbon(batch, ribbonIndex, state, options = {}) {
         const ribbon = batch.ribbons[ribbonIndex];
         const { positions, opacities, coverageWidth, coverageDepth } = batch;
-        const safeOpacity = state && Number.isFinite(state.opacity) ? state.opacity : 0;
+        const baseOpacity = state && Number.isFinite(state.opacity) ? state.opacity : 0;
+        const opacityScale = Number.isFinite(options.opacityScale) ? options.opacityScale : 1;
+        const safeOpacity = baseOpacity * clamp(opacityScale, 0, 1);
         const angle = state && Number.isFinite(state.angle)
             ? state.angle + Math.PI + (options.angleOffset || 0)
             : Math.PI;
@@ -382,7 +384,8 @@
         if (!Array.isArray(options.grid) || options.grid.length === 0) {
             console.warn('[BlackKnightSkyPhenomena] Dungeon grid unavailable; transient sky events skipped.');
             return Object.freeze({
-                available: false, update() {}, setAnimationTime() {}, dispose() {},
+                available: false, update() {}, setAnimationTime() {},
+                setLayerVisible() { return false; }, dispose() {},
                 getStatus: () => ({ available: false, ribbonCount: 0, headCount: 0 })
             });
         }
@@ -452,15 +455,17 @@
 
         let disposed = false;
         let currentPixelRatio = 1;
+        let lastAnimationTimestampMs = 0;
+        const layerVisibility = { meteors: true, bolides: true };
 
-        function writeHead(index, state) {
+        function writeHead(index, state, visible = true) {
             const offset = index * 3;
             const u = Number.isFinite(state?.u) ? state.u : 0.5;
             const v = Number.isFinite(state?.v) ? state.v : 0.5;
             headPositions[offset] = (u - 0.5) * coverageWidth;
             headPositions[offset + 1] = 0;
             headPositions[offset + 2] = (v - 0.5) * coverageDepth;
-            headOpacities[index] = state?.active
+            headOpacities[index] = visible && state?.active
                 ? clamp(state.opacity, 0, 1)
                 : 0;
             headSizes[index] = (index === 3 ? 3.0 : [2.0, 1.7, 2.35][index]) *
@@ -469,7 +474,8 @@
 
         function setAnimationTime(timestampMs) {
             if (disposed || !Number.isFinite(Number(timestampMs))) return;
-            const elapsedSeconds = Math.max(0, Number(timestampMs)) / 1000;
+            lastAnimationTimestampMs = Math.max(0, Number(timestampMs));
+            const elapsedSeconds = lastAnimationTimestampMs / 1000;
             const meteorStates = tracks.meteors.map(track => getEventState(elapsedSeconds, track));
             const bolideState = getEventState(elapsedSeconds, tracks.bolide);
 
@@ -478,17 +484,19 @@
                 writeRibbon(ribbonBatch, i, state, {
                     length: state.tailLength || 0,
                     width: state.tailWidth || 0,
-                    curve: tracks.meteors[i].curve
+                    curve: tracks.meteors[i].curve,
+                    opacityScale: layerVisibility.meteors ? 1 : 0
                 });
-                writeHead(i, state);
+                writeHead(i, state, layerVisibility.meteors);
             }
 
             writeRibbon(ribbonBatch, 3, bolideState, {
                 length: bolideState.tailLength || 0,
                 width: bolideState.tailWidth || 0,
-                curve: tracks.bolide.curve * 0.6
+                curve: tracks.bolide.curve * 0.6,
+                opacityScale: layerVisibility.bolides ? 1 : 0
             });
-            writeHead(3, bolideState);
+            writeHead(3, bolideState, layerVisibility.bolides);
 
             ribbonBatch.geometry.attributes.position.needsUpdate = true;
             ribbonBatch.geometry.attributes.aOpacity.needsUpdate = true;
@@ -519,6 +527,14 @@
             headMaterial.uniforms.uPixelRatio.value = currentPixelRatio;
         }
 
+        function setLayerVisible(layerId, enabled) {
+            const key = String(layerId);
+            if (disposed || !Object.prototype.hasOwnProperty.call(layerVisibility, key)) return false;
+            layerVisibility[key] = Boolean(enabled);
+            setAnimationTime(lastAnimationTimestampMs);
+            return true;
+        }
+
         function dispose() {
             if (disposed) return;
             disposed = true;
@@ -533,6 +549,7 @@
             available: true,
             update,
             setAnimationTime,
+            setLayerVisible,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
@@ -541,7 +558,8 @@
                 bolidePeriod: tracks.bolide.period,
                 ribbonCount: RIBBON_SPECS.length,
                 headCount: headSizes.length,
-                visualStyle: 'small-points-thin-tails'
+                visualStyle: 'small-points-thin-tails',
+                layerVisibility: { ...layerVisibility }
             })
         });
     }
