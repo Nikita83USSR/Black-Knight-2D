@@ -4775,12 +4775,14 @@ function update(timestamp) {
         if (!damage.applied) continue;
         knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
         if (!damage.killed) gameSfx.play('playerHurt');
-        spawnBloodBurst(p, {
+        const wallDartBloodSource = {
             x: hit.x - 4,
             y: hit.z - 4,
             width: 8,
             height: 8
-        }, { count: 4, intensity: 0.92 });
+        };
+        const wallDartBloodOptions = { count: 4, intensity: 0.92 };
+        spawnBloodBurst(p, wallDartBloodSource, wallDartBloodOptions);
         if (damage.killed) beginPlayerDeathSequence(timestamp);
     }
 
