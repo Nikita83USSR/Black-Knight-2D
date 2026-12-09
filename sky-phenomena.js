@@ -1,6 +1,6 @@
-/* Black Knight — meteor and bolide rendering.
- * Fast atmospheric events use batched GPU trail geometry and luminous heads.
- * Events are deterministic artistic effects, not date-specific ephemerides.
+/* Black Knight — restrained meteor and bolide streaks.
+ * Small luminous points with fine tapered tails. No explosions, fragments or
+ * broad glow effects. Event timing and variation are deterministic per dungeon.
  */
 (function attachBlackKnightSkyPhenomena(root) {
     'use strict';
@@ -8,31 +8,42 @@
     const CONFIG = Object.freeze({
         depth: -470,
         parallax: 0.34,
-        meteorPeriodMin: 38,
-        meteorPeriodMax: 58,
-        meteorDurationMin: 0.58,
-        meteorDurationMax: 0.86,
-        meteorStartDelayMin: 4,
-        meteorStartDelayMax: 9,
-        fireballPeriodMin: 175,
-        fireballPeriodMax: 245,
-        fireballDurationMin: 1.0,
-        fireballDurationMax: 1.38,
-        fireballStartDelayMin: 30,
-        fireballStartDelayMax: 44,
-        fireballTrainDuration: 3.8,
-        meteorTailLength: 0.22,
-        fireballTailLength: 0.30,
-        ribbonSegments: Object.freeze([26, 30, 18, 18, 18, 42])
+        meteorCount: 3,
+        meteorPeriodMin: 42,
+        meteorPeriodMax: 72,
+        meteorDurationMin: 0.48,
+        meteorDurationMax: 0.82,
+        meteorStartDelayMin: 3,
+        meteorStartDelayMax: 25,
+        bolidePeriodMin: 190,
+        bolidePeriodMax: 285,
+        bolideDurationMin: 0.72,
+        bolideDurationMax: 1.02,
+        bolideStartDelayMin: 32,
+        bolideStartDelayMax: 52,
+        meteorTailLengthMin: 0.060,
+        meteorTailLengthMax: 0.105,
+        bolideTailLengthMin: 0.105,
+        bolideTailLengthMax: 0.150,
+        meteorTailWidthMin: 0.00085,
+        meteorTailWidthMax: 0.00135,
+        bolideTailWidthMin: 0.00115,
+        bolideTailWidthMax: 0.00175,
+        ribbonSegments: Object.freeze([16, 16, 16, 20])
     });
 
     const RIBBON_SPECS = Object.freeze([
-        Object.freeze({ key: 'meteor', color: [0.78, 0.90, 1.00] }),
-        Object.freeze({ key: 'bolide', color: [1.00, 0.78, 0.48] }),
-        Object.freeze({ key: 'fragmentA', color: [1.00, 0.84, 0.58] }),
-        Object.freeze({ key: 'fragmentB', color: [1.00, 0.66, 0.38] }),
-        Object.freeze({ key: 'fragmentC', color: [1.00, 0.91, 0.72] }),
-        Object.freeze({ key: 'persistentTrain', color: [0.92, 0.52, 0.31] })
+        Object.freeze({ key: 'meteorCool', color: [0.73, 0.85, 1.00] }),
+        Object.freeze({ key: 'meteorWhite', color: [1.00, 0.97, 0.89] }),
+        Object.freeze({ key: 'meteorBlue', color: [0.82, 0.91, 1.00] }),
+        Object.freeze({ key: 'bolideWarm', color: [1.00, 0.80, 0.60] })
+    ]);
+
+    const HEAD_COLORS = Object.freeze([
+        Object.freeze([0.76, 0.88, 1.00]),
+        Object.freeze([1.00, 0.98, 0.92]),
+        Object.freeze([0.84, 0.92, 1.00]),
+        Object.freeze([1.00, 0.84, 0.67])
     ]);
 
     function clamp(value, min, max) {
@@ -63,42 +74,61 @@
         return min + (max - min) * random();
     }
 
+    function createMovingTrack(random, kind, index = 0) {
+        const isBolide = kind === 'bolide';
+        const direction = random() < 0.5 ? 1 : -1;
+        const angle = direction > 0
+            ? randomBetween(random, -0.46, 0.34)
+            : randomBetween(random, Math.PI - 0.34, Math.PI + 0.46);
+
+        return {
+            kind,
+            index,
+            period: randomBetween(
+                random,
+                isBolide ? CONFIG.bolidePeriodMin : CONFIG.meteorPeriodMin,
+                isBolide ? CONFIG.bolidePeriodMax : CONFIG.meteorPeriodMax
+            ),
+            duration: randomBetween(
+                random,
+                isBolide ? CONFIG.bolideDurationMin : CONFIG.meteorDurationMin,
+                isBolide ? CONFIG.bolideDurationMax : CONFIG.meteorDurationMax
+            ),
+            startDelay: randomBetween(
+                random,
+                isBolide ? CONFIG.bolideStartDelayMin : CONFIG.meteorStartDelayMin,
+                isBolide ? CONFIG.bolideStartDelayMax : CONFIG.meteorStartDelayMax
+            ) + index * 7.3,
+            startU: direction > 0 ? 0.075 : 0.925,
+            startV: randomBetween(random, 0.27, 0.88),
+            angle,
+            distance: randomBetween(random, isBolide ? 0.22 : 0.19, isBolide ? 0.30 : 0.29),
+            opacity: randomBetween(random, isBolide ? 0.78 : 0.58, isBolide ? 0.94 : 0.86),
+            size: randomBetween(random, isBolide ? 1.14 : 0.76, isBolide ? 1.42 : 1.24),
+            tailLength: randomBetween(
+                random,
+                isBolide ? CONFIG.bolideTailLengthMin : CONFIG.meteorTailLengthMin,
+                isBolide ? CONFIG.bolideTailLengthMax : CONFIG.meteorTailLengthMax
+            ),
+            tailWidth: randomBetween(
+                random,
+                isBolide ? CONFIG.bolideTailWidthMin : CONFIG.meteorTailWidthMin,
+                isBolide ? CONFIG.bolideTailWidthMax : CONFIG.meteorTailWidthMax
+            ),
+            curve: randomBetween(random, -0.004, 0.004)
+        };
+    }
+
     function createEventTracks(seed) {
         const random = createRandom((Number(seed) ^ 0x4B4E4556) >>> 0);
-
-        const meteorDirection = random() < 0.5 ? 1 : -1;
-        const meteor = {
-            kind: 'meteor',
-            period: randomBetween(random, CONFIG.meteorPeriodMin, CONFIG.meteorPeriodMax),
-            duration: randomBetween(random, CONFIG.meteorDurationMin, CONFIG.meteorDurationMax),
-            startDelay: randomBetween(random, CONFIG.meteorStartDelayMin, CONFIG.meteorStartDelayMax),
-            startU: meteorDirection > 0 ? 0.08 : 0.92,
-            startV: randomBetween(random, 0.30, 0.88),
-            angle: meteorDirection > 0
-                ? randomBetween(random, -0.48, 0.32)
-                : randomBetween(random, Math.PI - 0.32, Math.PI + 0.48),
-            distance: randomBetween(random, 0.24, 0.34)
-        };
-
-        const fireballDirection = random() < 0.5 ? 1 : -1;
-        const fireball = {
-            kind: 'fireball',
-            period: randomBetween(random, CONFIG.fireballPeriodMin, CONFIG.fireballPeriodMax),
-            duration: randomBetween(random, CONFIG.fireballDurationMin, CONFIG.fireballDurationMax),
-            startDelay: randomBetween(random, CONFIG.fireballStartDelayMin, CONFIG.fireballStartDelayMax),
-            trainDuration: CONFIG.fireballTrainDuration,
-            startU: fireballDirection > 0 ? 0.08 : 0.92,
-            startV: randomBetween(random, 0.34, 0.88),
-            angle: fireballDirection > 0
-                ? randomBetween(random, -0.78, 0.34)
-                : randomBetween(random, Math.PI - 0.34, Math.PI + 0.78),
-            distance: randomBetween(random, 0.28, 0.39),
-            windAngle: randomBetween(random, -0.10, 0.10)
-        };
-
+        const meteors = [];
+        for (let i = 0; i < CONFIG.meteorCount; i++) {
+            meteors.push(Object.freeze(createMovingTrack(random, 'meteor', i)));
+        }
+        const bolide = Object.freeze(createMovingTrack(random, 'bolide', 0));
         return Object.freeze({
-            meteor: Object.freeze(meteor),
-            fireball: Object.freeze(fireball)
+            meteors: Object.freeze(meteors),
+            bolide
         });
     }
 
@@ -107,75 +137,45 @@
             !Number.isFinite(track.period) || track.period <= 0 ||
             !Number.isFinite(track.duration) || track.duration <= 0 ||
             !Number.isFinite(track.startDelay)) {
-            return { active: false, train: false, opacity: 0, u: 0.5, v: 0.5, angle: 0 };
+            return { active: false, opacity: 0, u: 0.5, v: 0.5, angle: 0 };
         }
 
         if (elapsedSeconds < track.startDelay) {
-            return { active: false, train: false, opacity: 0, u: 0.5, v: 0.5, angle: 0 };
+            return { active: false, opacity: 0, u: 0.5, v: 0.5, angle: 0 };
         }
 
         const cycle = positiveModulo(elapsedSeconds - track.startDelay, track.period);
-        if (cycle <= track.duration) {
-            const raw = clamp(cycle / track.duration, 0, 1);
-
-            const progress = Math.pow(raw, track.kind === 'fireball' ? 0.86 : 0.94);
-            const curve = Math.sin(progress * Math.PI) * (track.kind === 'fireball' ? 0.018 : 0.010);
-            const perpendicularU = -Math.sin(track.angle);
-            const perpendicularV = Math.cos(track.angle);
-            const distance = track.distance * progress;
-            const u = track.startU + Math.cos(track.angle) * distance + perpendicularU * curve;
-            const v = track.startV + Math.sin(track.angle) * distance + perpendicularV * curve;
-
-            if (track.kind === 'meteor') {
-                const lightCurve = Math.pow(Math.max(0, Math.sin(progress * Math.PI)), 0.34);
-                return {
-                    active: true, train: false, progress,
-                    u, v, angle: track.angle,
-                    opacity: 0.96 * lightCurve,
-                    terminalFlash: 0,
-                    fragmentation: 0
-                };
-            }
-
-            const maximum = Math.exp(-Math.pow((progress - 0.74) / 0.21, 2));
-            const terminalFlash = smoothStep(0.80, 0.94, progress) *
-                (1 - smoothStep(0.965, 1.0, progress));
-            const fragmentation = smoothStep(0.64, 0.86, progress);
-            const fadeOut = 1 - smoothStep(0.94, 1.0, progress);
-            const opacity = clamp((0.40 + maximum * 0.70 + terminalFlash * 0.90) * fadeOut, 0, 1);
-            return {
-                active: true, train: false, progress,
-                u, v, angle: track.angle,
-                opacity,
-                terminalFlash,
-                fragmentation,
-                windAngle: track.windAngle
-            };
+        if (cycle > track.duration) {
+            return { active: false, opacity: 0, u: 0.5, v: 0.5, angle: track.angle };
         }
 
-        if (track.kind === 'fireball' && Number.isFinite(track.trainDuration)) {
-            const trainAge = cycle - track.duration;
-            if (trainAge >= 0 && trainAge < track.trainDuration) {
-                const fade = 1 - smoothStep(0, track.trainDuration, trainAge);
-                const displacement = trainAge * 0.003;
-                return {
-                    active: false,
-                    train: true,
-                    progress: 1,
-                    u: track.startU + Math.cos(track.angle) * track.distance,
-                    v: track.startV + Math.sin(track.angle) * track.distance,
-                    angle: track.angle + track.windAngle,
-                    opacity: 0.48 * fade,
-                    trainAge,
-                    windAngle: track.windAngle,
-                    fragmentation: 1,
-                    terminalFlash: 0,
-                    displacement
-                };
-            }
-        }
+        const raw = clamp(cycle / track.duration, 0, 1);
+        const progress = raw * raw * (3 - 2 * raw);
+        const perpendicularU = -Math.sin(track.angle);
+        const perpendicularV = Math.cos(track.angle);
+        const distance = track.distance * progress;
+        const curve = Math.sin(progress * Math.PI) * track.curve;
+        const u = track.startU + Math.cos(track.angle) * distance + perpendicularU * curve;
+        const v = track.startV + Math.sin(track.angle) * distance + perpendicularV * curve;
+        const fadeIn = smoothStep(0.0, 0.10, raw);
+        const fadeOut = 1 - smoothStep(0.90, 1.0, raw);
+        const gentlePulse = track.kind === 'bolide'
+            ? 0.88 + 0.12 * Math.sin(progress * Math.PI)
+            : 0.92 + 0.08 * Math.sin(progress * Math.PI);
 
-        return { active: false, train: false, opacity: 0, u: 0.5, v: 0.5, angle: 0 };
+        return {
+            active: true,
+            kind: track.kind,
+            index: track.index,
+            progress,
+            u,
+            v,
+            angle: track.angle,
+            opacity: track.opacity * gentlePulse * fadeIn * fadeOut,
+            size: track.size,
+            tailLength: track.tailLength,
+            tailWidth: track.tailWidth
+        };
     }
 
     function calculateLayerPosition(options = {}) {
@@ -206,8 +206,6 @@
             progressY
         };
     }
-
-
 
     function createRibbonBatch(THREE, coverageWidth, coverageDepth) {
         const vertexCount = RIBBON_SPECS.reduce(
@@ -274,21 +272,14 @@
                 'varying vec2 vUv;',
                 'varying vec3 vColor;',
                 'varying float vOpacity;',
-                'float hash11(float value) {',
-                '    return fract(sin(value * 127.1) * 43758.5453);',
-                '}',
                 'void main() {',
-                '    float side = abs(vUv.y * 2.0 - 1.0);',
-                '    float edge = 1.0 - smoothstep(0.56, 1.0, side);',
-                '    float longitudinal = smoothstep(0.0, 0.08, vUv.x) *',
-                '        (0.18 + 0.82 * pow(vUv.x, 0.82));',
-                '    float filament = 0.88 + 0.08 * sin(vUv.x * 43.0 + vUv.y * 11.0) +',
-                '        0.04 * sin(vUv.x * 97.0 - vUv.y * 23.0);',
-                '    float core = 1.0 - smoothstep(0.02, 0.52, side);',
-                '    float softHalo = exp(-side * 4.8) * 0.26;',
-                '    float alpha = edge * longitudinal * (0.60 * core + softHalo) *',
-                '        filament * vOpacity;',
-                '    gl_FragColor = vec4(vColor, clamp(alpha, 0.0, 1.0));',
+                '    float across = abs(vUv.y * 2.0 - 1.0);',
+                '    float edge = 1.0 - smoothstep(0.62, 1.0, across);',
+                '    float along = smoothstep(0.02, 0.20, vUv.x) *',
+                '        (0.24 + 0.76 * pow(vUv.x, 1.15));',
+                '    float core = 1.0 - smoothstep(0.02, 0.48, across);',
+                '    float alpha = edge * along * (0.72 * core + 0.16) * vOpacity;',
+                '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
             ].join('\n'),
             transparent: true,
@@ -307,41 +298,28 @@
                 'attribute float aSize;',
                 'attribute float aOpacity;',
                 'attribute vec3 aColor;',
-                'attribute float aKind;',
                 'uniform float uPixelRatio;',
                 'varying float vOpacity;',
                 'varying vec3 vColor;',
-                'varying float vKind;',
                 'void main() {',
                 '    vOpacity = aOpacity;',
                 '    vColor = aColor;',
-                '    vKind = aKind;',
                 '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
-                '    gl_PointSize = min(150.0, max(1.0, aSize * uPixelRatio));',
+                '    gl_PointSize = min(9.0, max(1.0, aSize * uPixelRatio));',
                 '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
             fragmentShader: [
                 'varying float vOpacity;',
                 'varying vec3 vColor;',
-                'varying float vKind;',
                 'void main() {',
                 '    vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0;',
-                '    float r = length(p);',
-                '    float isMeteor = 1.0 - step(1.5, vKind);',
-                '    float isBolide = step(1.5, vKind) * (1.0 - step(2.5, vKind));',
-                '    float isFragment = step(2.5, vKind) * (1.0 - step(3.5, vKind));',
-                '    float isFlash = step(3.5, vKind);',
-                '    float hardCore = 1.0 - smoothstep(0.035, 0.22, r);',
-                '    float meteorGlow = exp(-r * r * 5.5) * isMeteor * 0.34;',
-                '    float bolideGlow = exp(-r * r * 2.8) * isBolide * 0.64;',
-                '    float fragmentGlow = exp(-r * r * 5.0) * isFragment * 0.56;',
-                '    float flashGlow = exp(-r * r * 2.0) * isFlash * 0.58;',
-                '    float radial = max(max(meteorGlow, bolideGlow), max(fragmentGlow, flashGlow));',
-                '    float core = hardCore * (isMeteor + isBolide + isFragment + isFlash);',
-                '    float alpha = clamp((radial + core) * vOpacity, 0.0, 1.0);',
-                '    vec3 color = mix(vColor, vec3(1.0, 0.97, 0.87), core * 0.70);',
-                '    gl_FragColor = vec4(color, alpha);',
+                '    float r2 = dot(p, p);',
+                '    if (r2 > 1.0) discard;',
+                '    float pin = 1.0 - smoothstep(0.08, 0.52, r2);',
+                '    float faintHalo = exp(-r2 * 7.0) * 0.10;',
+                '    float alpha = (0.82 * pin + faintHalo) * vOpacity;',
+                '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
             ].join('\n'),
             transparent: true,
@@ -356,7 +334,9 @@
         const ribbon = batch.ribbons[ribbonIndex];
         const { positions, opacities, coverageWidth, coverageDepth } = batch;
         const safeOpacity = state && Number.isFinite(state.opacity) ? state.opacity : 0;
-        const angle = state && Number.isFinite(state.angle) ? state.angle + (options.angleOffset || 0) : 0;
+        const angle = state && Number.isFinite(state.angle)
+            ? state.angle + Math.PI + (options.angleOffset || 0)
+            : Math.PI;
         const dirX = Math.cos(angle) * coverageWidth;
         const dirZ = Math.sin(angle) * coverageDepth;
         const directionLength = Math.max(1e-6, Math.hypot(dirX, dirZ));
@@ -372,17 +352,13 @@
         const baseVertex = ribbon.startVertex;
 
         for (let segment = 0; segment <= ribbon.segments; segment++) {
-            const t = segment / ribbon.segments; // 0 = far tail tip, 1 = luminous head
+            const t = segment / ribbon.segments;
             const remaining = 1 - t;
             const curveOffset = Math.sin(t * Math.PI) * remaining * curve *
                 Math.min(coverageWidth, coverageDepth);
             const centerX = headX + nx * trailLength * remaining + sideX * curveOffset;
             const centerZ = headZ + nz * trailLength * remaining + sideZ * curveOffset;
-            let widthFactor = Math.pow(t, options.widthPower ?? 0.72);
-            if (options.widthBell) {
-                widthFactor *= 0.58 + 0.42 * Math.sin(t * Math.PI * 0.5);
-            }
-            const halfWidth = maxWidth * widthFactor * 0.5;
+            const halfWidth = maxWidth * Math.pow(t, 1.35) * 0.5;
             const left = baseVertex + segment * 2;
             const right = left + 1;
             const leftOffset = left * 3;
@@ -393,10 +369,7 @@
             positions[rightOffset] = centerX + sideX * halfWidth;
             positions[rightOffset + 1] = 0;
             positions[rightOffset + 2] = centerZ + sideZ * halfWidth;
-
-            const fade = options.fade === 'train'
-                ? (0.12 + 0.88 * t)
-                : (0.10 + 0.90 * t);
+            const fade = 0.30 + 0.70 * t;
             opacities[left] = safeOpacity * fade;
             opacities[right] = safeOpacity * fade;
         }
@@ -445,7 +418,7 @@
         const coverageDepth = halfViewDepth * 2 * 2.4;
 
         const group = new THREE.Group();
-        group.name = 'Black Knight — atmospheric sky events';
+        group.name = 'Black Knight — fine meteor and bolide streaks';
         group.position.set(
             startTargetX,
             CONFIG.depth,
@@ -456,32 +429,23 @@
         const ribbonBatch = createRibbonBatch(THREE, coverageWidth, coverageDepth);
         const ribbonMaterial = createRibbonMaterial(THREE);
         const ribbonMesh = new THREE.Mesh(ribbonBatch.geometry, ribbonMaterial);
-        ribbonMesh.name = 'Meteor, bolide and atmospheric train ribbons';
+        ribbonMesh.name = 'Four fine tapered meteor and bolide tails';
         ribbonMesh.renderOrder = -1080;
         ribbonMesh.frustumCulled = false;
         group.add(ribbonMesh);
 
-        const headPositions = new Float32Array(6 * 3);
-        const headSizes = new Float32Array([18, 34, 12, 12, 12, 92]);
-        const headOpacities = new Float32Array(6);
-        const headColors = new Float32Array([
-            0.91, 0.97, 1.00,  // meteor head
-            1.00, 0.79, 0.51,  // bolide head
-            1.00, 0.88, 0.65,  // fragment A
-            1.00, 0.70, 0.42,  // fragment B
-            1.00, 0.94, 0.79,  // fragment C
-            1.00, 0.80, 0.52   // terminal flash
-        ]);
-        const headKinds = new Float32Array([1, 2, 3, 3, 3, 4]);
+        const headPositions = new Float32Array(4 * 3);
+        const headSizes = new Float32Array([2.0, 1.7, 2.35, 3.0]);
+        const headOpacities = new Float32Array(4);
+        const headColors = new Float32Array(HEAD_COLORS.flat());
         const headGeometry = new THREE.BufferGeometry();
         headGeometry.setAttribute('position', new THREE.BufferAttribute(headPositions, 3));
         headGeometry.setAttribute('aSize', new THREE.BufferAttribute(headSizes, 1));
         headGeometry.setAttribute('aOpacity', new THREE.BufferAttribute(headOpacities, 1));
         headGeometry.setAttribute('aColor', new THREE.BufferAttribute(headColors, 3));
-        headGeometry.setAttribute('aKind', new THREE.BufferAttribute(headKinds, 1));
         const headMaterial = createHeadMaterial(THREE);
         const heads = new THREE.Points(headGeometry, headMaterial);
-        heads.name = 'Meteor heads, bolide fragments and terminal flare';
+        heads.name = 'Small meteor and bolide points';
         heads.renderOrder = -1070;
         heads.frustumCulled = false;
         group.add(heads);
@@ -489,89 +453,48 @@
         let disposed = false;
         let currentPixelRatio = 1;
 
-        function writeHead(index, state, sizeScale = 1, offsetU = 0, offsetV = 0) {
+        function writeHead(index, state) {
             const offset = index * 3;
-            const u = Number.isFinite(state?.u) ? state.u + offsetU : 0.5;
-            const v = Number.isFinite(state?.v) ? state.v + offsetV : 0.5;
+            const u = Number.isFinite(state?.u) ? state.u : 0.5;
+            const v = Number.isFinite(state?.v) ? state.v : 0.5;
             headPositions[offset] = (u - 0.5) * coverageWidth;
             headPositions[offset + 1] = 0;
             headPositions[offset + 2] = (v - 0.5) * coverageDepth;
-            headOpacities[index] = clamp(
-                (Number.isFinite(state?.opacity) ? state.opacity : 0) * sizeScale,
-                0, 1
-            );
+            headOpacities[index] = state?.active
+                ? clamp(state.opacity, 0, 1)
+                : 0;
+            headSizes[index] = (index === 3 ? 3.0 : [2.0, 1.7, 2.35][index]) *
+                (Number.isFinite(state?.size) ? state.size : 1);
         }
 
         function setAnimationTime(timestampMs) {
             if (disposed || !Number.isFinite(Number(timestampMs))) return;
             const elapsedSeconds = Math.max(0, Number(timestampMs)) / 1000;
-            const meteor = getEventState(elapsedSeconds, tracks.meteor);
-            const fireball = getEventState(elapsedSeconds, tracks.fireball);
+            const meteorStates = tracks.meteors.map(track => getEventState(elapsedSeconds, track));
+            const bolideState = getEventState(elapsedSeconds, tracks.bolide);
 
-            writeRibbon(ribbonBatch, 0, meteor, {
-                length: CONFIG.meteorTailLength,
-                width: 0.012, widthPower: 1.55,
-                angleOffset: Math.PI,
-                curve: 0.008, fade: 'event'
-            });
+            for (let i = 0; i < CONFIG.meteorCount; i++) {
+                const state = meteorStates[i];
+                writeRibbon(ribbonBatch, i, state, {
+                    length: state.tailLength || 0,
+                    width: state.tailWidth || 0,
+                    curve: tracks.meteors[i].curve
+                });
+                writeHead(i, state);
+            }
 
-            writeRibbon(ribbonBatch, 1, fireball, {
-                length: CONFIG.fireballTailLength,
-                width: 0.027, widthPower: 1.20,
-                angleOffset: Math.PI,
-                curve: 0.018, fade: 'event'
+            writeRibbon(ribbonBatch, 3, bolideState, {
+                length: bolideState.tailLength || 0,
+                width: bolideState.tailWidth || 0,
+                curve: tracks.bolide.curve * 0.6
             });
-
-            const fragment = fireball.active ? fireball.fragmentation : 0;
-            const fragmentState = fireball.active ? fireball : {
-                u: fireball.u, v: fireball.v, angle: fireball.angle, opacity: 0
-            };
-            writeRibbon(ribbonBatch, 2, fragmentState, {
-                length: 0.10, width: 0.009, widthPower: 1.35,
-                angleOffset: Math.PI - 0.22, curve: -0.045 * fragment,
-                fade: 'event'
-            });
-            writeRibbon(ribbonBatch, 3, fragmentState, {
-                length: 0.085, width: 0.007, widthPower: 1.35,
-                angleOffset: Math.PI + 0.18, curve: 0.040 * fragment,
-                fade: 'event'
-            });
-            writeRibbon(ribbonBatch, 4, fragmentState, {
-                length: 0.065, width: 0.006, widthPower: 1.25,
-                angleOffset: Math.PI + 0.34, curve: 0.055 * fragment,
-                fade: 'event'
-            });
-
-            const train = fireball.train ? {
-                ...fireball,
-                angle: fireball.angle + (fireball.windAngle || 0),
-                opacity: fireball.opacity
-            } : {
-                u: fireball.u, v: fireball.v, angle: fireball.angle, opacity: 0
-            };
-            writeRibbon(ribbonBatch, 5, train, {
-                length: 0.32, width: 0.010,
-                widthPower: 1.0, angleOffset: Math.PI,
-                curve: Math.sin(elapsedSeconds * 1.4) * 0.06,
-                fade: 'train'
-            });
-
-            writeHead(0, meteor.active ? meteor : null, 1);
-            writeHead(1, fireball.active ? fireball : null, 1);
-            const spread = fireball.active ? 0.018 * fireball.fragmentation : 0;
-            const fragmentHeads = fireball.active ? fireball : null;
-            writeHead(2, fragmentHeads, 0.74, -spread * 0.72, spread * 0.35);
-            writeHead(3, fragmentHeads, 0.66, spread * 0.88, -spread * 0.48);
-            writeHead(4, fragmentHeads, 0.58, spread * 0.30, spread * 0.94);
-            writeHead(5, fireball.active ? {
-                ...fireball,
-                opacity: fireball.terminalFlash * fireball.opacity
-            } : null, 1);
+            writeHead(3, bolideState);
 
             ribbonBatch.geometry.attributes.position.needsUpdate = true;
             ribbonBatch.geometry.attributes.aOpacity.needsUpdate = true;
             headGeometry.attributes.position.needsUpdate = true;
             headGeometry.attributes.aOpacity.needsUpdate = true;
+            headGeometry.attributes.aSize.needsUpdate = true;
             headMaterial.uniforms.uPixelRatio.value = currentPixelRatio;
         }
 
@@ -613,10 +536,12 @@
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
-                meteorPeriod: tracks.meteor.period,
-                fireballPeriod: tracks.fireball.period,
+                meteorCount: tracks.meteors.length,
+                meteorPeriods: tracks.meteors.map(track => track.period),
+                bolidePeriod: tracks.bolide.period,
                 ribbonCount: RIBBON_SPECS.length,
-                headCount: headSizes.length
+                headCount: headSizes.length,
+                visualStyle: 'small-points-thin-tails'
             })
         });
     }
@@ -624,11 +549,13 @@
     const api = Object.freeze({
         CONFIG,
         RIBBON_SPECS,
+        HEAD_COLORS,
         createRandom,
         createEventTracks,
         getEventState,
         calculateLayerPosition,
         createRibbonBatch,
+        writeRibbon,
         create
     });
     root.BlackKnightSkyPhenomena = api;
