@@ -1,15 +1,15 @@
 /* Black Knight — distant, moonlit cloud bank. CC0 alpha maps + slow shader morphing. */
 (function attachBlackKnightClouds(root) {
     const CONFIG = Object.freeze({
-        cloudDepth: -56, parallax: 0.055, planeCoverage: 1.12,
+        cloudDepth: -340, parallax: 0.055, planeCoverage: 1.12,
         // After the Moon, before opaque dungeon surfaces.
         renderOrder: -980, initiallyVisible: false, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
-        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-separated-banks-no-dpr-stripe-05',
-        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-separated-banks-no-dpr-stripe-05',
-        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-separated-banks-no-dpr-stripe-05',
-        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-separated-banks-no-dpr-stripe-05'
+        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-behind-entire-moon-06',
+        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-behind-entire-moon-06',
+        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-behind-entire-moon-06',
+        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-behind-entire-moon-06'
     ]);
     const CLOUD_LAYOUT = Object.freeze([
         // Four compact banks are deliberately distributed over the view instead of
