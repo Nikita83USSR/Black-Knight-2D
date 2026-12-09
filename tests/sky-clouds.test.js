@@ -6,17 +6,21 @@ const moon=require('../sky-moon.js');
 function run(){
  assert.equal(clouds.CONFIG.initiallyVisible,false,'clouds must start disabled');
  assert.equal(clouds.CONFIG.textureCount,4);
- assert.ok(clouds.CONFIG.planeCoverage >= 1 && clouds.CONFIG.planeCoverage <= 1.2,
-  'cloud surface must span the full visible sky area');
+ assert.ok(clouds.CONFIG.planeCoverage >= 1.05 && clouds.CONFIG.planeCoverage <= 1.2,
+  'cloud surface must extend beyond the viewport without exposing its card edges');
  assert.ok(clouds.CONFIG.renderOrder > -999 && clouds.CONFIG.renderOrder < 0,
   'clouds must appear in front of the Moon and behind opaque dungeon surfaces');
- assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.uvScaleX>=0.9&&layer.uvScaleX<=1.05),
-  'each cloud alpha map must span almost the full screen width');
- assert.ok(clouds.CONFIG.cloudDepth < 0 &&
-  clouds.CONFIG.cloudDepth > moon.CONFIG.depthBelowFloor + moon.CONFIG.radius,
-  'cloud plane must stay behind dungeon geometry but in front of the Moon near-side limb');
- assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.uvScaleX>=0.9&&layer.uvScaleX<=1.05),
-  'each independent alpha map must use nearly the complete viewport width');
+ assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.uvScaleX>=1.7&&layer.uvScaleX<=2.1&&layer.uvScaleY>=1.8&&layer.uvScaleY<=2.1),
+  'each alpha mask must form a compact cloud bank rather than a screen-wide band');
+ assert.ok(new Set(clouds.CLOUD_LAYOUT.map(layer=>layer.offsetX)).size===4&&
+  new Set(clouds.CLOUD_LAYOUT.map(layer=>layer.offsetY)).size===4,
+  'cloud banks must be spatially separated in both screen axes');
+ assert.ok(clouds.CONFIG.cloudDepth < moon.CONFIG.depthBelowFloor + moon.CONFIG.radius,
+  'clouds must sit behind the Moon near-side surface and avoid z-fighting with the floor');
+ assert.ok(clouds.CONFIG.cloudDepth > -520,
+  'clouds must remain in front of the distant star layers');
+ assert.ok(clouds.CLOUD_LAYOUT.every(layer=>Math.abs(layer.offsetX)>=0.25&&Math.abs(layer.offsetY)>=0.2),
+  'each cloud bank must be offset away from the center so the formations do not merge into one strip');
  assert.equal(clouds.TEXTURE_PATHS.length,4);
  assert.equal(clouds.CLOUD_LAYOUT.length,4);
  assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.opacity>0&&layer.opacity<0.5&&layer.uvScaleY>layer.uvScaleX),
@@ -28,6 +32,8 @@ function run(){
  const source=fs.readFileSync(path.join(__dirname,'..','sky-clouds.js'),'utf8');
  assert.ok(source.includes('THREE.TextureLoader'));
  assert.ok(source.includes('THREE.ClampToEdgeWrapping'));
+ assert.ok(source.includes('lessThan(uv,vec2(0.0))')&&source.includes('greaterThan(uv,vec2(1.0))'),
+  'out-of-range UVs must be discarded instead of stretching alpha edge pixels into visible bands');
  assert.ok(!source.includes('THREE.RepeatWrapping'),
   'the alpha maps must not create repeat seams across the horizon');
  assert.ok(source.includes('transparent:true'));
