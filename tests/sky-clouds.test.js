@@ -15,8 +15,8 @@ function run(){
  assert.ok(new Set(clouds.CLOUD_LAYOUT.map(layer=>layer.offsetX)).size===4&&
   new Set(clouds.CLOUD_LAYOUT.map(layer=>layer.offsetY)).size===4,
   'cloud banks must be spatially separated in both screen axes');
- assert.ok(clouds.CONFIG.cloudDepth < moon.CONFIG.depthBelowFloor + moon.CONFIG.radius,
-  'clouds must sit behind the Moon near-side surface and avoid z-fighting with the floor');
+ assert.ok(clouds.CONFIG.cloudDepth < moon.CONFIG.depthBelowFloor - moon.CONFIG.radius,
+  'the entire cloud plane must stay behind the Moon far-side extent to prevent a moving circular intersection');
  assert.ok(clouds.CONFIG.cloudDepth > -520,
   'clouds must remain in front of the distant star layers');
  assert.ok(clouds.CLOUD_LAYOUT.every(layer=>Math.abs(layer.offsetX)>=0.25&&Math.abs(layer.offsetY)>=0.2),
