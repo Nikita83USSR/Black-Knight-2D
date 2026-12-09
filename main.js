@@ -453,6 +453,9 @@ const gameState = {
     rooms: [],
     connections: [],
     hazardPlan: null,
+    pitPlan: null,
+    pitTileKeys: new Set(),
+    monsterSpawnPlan: [],
     portal: null,
     startRoom: null,
     dungeonSeed: 0,
@@ -563,6 +566,31 @@ gameState.hazardPlan = dungeonHazards.createPlan({
     portalRoom: dungeonData.portalRoom,
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x57414c4c) >>> 0
+});
+// Reuse the exact deterministic monster spawn plan when reserving pit cells.
+gameState.monsterSpawnPlan = monsterSpawning.createSpawnPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    startRoom: gameState.startRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
+});
+gameState.pitPlan = dungeonHazards.createPitPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
+    wallDartPlan: gameState.hazardPlan,
+    monsterSpawns: gameState.monsterSpawnPlan
+});
+gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
+console.info('[Black Knight] Falling-floor plan:', {
+    eligibleRooms: gameState.pitPlan.eligibleRoomCount,
+    pits: gameState.pitPlan.traps.length
 });
 console.info('[Black Knight] Wall-dart plan:', {
     eligibleZones: gameState.hazardPlan.eligibleZoneCount,
@@ -981,7 +1009,8 @@ const waterReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4
 for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
     for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
         const pixel = (tileY * GRID_WIDTH + tileX) * 4;
-        const coverage = gameState.grid[tileY]?.[tileX] === 1 ? 255 : 0;
+        const coverage = gameState.grid[tileY]?.[tileX] === 1 &&
+            !gameState.pitTileKeys.has(tileX + ':' + tileY) ? 255 : 0;
         waterReflectionFloorMaskData[pixel] = coverage;
         waterReflectionFloorMaskData[pixel + 1] = coverage;
         waterReflectionFloorMaskData[pixel + 2] = coverage;
@@ -1430,7 +1459,8 @@ async function buildDungeonScene() {
     const floorEntries = [];
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
         for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
-            if (gameState.grid[tileY][tileX] !== 1) continue;
+            if (gameState.grid[tileY][tileX] !== 1 ||
+                gameState.pitTileKeys.has(tileX + ':' + tileY)) continue;
             const px = tileX * TILE_SIZE;
             const pz = tileY * TILE_SIZE;
             floorEntries.push({
@@ -1782,6 +1812,17 @@ const wallDartRuntime = dungeonHazards.createRuntime(
         )
     }
 );
+const fallingFloorRuntime = dungeonHazards.createPitRuntime(
+    THREE,
+    scene,
+    gameState.pitPlan,
+    {
+        tileSize: TILE_SIZE,
+        onEvent: event => gameSfx.play(
+            event.type === 'warning' ? 'trapWarning' : 'pitCollapse'
+        )
+    }
+);
 updateLoadingScreen(66, 'Загружаем настоящие спрайты персонажей');
 
 function configureSpriteTexture(texture) {
@@ -1838,14 +1879,7 @@ bloodReflectionSystem.registerObject(playerSprite, {
 // Every character billboard can join the shared per-light silhouette shadow pass.
 dungeonLighting.registerCharacter(playerSprite);
 
-const skeletonSpawnPlan = monsterSpawning.createSpawnPlan({
-    grid: gameState.grid,
-    rooms: gameState.rooms,
-    startRoom: gameState.startRoom,
-    tileSize: TILE_SIZE,
-    seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
-});
-gameState.monsterSpawnPlan = skeletonSpawnPlan;
+const skeletonSpawnPlan = gameState.monsterSpawnPlan;
 
 for (const spawn of skeletonSpawnPlan) {
     const monster = monsterAI.createMonster(
@@ -4784,6 +4818,17 @@ function update(timestamp) {
         const wallDartBloodOptions = { count: 4, intensity: 0.92 };
         spawnBloodBurst(p, wallDartBloodSource, wallDartBloodOptions);
         if (damage.killed) beginPlayerDeathSequence(timestamp);
+    }
+
+    // A falling floor is lethal: the player must leave before the plate completes its collapse.
+    const fallingFloorHits = fallingFloorRuntime.update(dt, p);
+    if (fallingFloorHits.length && !p.isDead) {
+        p.hp = 0;
+        p.isDead = true;
+        p.canReceiveDamage = false;
+        p.hitFlashMs = Math.max(p.hitFlashMs || 0, 100);
+        knightAudio.play('playerDeath');
+        beginPlayerDeathSequence(timestamp);
     }
 
     // Resolve hitboxes after advancing the visible animation frame.
