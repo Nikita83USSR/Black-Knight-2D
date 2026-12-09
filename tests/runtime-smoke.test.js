@@ -204,7 +204,7 @@ assert.match(html, /main\.js\?v=cosmic-layer-controls-01/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const skyLayer = new THREE\.Group\(\)/);
 assert.match(main, /skyMoonSystem\.create\(THREE, skyLayer, camera/);
-assert.ok(html.includes('sky-stars.js?v=cosmic-layer-toggle-01'));
+assert.ok(html.includes('sky-stars.js?v=uniform-screen-stars-01'));
 assert.ok(main.includes('const skyStarsSystem = globalThis.BlackKnightStars'));
 assert.ok(main.includes('skyStarsSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('seed: gameState.dungeonSeed'));
