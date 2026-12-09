@@ -802,8 +802,18 @@
         }
 
         function update(elapsedMs, viewWidth, viewHeight) {
-            const width = Math.max(1, Number(viewWidth) || 1);
-            const height = Math.max(1, Number(viewHeight) || 1);
+            // The orthographic camera is the source of truth for the screen-space
+            // masks. DOM/canvas sizes can settle on a different frame after F11;
+            // using caller-supplied dimensions here can make the mask drift against
+            // the scene even after the camera projection has already changed.
+            const cameraWidth = Math.abs(camera.right - camera.left);
+            const cameraHeight = Math.abs(camera.top - camera.bottom);
+            const width = Math.max(1, Number.isFinite(cameraWidth) && cameraWidth > 0
+                ? cameraWidth
+                : Number(viewWidth) || 1);
+            const height = Math.max(1, Number.isFinite(cameraHeight) && cameraHeight > 0
+                ? cameraHeight
+                : Number(viewHeight) || 1);
             const currentElapsedMs = Number.isFinite(elapsedMs) ? elapsedMs : 0;
             const viewportChanged = dungeonMaskViewWidth <= 0 ||
                 dungeonMaskViewHeight <= 0 ||
