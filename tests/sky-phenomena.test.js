@@ -51,6 +51,8 @@ function run() {
         source.includes('createCometTailGeometry') &&
         source.includes('createComaMaterial') &&
         source.includes('createCometTailMaterial') &&
+        source.includes('uBaseOpacity') &&
+        source.includes('density * uOpacity * uBaseOpacity') &&
         source.includes('new THREE.SphereGeometry') &&
         source.includes('new THREE.IcosahedronGeometry') &&
         source.includes('Broad curved dust plume') &&
