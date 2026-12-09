@@ -4,7 +4,7 @@ const path=require('node:path');
 const clouds=require('../sky-clouds.js');
 const moon=require('../sky-moon.js');
 function run(){
- assert.equal(clouds.CONFIG.initiallyVisible,false,'clouds must start disabled');
+ assert.equal(clouds.CONFIG.initiallyVisible,true,'clouds must be enabled by default');
  assert.equal(clouds.CONFIG.textureCount,4);
  assert.ok(clouds.CONFIG.planeCoverage >= 1.05 && clouds.CONFIG.planeCoverage <= 1.2,
   'cloud surface must extend beyond the viewport without exposing its card edges');
