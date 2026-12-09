@@ -4126,6 +4126,10 @@ function resizeGame(forceRefresh = false) {
     renderer.resetState?.();
     renderer.setRenderTarget(null);
     renderer.setSize(gameViewportWidth, gameViewportHeight, false);
+    // Three.js setViewport/setScissor use logical CSS pixels and apply DPR internally.
+    // Reassert both after fullscreen transitions to avoid stale drawing-buffer bounds.
+    renderer.setViewport(0, 0, gameViewportWidth, gameViewportHeight);
+    renderer.setScissor(0, 0, gameViewportWidth, gameViewportHeight);
     renderer.setScissorTest(false);
     camera.left = -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
     camera.right = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
@@ -4144,14 +4148,20 @@ function resizeGame(forceRefresh = false) {
 let viewportResizeScheduled = false;
 let viewportRefreshRequested = false;
 
+const VIEWPORT_SETTLE_MIN_MS = 350;
+const VIEWPORT_SETTLE_MIN_FRAMES = 18;
+const VIEWPORT_SETTLE_STABLE_FRAMES = 6;
+const VIEWPORT_SETTLE_MAX_FRAMES = 120;
+
 function scheduleViewportResize(forceRefresh = false) {
     viewportRefreshRequested = viewportRefreshRequested || forceRefresh === true;
     if (viewportResizeScheduled) return;
     viewportResizeScheduled = true;
 
-    // Mobile browsers can publish several intermediate viewport sizes while
-    // rotating or showing/hiding browser chrome. Wait for a stable CSS size
-    // before touching the WebGL drawing buffer and screen-space render caches.
+    // F11 can notify the page before Chrome has finished resizing its viewport.
+    // Require both a sustained stable size and a short settling window; a second
+    // F11 press must never be needed to finish synchronizing the renderer.
+    const settleStartedAt = performance.now();
     let previousWidth = 0;
     let previousHeight = 0;
     let stableFrameCount = 0;
@@ -4167,7 +4177,14 @@ function scheduleViewportResize(forceRefresh = false) {
         previousHeight = viewport.height;
         checkedFrameCount++;
 
-        if ((checkedFrameCount < 3 || stableFrameCount < 2) && checkedFrameCount < 30) {
+        const enoughTimeElapsed =
+            performance.now() - settleStartedAt >= VIEWPORT_SETTLE_MIN_MS;
+        const viewportSettled =
+            checkedFrameCount >= VIEWPORT_SETTLE_MIN_FRAMES &&
+            stableFrameCount >= VIEWPORT_SETTLE_STABLE_FRAMES &&
+            enoughTimeElapsed;
+
+        if (!viewportSettled && checkedFrameCount < VIEWPORT_SETTLE_MAX_FRAMES) {
             window.requestAnimationFrame(settleViewport);
             return;
         }
@@ -4176,22 +4193,39 @@ function scheduleViewportResize(forceRefresh = false) {
         const forceRefreshNow = viewportRefreshRequested;
         viewportRefreshRequested = false;
         resizeGame(forceRefreshNow);
+
+        // Catch a late browser-chrome/fullscreen layout commit that lands just
+        // after the settling window. ResizeObserver will handle any later change.
+        window.requestAnimationFrame(() => {
+            const finalViewport = readGameViewportSize();
+            if (Math.abs(finalViewport.width - gameViewportWidth) > 0.5 ||
+                Math.abs(finalViewport.height - gameViewportHeight) > 0.5) {
+                scheduleViewportResize(true);
+            }
+        });
     };
 
     window.requestAnimationFrame(settleViewport);
 }
 
-window.addEventListener('resize', scheduleViewportResize, { passive: true });
-window.addEventListener('orientationchange', scheduleViewportResize, { passive: true });
+function handleBrowserFullscreenKey(event) {
+    if (event.code !== 'F11' || event.repeat) return;
+    scheduleViewportResize(true);
+}
+window.addEventListener('keydown', handleBrowserFullscreenKey, true);
+window.addEventListener('keyup', handleBrowserFullscreenKey, true);
+
+window.addEventListener('resize', () => scheduleViewportResize(true), { passive: true });
+window.addEventListener('orientationchange', () => scheduleViewportResize(true), { passive: true });
 document.addEventListener('fullscreenchange', () => scheduleViewportResize(true), { passive: true });
 document.addEventListener('webkitfullscreenchange', () => scheduleViewportResize(true), { passive: true });
 window.screen?.orientation?.addEventListener?.('change', () => scheduleViewportResize(true), { passive: true });
-window.visualViewport?.addEventListener('resize', scheduleViewportResize, { passive: true });
-window.visualViewport?.addEventListener('scroll', scheduleViewportResize, { passive: true });
+window.visualViewport?.addEventListener('resize', () => scheduleViewportResize(true), { passive: true });
+window.visualViewport?.addEventListener('scroll', () => scheduleViewportResize(true), { passive: true });
 
 const gameContainer = canvas.parentElement;
 if (typeof ResizeObserver === 'function' && gameContainer) {
-    const gameViewportObserver = new ResizeObserver(scheduleViewportResize);
+    const gameViewportObserver = new ResizeObserver(() => scheduleViewportResize(true));
     gameViewportObserver.observe(gameContainer);
     gameViewportObserver.observe(canvas);
 }
