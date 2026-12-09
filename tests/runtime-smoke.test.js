@@ -495,6 +495,10 @@ assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFo
 assert.match(main, /const GRID_WIDTH = 96/);
 assert.match(main, /const GRID_HEIGHT = 54/);
 assert.match(main, /renderer\.setSize\(gameViewportWidth, gameViewportHeight, false\)/);
+assert.match(main, /renderer\.setViewport\(0, 0, gameViewportWidth, gameViewportHeight\)/,
+    'the WebGL viewport must be restored using logical CSS dimensions');
+assert.match(main, /renderer\.setScissor\(0, 0, gameViewportWidth, gameViewportHeight\)/,
+    'the WebGL scissor must match the logical canvas dimensions');
 assert.match(main, /renderer\.setViewport\(0, 0, gameViewportWidth, gameViewportHeight\)/);
 assert.match(main, /renderer\.setScissor\(0, 0, gameViewportWidth, gameViewportHeight\)/);
 assert.match(main, /-gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
@@ -569,8 +573,8 @@ assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
 assert.match(main, /function readGameViewportSize\(\)/,
     'camera, canvas and screen-space effects must share actual canvas bounds');
 assert.match(main, /canvas\.getBoundingClientRect\?\.\(\)/);
-assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewportResize/);
-assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
+assert.match(main, /window\.addEventListener\('orientationchange', \(\) => scheduleViewportResize\(true\)/);
+assert.match(main, /window\.visualViewport\?\.addEventListener\('resize', \(\) => scheduleViewportResize\(true\)/);
 assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
 assert.match(main, /dungeonLighting\.update\(torchAnimationClock\)/,
     'lighting masks must derive their view size from the updated orthographic camera after F11');
