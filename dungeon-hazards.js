@@ -366,6 +366,7 @@
         };
 
         const runtimeTraps = [];
+        const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
         const random = createRandom((Number(plan.seed) || 0) ^ 0xDA47A771);
         const makeMesh = (geometry, material, renderOrder = 9.4) => {
             const mesh = new THREE.Mesh(geometry, material);
@@ -464,6 +465,9 @@
                         state.blinkMs = 0;
                         state.lamp.material = materials.lampOn;
                         state.lamp.visible = true;
+                        if (onEvent) {
+                            try { onEvent({ type: 'warning', trap: definition }); } catch (_) { /* audio/UI must not interrupt simulation */ }
+                        }
                     }
                 } else if (state.phase === 'warning') {
                     state.timerMs -= dt;
@@ -473,6 +477,9 @@
                         state.lamp.visible = false;
                         state.phase = 'cooldown';
                         state.timerMs = variant.cooldownMs;
+                        if (onEvent) {
+                            try { onEvent({ type: 'fire', trap: definition }); } catch (_) { /* audio/UI must not interrupt simulation */ }
+                        }
                         fire(state);
                     }
                 } else if (state.phase === 'cooldown') {
