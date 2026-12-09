@@ -48,6 +48,7 @@ assert.match(main, /bloodReflectionUpdateIntervalInput\.value =/);
 assert.match(main, /if \(mobileRenderProfileEnabled && bloodReflectionUpdateIntervalInput\)/);
 assert.match(main, /function updateMobileRenderProfile\(timestamp\)/);
 assert.match(main, /renderer\.setPixelRatio\(activeRenderPixelRatio\)/);
+assert.match(main, /resizeGame\(true\)/);
 assert.match(main, /new THREE\.OrthographicCamera/);
 assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
 assert.match(main, /globalThis\.DungeonDecoration/);
@@ -242,7 +243,7 @@ assert.match(cloudsSource, /group\.rotation\.x=getCloudPlaneRotation\(cameraHeig
 assert.match(cloudsSource, /uMoonUv/);
 assert.match(cloudsSource, /moonGlow/);
 assert.match(cloudsSource, /function setVisible\(enabled\)/);
-assert.match(html, /sky-clouds\.js\?v=cloud-bank-depth-light-02/);
+assert.match(html, /sky-clouds\.js\?v=cloud-map-fill-occlusion-03/);
 assert.match(html, /id="debug-sky-clouds"/);
 assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
 assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
@@ -569,9 +570,16 @@ assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewp
 assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
 assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
 assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
+assert.match(main, /renderer\.resetState\?\.\(\)/);
+assert.match(main, /renderer\.setRenderTarget\(null\)/);
+assert.match(main, /renderer\.setViewport\(0, 0, drawingBufferSize\.x, drawingBufferSize\.y\)/);
+assert.match(main, /renderer\.setScissorTest\(false\)/);
+assert.match(main, /dungeonLighting\.update\(\s*torchAnimationClock/);
+assert.match(main, /document\.addEventListener\('fullscreenchange'/);
+assert.match(main, /screen\?\.orientation\?\.addEventListener/);
 assert.match(main, /function resizeGame\(forceRefresh = false\)/);
-assert.match(main, /stableFrameCount < 2/,
-    'mobile orientation changes must wait for viewport dimensions to settle');
+assert.match(main, /stableFrameCount < 2/);
+assert.match(main, /checkedFrameCount < 30/);
 assert.match(main, /scheduleViewportResize\(true\)/,
     'initial layout and resumed pages must force graphics-resource refresh');
 assert.match(main, /canvas\.addEventListener\('webglcontextlost'/);
