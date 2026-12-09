@@ -859,7 +859,11 @@
         ribbonMesh.frustumCulled = false;
         group.add(ribbonMesh);
 
-        const cometModel = createCometModel(THREE, Math.min(coverageWidth, coverageDepth));
+        const cometModel = createCometModel(
+            THREE,
+            Math.min(coverageWidth, coverageDepth),
+            Number.isFinite(options.seed) ? options.seed : 0x424B4E53
+        );
         group.add(cometModel.group);
 
         const headPositions = new Float32Array(6 * 3);
@@ -911,7 +915,10 @@
             const fireball = getEventState(elapsedSeconds, tracks.fireball);
 
             const cometOrientation = comet.active
-                ? getCometTailOrientation(comet.u, comet.v, CONFIG.sunPosition, comet.velocity)
+                ? getCometWorldTailOrientation(
+                    comet.u, comet.v, CONFIG.sunPosition, comet.velocity,
+                    coverageWidth, coverageDepth
+                )
                 : { ionAngle: 0, dustAngle: 0 };
             cometModel.setState(comet, cometOrientation, elapsedSeconds, coverageWidth, coverageDepth);
 
@@ -1001,6 +1008,7 @@
             });
             if (position) group.position.set(position.x, position.y, position.z);
             headMaterial.uniforms.uPixelRatio.value = currentPixelRatio;
+            cometModel.setPixelRatio(currentPixelRatio);
         }
 
         function dispose() {
@@ -1011,6 +1019,7 @@
             ribbonMaterial.dispose();
             headGeometry.dispose();
             headMaterial.dispose();
+            cometModel.dispose();
         }
 
         return Object.freeze({
@@ -1024,8 +1033,8 @@
                 meteorPeriod: tracks.meteor.period,
                 fireballPeriod: tracks.fireball.period,
                 ribbonCount: RIBBON_SPECS.length,
-                cometMeshCount: 1 + 1 + 1 + 4 + 2 + 2,
-                cometRendering: 'volumetric-3d-meshes',
+                cometRendering: 'volumetric-3d-particle-cloud',
+                ...cometModel.getStatus(),
                 headCount: headSizes.length
             })
         });
@@ -1038,9 +1047,12 @@
         createEventTracks,
         getEventState,
         getCometTailOrientation,
+        getCometWorldTailOrientation,
         calculateLayerPosition,
         createRibbonBatch,
-        createCometTailGeometry,
+        gaussianRandom,
+        createCometParticleGeometry,
+        createCometParticleRecords,
         createCometModel,
         create
     });
