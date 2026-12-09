@@ -4121,14 +4121,11 @@ function resizeGame(forceRefresh = false) {
 
     gameViewportWidth = viewport.width;
     gameViewportHeight = viewport.height;
-    // Fullscreen and orientation changes can leave WebGL's cached viewport,
-    // scissor and render-target state out of sync with the new drawing buffer.
+    // setSize expects CSS/logical pixels and applies the active pixel ratio itself.
+    // Passing drawing-buffer pixels to setViewport would multiply DPR twice on F11.
     renderer.resetState?.();
     renderer.setRenderTarget(null);
     renderer.setSize(gameViewportWidth, gameViewportHeight, false);
-    const drawingBufferSize = renderer.getDrawingBufferSize(new THREE.Vector2());
-    renderer.setViewport(0, 0, drawingBufferSize.x, drawingBufferSize.y);
-    renderer.setScissor(0, 0, drawingBufferSize.x, drawingBufferSize.y);
     renderer.setScissorTest(false);
     camera.left = -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
     camera.right = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
