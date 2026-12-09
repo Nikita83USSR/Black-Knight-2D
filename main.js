@@ -4136,11 +4136,7 @@ function resizeGame(forceRefresh = false) {
     dungeonLighting.invalidateViewport();
     bloodReflectionSystem.invalidate();
     // Rebuild the torch, dungeon-coverage and character-shadow masks immediately.
-    dungeonLighting.update(
-        torchAnimationClock,
-        gameViewportWidth / ACTIVE_CAMERA_ZOOM,
-        gameViewportHeight / ACTIVE_CAMERA_ZOOM
-    );
+    dungeonLighting.update(torchAnimationClock);
     gameState.lastTime = performance.now();
     return true;
 }
@@ -4804,11 +4800,7 @@ function update(timestamp) {
     updateWaterReflectionSources();
     updateFloorNormalLights();
     const lightingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
-    dungeonLighting.update(
-        torchAnimationClock,
-        gameViewportWidth / ACTIVE_CAMERA_ZOOM,
-        gameViewportHeight / ACTIVE_CAMERA_ZOOM
-    );
+    dungeonLighting.update(torchAnimationClock);
     if (BLOOD_PERF_ENABLED) {
         bloodPerfLastFrameLightingCpuMs = performance.now() - lightingStart;
     }
@@ -5375,11 +5367,7 @@ async function completeGameStartup() {
         updateTorchFixtures(0);
         updateWaterReflectionSources();
         updateFloorNormalLights();
-        dungeonLighting.update(
-            0,
-            gameViewportWidth / ACTIVE_CAMERA_ZOOM,
-            gameViewportHeight / ACTIVE_CAMERA_ZOOM
-        );
+        dungeonLighting.update(0);
 
         updateLoadingScreen(91, 'Компилируем графику',
             'Подготавливаем шейдеры и материалы до появления игрового экрана');
