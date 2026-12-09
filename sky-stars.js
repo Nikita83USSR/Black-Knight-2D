@@ -1,11 +1,10 @@
-/* Black Knight — layered starfield with a photographed 360-degree Milky Way panorama.
- * The Milky Way texture is ESO/S. Brunier (CC BY 4.0); the procedural 4,200-star field
- * and catalogue constellations remain independent GPU layers.
+/* Black Knight — layered random starfield with a photographed 360-degree Milky Way panorama.
+ * The ESO/S. Brunier texture supplies the Galactic band; all 4,200 procedural stars
+ * are distributed independently and uniformly across the screen as separate GPU layers.
  */
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
         coverageScale: 2.4,
-        galacticStarFraction: 0.62,
         milkyWayDepth: -1440,
         milkyWayParallax: 0.015,
         // The Moon reaches approximately Y=-400 at its back edge. Every star layer is farther away.
@@ -150,31 +149,14 @@
         };
     }
 
-    function randomNormal(random) {
-        const u1 = Math.max(1e-7, random());
-        const u2 = random();
-        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(Math.PI * 2 * u2);
-    }
-
-    function sampleSkyDirection(random, index = 0, count = 1) {
+    function sampleSkyDirection(random) {
         if (typeof random !== 'function') return null;
-        const safeCount = Math.max(1, Math.floor(Number(count) || 1));
-        const safeIndex = Math.max(0, Math.floor(Number(index) || 0));
-        if (random() < CONFIG.galacticStarFraction) {
-            // Galactic stars concentrate around b=0°, with a broad scale-height
-            // so the band is natural rather than a razor-thin mathematical line.
-            const longitudeDegrees = ((safeIndex + random()) / safeCount) * 360;
-            const latitudeDegrees = clamp(randomNormal(random) * 11, -34, 34);
-            const equatorial = galacticToEquatorial(longitudeDegrees, latitudeDegrees);
-            return { ...equatorial, inMilkyWayBand: true };
-        }
-        // Remaining stars fill the whole celestial sphere; sin(Dec) is uniform
-        // so equal sky areas receive equal sampling instead of crowding the poles.
-        const raDegrees = ((safeIndex + random()) / safeCount) * 360;
-        const sinDeclination = -1 + 2 * random();
+        // The photographic ESO panorama now carries the Milky Way band.
+        // Procedural stars are deliberately uniform in screen-space so they
+        // cannot create a second artificial stripe or a zigzag across the sky.
         return {
-            raDegrees,
-            decDegrees: Math.asin(clamp(sinDeclination, -1, 1)) * 180 / Math.PI,
+            raDegrees: random() * 360,
+            decDegrees: (random() * 2 - 1) * 90,
             inMilkyWayBand: false
         };
     }
