@@ -243,7 +243,7 @@ assert.match(cloudsSource, /group\.rotation\.x=getCloudPlaneRotation\(cameraHeig
 assert.match(cloudsSource, /uMoonUv/);
 assert.match(cloudsSource, /moonGlow/);
 assert.match(cloudsSource, /function setVisible\(enabled\)/);
-assert.match(html, /sky-clouds\.js\?v=cloud-[\\w-]+/);
+assert.match(html, /sky-clouds\.js\?v=cloud-[\w-]+/);
 assert.match(html, /id="debug-sky-clouds"/);
 assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
 assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
