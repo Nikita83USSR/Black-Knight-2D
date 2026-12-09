@@ -1,23 +1,23 @@
 /* Black Knight — distant, moonlit cloud bank. CC0 alpha maps + slow shader morphing. */
 (function attachBlackKnightClouds(root) {
     const CONFIG = Object.freeze({
-        cloudDepth: -8, parallax: 0.055, planeCoverage: 1.08,
+        cloudDepth: -56, parallax: 0.055, planeCoverage: 1.12,
         // After the Moon, before opaque dungeon surfaces.
         renderOrder: -980, initiallyVisible: false, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
-        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-map-fullview-clamp-04',
-        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-map-fullview-clamp-04',
-        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-map-fullview-clamp-04',
-        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-map-fullview-clamp-04'
+        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-separated-banks-no-dpr-stripe-05',
+        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-separated-banks-no-dpr-stripe-05',
+        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-separated-banks-no-dpr-stripe-05',
+        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-separated-banks-no-dpr-stripe-05'
     ]);
     const CLOUD_LAYOUT = Object.freeze([
-        // Deliberately staggered across the horizon so four maps read as separate cloud banks.
-        // Each alpha map spans the viewport; phase offsets spread independent banks across it.
-        Object.freeze({ texture: 2, uvScaleX: 0.94, uvScaleY: 1.24, offsetX: 0.02, offsetY: 0.02, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
-        Object.freeze({ texture: 0, uvScaleX: 0.98, uvScaleY: 1.30, offsetX: -0.03, offsetY: -0.08, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
-        Object.freeze({ texture: 1, uvScaleX: 0.96, uvScaleY: 1.27, offsetX: 0.04, offsetY: 0.10, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
-        Object.freeze({ texture: 3, uvScaleX: 1.00, uvScaleY: 1.34, offsetX: -0.02, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
+        // Four compact banks are deliberately distributed over the view instead of
+        // stacking four viewport-sized alpha masks into one continuous horizontal strip.
+        Object.freeze({ texture: 2, uvScaleX: 1.78, uvScaleY: 1.88, offsetX: 0.31, offsetY: -0.27, opacity: 0.29, drift: 0.0026, phase: 0.6, z: 0.00 }),
+        Object.freeze({ texture: 0, uvScaleX: 1.88, uvScaleY: 1.98, offsetX: -0.33, offsetY: 0.29, opacity: 0.25, drift: -0.0020, phase: 1.9, z: 0.12 }),
+        Object.freeze({ texture: 1, uvScaleX: 1.96, uvScaleY: 1.82, offsetX: 0.35, offsetY: 0.24, opacity: 0.26, drift: 0.0022, phase: 3.3, z: 0.24 }),
+        Object.freeze({ texture: 3, uvScaleX: 1.86, uvScaleY: 2.04, offsetX: -0.29, offsetY: -0.31, opacity: 0.23, drift: -0.0018, phase: 4.7, z: 0.36 })
     ]);
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     function getCloudPlaneRotation(cameraHeight, cameraDepth) {
@@ -46,11 +46,12 @@
         ' vec2 warp=vec2(fbm(domain+vec2(t*0.028+uPhase,-uPhase*0.4)),fbm(domain+vec2(uPhase*0.7,-t*0.022)))-0.5;',
         ' vec2 fineWarp=vec2(fbm(domain*2.1+vec2(-t*0.046,uPhase+4.0)),fbm(domain*2.3+vec2(uPhase+8.0,t*0.039)))-0.5;',
         ' vec2 uv=(vUv-0.5)*uUvScale+0.5+uUvOffset+warp*vec2(0.055,0.070)+fineWarp*vec2(0.014,0.020);',
+        ' if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0)))) discard;',
         ' float rawDensity=texture2D(uCloudMap,uv).a;',
         ' float d=smoothstep(0.01,0.68,rawDensity); d=clamp(d*1.22,0.0,1.0); if(d<0.004) discard;',
         ' vec2 texel=vec2(0.006,0.009);',
-        ' float l=texture2D(uCloudMap,uv-vec2(texel.x,0.0)).a; float r=texture2D(uCloudMap,uv+vec2(texel.x,0.0)).a;',
-        ' float b=texture2D(uCloudMap,uv-vec2(0.0,texel.y)).a; float u=texture2D(uCloudMap,uv+vec2(0.0,texel.y)).a;',
+        ' float l=texture2D(uCloudMap,clamp(uv-vec2(texel.x,0.0),vec2(0.0),vec2(1.0))).a; float r=texture2D(uCloudMap,clamp(uv+vec2(texel.x,0.0),vec2(0.0),vec2(1.0))).a;',
+        ' float b=texture2D(uCloudMap,clamp(uv-vec2(0.0,texel.y),vec2(0.0),vec2(1.0))).a; float u=texture2D(uCloudMap,clamp(uv+vec2(0.0,texel.y),vec2(0.0),vec2(1.0))).a;',
         ' vec2 grad=vec2(r-l,u-b)*uUvScale; vec2 toMoon=(uMoonUv-vUv)*uPlaneAspect;',
         ' float moonGlow=uMoonEnabled*exp(-dot(toMoon,toMoon)*26.0);',
         ' float edge=smoothstep(0.025,0.20,length(grad));',
