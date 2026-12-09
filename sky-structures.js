@@ -617,7 +617,8 @@
         if (!Array.isArray(options.grid) || options.grid.length === 0) {
             console.warn('[BlackKnightSkyStructures] Dungeon grid unavailable; sky structures skipped.');
             return Object.freeze({
-                available: false, update() {}, setAnimationTime() {}, dispose() {},
+                available: false, update() {}, setAnimationTime() {},
+                setLayerVisible() { return false; }, dispose() {},
                 getStatus: () => ({
                     available: false, binaryPairs: 0, eclipsingBinaryPairs: 0,
                     clusterStars: 0, constellations: 0
@@ -653,7 +654,7 @@
         const geometries = [];
 
 
-        function addPointLayer(name, depth, parallax, records, renderOrder) {
+        function addPointLayer(id, name, depth, parallax, records, renderOrder) {
             const group = new THREE.Group();
             group.name = 'Black Knight — ' + name;
             const geometry = createStarGeometry(THREE, records);
@@ -664,7 +665,7 @@
             points.frustumCulled = false;
             group.add(points);
             parent.add(group);
-            groups.push({ group, depth, parallax });
+            groups.push({ id, group, depth, parallax });
             pointMaterials.push(material);
             geometries.push(geometry);
         }
@@ -675,6 +676,7 @@
             halfViewDepth
         );
         addPointLayer(
+            'binaries',
             'Binary star pairs behind the Moon',
             CONFIG.binaryDepth,
             CONFIG.binaryParallax,
@@ -682,6 +684,7 @@
             -1140
         );
         addPointLayer(
+            'clusters',
             'Compact star clusters',
             CONFIG.clusterDepth,
             CONFIG.clusterParallax,
@@ -700,6 +703,7 @@
         constellationGroup.add(constellationStars);
         parent.add(constellationGroup);
         groups.push({
+            id: 'constellations',
             group: constellationGroup,
             depth: CONFIG.constellationDepth,
             parallax: CONFIG.constellationParallax
@@ -754,6 +758,15 @@
             }
         }
 
+        function setLayerVisible(layerId, enabled) {
+            const key = String(layerId);
+            if (disposed) return false;
+            const layer = groups.find(item => item.id === key);
+            if (!layer) return false;
+            layer.group.visible = Boolean(enabled);
+            return true;
+        }
+
         function dispose() {
             if (disposed) return;
             disposed = true;
@@ -766,6 +779,7 @@
             available: true,
             update,
             setAnimationTime,
+            setLayerVisible,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
