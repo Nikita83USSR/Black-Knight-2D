@@ -688,6 +688,44 @@
             tileTop < clearEndZ;
     }
 
+    function createRoomDoorwayApproaches(room, toward, connectionIndex, zoneId, random) {
+        if (!room || !toward ||
+            !Number.isFinite(toward.x) || !Number.isFinite(toward.y)) return [];
+        const dx = Math.sign(toward.x - room.cx);
+        const dy = Math.sign(toward.y - room.cy);
+        if ((dx === 0) === (dy === 0)) return [];
+
+        let side;
+        let edgeX = room.cx;
+        let edgeY = room.cy;
+        if (dx > 0) {
+            side = 'right';
+            edgeX = room.x + room.w - 1;
+        } else if (dx < 0) {
+            side = 'left';
+            edgeX = room.x;
+        } else if (dy > 0) {
+            side = 'bottom';
+            edgeY = room.y + room.h - 1;
+        } else {
+            side = 'top';
+            edgeY = room.y;
+        }
+
+        const candidates = [];
+        for (let depth = 1; depth <= 2; depth++) {
+            candidates.push({
+                tileX: edgeX - dx * depth,
+                tileY: edgeY - dy * depth,
+                zoneId,
+                connectionIndex,
+                approach: { side, depth, lateralOffset: 0 },
+                tie: random()
+            });
+        }
+        return candidates;
+    }
+
     function createPitPlan(options = {}) {
         const { grid, rooms, connections, startRoom, portalRoom, portal } = options;
         const tileSize = Number(options.tileSize) || root.BlackKnightWorldScale?.TILE_SIZE || 64;
@@ -703,82 +741,146 @@
 
         const seed = (Number(options.seed) || 0) >>> 0;
         const random = createRandom(seed ^ 0x50495453);
-        const roomZones = new Set(
-            wallDartPlan.selectedZoneIds.filter(id => String(id).startsWith('room:'))
-        );
-        const dartCountByZone = new Map();
+        const selectedZoneIds = new Set(wallDartPlan.selectedZoneIds);
         const dartLaneCells = new Set();
         for (const dart of wallDartPlan.traps || []) {
-            dartCountByZone.set(dart.zoneId, (dartCountByZone.get(dart.zoneId) || 0) + 1);
             for (const cell of dart.pathCells || []) {
-                for (let offsetY = -1; offsetY <= 1; offsetY++) {
-                    for (let offsetX = -1; offsetX <= 1; offsetX++) {
-                        dartLaneCells.add((cell.x + offsetX) + ':' + (cell.y + offsetY));
-                    }
-                }
+                // A neighbouring tile is a separate, safe lane. Only a real
+                // overlap with the projectile path excludes a pit candidate.
+                dartLaneCells.add(cell.x + ':' + cell.y);
             }
         }
 
-        const connectionLanes = rasterizeConnectionLanes(connections);
         const monsterSpawns = Array.isArray(options.monsterSpawns) ? options.monsterSpawns : [];
         const portalX = portal?.tileX ?? (Number.isFinite(portal?.x) ? Math.floor(portal.x / tileSize) : -Infinity);
         const portalY = portal?.tileY ?? (Number.isFinite(portal?.y) ? Math.floor(portal.y / tileSize) : -Infinity);
         const occupiedPitKeys = new Set();
+        const occupiedRoomIds = new Set();
+        const occupiedZoneIds = new Set();
         const traps = [];
-
         const eligibleRooms = rooms.filter(room =>
-            roomZones.has('room:' + room.id) &&
             room.id !== startRoom?.id &&
             room.id !== portalRoom?.id &&
-            (dartCountByZone.get('room:' + room.id) || 0) === 1 &&
             room.w >= 6 && room.h >= 6
         );
+        const eligibleRoomById = new Map(eligibleRooms.map(room => [room.id, room]));
+        const candidatesByRoom = new Map();
 
-        for (const room of shuffle(eligibleRooms, random)) {
-            // Some rooms keep only their dart mechanism; mixed rooms remain varied.
-            if (random() > 0.58) continue;
+        function addDoorCandidates(room, toward, connectionIndex, zoneId) {
+            if (!eligibleRoomById.has(room?.id)) return;
+            const candidates = createRoomDoorwayApproaches(
+                room, toward, connectionIndex, zoneId, random
+            );
+            if (!candidates.length) return;
+            if (!candidatesByRoom.has(room.id)) candidatesByRoom.set(room.id, new Map());
+            const byCell = candidatesByRoom.get(room.id);
+            for (const candidate of candidates) {
+                const key = candidate.tileX + ':' + candidate.tileY;
+                const existing = byCell.get(key);
+                if (existing) {
+                    if (!existing.zoneIds.includes(zoneId)) existing.zoneIds.push(zoneId);
+                    continue;
+                }
+                byCell.set(key, { ...candidate, zoneIds: [zoneId] });
+            }
+        }
 
-            const candidates = [];
-            for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
-                for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
-                    const key = x + ':' + y;
-                    if (!isFloor(grid, x, y) || connectionLanes.has(key) ||
-                        dartLaneCells.has(key) || occupiedPitKeys.has(key) ||
-                        upperWallSegments.some(segment =>
-                            tileOverlapsUpperWallSegment(x, y, tileSize, segment)
-                        )) continue;
+        // A selected corridor zone may host a pit just inside either room
+        // threshold. A selected room zone may host one at one of its own doors.
+        // This preserves the chosen hazard-zone budget while moving pits onto
+        // the routes players actually traverse.
+        for (let connectionIndex = 0; connectionIndex < connections.length; connectionIndex++) {
+            const connection = connections[connectionIndex];
+            const route = connection.route || [];
+            if (route.length < 2) continue;
+            const fromRoom = rooms.find(room => room.id === connection.from) || rooms[connection.from];
+            const toRoom = rooms.find(room => room.id === connection.to) || rooms[connection.to];
+            const corridorZoneId = 'corridor:' + connectionIndex;
+            const corridorSelected = selectedZoneIds.has(corridorZoneId);
 
-                    let clearPatch = true;
-                    for (let oy = -1; oy <= 1 && clearPatch; oy++) {
-                        for (let ox = -1; ox <= 1; ox++) {
-                            if (!isFloor(grid, x + ox, y + oy)) {
-                                clearPatch = false;
-                                break;
-                            }
-                        }
-                    }
-                    if (!clearPatch) continue;
+            const fromOrigin = route[0];
+            const fromToward = route.slice(1).find(point =>
+                point.x !== fromOrigin.x || point.y !== fromOrigin.y
+            );
+            const toOrigin = route[route.length - 1];
+            const toToward = route.slice(0, -1).reverse().find(point =>
+                point.x !== toOrigin.x || point.y !== toOrigin.y
+            );
 
-                    if (Number.isFinite(portalX) &&
-                        Math.hypot(x - portalX, y - portalY) < 2.4) continue;
+            for (const [room, toward] of [
+                [fromRoom, fromToward],
+                [toRoom, toToward]
+            ]) {
+                const roomZoneId = room ? 'room:' + room.id : '';
+                if (corridorSelected) {
+                    addDoorCandidates(room, toward, connectionIndex, corridorZoneId);
+                }
+                if (roomZoneId && selectedZoneIds.has(roomZoneId)) {
+                    addDoorCandidates(room, toward, connectionIndex, roomZoneId);
+                }
+            }
+        }
 
-                    let nearMonster = false;
-                    for (const spawn of monsterSpawns) {
-                        if (Math.hypot(x - spawn.tileX, y - spawn.tileY) < 1.55) {
-                            nearMonster = true;
+        const roomCandidates = [];
+        for (const room of eligibleRooms) {
+            const byCell = candidatesByRoom.get(room.id);
+            if (!byCell?.size) continue;
+            const validCandidates = [];
+            for (const candidate of byCell.values()) {
+                const { tileX: x, tileY: y } = candidate;
+                const key = x + ':' + y;
+                if (!isFloor(grid, x, y) || dartLaneCells.has(key) ||
+                    occupiedPitKeys.has(key) ||
+                    upperWallSegments.some(segment =>
+                        tileOverlapsUpperWallSegment(x, y, tileSize, segment)
+                    )) continue;
+
+                // The plate sits on the centreline of a three-tile passage.
+                // A clear 3x3 patch guarantees both side tiles remain a dodge route.
+                let clearPatch = true;
+                for (let oy = -1; oy <= 1 && clearPatch; oy++) {
+                    for (let ox = -1; ox <= 1; ox++) {
+                        if (!isFloor(grid, x + ox, y + oy)) {
+                            clearPatch = false;
                             break;
                         }
                     }
-                    if (nearMonster) continue;
-
-                    candidates.push({ tileX: x, tileY: y, tie: random() });
                 }
-            }
-            candidates.sort((a, b) => a.tie - b.tie);
+                if (!clearPatch) continue;
 
-            // A pit tile is treated as unavailable in the permanent safe-path graph.
-            // If any room anchor or the portal becomes unreachable, reject that tile.
-            for (const candidate of candidates) {
+                if (Number.isFinite(portalX) &&
+                    Math.hypot(x - portalX, y - portalY) < 2.4) continue;
+
+                let nearMonster = false;
+                for (const spawn of monsterSpawns) {
+                    if (Math.hypot(x - spawn.tileX, y - spawn.tileY) < 1.2) {
+                        nearMonster = true;
+                        break;
+                    }
+                }
+                if (nearMonster) continue;
+
+                candidate.zoneIds.sort();
+                validCandidates.push(candidate);
+            }
+            if (!validCandidates.length) continue;
+            validCandidates.sort((a, b) =>
+                a.approach.depth - b.approach.depth || a.tie - b.tie
+            );
+            roomCandidates.push({ room, candidates: validCandidates, tie: random() });
+        }
+
+        roomCandidates.sort((a, b) => a.tie - b.tie);
+        const targetPitCount = roomCandidates.length
+            ? Math.min(roomCandidates.length, Math.max(1, Math.ceil(selectedZoneIds.size * 0.18)))
+            : 0;
+
+        for (const entry of roomCandidates) {
+            if (traps.length >= targetPitCount) break;
+            if (occupiedRoomIds.has(entry.room.id)) continue;
+            for (const candidate of entry.candidates) {
+                const zoneId = candidate.zoneIds.find(id => !occupiedZoneIds.has(id));
+                if (!zoneId) continue;
                 const key = candidate.tileX + ':' + candidate.tileY;
                 const blocked = new Set(occupiedPitKeys);
                 blocked.add(key);
@@ -792,13 +894,19 @@
                     id: 'falling-floor-' + String(traps.length + 1).padStart(3, '0'),
                     typeId: TYPE_FALLING_FLOOR,
                     variantId,
-                    zoneId: 'room:' + room.id,
-                    roomId: room.id,
+                    zoneId,
+                    roomId: entry.room.id,
                     tileX: candidate.tileX,
                     tileY: candidate.tileY,
                     center: {
                         x: (candidate.tileX + 0.5) * tileSize,
                         z: (candidate.tileY + 0.5) * tileSize
+                    },
+                    approach: {
+                        connectionIndex: candidate.connectionIndex,
+                        side: candidate.approach.side,
+                        depth: candidate.approach.depth,
+                        lateralOffset: candidate.approach.lateralOffset
                     },
                     behavior: {
                         warningMs: variant.warningMs,
@@ -809,6 +917,8 @@
                     }
                 });
                 occupiedPitKeys.add(key);
+                occupiedRoomIds.add(entry.room.id);
+                occupiedZoneIds.add(zoneId);
                 break;
             }
         }
@@ -819,6 +929,9 @@
             typeId: TYPE_FALLING_FLOOR,
             variantIds: Array.from(new Set(traps.map(trap => trap.variantId))).sort(),
             eligibleRoomCount: eligibleRooms.length,
+            eligibleDoorwayRoomCount: roomCandidates.length,
+            targetPitCount,
+            selectedZoneIds: Array.from(occupiedZoneIds).sort(),
             traps,
             blockedTileKeys: Array.from(occupiedPitKeys).sort()
         };
@@ -943,16 +1056,29 @@
         }
 
         function isTargetOnTile(target, trap) {
-            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
+                !Number.isFinite(target.width) || !Number.isFinite(target.height)) return false;
             const left = trap.tileX * tileSize;
             const top = trap.tileY * tileSize;
-            // Use the full character AABB: a plate begins warning as soon as
-            // the leading edge steps onto it and stays hazardous until the
-            // character has completely cleared the opening.
+            // The full movement AABB starts the warning at first contact.
             return target.x < left + tileSize &&
                 target.x + target.width > left &&
                 target.y < top + tileSize &&
                 target.y + target.height > top;
+        }
+
+        function isTargetInsidePitOpening(target, trap) {
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
+                !Number.isFinite(target.width) || !Number.isFinite(target.height) ||
+                target.width <= 0 || target.height <= 0) return false;
+            const openingSize = tileSize * 0.72;
+            const inset = (tileSize - openingSize) / 2;
+            const centerX = target.x + target.width / 2;
+            const centerY = target.y + target.height / 2;
+            const left = trap.tileX * tileSize + inset;
+            const top = trap.tileY * tileSize + inset;
+            return centerX > left && centerX < left + openingSize &&
+                centerY > top && centerY < top + openingSize;
         }
 
         function emit(type, trap) {
@@ -965,6 +1091,8 @@
             const fatalHits = [];
             for (const state of states) {
                 const onTile = !target?.isDead && isTargetOnTile(target, state.definition);
+                const insideOpening = !target?.isDead &&
+                    isTargetInsidePitOpening(target, state.definition);
                 const { variant } = state;
 
                 if (state.phase === 'armed' && onTile) {
@@ -1007,7 +1135,7 @@
                         state.phase = 'open';
                         state.timerMs = variant.openMs;
                         state.plate.visible = false;
-                        if (onTile) {
+                        if (insideOpening) {
                             fatalHits.push({
                                 trapId: state.definition.id,
                                 typeId: TYPE_FALLING_FLOOR,
@@ -1018,7 +1146,7 @@
                         }
                     }
                 } else if (state.phase === 'open') {
-                    if (onTile) {
+                    if (insideOpening) {
                         fatalHits.push({
                             trapId: state.definition.id,
                             typeId: TYPE_FALLING_FLOOR,
@@ -1035,7 +1163,7 @@
                         }
                     }
                 } else if (state.phase === 'recovering') {
-                    if (onTile) {
+                    if (insideOpening) {
                         fatalHits.push({
                             trapId: state.definition.id,
                             typeId: TYPE_FALLING_FLOOR,

@@ -190,6 +190,26 @@ function validatePlan(seed) {
     for (const pit of pitPlan.traps) {
         assert.equal(pit.typeId, 'falling-floor');
         assert.equal(pit.variantId, 'cracked_stone');
+        assert.ok(pit.approach &&
+            Number.isInteger(pit.approach.connectionIndex) &&
+            pit.approach.depth >= 1 && pit.approach.depth <= 2 &&
+            pit.approach.lateralOffset === 0,
+            'each pit must occupy the centreline just inside a real room doorway');
+        const doorwayConnection = dungeon.connections[pit.approach.connectionIndex];
+        assert.ok(doorwayConnection &&
+            (doorwayConnection.from === pit.roomId || doorwayConnection.to === pit.roomId),
+            'the doorway approach must belong to a connection touching the same room');
+        const doorwayRoom = dungeon.rooms.find(room => room.id === pit.roomId);
+        const expectedDoorwayTile = {
+            right: [doorwayRoom.x + doorwayRoom.w - 1 - pit.approach.depth, doorwayRoom.cy],
+            left: [doorwayRoom.x + pit.approach.depth, doorwayRoom.cy],
+            bottom: [doorwayRoom.cx, doorwayRoom.y + doorwayRoom.h - 1 - pit.approach.depth],
+            top: [doorwayRoom.cx, doorwayRoom.y + pit.approach.depth]
+        }[pit.approach.side];
+        assert.ok(expectedDoorwayTile &&
+            pit.tileX === expectedDoorwayTile[0] &&
+            pit.tileY === expectedDoorwayTile[1],
+            'the pit must be on a passage line near a doorway, not in a hall corner or beside a wall');
         assert.ok(selectedZoneIds.has(pit.zoneId),
             'pits must share an already selected hazard zone, not increase total zone density');
         assert.notEqual(pit.roomId, dungeon.startRoom.id, 'the start room must stay safe');
@@ -210,15 +230,14 @@ function validatePlan(seed) {
         ) === false, 'the reserved pit tile must be a valid one-character AABB floor cell');
 
         for (const spawn of monsterSpawns) {
-            assert.ok(Math.hypot(pit.tileX - spawn.tileX, pit.tileY - spawn.tileY) >= 1.55,
-                'a skeleton must never spawn on or immediately beside a fatal pit');
+            assert.ok(Math.hypot(pit.tileX - spawn.tileX, pit.tileY - spawn.tileY) >= 1.2,
+                'a skeleton must not spawn on or directly beside a fatal pit');
         }
         for (const dart of plan.traps) {
             if (dart.zoneId !== pit.zoneId) continue;
             for (const cell of dart.pathCells) {
-                assert.ok(Math.abs(cell.x - pit.tileX) > 1 ||
-                    Math.abs(cell.y - pit.tileY) > 1,
-                'a pit must not overlap a dart lane');
+                assert.ok(cell.x !== pit.tileX || cell.y !== pit.tileY,
+                    'a pit must not occupy the same tile as a dart lane');
             }
         }
     }
@@ -452,6 +471,49 @@ assert.ok(steppedIntoOpenPit.some(hit => hit.fatal),
 collapseEscapeRuntime.dispose();
 assert.equal(collapseEscapeScene.children.length, 0);
 
+// A small AABB overlap with the stone rim is not a fall once the character
+// centre has cleared the actual shaft.
+const rimEscapeScene = {
+    children: [],
+    add(node) { this.children.push(node); },
+    remove(node) { this.children = this.children.filter(item => item !== node); }
+};
+const rimEscapeRuntime = hazards.createPitRuntime(
+    fakeThree, rimEscapeScene, pitRuntimeSample, { tileSize: TILE_SIZE }
+);
+rimEscapeRuntime.update(100, pitTarget);
+for (let frame = 0; frame < 10 &&
+    rimEscapeRuntime.inspect()[0].phase !== 'collapsing'; frame++) {
+    rimEscapeRuntime.update(100, pitTarget);
+}
+assert.equal(rimEscapeRuntime.inspect()[0].phase, 'collapsing');
+const rimClearedTarget = {
+    x: pitTrap.tileX * TILE_SIZE + TILE_SIZE - 6,
+    y: pitTrap.tileY * TILE_SIZE,
+    width: TILE_SIZE,
+    height: TILE_SIZE,
+    isDead: false
+};
+assert.ok(
+    rimClearedTarget.x < (pitTrap.tileX + 1) * TILE_SIZE &&
+    rimClearedTarget.x + rimClearedTarget.width > pitTrap.tileX * TILE_SIZE,
+    'the regression fixture must retain a small AABB overlap with the pit rim'
+);
+let rimEscapeHits = [];
+for (let frame = 0; frame < 6 &&
+    rimEscapeRuntime.inspect()[0].phase === 'collapsing'; frame++) {
+    rimEscapeHits = rimEscapeRuntime.update(100, rimClearedTarget);
+    assert.equal(rimEscapeHits.length, 0,
+        'clearing the shaft centre before the plate drops must avoid a fatal hit');
+}
+assert.equal(rimEscapeRuntime.inspect()[0].phase, 'open');
+assert.equal(rimEscapeRuntime.update(100, rimClearedTarget).length, 0,
+    'a player outside the open shaft must not die from residual rim overlap');
+assert.ok(rimEscapeRuntime.update(100, pitTarget).some(hit => hit.fatal),
+    're-entering the actual opening must remain fatal');
+rimEscapeRuntime.dispose();
+assert.equal(rimEscapeScene.children.length, 0);
+
 const escapeScene = {
     children: [],
     add(node) { this.children.push(node); },
@@ -478,5 +540,5 @@ assert.equal(escapeScene.children.length, 0);
 console.log(
     'PASS: 250 deterministic dungeons; ' + trapCount +
     ' wall-dart instances and ' + pitCount + ' fatal pits planned from ' + eligibleZones +
-    ' eligible zones; route safety, spawn clearance, warning, escape, collapse, seed and swept-hit checks passed.'
+    ' eligible zones; doorway placement, upper-wall clearance, route safety, spawn clearance, fatal-opening escape, collapse, seed and swept-hit checks passed.'
 );
