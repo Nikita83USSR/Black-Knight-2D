@@ -501,9 +501,9 @@ assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDecla
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
-assert.match(main, /upperWallSegments: upperWallSegments/);
+assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
 assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
-assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
+
 assert.match(main, /const WALL_CONTOUR_RENDER_ORDER = 8/);
 assert.match(main, /wall\.renderOrder = 0/);
 assert.match(main, /wall\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
@@ -836,6 +836,8 @@ const walls = require('../dungeon-walls.js');
 const wallsSource = fs.readFileSync(path.join(root, 'dungeon-walls.js'), 'utf8');
 assert.equal(typeof walls.getRuns, 'function');
 assert.equal(typeof walls.getUpperWallSegments, 'function');
+assert.match(wallsSource, /startX: centerX - joinedWallLength \/ 2/);
+assert.match(wallsSource, /footContactLine/);
 assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
