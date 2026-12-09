@@ -120,7 +120,7 @@
         }
         function configureTexture(texture){
             if(THREE.SRGBColorSpace) texture.colorSpace=THREE.SRGBColorSpace;
-            texture.wrapS=THREE.RepeatWrapping; texture.wrapT=THREE.ClampToEdgeWrapping;
+            texture.wrapS=THREE.ClampToEdgeWrapping; texture.wrapT=THREE.ClampToEdgeWrapping;
             texture.magFilter=THREE.LinearFilter; texture.minFilter=THREE.LinearMipmapLinearFilter;
             texture.generateMipmaps=true; texture.needsUpdate=true; return texture;
         }
