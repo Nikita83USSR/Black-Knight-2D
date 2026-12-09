@@ -542,6 +542,12 @@
             return layerVisible;
         }
 
+        function getWorldPosition(target = new THREE.Vector3()) {
+            if (disposed || !layerVisible || !colorLoaded) return null;
+            group.updateMatrixWorld(true);
+            return group.getWorldPosition(target);
+        }
+
         function dispose() {
             if (disposed) return;
             disposed = true;
@@ -559,6 +565,7 @@
             anchor: Object.freeze({ ...selectedWindow }),
             update,
             setVisible,
+            getWorldPosition,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,

@@ -10,6 +10,7 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const reflectionSource = fs.readFileSync(path.join(root, 'blood-reflection.js'), 'utf8');
 const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
 const moonSource = fs.readFileSync(path.join(root, 'sky-moon.js'), 'utf8');
+const cloudsSource = fs.readFileSync(path.join(root, 'sky-clouds.js'), 'utf8');
 const starsSource = fs.readFileSync(path.join(root, 'sky-stars.js'), 'utf8');
 const structuresSource = fs.readFileSync(path.join(root, 'sky-structures.js'), 'utf8');
 const phenomenaSource = fs.readFileSync(path.join(root, 'sky-phenomena.js'), 'utf8');
@@ -232,11 +233,22 @@ assert.match(main, /const tx = skyOnlyMode\s*\?\s*skyPreviewTargetX/);
 assert.match(main, /if \(skyOnlyMode\) \{[\s\S]*?updateCamera\(dt\);\s*return;/);
 assert.match(html, /id="debug-sky-only"/);
 assert.match(moonSource, /function setVisible\(enabled\)[\s\S]*?group\.visible = layerVisible && colorLoaded/);
+assert.match(moonSource, /function getWorldPosition\(target = new THREE\.Vector3\(\)\)/);
+assert.match(main, /const skyCloudsSystem = globalThis\.BlackKnightClouds/);
+assert.match(main, /skyCloudsSystem\.create\(THREE, skyLayer, camera/);
+assert.match(main, /skyClouds\.update\(tx,tz,animationDeltaMs,moonCloudLightPosition\)/);
+assert.match(main, /skyClouds\.ready/);
+assert.match(cloudsSource, /group\.rotation\.x=getCloudPlaneRotation\(cameraHeight,cameraDepth\)/);
+assert.match(cloudsSource, /uMoonUv/);
+assert.match(cloudsSource, /moonGlow/);
+assert.match(cloudsSource, /function setVisible\(enabled\)/);
+assert.match(html, /sky-clouds\.js\?v=cloud-bank-f3-01/);
+assert.match(html, /id="debug-sky-clouds"/);
 assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
 assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
 assert.match(starsSource, /ready: milkyWayReady/);
 assert.match(main, /skyStars\.ready/);
-assert.match(main, /completedStartupAssetCount \/ 5/);
+assert.match(main, /completedStartupAssetCount \/ 6/);
 assert.match(structuresSource, /addPointLayer\(\s*'binaries'/);
 assert.match(structuresSource, /addPointLayer\(\s*'clusters'/);
 assert.match(structuresSource, /id: 'constellations'/);
@@ -247,7 +259,7 @@ assert.match(phenomenaSource, /opacityScale: layerVisibility\.bolides \? 1 : 0/)
 assert.match(main, /const cosmicLayerControls = \[/);
 assert.match(main, /function setCosmicLayerVisibility\(key, enabled\)/);
 for (const id of [
-    'debug-sky-moon', 'debug-sky-milky-way', 'debug-sky-stars-near',
+    'debug-sky-moon', 'debug-sky-milky-way', 'debug-sky-clouds', 'debug-sky-stars-near',
     'debug-sky-stars-middle', 'debug-sky-stars-far', 'debug-sky-binaries',
     'debug-sky-clusters', 'debug-sky-constellations', 'debug-sky-meteors',
     'debug-sky-bolides'

@@ -685,7 +685,17 @@ const skyMoon = skyMoonSystem?.create
             z: skyPreviewTargetZ
         }
     })
-    : { update() {}, dispose() {} };
+    : { update() {}, getWorldPosition() { return null; }, dispose() {} };
+const skyCloudsSystem = globalThis.BlackKnightClouds;
+if (!skyCloudsSystem?.create) console.warn('[Black Knight] Cloud layer module is unavailable; continuing without clouds.');
+const skyClouds = skyCloudsSystem?.create
+    ? skyCloudsSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid, tileSize: TILE_SIZE,
+        cameraHeight: CAMERA_HEIGHT, cameraDepth: CAMERA_DEPTH,
+        initialTarget: { x: skyPreviewTargetX, z: skyPreviewTargetZ }
+    })
+    : { ready: Promise.resolve(false), update() {}, setVisible() { return false; }, dispose() {} };
+const skyCloudsMoonPosition = new THREE.Vector3();
 const skyStarsSystem = globalThis.BlackKnightStars;
 if (!skyStarsSystem?.create) {
     console.warn('[Black Knight] Starfield module is unavailable; continuing without the stars.');
@@ -2903,6 +2913,12 @@ const cosmicLayerControls = [
         apply: visible => skyStars.setLayerVisible?.('milkyWay', visible)
     },
     {
+        key: 'clouds', label: 'Облака',
+        element: document.getElementById('debug-sky-clouds'),
+        defaultVisible: false,
+        apply: visible => skyClouds.setVisible?.(visible)
+    },
+    {
         key: 'near', label: 'Звёзды · ближний слой (720)',
         element: document.getElementById('debug-sky-stars-near'),
         apply: visible => skyStars.setLayerVisible?.('near', visible)
@@ -2943,7 +2959,9 @@ const cosmicLayerControls = [
         apply: visible => skyPhenomena.setLayerVisible?.('bolides', visible)
     }
 ];
-for (const control of cosmicLayerControls) cosmicLayerVisibility[control.key] = true;
+for (const control of cosmicLayerControls) {
+    cosmicLayerVisibility[control.key] = control.defaultVisible !== false;
+}
 
 function updateCosmicLayerControls() {
     for (const control of cosmicLayerControls) {
@@ -4083,6 +4101,9 @@ function updateCamera(animationDeltaMs = 0) {
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
     skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
+    camera.updateMatrixWorld();
+    const moonCloudLightPosition = skyMoon.getWorldPosition?.(skyCloudsMoonPosition) || null;
+    skyClouds.update(tx,tz,animationDeltaMs,moonCloudLightPosition);
     skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
     skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
     skyPhenomena.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
@@ -5303,7 +5324,7 @@ let completedStartupAssetCount = 0;
 const reportStartupAssetReady = label => {
     completedStartupAssetCount++;
     updateLoadingScreen(
-        66 + Math.round(completedStartupAssetCount / 5 * 10),
+        66 + Math.round(completedStartupAssetCount / 6 * 10),
         'Загружено: ' + label
     );
 };
@@ -5314,6 +5335,9 @@ const requiredStartupAssets = Promise.all([
     ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка')),
     Promise.resolve(skyStars.ready).then(loaded => reportStartupAssetReady(
         loaded ? 'туманность Млечного Пути' : 'пропуск необязательной туманности'
+    )),
+    Promise.resolve(skyClouds.ready).then(loaded => reportStartupAssetReady(
+        loaded ? 'карты облачности' : 'пропуск необязательного слоя облаков'
     ))
 ]);
 // Attach a rejection handler immediately; the same promise is awaited by the
@@ -5322,8 +5346,8 @@ requiredStartupAssets.catch(() => {});
 
 async function completeGameStartup() {
     try {
-        updateLoadingScreen(76, 'Загружаем обязательные ресурсы уровня',
-            'Проверяем атласы персонажей, факелы, потолочные текстуры и туманность');
+        updateLoadingScreen(76, 'Загружаем ресурсы уровня',
+            'Проверяем атласы персонажей, факелы, потолочные текстуры, туманность и карты облаков');
         await requiredStartupAssets;
 
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');

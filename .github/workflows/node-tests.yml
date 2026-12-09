@@ -48,6 +48,7 @@ jobs:
           node --check player-atlas.js
           node --check sky-moon.js
           node --check sky-stars.js
+          node --check sky-clouds.js
           node --check sky-structures.js
           node --check sky-phenomena.js
       - name: Run regression tests
@@ -68,6 +69,7 @@ jobs:
           node tests/player-atlas.test.js
           node tests/sky-moon.test.js
           node tests/sky-stars.test.js
+          node tests/sky-clouds.test.js
           node tests/sky-structures.test.js
           node tests/sky-phenomena.test.js
           node tests/combat-system.test.js
