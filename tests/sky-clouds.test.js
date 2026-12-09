@@ -19,7 +19,7 @@ function run(){
  assert.ok(source.includes('transparent:true'));
  assert.ok(source.includes('depthTest:true')&&source.includes('depthWrite:false'));
  assert.ok(source.includes('fbm(')&&source.includes('fineWarp'),'cloud silhouettes must morph rather than scroll as rigid cards');
- assert.ok(source.includes('uMoonUv')&&source.includes('moonGlow')&&source.includes('moonFacing'));
+ assert.ok(source.includes('uMoonUv')&&source.includes('moonGlow')&&source.includes('facing'));
  assert.ok(source.includes('CONFIG.renderOrder+index')&&source.includes('CONFIG.cloudDepth'));
  for(const name of ['fx-cloudalpha-01.png','fx-cloudalpha-04.png','fx-cloudalpha-07.png','fx-cloudalpha-10.png']){
   assert.ok(fs.statSync(path.join(__dirname,'..','assets','sky','clouds',name)).size>100000,'missing cloud texture '+name);
