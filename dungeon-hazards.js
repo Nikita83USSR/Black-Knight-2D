@@ -355,15 +355,21 @@
         const dartTipGeometry = new THREE.ConeGeometry(3.1, 8, 6);
         dartTipGeometry.rotateX(Math.PI / 2);
 
-        const materials = {
-            plate: new THREE.MeshBasicMaterial({ color: 0x41464b }),
-            rim: new THREE.MeshBasicMaterial({ color: 0x77736a }),
-            slot: new THREE.MeshBasicMaterial({ color: 0x101317 }),
-            barrel: new THREE.MeshBasicMaterial({ color: 0x282e33 }),
-            lampOff: new THREE.MeshBasicMaterial({ color: 0x39251f }),
-            lampOn: new THREE.MeshBasicMaterial({ color: 0xff542c }),
-            dart: new THREE.MeshBasicMaterial({ color: 0xb9b8ae })
-        };
+        const materialsByVariant = new Map();
+        function getVariantMaterials(variant) {
+            if (materialsByVariant.has(variant.id)) return materialsByVariant.get(variant.id);
+            const variantMaterials = {
+                plate: new THREE.MeshBasicMaterial({ color: variant.plateColor }),
+                rim: new THREE.MeshBasicMaterial({ color: variant.rimColor }),
+                slot: new THREE.MeshBasicMaterial({ color: variant.muzzleColor }),
+                barrel: new THREE.MeshBasicMaterial({ color: variant.muzzleColor }),
+                lampOff: new THREE.MeshBasicMaterial({ color: 0x39251f }),
+                lampOn: new THREE.MeshBasicMaterial({ color: variant.warningColor }),
+                dart: new THREE.MeshBasicMaterial({ color: variant.dartColor })
+            };
+            materialsByVariant.set(variant.id, variantMaterials);
+            return variantMaterials;
+        }
 
         const runtimeTraps = [];
         const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
@@ -378,39 +384,40 @@
         for (const trap of plan.traps) {
             const variant = VARIANTS[trap.variantId];
             if (!variant) continue;
+            const trapMaterials = getVariantMaterials(variant);
             const yaw = Math.atan2(trap.direction.x, trap.direction.z);
             const launcher = new THREE.Group();
             launcher.name = trap.id + ' — wall dart launcher (' + trap.variantId + ')';
             launcher.position.set(trap.origin.x, 0, trap.origin.z);
             launcher.rotation.y = yaw;
 
-            const body = makeMesh(bodyGeometry, materials.plate);
+            const body = makeMesh(bodyGeometry, trapMaterials.plate);
             body.position.set(0, 2.1, tileSize * 0.075);
             launcher.add(body);
 
-            const rim = makeMesh(rimGeometry, materials.rim);
+            const rim = makeMesh(rimGeometry, trapMaterials.rim);
             rim.position.set(0, 4.3, tileSize * 0.075);
             launcher.add(rim);
 
-            const slot = makeMesh(slotGeometry, materials.slot);
+            const slot = makeMesh(slotGeometry, trapMaterials.slot);
             slot.position.set(0, 5.8, tileSize * 0.13);
             launcher.add(slot);
 
-            const barrel = makeMesh(barrelGeometry, materials.barrel);
+            const barrel = makeMesh(barrelGeometry, trapMaterials.barrel);
             barrel.position.set(0, 6.1, tileSize * 0.18);
             launcher.add(barrel);
 
-            const lamp = makeMesh(lampGeometry, materials.lampOff, 9.5);
+            const lamp = makeMesh(lampGeometry, trapMaterials.lampOff, 9.5);
             lamp.position.set(0, 8.2, tileSize * 0.18);
             launcher.add(lamp);
             scene.add(launcher);
 
             const dart = new THREE.Group();
             dart.name = trap.id + ' — flying dart';
-            const shaft = makeMesh(dartShaftGeometry, materials.dart, 9.6);
+            const shaft = makeMesh(dartShaftGeometry, trapMaterials.dart, 9.6);
             shaft.position.z = -4;
             dart.add(shaft);
-            const tip = makeMesh(dartTipGeometry, materials.rim, 9.6);
+            const tip = makeMesh(dartTipGeometry, trapMaterials.rim, 9.6);
             tip.position.z = 8;
             dart.add(tip);
             dart.rotation.y = yaw;
@@ -420,6 +427,7 @@
             runtimeTraps.push({
                 definition: trap,
                 variant,
+                materials: trapMaterials,
                 launcher,
                 lamp,
                 dart,
@@ -463,7 +471,7 @@
                         state.phase = 'warning';
                         state.timerMs = variant.warningMs;
                         state.blinkMs = 0;
-                        state.lamp.material = materials.lampOn;
+                        state.lamp.material = state.materials.lampOn;
                         state.lamp.visible = true;
                         if (onEvent) {
                             try { onEvent({ type: 'warning', trap: definition }); } catch (_) { /* audio/UI must not interrupt simulation */ }
@@ -538,7 +546,10 @@
                 bodyGeometry, rimGeometry, slotGeometry, barrelGeometry, lampGeometry,
                 dartShaftGeometry, dartTipGeometry
             ]) geometry.dispose();
-            for (const material of Object.values(materials)) material.dispose();
+            for (const variantMaterials of materialsByVariant.values()) {
+                for (const material of Object.values(variantMaterials)) material.dispose();
+            }
+            materialsByVariant.clear();
             runtimeTraps.length = 0;
         }
 
