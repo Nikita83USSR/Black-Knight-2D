@@ -7,6 +7,7 @@
         playerHurt: [{ duration: 0.40, gain: 0.72 }],
         trapWarning: [{ duration: 0.24, gain: 0.48 }],
         dartLaunch: [{ duration: 0.22, gain: 0.58 }],
+        pitCollapse: [{ duration: 0.72, gain: 0.62 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
         itemPickup: [{ duration: 0.72, gain: 0.55 }],
         menuOpen: [{ duration: 0.52, gain: 0.40 }],
@@ -147,6 +148,13 @@
                     const shortWhistle = Math.sin(phaseA) * Math.exp(-time * 11);
                     const lowKick = Math.sin(2 * Math.PI * 118 * time) * Math.exp(-time * 34);
                     sample = snap * 0.74 + shortWhistle * 0.24 + lowKick * 0.16;
+                } else if (name === 'pitCollapse') {
+                    const crack = Math.exp(-time * 14) * (1 - Math.exp(-time * 95));
+                    const rumble = Math.sin(2 * Math.PI * (58 - progress * 18) * time) * Math.exp(-time * 4.6);
+                    const stoneRattle = bandNoise * Math.exp(-time * 5.8) * (time > 0.035 ? 0.72 : 0.28);
+                    phaseA += Math.PI * 2 * (142 - progress * 42) / sampleRate;
+                    const lowResonance = Math.sin(phaseA) * Math.exp(-time * 5.2);
+                    sample = stoneRattle * crack * 0.78 + rumble * 0.62 + lowResonance * 0.20;
                 } else if (name === 'footstep') {
                     const impact = Math.exp(-time * 28) * (1 - Math.exp(-time * 150));
                     const low = Math.sin(2 * Math.PI * (variant ? 83 : 96) * time) * Math.exp(-time * 17);
