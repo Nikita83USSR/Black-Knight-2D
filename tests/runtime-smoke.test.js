@@ -64,6 +64,8 @@ assert.match(main, /dungeonHazards\.createPitPlan\(/);
 assert.match(main, /dungeonHazards\.createPitRuntime\(/);
 assert.match(main, /fallingFloorRuntime\.update\(dt, p\)/);
 assert.match(main, /pitTileKeys\.has\(tileX \+ ':' \+ tileY\)/);
+assert.match(main, /gameState\.monsterGrid = gameState\.grid\.map\(row => row\.slice\(\)\)/);
+assert.match(main, /grid: gameState\.monsterGrid/);
 assert.match(html, /dungeon-hazards\.js\?v=pit-trap-\d+/);
 assert.match(main, /globalThis\.DungeonDecoration/);
 assert.match(main, /globalThis\.BlackKnightTorchAnimation/);
