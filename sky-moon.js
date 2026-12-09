@@ -9,17 +9,17 @@
         'https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_3_8bit.jpg';
 
     const CONFIG = Object.freeze({
-        radius: 189,
+        radius: 151.2,
         widthSegments: 72,
         heightSegments: 48,
         // Keep the enlarged sphere fully beneath the floor plane.
-        depthBelowFloor: -211,
+        depthBelowFloor: -173.2,
         reliefStrength: 5.2,
         // The luminous band extends only 25% beyond the lunar limb (half the old relative reach).
         haloScale: 2.5,
         haloOpacity: 0.14,
         // Full axial texture rotation and phase cycle are intentionally independent.
-        spinCycleMs: 6 * 60 * 1000,
+        spinCycleMs: Math.round((6 * 60 * 1000) / 0.7),
         // Full Moon -> new Moon -> full Moon, accelerated for the game backdrop.
         phaseCycleMs: 5 * 60 * 1000,
         // Lunar spin axis inclination relative to the orbital plane.
@@ -102,8 +102,8 @@
 
         const halfWidth = Math.abs(right - left) * 0.5;
         const halfHeight = Math.abs(top - bottom) * 0.5;
-        // Keep the Moon at 70% of its previous viewport-fitted diameter on every screen.
-        const safeRadius = Math.min(halfWidth, halfHeight) * 0.672;
+        // Preserve the same 20% size reduction after viewport fitting on every screen.
+        const safeRadius = Math.min(halfWidth, halfHeight) * 0.5376;
         return Math.max(0.1, Math.min(1, safeRadius / CONFIG.radius));
     }
 
