@@ -42,6 +42,10 @@ function validatePlan(seed) {
     assert.ok(plan.targetDensity >= 0.10 && plan.targetDensity <= 0.30);
     assert.ok(plan.selectedZoneCount <= Math.floor(plan.eligibleZoneCount * 0.30 + 1e-9) ||
         plan.eligibleZoneCount < 4);
+    if (plan.eligibleZoneCount >= 4) {
+        assert.ok(plan.selectedZoneCount >= Math.ceil(plan.eligibleZoneCount * 0.10),
+            'every level with enough eligible zones must meet the 10% minimum');
+    }
     assert.equal(plan.typeId, 'wall-dart');
 
     const seenIds = new Set();
