@@ -33,15 +33,16 @@ function run() {
 
     assert.equal(CONFIG.widthSegments, 72);
     assert.equal(CONFIG.heightSegments, 48);
-    assert.equal(CONFIG.radius, 189,
-        'the Moon should be 30% smaller than its previous 270-unit radius');
+    assert.equal(CONFIG.radius, 151.2,
+        'the Moon should be 20% smaller than its previous 189-unit radius');
     assert.equal(CONFIG.depthBelowFloor + CONFIG.radius, -22,
         'the reduced sphere must remain entirely below the floor plane');
     assert.equal(CONFIG.haloScale, 2.5);
     assert.equal(CONFIG.haloOpacity, 0.14,
         'the reduced halo should use half the previous opacity');
     assert.ok(CONFIG.reliefStrength >= 5.0 && CONFIG.reliefStrength <= 5.5);
-    assert.equal(CONFIG.spinCycleMs, 6 * 60 * 1000);
+    assert.equal(CONFIG.spinCycleMs, Math.round((6 * 60 * 1000) / 0.7),
+        'the lunar axial spin speed should be 30% slower than the previous six-minute cycle');
     assert.equal(CONFIG.phaseCycleMs, 5 * 60 * 1000);
 
     const fullMoon = getMotionState(0);
@@ -52,10 +53,10 @@ function run() {
 
     const quarterSpin = getMotionState(CONFIG.spinCycleMs / 4);
     assert.ok(Math.abs(quarterSpin.spinAngle - Math.PI / 2) < 1e-9,
-        '90 seconds should rotate the lunar surface by 90 degrees');
+        'one quarter of the slower cycle should rotate the lunar surface by 90 degrees');
     const completedSpin = getMotionState(CONFIG.spinCycleMs);
     assert.ok(Math.abs(completedSpin.spinAngle) < 1e-9,
-        'the surface should complete one full rotation every six minutes');
+        'the surface should complete one full rotation every eight minutes and thirty-four seconds');
 
     const waningQuarter = getMotionState(CONFIG.phaseCycleMs / 4);
     assert.ok(waningQuarter.lightX < -0.999,
@@ -85,12 +86,12 @@ function run() {
 
     const desktopCamera = { left: -480, right: 480, top: 270, bottom: -270 };
     assert.ok(Math.abs(CONFIG.radius * getViewportFitScale(desktopCamera) -
-        0.7 * 270 * 0.96) < 1e-9,
-        'a desktop viewport should show exactly 70% of the previous fitted diameter');
+        0.8 * 0.7 * 270 * 0.96) < 1e-9,
+        'a desktop viewport should show exactly 20% less than the previous fitted diameter');
     const compactCamera = { left: -400, right: 400, top: 225, bottom: -225 };
     assert.ok(Math.abs(CONFIG.radius * getViewportFitScale(compactCamera) -
-        0.7 * 270 * 0.8) < 1e-9,
-        'compact viewports should also show exactly 70% of the previous fitted diameter');
+        0.8 * 0.7 * 270 * 0.8) < 1e-9,
+        'compact viewports should also show exactly 20% less than the previous fitted diameter');
 
     const mapView = {
         startTargetX: 500,
