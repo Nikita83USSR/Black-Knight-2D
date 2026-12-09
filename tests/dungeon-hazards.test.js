@@ -358,6 +358,46 @@ assert.equal(pitRuntime.inspect()[0].phase, 'open',
 pitRuntime.dispose();
 assert.equal(pitScene.children.length, 0, 'pit runtime disposal must remove all pit geometry');
 
+
+const collapseEscapeScene = {
+    children: [],
+    add(node) { this.children.push(node); },
+    remove(node) { this.children = this.children.filter(item => item !== node); }
+};
+const collapseEscapeRuntime = hazards.createPitRuntime(
+    fakeThree, collapseEscapeScene, pitRuntimeSample, { tileSize: TILE_SIZE }
+);
+const collapseEvents = [];
+let collapseEscapeHits = [];
+collapseEscapeRuntime.update(100, pitTarget);
+for (let frame = 0; frame < 10 && !collapseEvents.includes('collapse'); frame++) {
+    collapseEscapeHits = collapseEscapeRuntime.update(100, pitTarget);
+    if (collapseEscapeHits.length) break;
+    if (collapseEscapeRuntime.inspect()[0].phase === 'collapsing') collapseEvents.push('collapse');
+}
+assert.equal(collapseEscapeRuntime.inspect()[0].phase, 'collapsing',
+    'the pressure plate must commit to its fall after the warning');
+const escapedDuringFall = {
+    x: pitTarget.x + TILE_SIZE * 2,
+    y: pitTarget.y,
+    width: TILE_SIZE,
+    height: TILE_SIZE,
+    isDead: false
+};
+for (let frame = 0; frame < 6 &&
+    collapseEscapeRuntime.inspect()[0].phase === 'collapsing'; frame++) {
+    collapseEscapeHits = collapseEscapeRuntime.update(100, escapedDuringFall);
+    assert.equal(collapseEscapeHits.length, 0,
+        'leaving during the committed fall must save the player');
+}
+assert.equal(collapseEscapeRuntime.inspect()[0].phase, 'open',
+    'the plate must still finish falling after the player escapes');
+const steppedIntoOpenPit = collapseEscapeRuntime.update(100, pitTarget);
+assert.ok(steppedIntoOpenPit.some(hit => hit.fatal),
+    'entering the opened pit must be fatal even after escaping the initial collapse');
+collapseEscapeRuntime.dispose();
+assert.equal(collapseEscapeScene.children.length, 0);
+
 const escapeScene = {
     children: [],
     add(node) { this.children.push(node); },
