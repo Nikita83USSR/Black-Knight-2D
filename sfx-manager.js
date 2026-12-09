@@ -5,6 +5,8 @@
         skeletonHit: [{ duration: 0.38, gain: 0.68 }],
         skeletonDeath: [{ duration: 0.92, gain: 0.72 }],
         playerHurt: [{ duration: 0.40, gain: 0.72 }],
+        trapWarning: [{ duration: 0.24, gain: 0.48 }],
+        dartLaunch: [{ duration: 0.22, gain: 0.58 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
         itemPickup: [{ duration: 0.72, gain: 0.55 }],
         menuOpen: [{ duration: 0.52, gain: 0.40 }],
@@ -133,6 +135,18 @@
                     phaseB += Math.PI * 2 * 790 / sampleRate;
                     const armor = (Math.sin(phaseA) * 0.18 + Math.sin(phaseB) * 0.12) * Math.exp(-time * 16);
                     sample = body * 0.72 + bandNoise * impact * 0.62 + armor;
+                } else if (name === 'trapWarning') {
+                    phaseA += Math.PI * 2 * (760 - progress * 250) / sampleRate;
+                    phaseB += Math.PI * 2 * 1180 / sampleRate;
+                    const metallicRing = (Math.sin(phaseA) * 0.30 + Math.sin(phaseB) * 0.12) * Math.exp(-time * 12);
+                    const mechanismClick = bandNoise * Math.exp(-time * 48) * (1 - Math.exp(-time * 260));
+                    sample = metallicRing + mechanismClick * 0.62;
+                } else if (name === 'dartLaunch') {
+                    phaseA += Math.PI * 2 * (980 - progress * 540) / sampleRate;
+                    const snap = bandNoise * Math.exp(-time * 52) * (1 - Math.exp(-time * 240));
+                    const shortWhistle = Math.sin(phaseA) * Math.exp(-time * 11);
+                    const lowKick = Math.sin(2 * Math.PI * 118 * time) * Math.exp(-time * 34);
+                    sample = snap * 0.74 + shortWhistle * 0.24 + lowKick * 0.16;
                 } else if (name === 'footstep') {
                     const impact = Math.exp(-time * 28) * (1 - Math.exp(-time * 150));
                     const low = Math.sin(2 * Math.PI * (variant ? 83 : 96) * time) * Math.exp(-time * 17);
