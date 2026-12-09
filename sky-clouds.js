@@ -6,18 +6,18 @@
         renderOrder: -980, initiallyVisible: false, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
-        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-map-fill-occlusion-03',
-        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-map-fill-occlusion-03',
-        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-map-fill-occlusion-03',
-        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-map-fill-occlusion-03'
+        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-map-fullview-clamp-04',
+        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-map-fullview-clamp-04',
+        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-map-fullview-clamp-04',
+        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-map-fullview-clamp-04'
     ]);
     const CLOUD_LAYOUT = Object.freeze([
         // Deliberately staggered across the horizon so four maps read as separate cloud banks.
         // Each alpha map spans the viewport; phase offsets spread independent banks across it.
-        Object.freeze({ texture: 2, uvScaleX: 1.00, uvScaleY: 1.24, offsetX: 0.00, offsetY: 0.02, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
-        Object.freeze({ texture: 0, uvScaleX: 1.08, uvScaleY: 1.30, offsetX: 0.25, offsetY: -0.08, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
-        Object.freeze({ texture: 1, uvScaleX: 1.04, uvScaleY: 1.27, offsetX: 0.50, offsetY: 0.10, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
-        Object.freeze({ texture: 3, uvScaleX: 1.12, uvScaleY: 1.34, offsetX: 0.75, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
+        Object.freeze({ texture: 2, uvScaleX: 0.94, uvScaleY: 1.24, offsetX: 0.02, offsetY: 0.02, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
+        Object.freeze({ texture: 0, uvScaleX: 0.98, uvScaleY: 1.30, offsetX: -0.03, offsetY: -0.08, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
+        Object.freeze({ texture: 1, uvScaleX: 0.96, uvScaleY: 1.27, offsetX: 0.04, offsetY: 0.10, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
+        Object.freeze({ texture: 3, uvScaleX: 1.00, uvScaleY: 1.34, offsetX: -0.02, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
     ]);
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     function getCloudPlaneRotation(cameraHeight, cameraDepth) {
