@@ -1,6 +1,7 @@
-/* Black Knight — comet, meteor and bolide rendering.
- * All luminous trails are tapered GPU ribbon meshes; heads are a separate batched
- * point layer. These are artistic events, not date/location-specific ephemerides.
+/* Black Knight — volumetric comet, meteor and bolide rendering.
+ * The comet uses 3D meshes for its coma, nucleus, dust plume and ion tail.
+ * Fast meteors and bolides remain in a lightweight batched GPU trail renderer.
+ * Events are artistic, not date/location-specific astronomical ephemerides.
  */
 (function attachBlackKnightSkyPhenomena(root) {
     'use strict';
@@ -341,7 +342,8 @@
         return new THREE.ShaderMaterial({
             uniforms: {
                 uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
-                uOpacity: { value: opacity },
+                uOpacity: { value: 1 },
+                uBaseOpacity: { value: opacity },
                 uTime: { value: 0 }
             },
             vertexShader: [
@@ -356,6 +358,7 @@
             fragmentShader: [
                 'uniform vec3 uColor;',
                 'uniform float uOpacity;',
+                'uniform float uBaseOpacity;',
                 'uniform float uTime;',
                 'varying vec2 vUv;',
                 'varying vec3 vLocal;',
@@ -383,7 +386,7 @@
                 '    float grain = 0.22 + 0.48 * noiseA + 0.20 * noiseB;',
                 '    float density = nearHead * farFade * grain * clamp(filaments, 0.12, 1.0);',
                 '    vec3 tint = uColor * (0.82 + 0.28 * noiseA);',
-                '    gl_FragColor = vec4(tint, density * uOpacity);',
+                '    gl_FragColor = vec4(tint, density * uOpacity * uBaseOpacity);',
                 '}'
             ].join('\n'),
             transparent: true,
@@ -399,7 +402,8 @@
         return new THREE.ShaderMaterial({
             uniforms: {
                 uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
-                uOpacity: { value: opacity },
+                uOpacity: { value: 1 },
+                uBaseOpacity: { value: opacity },
                 uLayer: { value: layerStrength },
                 uTime: { value: 0 }
             },
@@ -418,6 +422,7 @@
             fragmentShader: [
                 'uniform vec3 uColor;',
                 'uniform float uOpacity;',
+                'uniform float uBaseOpacity;',
                 'uniform float uLayer;',
                 'uniform float uTime;',
                 'varying vec3 vLocal;',
@@ -456,7 +461,7 @@
                 '    float textureDensity = 0.42 + 0.36 * cloudA + 0.22 * cloudB;',
                 '    float density = (0.045 + 0.15 * face + 0.13 * textureDensity) * sunlit;',
                 '    vec3 tint = uColor * (0.80 + 0.24 * cloudA);',
-                '    gl_FragColor = vec4(tint, density * uOpacity * uLayer);',
+                '    gl_FragColor = vec4(tint, density * uOpacity * uBaseOpacity * uLayer);',
                 '}'
             ].join('\n'),
             transparent: true,
