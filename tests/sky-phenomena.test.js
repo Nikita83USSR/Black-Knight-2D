@@ -7,6 +7,7 @@ const {
     createEventTracks,
     getEventState,
     getCometTailOrientation,
+    createCometTailGeometry,
     calculateLayerPosition
 } = require('../sky-phenomena.js');
 
@@ -46,15 +47,20 @@ function run() {
     'the ion tail must point directly away from the Sun rather than behind the motion vector');
     assert.ok(Number.isFinite(solar.dustAngle) && Math.abs(solar.dustAngle - solar.ionAngle) < 0.23,
         'the broad dust tail must curve gently near the anti-solar direction');
-    assert.ok(source.includes('float isDustTail') === false &&
-        source.includes('cometDustMain') && source.includes('cometDustStrand') &&
-        source.includes('cometIon') && source.includes('createRibbonBatch'),
-        'the comet must use separately rendered diffuse dust and narrow ion ribbons');
+    assert.ok(source.includes('createCometModel') &&
+        source.includes('createCometTailGeometry') &&
+        source.includes('createComaMaterial') &&
+        source.includes('createCometTailMaterial') &&
+        source.includes('new THREE.SphereGeometry') &&
+        source.includes('new THREE.IcosahedronGeometry') &&
+        source.includes('Broad curved dust plume') &&
+        source.includes('Narrow anti-solar ion tail'),
+        'the comet must be built from volumetric 3D coma, rough nucleus, dust plume and ion-tail meshes');
     assert.ok(source.includes('angleOffset: Math.PI') &&
         source.includes('angleOffset: Math.PI - 0.22') &&
         source.includes('angleOffset: Math.PI + 0.34'),
         'meteor and bolide trails must extend behind the head, not in front of it');
-    assert.ok(source.includes('writeHead(2, fireball.active ? fireball : null, 1)'),
+    assert.ok(source.includes('writeHead(1, fireball.active ? fireball : null, 1)'),
         'the bolide head must vanish before its persistent atmospheric train');
 
     const meteor = getEventState(
@@ -84,19 +90,55 @@ function run() {
     assert.equal(expired.opacity, 0,
         'the persistent atmospheric train must eventually disappear');
 
-    assert.ok(RIBBON_SPECS.length >= 8 &&
+    assert.ok(RIBBON_SPECS.length === 6 &&
         source.includes('new THREE.Mesh(ribbonBatch.geometry, ribbonMaterial)') &&
         source.includes('depthWrite: false') &&
         source.includes('THREE.AdditiveBlending') &&
         source.includes('geometry.attributes.position.needsUpdate = true'),
-        'trails must be tapered triangle ribbons batched into one depth-safe additive mesh');
+        'only meteor, bolide, fragments and atmospheric train remain in the batched ribbon mesh');
     assert.ok(source.includes('headCount: headSizes.length') &&
+        source.includes('cometRendering: \'volumetric-3d-meshes\'') &&
         source.includes('fragmentation') && source.includes('terminalFlash') &&
         source.includes('persistentTrain'),
-        'the point layer must show separate glowing heads, fragments and terminal flash');
+        'the separate meteor and bolide head layer must retain fragments and terminal flash without replacing the 3D comet');
     assert.ok(source.includes('Math.sin(t * Math.PI)') &&
         source.includes('const dirX = Math.cos(angle) * coverageWidth'),
-        'ribbon paths must support curvature and view-aspect-correct trail widths');
+        'the remaining meteor and bolide ribbons must support curved view-aspect-correct trails');
+
+    class FakeBufferAttribute {
+        constructor(array, itemSize) {
+            this.array = array;
+            this.itemSize = itemSize;
+            this.count = array.length / itemSize;
+        }
+    }
+    class FakeBufferGeometry {
+        constructor() { this.attributes = {}; this.index = null; }
+        setAttribute(name, attribute) { this.attributes[name] = attribute; }
+        setIndex(index) { this.index = index; }
+        computeVertexNormals() {}
+        computeBoundingSphere() {}
+    }
+    const fakeThree = {
+        BufferGeometry: FakeBufferGeometry,
+        BufferAttribute: FakeBufferAttribute
+    };
+    const tailGeometry = createCometTailGeometry(fakeThree, {
+        segments: 24, radialSegments: 12, maxRadius: 8,
+        thicknessRatio: 0.25, curve: 1.2
+    });
+    const tailPositions = tailGeometry.attributes.position.array;
+    assert.equal(tailGeometry.attributes.uv.count, 25 * 13);
+    assert.equal(tailGeometry.index.length, 24 * 12 * 6);
+    assert.ok(tailPositions.every(Number.isFinite),
+        'the volumetric comet tail mesh must contain only finite 3D vertices');
+    const firstRingFront = tailPositions[(0 * 13 + 3) * 3 + 2];
+    const firstRingBack = tailPositions[(0 * 13 + 9) * 3 + 2];
+    const lastRingFront = tailPositions[(24 * 13 + 3) * 3 + 2];
+    const lastRingBack = tailPositions[(24 * 13 + 9) * 3 + 2];
+    assert.ok(Math.abs(lastRingFront - lastRingBack) >
+        Math.abs(firstRingFront - firstRingBack) * 20,
+        'the comet dust and ion envelopes must physically widen away from the nucleus');
 
     const start = calculateLayerPosition({
         targetX: 500, targetZ: 600,
