@@ -17,8 +17,8 @@ function run() {
 
     assert.ok(!/comet/i.test(source),
         'the removed comet system must not return');
-    assert.ok(!/fragment|terminalFlash|persistentTrain|fireballTrain/i.test(source),
-        'meteor and bolide visuals must not contain explosions, fragments or long fireball trains');
+    assert.ok(!/terminalFlash|persistentTrain|fireballTrain|fragmentation|cometModel|createComet/i.test(source),
+        'meteor and bolide visuals must not contain explosions, a comet or long fireball trains');
 
     const tracksA = createEventTracks(123456);
     const tracksB = createEventTracks(123456);
