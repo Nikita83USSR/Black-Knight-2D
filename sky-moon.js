@@ -314,8 +314,9 @@
             return Object.freeze({
                 available: false,
                 update() {},
+                setVisible() { return false; },
                 dispose() {},
-                getStatus: () => ({ available: false, colorLoaded: false, heightLoaded: false })
+                getStatus: () => ({ available: false, colorLoaded: false, heightLoaded: false, visible: false })
             });
         }
 
@@ -414,6 +415,7 @@
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
         let disposed = false;
+        let layerVisible = true;
         let colorLoaded = false;
         let heightLoaded = false;
         let colorTexture = null;
@@ -432,7 +434,7 @@
                 material.uniforms.uColorMap.value = colorTexture;
                 material.uniforms.uHeightMap.value = colorTexture;
                 colorLoaded = true;
-                group.visible = true;
+                group.visible = layerVisible;
                 console.info('[BlackKnightMoon] NASA color map loaded.');
             },
             undefined,
@@ -533,6 +535,13 @@
                 .normalize();
         }
 
+        function setVisible(enabled) {
+            if (disposed) return false;
+            layerVisible = Boolean(enabled);
+            group.visible = layerVisible && colorLoaded;
+            return layerVisible;
+        }
+
         function dispose() {
             if (disposed) return;
             disposed = true;
@@ -549,9 +558,11 @@
             available: true,
             anchor: Object.freeze({ ...selectedWindow }),
             update,
+            setVisible,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
+                visible: layerVisible,
                 colorLoaded,
                 heightLoaded
             })
