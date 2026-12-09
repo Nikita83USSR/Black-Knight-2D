@@ -226,6 +226,7 @@ class FakeMesh extends FakeNode {}
 class FakeGroup extends FakeNode {}
 const fakeThree = {
     BoxGeometry: FakeGeometry,
+    PlaneGeometry: FakeGeometry,
     CylinderGeometry: FakeGeometry,
     SphereGeometry: FakeGeometry,
     ConeGeometry: FakeGeometry,
