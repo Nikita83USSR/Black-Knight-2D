@@ -49,14 +49,6 @@ function run() {
     'the ion tail must point directly away from the Sun rather than behind the motion vector');
     assert.ok(Number.isFinite(solar.dustAngle) && Math.abs(solar.dustAngle - solar.ionAngle) < 0.23,
         'the broad dust tail must curve gently near the anti-solar direction');
-    const solar = getCometTailOrientation(comet.u, comet.v, CONFIG.sunPosition, comet.velocity);
-    const awayFromSun = Math.atan2(comet.v - CONFIG.sunPosition.v, comet.u - CONFIG.sunPosition.u);
-    assert.ok(Math.abs(Math.atan2(
-        Math.sin(solar.ionAngle - awayFromSun),
-        Math.cos(solar.ionAngle - awayFromSun)
-    )) < 1e-8,
-    'the ion tail must point directly away from the Sun rather than behind the motion vector');
-
     const worldSolar = getCometWorldTailOrientation(
         comet.u, comet.v, CONFIG.sunPosition, comet.velocity, 2200, 1300
     );
