@@ -208,7 +208,7 @@ assert.ok(main.includes('skyStars.update(tx,tz,animationDeltaMs,renderer.getPixe
 assert.ok(main.includes('skyStars.setAnimationTime(timestamp)'));
 assert.ok(main.includes('skyStructures.setAnimationTime(timestamp)'));
 assert.ok(html.includes('sky-structures.js?v=constellation-crosses-visible-flash-02'));
-assert.ok(html.includes('sky-phenomena.js?v=curved-comet-realistic-bolide-01'));
+assert.ok(html.includes('sky-phenomena.js?v=volumetric-comet-3d-01'));
 assert.ok(main.includes('const skyStructuresSystem = globalThis.BlackKnightSkyStructures'));
 assert.ok(main.includes('skyStructuresSystem.create(THREE, skyLayer, camera'));
 assert.ok(main.includes('skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
