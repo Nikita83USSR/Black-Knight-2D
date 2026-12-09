@@ -597,7 +597,9 @@ assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
 assert.match(main, /let ACTIVE_CAMERA_ZOOM = inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*\(selectedGameResolutionMode === 'x1' \? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM\)/);
 assert.match(main, /camera\.left = -gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
 assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
-assert.match(main, /gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/);
+assert.match(main, /dungeonLighting\\.update\\(torchAnimationClock\\)/);
+assert.doesNotMatch(main, /dungeonLighting\\.update\\([\\s\\S]{0,160}gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/,
+    'screen-space lighting masks must use the camera frustum rather than independently supplied window dimensions');
 assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
 assert.match(main, /get\('floorNormal'\) !== '0'/,
     'the full-surface relief must be enabled by default and switchable by URL');
