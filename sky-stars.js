@@ -742,8 +742,7 @@
                 milkyWayPhotoLoaded,
                 milkyWayPhotoFailed,
                 layerVisibility: Object.fromEntries(layerVisibility),
-                milkyWayCredit: MILKY_WAY_CREDIT,
-                galacticStarFraction: CONFIG.galacticStarFraction
+                milkyWayCredit: MILKY_WAY_CREDIT
             })
         });
     }
