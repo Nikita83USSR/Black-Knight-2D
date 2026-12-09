@@ -915,11 +915,16 @@
         }
 
         function isTargetOnTile(target, trap) {
-            if (!target) return false;
-            const centerX = target.x + target.width / 2;
-            const centerZ = target.y + target.height / 2;
-            return Math.floor(centerX / tileSize) === trap.tileX &&
-                Math.floor(centerZ / tileSize) === trap.tileY;
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
+            const left = trap.tileX * tileSize;
+            const top = trap.tileY * tileSize;
+            // Use the full character AABB: a plate begins warning as soon as
+            // the leading edge steps onto it and stays hazardous until the
+            // character has completely cleared the opening.
+            return target.x < left + tileSize &&
+                target.x + target.width > left &&
+                target.y < top + tileSize &&
+                target.y + target.height > top;
         }
 
         function emit(type, trap) {
