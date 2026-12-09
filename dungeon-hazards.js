@@ -964,23 +964,22 @@
                         }
                     }
                 } else if (state.phase === 'collapsing') {
-                    if (!onTile) {
-                        state.phase = 'cooldown';
-                        state.timerMs = variant.cooldownMs;
-                        setPlateAtRest(state);
-                    } else {
-                        state.timerMs -= dt;
-                        state.animationMs += dt;
-                        const progress = Math.max(0, Math.min(
-                            1, state.animationMs / variant.collapseMs
-                        ));
-                        state.plate.position.y = 0.05 - tileSize * 0.86 * progress;
-                        state.plate.rotation.x = -0.22 * progress;
-                        state.plate.rotation.z = 0.14 * progress;
-                        if (progress >= 1) {
-                            state.phase = 'open';
-                            state.timerMs = variant.openMs;
-                            state.plate.visible = false;
+                    // Once the mechanism has committed to the fall it cannot
+                    // reset instantly. The player may still dodge the last
+                    // part of the drop, but the opening remains dangerous.
+                    state.timerMs -= dt;
+                    state.animationMs += dt;
+                    const progress = Math.max(0, Math.min(
+                        1, state.animationMs / variant.collapseMs
+                    ));
+                    state.plate.position.y = 0.05 - tileSize * 0.86 * progress;
+                    state.plate.rotation.x = -0.22 * progress;
+                    state.plate.rotation.z = 0.14 * progress;
+                    if (progress >= 1) {
+                        state.phase = 'open';
+                        state.timerMs = variant.openMs;
+                        state.plate.visible = false;
+                        if (onTile) {
                             fatalHits.push({
                                 trapId: state.definition.id,
                                 typeId: TYPE_FALLING_FLOOR,
