@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const WORLD_SCALE = require('../world-scale.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 const hazards = require('../dungeon-hazards.js');
+const monsterSpawning = require('../monster-spawning.js');
+const dungeonCollision = require('../dungeon-collision.js');
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
 assert.equal(hazards.TYPE_WALL_DART, 'wall-dart');
@@ -37,8 +39,40 @@ function validatePlan(seed) {
         tileSize: TILE_SIZE,
         seed: (seed ^ 0x51f15e) >>> 0
     });
+    const monsterSpawns = monsterSpawning.createSpawnPlan({
+        grid: dungeon.grid,
+        rooms: dungeon.rooms,
+        startRoom: dungeon.startRoom,
+        tileSize: TILE_SIZE,
+        seed: (seed ^ 0x9e3779b9) >>> 0
+    });
+    const pitPlan = hazards.createPitPlan({
+        grid: dungeon.grid,
+        rooms: dungeon.rooms,
+        connections: dungeon.connections,
+        startRoom: dungeon.startRoom,
+        portal: dungeon.portal,
+        portalRoom: dungeon.portalRoom,
+        tileSize: TILE_SIZE,
+        seed: (seed ^ 0x50495453) >>> 0,
+        wallDartPlan: plan,
+        monsterSpawns
+    });
+    const repeatedPits = hazards.createPitPlan({
+        grid: dungeon.grid,
+        rooms: dungeon.rooms,
+        connections: dungeon.connections,
+        startRoom: dungeon.startRoom,
+        portal: dungeon.portal,
+        portalRoom: dungeon.portalRoom,
+        tileSize: TILE_SIZE,
+        seed: (seed ^ 0x50495453) >>> 0,
+        wallDartPlan: repeated,
+        monsterSpawns
+    });
 
     assert.deepEqual(plan, repeated, 'same level seed must reproduce the exact wall-dart plan');
+    assert.deepEqual(pitPlan, repeatedPits, 'same level seed must reproduce the exact pit plan');
     assert.ok(plan.targetDensity >= 0.10 && plan.targetDensity <= 0.30);
     assert.ok(plan.selectedZoneCount <= Math.floor(plan.eligibleZoneCount * 0.30 + 1e-9) ||
         plan.eligibleZoneCount < 4);
@@ -96,15 +130,56 @@ function validatePlan(seed) {
                 'dart lanes must not intersect the portal safe zone');
         }
     }
-    return plan;
+
+    const selectedZoneIds = new Set(plan.selectedZoneIds);
+    const pitKeys = new Set(pitPlan.blockedTileKeys);
+    assert.equal(pitKeys.size, pitPlan.traps.length,
+        'each fatal pit must reserve exactly one unique floor tile');
+    assert.ok(hazards.allRoomsReachableWithoutPits(
+        dungeon.grid, dungeon.rooms, dungeon.startRoom, dungeon.portalRoom, pitKeys
+    ), 'every room and the portal must remain reachable when pit tiles are treated as blocked');
+
+    for (const pit of pitPlan.traps) {
+        assert.equal(pit.typeId, 'falling-floor');
+        assert.equal(pit.variantId, 'cracked_stone');
+        assert.ok(selectedZoneIds.has(pit.zoneId),
+            'pits must share an already selected hazard zone, not increase total zone density');
+        assert.notEqual(pit.roomId, dungeon.startRoom.id, 'the start room must stay safe');
+        assert.notEqual(pit.roomId, dungeon.portalRoom.id, 'the portal room must stay safe');
+        assert.equal(dungeon.grid[pit.tileY]?.[pit.tileX], 1);
+        assert.ok(dungeonCollision.isBlockedPosition(
+            pit.tileX * TILE_SIZE,
+            pit.tileY * TILE_SIZE,
+            TILE_SIZE,
+            TILE_SIZE,
+            dungeon.grid,
+            { tileSize: TILE_SIZE }
+        ) === false, 'the reserved pit tile must be a valid one-character AABB floor cell');
+
+        for (const spawn of monsterSpawns) {
+            assert.ok(Math.hypot(pit.tileX - spawn.tileX, pit.tileY - spawn.tileY) >= 1.55,
+                'a skeleton must never spawn on or immediately beside a fatal pit');
+        }
+        for (const dart of plan.traps) {
+            if (dart.zoneId !== pit.zoneId) continue;
+            for (const cell of dart.pathCells) {
+                assert.ok(Math.abs(cell.x - pit.tileX) > 1 ||
+                    Math.abs(cell.y - pit.tileY) > 1,
+                'a pit must not overlap a dart lane');
+            }
+        }
+    }
+    return { plan, pitPlan, dungeon, monsterSpawns };
 }
 
 let trapCount = 0;
+let pitCount = 0;
 let eligibleZones = 0;
 for (let seed = 1; seed <= 250; seed++) {
-    const plan = validatePlan((seed * 7919) >>> 0);
-    trapCount += plan.traps.length;
-    eligibleZones += plan.eligibleZoneCount;
+    const result = validatePlan((seed * 7919) >>> 0);
+    trapCount += result.plan.traps.length;
+    pitCount += result.pitPlan.traps.length;
+    eligibleZones += result.plan.eligibleZoneCount;
 }
 
 assert.ok(trapCount > 0, 'the generated test batch must contain wall-dart traps');
@@ -208,8 +283,105 @@ assert.equal(runtimeHits[0].typeId, 'wall-dart');
 runtime.dispose();
 assert.equal(fakeScene.children.length, 0, 'disposing the trap runtime must remove every scene object');
 
+
+assert.ok(pitCount > 0, 'the generated test batch must contain fatal falling-floor traps');
+const pitRuntimeSample = (() => {
+    for (let seed = 1; seed <= 100; seed++) {
+        const dungeon = new DungeonGenerator(96, 54, {
+            seed: seed * 19081,
+            tileSize: TILE_SIZE
+        }).generate();
+        const wallPlan = hazards.createPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            startRoom: dungeon.startRoom,
+            portal: dungeon.portal,
+            tileSize: TILE_SIZE,
+            seed: seed * 31
+        });
+        const spawns = monsterSpawning.createSpawnPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            startRoom: dungeon.startRoom,
+            tileSize: TILE_SIZE,
+            seed: (seed * 19081 ^ 0x9e3779b9) >>> 0
+        });
+        const pits = hazards.createPitPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            startRoom: dungeon.startRoom,
+            portal: dungeon.portal,
+            portalRoom: dungeon.portalRoom,
+            tileSize: TILE_SIZE,
+            seed: seed * 79,
+            wallDartPlan: wallPlan,
+            monsterSpawns: spawns
+        });
+        if (pits.traps.length) return pits;
+    }
+    return null;
+})();
+assert.ok(pitRuntimeSample, 'a runtime test seed must contain at least one pit');
+
+const pitTrap = pitRuntimeSample.traps[0];
+const pitTarget = {
+    x: pitTrap.tileX * TILE_SIZE,
+    y: pitTrap.tileY * TILE_SIZE,
+    width: TILE_SIZE,
+    height: TILE_SIZE,
+    isDead: false
+};
+const pitEvents = [];
+const pitScene = {
+    children: [],
+    add(node) { this.children.push(node); },
+    remove(node) { this.children = this.children.filter(item => item !== node); }
+};
+const pitRuntime = hazards.createPitRuntime(fakeThree, pitScene, pitRuntimeSample, {
+    tileSize: TILE_SIZE,
+    onEvent: event => pitEvents.push(event.type)
+});
+assert.equal(pitRuntime.inspect().length, pitRuntimeSample.traps.length);
+let fatalPitHits = [];
+for (let frame = 0; frame < 30 && !fatalPitHits.length; frame++) {
+    fatalPitHits = pitRuntime.update(100, pitTarget);
+}
+assert.ok(pitEvents.includes('warning'), 'stepping on a plate must start a warning');
+assert.ok(pitEvents.includes('collapse'), 'the warning must lead to a stone collapse');
+assert.ok(fatalPitHits.some(hit => hit.fatal && hit.typeId === 'falling-floor'),
+    'remaining on a plate until it falls must be immediately fatal');
+assert.equal(pitRuntime.inspect()[0].phase, 'open',
+    'the tile must disappear and leave an open pit after collapse');
+pitRuntime.dispose();
+assert.equal(pitScene.children.length, 0, 'pit runtime disposal must remove all pit geometry');
+
+const escapeScene = {
+    children: [],
+    add(node) { this.children.push(node); },
+    remove(node) { this.children = this.children.filter(item => item !== node); }
+};
+const escapeRuntime = hazards.createPitRuntime(fakeThree, escapeScene, pitRuntimeSample, {
+    tileSize: TILE_SIZE
+});
+escapeRuntime.update(100, pitTarget);
+const escapedTarget = {
+    x: pitTrap.tileX * TILE_SIZE + TILE_SIZE * 2,
+    y: pitTrap.tileY * TILE_SIZE,
+    width: TILE_SIZE,
+    height: TILE_SIZE,
+    isDead: false
+};
+const escapeHits = escapeRuntime.update(100, escapedTarget);
+assert.equal(escapeHits.length, 0, 'leaving during the warning must avoid falling into the pit');
+assert.equal(escapeRuntime.inspect()[0].phase, 'cooldown',
+    'an escaped pressure plate must reset instead of collapsing');
+escapeRuntime.dispose();
+assert.equal(escapeScene.children.length, 0);
+
 console.log(
     'PASS: 250 deterministic dungeons; ' + trapCount +
-    ' wall-dart instances planned from ' + eligibleZones +
-    ' eligible zones; exposed-wall, floor-lane, portal-clearance, seed and swept-hit checks passed.'
+    ' wall-dart instances and ' + pitCount + ' fatal pits planned from ' + eligibleZones +
+    ' eligible zones; route safety, spawn clearance, warning, escape, collapse, seed and swept-hit checks passed.'
 );
