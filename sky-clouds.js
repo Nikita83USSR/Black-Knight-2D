@@ -3,7 +3,7 @@
     const CONFIG = Object.freeze({
         cloudDepth: -340, parallax: 0.055, planeCoverage: 1.12,
         // After the Moon, before opaque dungeon surfaces.
-        renderOrder: -980, initiallyVisible: false, textureCount: 4
+        renderOrder: -980, initiallyVisible: true, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
         './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-behind-entire-moon-06',
@@ -105,7 +105,7 @@
         group.position.set(startX,CONFIG.cloudDepth,startZ+CONFIG.cloudDepth*cameraDepth/cameraHeight);
         group.visible=false; parent.add(group);
 
-        let disposed=false, requestedVisible=false, loaded=false, failed=false, time=0;
+        let disposed=false, requestedVisible=CONFIG.initiallyVisible, loaded=false, failed=false, time=0;
         let geometry=null, planeWidth=0, planeHeight=0;
         const textures=[], layers=[];
         let resolveReady;
