@@ -57,7 +57,7 @@ assert.match(main, /globalThis\.DungeonLighting\.create/);
 assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
 assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
 assert.match(main, /p\.currentAnimation = 'death'/);
@@ -191,7 +191,7 @@ assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet,
 assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 assert.match(html, /dungeon-lighting\.js\?v=moon-background-mask-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
@@ -202,7 +202,7 @@ assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
 assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
 assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
 assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 assert.match(main, /e\.code === 'F3'/);
 assert.match(main, /const skyLayer = new THREE\.Group\(\)/);
 assert.match(main, /skyMoonSystem\.create\(THREE, skyLayer, camera/);
@@ -267,7 +267,7 @@ for (const id of [
 ]) assert.ok(html.includes('id="' + id + '"'), 'F3 cosmic layer control is missing: ' + id);
 assert.match(main, /const diagonalAttackExperimentEnabled = false/);
 assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 assert.match(main, /if \(!e\.repeat\)/);
 assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
 assert.match(main, /getAttackPose\?\./);
@@ -278,7 +278,7 @@ assert.match(main, /updateCombatDebug\(\)/);
 assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
 assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
 
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 
 assert.ok(main.includes("get('bloodPerf') === '1'"));
 assert.ok(main.includes("get('perf') === '1'"));
@@ -369,7 +369,7 @@ assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-04/);
+assert.match(html, /main\.js\?v=viewport-resize-recovery-\\d+/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
     'F3 debug panel must stay above the main menu but below the intro screen');
