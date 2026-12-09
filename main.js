@@ -2890,6 +2890,79 @@ function updatePlayerSprite() {
 const debugPanel = document.getElementById('debug-panel');
 const debugLevelStatus = document.getElementById('debug-level-status');
 const debugSkyOnly = document.getElementById('debug-sky-only');
+const cosmicLayerVisibility = Object.create(null);
+const cosmicLayerControls = [
+    {
+        key: 'moon', label: 'Луна',
+        element: document.getElementById('debug-sky-moon'),
+        apply: visible => skyMoon.setVisible?.(visible)
+    },
+    {
+        key: 'milkyWay', label: 'Млечный Путь · панорама',
+        element: document.getElementById('debug-sky-milky-way'),
+        apply: visible => skyStars.setLayerVisible?.('milkyWay', visible)
+    },
+    {
+        key: 'near', label: 'Звёзды · ближний слой (240)',
+        element: document.getElementById('debug-sky-stars-near'),
+        apply: visible => skyStars.setLayerVisible?.('near', visible)
+    },
+    {
+        key: 'middle', label: 'Звёзды · средний слой (960)',
+        element: document.getElementById('debug-sky-stars-middle'),
+        apply: visible => skyStars.setLayerVisible?.('middle', visible)
+    },
+    {
+        key: 'far', label: 'Звёзды · дальний слой (3000)',
+        element: document.getElementById('debug-sky-stars-far'),
+        apply: visible => skyStars.setLayerVisible?.('far', visible)
+    },
+    {
+        key: 'binaries', label: 'Двойные системы (36)',
+        element: document.getElementById('debug-sky-binaries'),
+        apply: visible => skyStructures.setLayerVisible?.('binaries', visible)
+    },
+    {
+        key: 'clusters', label: 'Звёздные скопления (71)',
+        element: document.getElementById('debug-sky-clusters'),
+        apply: visible => skyStructures.setLayerVisible?.('clusters', visible)
+    },
+    {
+        key: 'constellations', label: 'Реальные созвездия (10)',
+        element: document.getElementById('debug-sky-constellations'),
+        apply: visible => skyStructures.setLayerVisible?.('constellations', visible)
+    },
+    {
+        key: 'meteors', label: 'Метеоры (3 траектории)',
+        element: document.getElementById('debug-sky-meteors'),
+        apply: visible => skyPhenomena.setLayerVisible?.('meteors', visible)
+    },
+    {
+        key: 'bolides', label: 'Болиды',
+        element: document.getElementById('debug-sky-bolides'),
+        apply: visible => skyPhenomena.setLayerVisible?.('bolides', visible)
+    }
+];
+for (const control of cosmicLayerControls) cosmicLayerVisibility[control.key] = true;
+
+function updateCosmicLayerControls() {
+    for (const control of cosmicLayerControls) {
+        if (!control.element) continue;
+        const visible = cosmicLayerVisibility[control.key] !== false;
+        control.element.textContent = control.label + ': ' + (visible ? 'ВКЛ' : 'ВЫКЛ');
+        control.element.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    }
+}
+
+function setCosmicLayerVisibility(key, enabled) {
+    const control = cosmicLayerControls.find(item => item.key === key);
+    if (!control) return false;
+    const visible = Boolean(enabled);
+    cosmicLayerVisibility[key] = visible;
+    control.apply(visible);
+    updateCosmicLayerControls();
+    return true;
+}
 const debugPlayerStatus = document.getElementById('debug-player-status');
 const debugMonsterStatus = document.getElementById('debug-monster-status');
 const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
@@ -3152,6 +3225,7 @@ function refreshDebugPanel() {
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
     updateSkyOnlyControl();
+    updateCosmicLayerControls();
     updateWaterReflectionControls();
     updateUnifiedWaterReflectionControls();
     updateWaterVirtualLightControls();
@@ -3218,6 +3292,14 @@ if (debugSkyOnly) {
     debugSkyOnly.addEventListener('click', () => {
         setSkyOnlyMode(!skyOnlyMode);
         refreshDebugPanel();
+    });
+}
+for (const control of cosmicLayerControls) {
+    control.element?.addEventListener('click', () => {
+        setCosmicLayerVisibility(
+            control.key,
+            cosmicLayerVisibility[control.key] === false
+        );
     });
 }
 debugPlayerVulnerability.addEventListener('click', () => {
