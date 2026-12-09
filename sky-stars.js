@@ -1,5 +1,5 @@
 /* Black Knight — layered random starfield with a photographed 360-degree Milky Way panorama.
- * The ESO/S. Brunier texture supplies the Galactic band; all 4,200 procedural stars
+ * The ESO/S. Brunier texture supplies the Galactic band; all 12,600 procedural stars
  * are distributed independently and uniformly across the screen as separate GPU layers.
  */
 (function attachBlackKnightStars(root) {
@@ -11,21 +11,21 @@
         layers: Object.freeze([
             Object.freeze({
                 id: 'near', name: 'Near stars behind Moon',
-                depth: -520, parallax: 0.28, count: 240,
+                depth: -520, parallax: 0.28, count: 720,
                 sizeMin: 1.7, sizeMax: 3.4,
                 brightnessMin: 0.68, brightnessMax: 0.98,
                 twinkleMin: 0.22, twinkleMax: 0.38, flareChance: 0.045
             }),
             Object.freeze({
                 id: 'middle', name: 'Middle starfield',
-                depth: -760, parallax: 0.16, count: 960,
+                depth: -760, parallax: 0.16, count: 2880,
                 sizeMin: 1.35, sizeMax: 2.75,
                 brightnessMin: 0.58, brightnessMax: 0.92,
                 twinkleMin: 0.20, twinkleMax: 0.35, flareChance: 0.025
             }),
             Object.freeze({
                 id: 'far', name: 'Distant starfield',
-                depth: -1040, parallax: 0.07, count: 3000,
+                depth: -1040, parallax: 0.07, count: 9000,
                 sizeMin: 1.15, sizeMax: 2.35,
                 brightnessMin: 0.50, brightnessMax: 0.86,
                 twinkleMin: 0.17, twinkleMax: 0.30, flareChance: 0.012
