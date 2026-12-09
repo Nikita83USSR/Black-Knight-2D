@@ -702,7 +702,7 @@ const skyStars = skyStarsSystem?.create
             z: skyPreviewTargetZ
         }
     })
-    : { update() {}, setAnimationTime() {}, dispose() {} };
+    : { ready: Promise.resolve(false), update() {}, setAnimationTime() {}, dispose() {} };
 const skyStructuresSystem = globalThis.BlackKnightSkyStructures;
 if (!skyStructuresSystem?.create) {
     console.warn('[Black Knight] Sky structures module is unavailable; continuing without binary stars, clusters and constellations.');
@@ -2898,22 +2898,22 @@ const cosmicLayerControls = [
         apply: visible => skyMoon.setVisible?.(visible)
     },
     {
-        key: 'milkyWay', label: 'Млечный Путь · панорама',
+        key: 'milkyWay', label: 'Млечный Путь · туманность',
         element: document.getElementById('debug-sky-milky-way'),
         apply: visible => skyStars.setLayerVisible?.('milkyWay', visible)
     },
     {
-        key: 'near', label: 'Звёзды · ближний слой (240)',
+        key: 'near', label: 'Звёзды · ближний слой (720)',
         element: document.getElementById('debug-sky-stars-near'),
         apply: visible => skyStars.setLayerVisible?.('near', visible)
     },
     {
-        key: 'middle', label: 'Звёзды · средний слой (960)',
+        key: 'middle', label: 'Звёзды · средний слой (2 880)',
         element: document.getElementById('debug-sky-stars-middle'),
         apply: visible => skyStars.setLayerVisible?.('middle', visible)
     },
     {
-        key: 'far', label: 'Звёзды · дальний слой (3000)',
+        key: 'far', label: 'Звёзды · дальний слой (9 000)',
         element: document.getElementById('debug-sky-stars-far'),
         apply: visible => skyStars.setLayerVisible?.('far', visible)
     },
@@ -5303,7 +5303,7 @@ let completedStartupAssetCount = 0;
 const reportStartupAssetReady = label => {
     completedStartupAssetCount++;
     updateLoadingScreen(
-        66 + Math.round(completedStartupAssetCount / 4 * 10),
+        66 + Math.round(completedStartupAssetCount / 5 * 10),
         'Загружено: ' + label
     );
 };
@@ -5311,7 +5311,10 @@ const requiredStartupAssets = Promise.all([
     ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас монстров')),
     dungeonTorchFixturesLoad.then(() => reportStartupAssetReady('спрайты факелов')),
     playerAtlasLoad.then(() => reportStartupAssetReady('атлас игрока')),
-    ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка'))
+    ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка')),
+    Promise.resolve(skyStars.ready).then(loaded => reportStartupAssetReady(
+        loaded ? 'туманность Млечного Пути' : 'пропуск необязательной туманности'
+    ))
 ]);
 // Attach a rejection handler immediately; the same promise is awaited by the
 // startup coordinator below, which owns the visible error and retry state.
@@ -5320,7 +5323,7 @@ requiredStartupAssets.catch(() => {});
 async function completeGameStartup() {
     try {
         updateLoadingScreen(76, 'Загружаем обязательные ресурсы уровня',
-            'Проверяем атласы персонажей, факелы и потолочные текстуры');
+            'Проверяем атласы персонажей, факелы, потолочные текстуры и туманность');
         await requiredStartupAssets;
 
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');

@@ -149,12 +149,26 @@ function run() {
         'fast atmospheric scintillation should use a distinct higher-frequency profile');
     assert.ok(source.includes('function sampleSkyDirection(') &&
         !source.includes('galacticStarFraction') &&
-        source.includes('ESO/S. Brunier — The Milky Way panorama — CC BY 4.0') &&
-        source.includes('https://upload.wikimedia.org/wikipedia/commons/6/60/ESO_-_Milky_Way.jpg') &&
-        source.includes('createMilkyWayPhotoGeometry') &&
+        source.includes('Black Knight 2D — starless Milky Way nebula asset') &&
+        source.includes('assets/sky/milky-way-nebula-01.svg?v=starless-nebula-01') &&
+        source.includes('createMilkyWayNebulaGeometry') &&
         source.includes('THREE.TextureLoader') &&
-        source.includes('equatorialToGalactic(rightAscension, declination)'),
-        'the ESO panorama must carry the Galactic band while procedural stars remain independently distributed');
+        source.includes('texture.wrapS = THREE.RepeatWrapping') &&
+        source.includes('equatorialToGalactic(rightAscension, declination)') &&
+        source.includes('ready: milkyWayReady'),
+        'the starless nebula must load as a seamless Galactic-coordinate texture and expose readiness to the loading screen');
+    assert.ok(!source.includes('https://upload.wikimedia.org') &&
+        !source.includes('cdn.eso.org/images/large/eso0932a.jpg'),
+        'the old star-bearing external panorama must no longer be loaded');
+    const nebulaSvg = require('node:fs').readFileSync(
+        require('node:path').join(__dirname, '..', 'assets/sky/milky-way-nebula-01.svg'), 'utf8'
+    );
+    assert.match(nebulaSvg, /<feTurbulence[\s\S]*?fractalNoise/,
+        'the nebula asset must contain multi-scale cloud noise');
+    assert.match(nebulaSvg, /id="dust-lanes"/,
+        'the nebula must contain dark interstellar dust lanes');
+    assert.doesNotMatch(nebulaSvg, /<circle[^>]*r="[0-9.]+"/,
+        'the nebula must not introduce individual point-like stars');
 
     const galacticCenter = equatorialToGalactic(266.4051, -28.936175);
     assert.ok(galacticCenter && Math.min(galacticCenter.longitudeDegrees, 360 - galacticCenter.longitudeDegrees) < 0.02 &&

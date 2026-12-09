@@ -10,6 +10,7 @@
     <title>Black Knight</title>
     <link rel="manifest" href="manifest.webmanifest?v=portrait-landscape-01">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preload" href="assets/sky/milky-way-nebula-01.svg?v=starless-nebula-01" as="image" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/main.jpg">
     <style>
         html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050304; }
@@ -143,7 +144,7 @@
                 <small class="debug-blood-heading">КОСМИЧЕСКИЕ СЛОИ</small>
                 <small>Каждый слой отключается независимо. Звёздное поле: 12 600 процедурных звёзд.</small>
                 <button id="debug-sky-moon" type="button" aria-pressed="true">Луна: ВКЛ</button>
-                <button id="debug-sky-milky-way" type="button" aria-pressed="true">Млечный Путь · панорама: ВКЛ</button>
+                <button id="debug-sky-milky-way" type="button" aria-pressed="true">Млечный Путь · туманность: ВКЛ</button>
                 <button id="debug-sky-stars-near" type="button" aria-pressed="true">Звёзды · ближний слой (720): ВКЛ</button>
                 <button id="debug-sky-stars-middle" type="button" aria-pressed="true">Звёзды · средний слой (2 880): ВКЛ</button>
                 <button id="debug-sky-stars-far" type="button" aria-pressed="true">Звёзды · дальний слой (9 000): ВКЛ</button>
@@ -416,7 +417,7 @@
     <script src="blood-reflection.js?v=viewport-capture-invalidate-02"></script>
     <script src="player-atlas.js?v=hero-atlas-parser-02"></script>
     <script src="sky-moon.js?v=cosmic-layer-toggle-01"></script>
-    <script src="sky-stars.js?v=tripled-star-density-01"></script>
+    <script src="sky-stars.js?v=starless-nebula-01"></script>
     <script src="sky-structures.js?v=cosmic-layer-toggle-01"></script>
     <script src="sky-phenomena.js?v=cosmic-layer-toggle-01"></script>
     <script type="module" src="main.js?v=cosmic-layer-controls-01"></script>

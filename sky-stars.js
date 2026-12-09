@@ -1,6 +1,6 @@
-/* Black Knight — layered random starfield with a photographed 360-degree Milky Way panorama.
- * The ESO/S. Brunier texture supplies the Galactic band; all 12,600 procedural stars
- * are distributed independently and uniformly across the screen as separate GPU layers.
+/* Black Knight — layered starfield with a static, starless Milky Way nebula asset.
+ * The nebula is decoded with startup resources; all 12,600 procedural stars remain
+ * independent GPU point layers. No nebula generation runs in the gameplay loop.
  */
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
@@ -364,13 +364,11 @@
     }
 
     const MILKY_WAY_TEXTURE_URL =
-        'https://upload.wikimedia.org/wikipedia/commons/6/60/ESO_-_Milky_Way.jpg';
-    const MILKY_WAY_TEXTURE_FALLBACK_URL =
-        'https://cdn.eso.org/images/large/eso0932a.jpg';
-    const MILKY_WAY_CREDIT =
-        'ESO/S. Brunier — The Milky Way panorama — CC BY 4.0';
+        './assets/sky/milky-way-nebula-01.svg?v=starless-nebula-01';
+    const MILKY_WAY_ASSET_LABEL =
+        'Black Knight 2D — starless Milky Way nebula asset';
 
-    function createMilkyWayPhotoGeometry(THREE, width, height) {
+    function createMilkyWayNebulaGeometry(THREE, width, height) {
         // Subdivision allows the real all-sky photograph to bend into the Galactic
         // coordinate orientation while remaining attached to the ICRS star map.
         const geometry = new THREE.PlaneGeometry(width, height, 256, 128);
@@ -393,39 +391,23 @@
 
     function configureMilkyWayTexture(texture, THREE) {
         if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
-        texture.wrapS = THREE.ClampToEdgeWrapping;
+        // Galactic longitude wraps around; latitude remains clamped at the poles.
+        texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.ClampToEdgeWrapping;
         texture.magFilter = THREE.LinearFilter;
-        // The source is 6000x3000 (non power of two). Disable mipmaps so it
-        // remains valid on WebGL 1 as well as WebGL 2 devices.
-        texture.minFilter = THREE.LinearFilter;
-        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.generateMipmaps = true;
         texture.needsUpdate = true;
         return texture;
     }
 
     function loadMilkyWayTexture(THREE, onLoad, onError) {
         const loader = new THREE.TextureLoader();
-        loader.setCrossOrigin('anonymous');
-
-        const load = (url, sourceName, fail) => loader.load(
-            url,
-            texture => onLoad(configureMilkyWayTexture(texture, THREE), sourceName),
-            undefined,
-            fail
-        );
-
-        return load(
+        return loader.load(
             MILKY_WAY_TEXTURE_URL,
-            'Wikimedia Commons / ESO',
-            primaryError => {
-                // Retry the source institution's CDN if a browser policy blocks Commons.
-                load(
-                    MILKY_WAY_TEXTURE_FALLBACK_URL,
-                    'ESO CDN',
-                    fallbackError => onError(fallbackError || primaryError)
-                );
-            }
+            texture => onLoad(configureMilkyWayTexture(texture, THREE), 'local starless nebula asset'),
+            undefined,
+            onError
         );
     }
 
@@ -548,11 +530,12 @@
             console.warn('[BlackKnightStars] Dungeon grid is unavailable; starfield was skipped.');
             return Object.freeze({
                 available: false,
+                ready: Promise.resolve(false),
                 update() {},
                 setAnimationTime() {},
                 setLayerVisible() { return false; },
                 dispose() {},
-                getStatus: () => ({ available: false, layerCount: 0 })
+                getStatus: () => ({ available: false, layerCount: 0, milkyWayNebulaLoaded: false })
             });
         }
 
@@ -589,13 +572,13 @@
         let disposed = false;
 
         const milkyWayGroup = new THREE.Group();
-        milkyWayGroup.name = 'Black Knight — photographed ESO Milky Way panorama';
-        const milkyWayGeometry = createMilkyWayPhotoGeometry(
+        milkyWayGroup.name = 'Black Knight — starless Milky Way nebula';
+        const milkyWayGeometry = createMilkyWayNebulaGeometry(
             THREE,
             halfViewWidth * CONFIG.coverageScale * 2,
             halfViewDepth * CONFIG.coverageScale * 2
         );
-        const milkyWayPhoto = new THREE.Mesh(
+        const milkyWayNebula = new THREE.Mesh(
             milkyWayGeometry,
             new THREE.MeshBasicMaterial({
                 color: 0xffffff,
@@ -606,11 +589,11 @@
                 toneMapped: false
             })
         );
-        milkyWayPhoto.name = 'ESO/S. Brunier — real 360-degree Milky Way photograph';
-        milkyWayPhoto.renderOrder = -1300;
-        milkyWayPhoto.frustumCulled = false;
-        milkyWayPhoto.visible = false;
-        milkyWayGroup.add(milkyWayPhoto);
+        milkyWayNebula.name = 'Black Knight 2D — starless Galactic gas and dust';
+        milkyWayNebula.renderOrder = -1300;
+        milkyWayNebula.frustumCulled = false;
+        milkyWayNebula.visible = false;
+        milkyWayGroup.add(milkyWayNebula);
         milkyWayGroup.position.set(
             startTargetX,
             CONFIG.milkyWayDepth,
@@ -618,20 +601,24 @@
         );
         parent.add(milkyWayGroup);
 
-        let milkyWayPhotoLoaded = false;
-        let milkyWayPhotoFailed = false;
+        let milkyWayTextureLoaded = false;
+        let milkyWayNebulaFailed = false;
+        let resolveMilkyWayReady;
+        const milkyWayReady = new Promise(resolve => { resolveMilkyWayReady = resolve; });
         let milkyWayTexture = loadMilkyWayTexture(
             THREE,
             texture => {
                 milkyWayTexture = texture;
-                milkyWayPhoto.material.map = texture;
-                milkyWayPhoto.material.needsUpdate = true;
-                milkyWayPhotoLoaded = true;
-                milkyWayPhoto.visible = layerVisibility.get('milkyWay') === true;
+                milkyWayNebula.material.map = texture;
+                milkyWayNebula.material.needsUpdate = true;
+                milkyWayTextureLoaded = true;
+                milkyWayNebula.visible = layerVisibility.get('milkyWay') === true;
+                resolveMilkyWayReady(true);
             },
             error => {
-                milkyWayPhotoFailed = true;
-                console.warn('[BlackKnightStars] ESO Milky Way panorama could not be loaded.', error);
+                milkyWayNebulaFailed = true;
+                resolveMilkyWayReady(false);
+                console.warn('[BlackKnightStars] Starless Milky Way nebula asset could not be loaded.', error);
             }
         );
 
@@ -704,7 +691,7 @@
             const visible = Boolean(enabled);
             layerVisibility.set(key, visible);
             if (key === 'milkyWay') {
-                milkyWayPhoto.visible = visible && milkyWayPhotoLoaded;
+                milkyWayNebula.visible = visible && milkyWayTextureLoaded;
             } else {
                 const layer = layers.find(item => item.config.id === key);
                 if (!layer) return false;
@@ -723,13 +710,14 @@
             }
             parent.remove(milkyWayGroup);
             milkyWayGeometry.dispose();
-            milkyWayPhoto.material.map = null;
-            milkyWayPhoto.material.dispose();
+            milkyWayNebula.material.map = null;
+            milkyWayNebula.material.dispose();
             milkyWayTexture?.dispose?.();
         }
 
         return Object.freeze({
             available: true,
+            ready: milkyWayReady,
             update,
             setAnimationTime,
             setLayerVisible,
@@ -739,10 +727,10 @@
                 layerCount: layers.length + 1,
                 starCount: CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0),
                 milkyWay: true,
-                milkyWayPhotoLoaded,
-                milkyWayPhotoFailed,
+                milkyWayNebulaLoaded: milkyWayTextureLoaded,
+                milkyWayNebulaFailed,
                 layerVisibility: Object.fromEntries(layerVisibility),
-                milkyWayCredit: MILKY_WAY_CREDIT
+                milkyWayAsset: MILKY_WAY_ASSET_LABEL
             })
         });
     }
@@ -753,8 +741,8 @@
         createRandom, chooseStarType, chooseStarAnimationBehavior, chooseApparentMagnitude,
         getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse,
         equatorialToGalactic, galacticToEquatorial, sampleSkyDirection,
-        createMilkyWayPhotoGeometry, MILKY_WAY_TEXTURE_URL,
-        MILKY_WAY_TEXTURE_FALLBACK_URL, MILKY_WAY_CREDIT, create
+        createMilkyWayNebulaGeometry, MILKY_WAY_TEXTURE_URL,
+        MILKY_WAY_ASSET_LABEL, create
     });
     root.BlackKnightStars = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
