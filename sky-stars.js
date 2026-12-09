@@ -568,6 +568,7 @@
                 available: false,
                 update() {},
                 setAnimationTime() {},
+                setLayerVisible() { return false; },
                 dispose() {},
                 getStatus: () => ({ available: false, layerCount: 0 })
             });
@@ -599,6 +600,10 @@
         );
         const seed = Number.isFinite(options.seed) ? options.seed : 0x4b4e4947;
         const layers = [];
+        const layerVisibility = new Map([
+            ['milkyWay', true],
+            ...CONFIG.layers.map(layer => [layer.id, true])
+        ]);
         let disposed = false;
 
         const milkyWayGroup = new THREE.Group();
@@ -639,8 +644,8 @@
                 milkyWayTexture = texture;
                 milkyWayPhoto.material.map = texture;
                 milkyWayPhoto.material.needsUpdate = true;
-                milkyWayPhoto.visible = true;
                 milkyWayPhotoLoaded = true;
+                milkyWayPhoto.visible = layerVisibility.get('milkyWay') === true;
             },
             error => {
                 milkyWayPhotoFailed = true;
@@ -711,6 +716,21 @@
             }
         }
 
+        function setLayerVisible(layerId, enabled) {
+            const key = String(layerId);
+            if (disposed || !layerVisibility.has(key)) return false;
+            const visible = Boolean(enabled);
+            layerVisibility.set(key, visible);
+            if (key === 'milkyWay') {
+                milkyWayPhoto.visible = visible && milkyWayPhotoLoaded;
+            } else {
+                const layer = layers.find(item => item.config.id === key);
+                if (!layer) return false;
+                layer.group.visible = visible;
+            }
+            return true;
+        }
+
         function dispose() {
             if (disposed) return;
             disposed = true;
@@ -730,6 +750,7 @@
             available: true,
             update,
             setAnimationTime,
+            setLayerVisible,
             dispose,
             getStatus: () => Object.freeze({
                 available: !disposed,
@@ -738,6 +759,7 @@
                 milkyWay: true,
                 milkyWayPhotoLoaded,
                 milkyWayPhotoFailed,
+                layerVisibility: Object.fromEntries(layerVisibility),
                 milkyWayCredit: MILKY_WAY_CREDIT,
                 galacticStarFraction: CONFIG.galacticStarFraction
             })
