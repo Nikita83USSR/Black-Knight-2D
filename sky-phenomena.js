@@ -27,18 +27,13 @@
         fireballStartDelayMin: 30,
         fireballStartDelayMax: 44,
         fireballTrainDuration: 3.8,
-        cometDustTailLength: 0.39,
-        cometIonTailLength: 0.46,
         meteorTailLength: 0.22,
         fireballTailLength: 0.30,
-        ribbonSegments: Object.freeze([36, 30, 28, 24, 28, 18, 18, 18, 44]),
+        ribbonSegments: Object.freeze([26, 30, 18, 18, 18, 42]),
         sunPosition: Object.freeze({ u: 0.50, v: -0.34 })
     });
 
     const RIBBON_SPECS = Object.freeze([
-        Object.freeze({ key: 'cometDustMain', color: [0.86, 0.82, 0.73] }),
-        Object.freeze({ key: 'cometDustStrand', color: [0.69, 0.72, 0.79] }),
-        Object.freeze({ key: 'cometIon', color: [0.48, 0.72, 1.00] }),
         Object.freeze({ key: 'meteor', color: [0.78, 0.90, 1.00] }),
         Object.freeze({ key: 'bolide', color: [1.00, 0.78, 0.48] }),
         Object.freeze({ key: 'fragmentA', color: [1.00, 0.84, 0.58] }),
@@ -283,6 +278,339 @@
             z: targetZ + (screenOffsetY * cameraDistance + layerDepth * cameraDepth) / cameraHeight,
             progressX,
             progressY
+        };
+    }
+
+
+    // A comet is a set of real 3D meshes: a textured coma volume, a rough
+    // nucleus, a broad dust plume and a separate narrow ion tail.
+    function createCometTailGeometry(THREE, options = {}) {
+        const segments = clamp(Math.floor(options.segments || 72), 16, 128);
+        const radialSegments = clamp(Math.floor(options.radialSegments || 20), 8, 40);
+        const maxRadius = Math.max(0.001, Number(options.maxRadius) || 1);
+        const thicknessRatio = clamp(Number(options.thicknessRatio) || 0.28, 0.06, 1);
+        const widthPower = Math.max(0.35, Number(options.widthPower) || 0.92);
+        const curve = Number.isFinite(options.curve) ? options.curve : 0;
+        const curveY = Number.isFinite(options.curveY) ? options.curveY : 0;
+        const offsetY = Number.isFinite(options.offsetY) ? options.offsetY : 0;
+        const offsetZ = Number.isFinite(options.offsetZ) ? options.offsetZ : 0;
+        const positions = new Float32Array((segments + 1) * (radialSegments + 1) * 3);
+        const uvs = new Float32Array((segments + 1) * (radialSegments + 1) * 2);
+        const indices = [];
+
+        for (let i = 0; i <= segments; i++) {
+            const t = i / segments;
+            const radius = maxRadius * (0.012 + 0.988 * Math.pow(t, widthPower));
+            const thickness = radius * thicknessRatio;
+            const centerY = offsetY + curveY * Math.pow(t, 1.55);
+            const centerZ = offsetZ + curve * Math.pow(t, 1.65);
+
+            for (let j = 0; j <= radialSegments; j++) {
+                const angle = (j / radialSegments) * Math.PI * 2;
+                const vertex = i * (radialSegments + 1) + j;
+                const p = vertex * 3;
+                const uv = vertex * 2;
+                const surfaceRipple = 1 + 0.018 * Math.sin(t * 47 + angle * 5.0) *
+                    Math.sin(t * 13 - angle * 3.0);
+                positions[p] = t;
+                positions[p + 1] = centerY + Math.cos(angle) * thickness * surfaceRipple;
+                positions[p + 2] = centerZ + Math.sin(angle) * radius * surfaceRipple;
+                uvs[uv] = t;
+                uvs[uv + 1] = j / radialSegments;
+
+                if (i < segments && j < radialSegments) {
+                    const a = vertex;
+                    const b = vertex + radialSegments + 1;
+                    const c = vertex + 1;
+                    const d = b + 1;
+                    indices.push(a, b, c, b, d, c);
+                }
+            }
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geometry.setIndex(indices);
+        if (typeof geometry.computeVertexNormals === 'function') geometry.computeVertexNormals();
+        if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere();
+        return geometry;
+    }
+
+    function createCometTailMaterial(THREE, color, opacity) {
+        return new THREE.ShaderMaterial({
+            uniforms: {
+                uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
+                uOpacity: { value: opacity },
+                uTime: { value: 0 }
+            },
+            vertexShader: [
+                'varying vec2 vUv;',
+                'varying vec3 vLocal;',
+                'void main() {',
+                '    vUv = uv;',
+                '    vLocal = position;',
+                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+                '}'
+            ].join('\n'),
+            fragmentShader: [
+                'uniform vec3 uColor;',
+                'uniform float uOpacity;',
+                'uniform float uTime;',
+                'varying vec2 vUv;',
+                'varying vec3 vLocal;',
+                'float hash21(vec2 p) {',
+                '    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);',
+                '}',
+                'float noise21(vec2 p) {',
+                '    vec2 i = floor(p);',
+                '    vec2 f = fract(p);',
+                '    f = f * f * (3.0 - 2.0 * f);',
+                '    float a = hash21(i);',
+                '    float b = hash21(i + vec2(1.0, 0.0));',
+                '    float c = hash21(i + vec2(0.0, 1.0));',
+                '    float d = hash21(i + vec2(1.0, 1.0));',
+                '    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
+                '}',
+                'void main() {',
+                '    float along = vUv.x;',
+                '    float noiseA = noise21(vec2(along * 27.0, vUv.y * 7.0 + uTime * 0.018));',
+                '    float noiseB = noise21(vec2(along * 61.0 - 4.0, vUv.y * 13.0));',
+                '    float filaments = 0.64 + 0.20 * sin(vUv.y * 43.0 + along * 26.0) +',
+                '        0.12 * sin(vUv.y * 91.0 - along * 49.0);',
+                '    float nearHead = smoothstep(0.0, 0.055, along);',
+                '    float farFade = 1.0 - smoothstep(0.76, 1.0, along);',
+                '    float grain = 0.22 + 0.48 * noiseA + 0.20 * noiseB;',
+                '    float density = nearHead * farFade * grain * clamp(filaments, 0.12, 1.0);',
+                '    vec3 tint = uColor * (0.82 + 0.28 * noiseA);',
+                '    gl_FragColor = vec4(tint, density * uOpacity);',
+                '}'
+            ].join('\n'),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false
+        });
+    }
+
+    function createComaMaterial(THREE, color, opacity, layerStrength) {
+        return new THREE.ShaderMaterial({
+            uniforms: {
+                uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
+                uOpacity: { value: opacity },
+                uLayer: { value: layerStrength },
+                uTime: { value: 0 }
+            },
+            vertexShader: [
+                'varying vec3 vLocal;',
+                'varying vec3 vNormal;',
+                'varying vec3 vView;',
+                'void main() {',
+                '    vLocal = position;',
+                '    vNormal = normalize(normalMatrix * normal);',
+                '    vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+                '    vView = normalize(-mv.xyz);',
+                '    gl_Position = projectionMatrix * mv;',
+                '}'
+            ].join('\n'),
+            fragmentShader: [
+                'uniform vec3 uColor;',
+                'uniform float uOpacity;',
+                'uniform float uLayer;',
+                'uniform float uTime;',
+                'varying vec3 vLocal;',
+                'varying vec3 vNormal;',
+                'varying vec3 vView;',
+                'float hash31(vec3 p) {',
+                '    p = fract(p * 0.1031);',
+                '    p += dot(p, p.yxz + 33.33);',
+                '    return fract((p.x + p.y) * p.z);',
+                '}',
+                'float noise31(vec3 p) {',
+                '    vec3 i = floor(p);',
+                '    vec3 f = fract(p);',
+                '    f = f * f * (3.0 - 2.0 * f);',
+                '    float n000 = hash31(i);',
+                '    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));',
+                '    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));',
+                '    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));',
+                '    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));',
+                '    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));',
+                '    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));',
+                '    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));',
+                '    float x00 = mix(n000, n100, f.x);',
+                '    float x10 = mix(n010, n110, f.x);',
+                '    float x01 = mix(n001, n101, f.x);',
+                '    float x11 = mix(n011, n111, f.x);',
+                '    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);',
+                '}',
+                'void main() {',
+                '    vec3 n = normalize(vNormal);',
+                '    vec3 viewDir = normalize(vView);',
+                '    float cloudA = noise31(vLocal * 23.0 + vec3(0.0, 0.0, uTime * 0.012));',
+                '    float cloudB = noise31(vLocal * 51.0 - vec3(uTime * 0.008, 0.0, 0.0));',
+                '    float face = pow(max(dot(n, viewDir), 0.0), 0.58);',
+                '    float sunlit = 0.34 + 0.66 * max(dot(n, normalize(vec3(-1.0, 0.18, 0.07))), 0.0);',
+                '    float textureDensity = 0.42 + 0.36 * cloudA + 0.22 * cloudB;',
+                '    float density = (0.045 + 0.15 * face + 0.13 * textureDensity) * sunlit;',
+                '    vec3 tint = uColor * (0.80 + 0.24 * cloudA);',
+                '    gl_FragColor = vec4(tint, density * uOpacity * uLayer);',
+                '}'
+            ].join('\n'),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.FrontSide,
+            toneMapped: false
+        });
+    }
+
+    function createCometModel(THREE, minDimension) {
+        const root = new THREE.Group();
+        root.name = 'Volumetric 3D comet';
+        root.visible = false;
+        const dustTail = new THREE.Group();
+        dustTail.name = 'Broad curved dust plume';
+        const ionTail = new THREE.Group();
+        ionTail.name = 'Narrow anti-solar ion tail';
+        root.add(dustTail);
+        root.add(ionTail);
+
+        const materials = [];
+        const minSize = Math.max(1, minDimension);
+        const addTailMesh = (parent, name, geometryOptions, color, opacity) => {
+            const geometry = createCometTailGeometry(THREE, geometryOptions);
+            const material = createCometTailMaterial(THREE, color, opacity);
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.name = name;
+            mesh.frustumCulled = false;
+            mesh.renderOrder = -1080;
+            parent.add(mesh);
+            materials.push(material);
+            return mesh;
+        };
+
+        addTailMesh(dustTail, 'Dust coma — broad translucent volume', {
+            maxRadius: minSize * 0.040, thicknessRatio: 0.23,
+            curve: minSize * 0.010, curveY: minSize * 0.0018,
+            widthPower: 0.84, segments: 76, radialSegments: 22
+        }, [0.91, 0.82, 0.68], 0.35);
+        addTailMesh(dustTail, 'Warm central dust condensation', {
+            maxRadius: minSize * 0.012, thicknessRatio: 0.62,
+            curve: minSize * 0.006, widthPower: 0.92,
+            segments: 68, radialSegments: 16
+        }, [1.00, 0.91, 0.78], 0.34);
+
+        const dustFilaments = [
+            { y: -0.007, z: -0.008, curve: -0.014, color: [0.86, 0.79, 0.69], opacity: 0.22 },
+            { y: 0.008, z: 0.007, curve: 0.016, color: [0.95, 0.86, 0.73], opacity: 0.20 },
+            { y: -0.010, z: 0.005, curve: 0.021, color: [0.75, 0.76, 0.78], opacity: 0.16 },
+            { y: 0.011, z: -0.004, curve: -0.019, color: [0.91, 0.83, 0.72], opacity: 0.18 }
+        ];
+        for (let i = 0; i < dustFilaments.length; i++) {
+            const strand = dustFilaments[i];
+            addTailMesh(dustTail, 'Dust filament ' + (i + 1), {
+                maxRadius: minSize * 0.0023, thicknessRatio: 0.74,
+                offsetY: minSize * strand.y, offsetZ: minSize * strand.z,
+                curve: minSize * strand.curve,
+                widthPower: 0.96, segments: 62, radialSegments: 10
+            }, strand.color, strand.opacity);
+        }
+
+        addTailMesh(ionTail, 'Blue ion gas envelope', {
+            maxRadius: minSize * 0.0042, thicknessRatio: 0.34,
+            widthPower: 0.88, segments: 76, radialSegments: 14
+        }, [0.46, 0.69, 0.98], 0.44);
+        addTailMesh(ionTail, 'Ion tail luminous spine', {
+            maxRadius: minSize * 0.00125, thicknessRatio: 0.82,
+            widthPower: 0.92, segments: 76, radialSegments: 10
+        }, [0.72, 0.86, 1.00], 0.38);
+
+        const comaGeometry = new THREE.SphereGeometry(1, 36, 26);
+        const outerComaMaterial = createComaMaterial(THREE, [0.61, 0.72, 0.86], 1, 0.72);
+        const innerComaMaterial = createComaMaterial(THREE, [0.92, 0.88, 0.79], 1, 0.90);
+        const comaRadius = minSize * 0.018;
+        const outerComa = new THREE.Mesh(comaGeometry, outerComaMaterial);
+        outerComa.name = 'Diffuse blue-white spherical coma';
+        outerComa.scale.setScalar(comaRadius);
+        outerComa.renderOrder = -1075;
+        outerComa.frustumCulled = false;
+        root.add(outerComa);
+
+        const innerComa = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 22), innerComaMaterial);
+        innerComa.name = 'Dense inner coma';
+        innerComa.scale.setScalar(comaRadius * 0.58);
+        innerComa.renderOrder = -1074;
+        innerComa.frustumCulled = false;
+        root.add(innerComa);
+
+        const nucleusGeometry = new THREE.IcosahedronGeometry(1, 2);
+        const nucleusPositions = nucleusGeometry.attributes.position;
+        for (let i = 0; i < nucleusPositions.count; i++) {
+            const x = nucleusPositions.getX(i);
+            const y = nucleusPositions.getY(i);
+            const z = nucleusPositions.getZ(i);
+            const roughness = 1 + 0.075 * Math.sin(x * 17.0 + y * 11.0 + z * 23.0);
+            nucleusPositions.setXYZ(i, x * roughness, y * roughness, z * roughness);
+        }
+        nucleusPositions.needsUpdate = true;
+        nucleusGeometry.computeVertexNormals();
+        const nucleus = new THREE.Mesh(nucleusGeometry, new THREE.MeshBasicMaterial({
+            color: 0x29313a,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false,
+            toneMapped: false
+        }));
+        nucleus.name = 'Small irregular dark icy nucleus';
+        nucleus.scale.setScalar(minSize * 0.0024);
+        nucleus.renderOrder = -1072;
+        nucleus.frustumCulled = false;
+        root.add(nucleus);
+
+        const allMaterials = materials.concat([outerComaMaterial, innerComaMaterial]);
+        return {
+            group: root,
+            dustTail,
+            ionTail,
+            materials: allMaterials,
+            nucleusMaterial: nucleus.material,
+            setState(state, orientation, timeSeconds, coverageWidth, coverageDepth) {
+                if (!state || !state.active) {
+                    root.visible = false;
+                    return;
+                }
+                root.visible = true;
+                root.position.set(
+                    (state.u - 0.5) * coverageWidth,
+                    0,
+                    (state.v - 0.5) * coverageDepth
+                );
+                dustTail.rotation.y = -orientation.dustAngle;
+                ionTail.rotation.y = -orientation.ionAngle;
+                const dustProjection = Math.hypot(
+                    Math.cos(orientation.dustAngle) * coverageWidth,
+                    Math.sin(orientation.dustAngle) * coverageDepth
+                );
+                const ionProjection = Math.hypot(
+                    Math.cos(orientation.ionAngle) * coverageWidth,
+                    Math.sin(orientation.ionAngle) * coverageDepth
+                );
+                dustTail.scale.x = dustProjection * 0.41;
+                ionTail.scale.x = ionProjection * 0.51;
+                for (const material of allMaterials) {
+                    if (material.uniforms.uOpacity) {
+                        material.uniforms.uOpacity.value = state.opacity;
+                    }
+                    if (material.uniforms.uTime) {
+                        material.uniforms.uTime.value = timeSeconds;
+                    }
+                }
+                nucleus.material.opacity = 0.92 * state.opacity;
+            }
         };
     }
 
@@ -537,16 +865,18 @@
         const ribbonBatch = createRibbonBatch(THREE, coverageWidth, coverageDepth);
         const ribbonMaterial = createRibbonMaterial(THREE);
         const ribbonMesh = new THREE.Mesh(ribbonBatch.geometry, ribbonMaterial);
-        ribbonMesh.name = 'Comet, meteor and bolide curved luminous trails';
+        ribbonMesh.name = 'Meteor, bolide and atmospheric train ribbons';
         ribbonMesh.renderOrder = -1080;
         ribbonMesh.frustumCulled = false;
         group.add(ribbonMesh);
 
-        const headPositions = new Float32Array(7 * 3);
-        const headSizes = new Float32Array([32, 18, 34, 12, 12, 12, 92]);
-        const headOpacities = new Float32Array(7);
+        const cometModel = createCometModel(THREE, Math.min(coverageWidth, coverageDepth));
+        group.add(cometModel.group);
+
+        const headPositions = new Float32Array(6 * 3);
+        const headSizes = new Float32Array([18, 34, 12, 12, 12, 92]);
+        const headOpacities = new Float32Array(6);
         const headColors = new Float32Array([
-            0.80, 0.91, 1.00,  // comet coma / nucleus
             0.91, 0.97, 1.00,  // meteor head
             1.00, 0.79, 0.51,  // bolide head
             1.00, 0.88, 0.65,  // fragment A
@@ -554,7 +884,7 @@
             1.00, 0.94, 0.79,  // fragment C
             1.00, 0.80, 0.52   // terminal flash
         ]);
-        const headKinds = new Float32Array([0, 1, 2, 3, 3, 3, 4]);
+        const headKinds = new Float32Array([1, 2, 3, 3, 3, 4]);
         const headGeometry = new THREE.BufferGeometry();
         headGeometry.setAttribute('position', new THREE.BufferAttribute(headPositions, 3));
         headGeometry.setAttribute('aSize', new THREE.BufferAttribute(headSizes, 1));
@@ -594,41 +924,16 @@
             const cometOrientation = comet.active
                 ? getCometTailOrientation(comet.u, comet.v, CONFIG.sunPosition, comet.velocity)
                 : { ionAngle: 0, dustAngle: 0 };
+            cometModel.setState(comet, cometOrientation, elapsedSeconds, coverageWidth, coverageDepth);
 
-            // Broad dust tail: curved, diffuse and subtly layered.
-            writeRibbon(ribbonBatch, 0, {
-                ...comet, angle: cometOrientation.dustAngle
-            }, {
-                length: CONFIG.cometDustTailLength,
-                width: 0.052, widthPower: 0.72, widthBell: true,
-                curve: 0.11, fade: 'comet'
-            });
-            writeRibbon(ribbonBatch, 1, {
-                ...comet, angle: cometOrientation.dustAngle - 0.07,
-                opacity: comet.opacity * 0.56
-            }, {
-                length: CONFIG.cometDustTailLength * 0.82,
-                width: 0.022, widthPower: 0.85,
-                curve: 0.15, fade: 'comet'
-            });
-            // Narrow ion tail is straight and aligned with the anti-solar vector.
-            writeRibbon(ribbonBatch, 2, {
-                ...comet, angle: cometOrientation.ionAngle,
-                opacity: comet.opacity * 0.92
-            }, {
-                length: CONFIG.cometIonTailLength,
-                width: 0.009, widthPower: 0.9,
-                curve: 0.0, fade: 'comet'
-            });
-
-            writeRibbon(ribbonBatch, 3, meteor, {
+            writeRibbon(ribbonBatch, 0, meteor, {
                 length: CONFIG.meteorTailLength,
                 width: 0.012, widthPower: 1.55,
                 angleOffset: Math.PI,
                 curve: 0.008, fade: 'event'
             });
 
-            writeRibbon(ribbonBatch, 4, fireball, {
+            writeRibbon(ribbonBatch, 1, fireball, {
                 length: CONFIG.fireballTailLength,
                 width: 0.027, widthPower: 1.20,
                 angleOffset: Math.PI,
@@ -639,17 +944,17 @@
             const fragmentState = fireball.active ? fireball : {
                 u: fireball.u, v: fireball.v, angle: fireball.angle, opacity: 0
             };
-            writeRibbon(ribbonBatch, 5, fragmentState, {
+            writeRibbon(ribbonBatch, 2, fragmentState, {
                 length: 0.10, width: 0.009, widthPower: 1.35,
                 angleOffset: Math.PI - 0.22, curve: -0.045 * fragment,
                 fade: 'event'
             });
-            writeRibbon(ribbonBatch, 6, fragmentState, {
+            writeRibbon(ribbonBatch, 3, fragmentState, {
                 length: 0.085, width: 0.007, widthPower: 1.35,
                 angleOffset: Math.PI + 0.18, curve: 0.040 * fragment,
                 fade: 'event'
             });
-            writeRibbon(ribbonBatch, 7, fragmentState, {
+            writeRibbon(ribbonBatch, 4, fragmentState, {
                 length: 0.065, width: 0.006, widthPower: 1.25,
                 angleOffset: Math.PI + 0.34, curve: 0.055 * fragment,
                 fade: 'event'
@@ -662,22 +967,21 @@
             } : {
                 u: fireball.u, v: fireball.v, angle: fireball.angle, opacity: 0
             };
-            writeRibbon(ribbonBatch, 8, train, {
+            writeRibbon(ribbonBatch, 5, train, {
                 length: 0.32, width: 0.010,
                 widthPower: 1.0, angleOffset: Math.PI,
                 curve: Math.sin(elapsedSeconds * 1.4) * 0.06,
                 fade: 'train'
             });
 
-            writeHead(0, comet.active ? comet : null, 1);
-            writeHead(1, meteor.active ? meteor : null, 1);
-            writeHead(2, fireball.active ? fireball : null, 1);
+            writeHead(0, meteor.active ? meteor : null, 1);
+            writeHead(1, fireball.active ? fireball : null, 1);
             const spread = fireball.active ? 0.018 * fireball.fragmentation : 0;
             const fragmentHeads = fireball.active ? fireball : null;
-            writeHead(3, fragmentHeads, 0.74, -spread * 0.72, spread * 0.35);
-            writeHead(4, fragmentHeads, 0.66, spread * 0.88, -spread * 0.48);
-            writeHead(5, fragmentHeads, 0.58, spread * 0.30, spread * 0.94);
-            writeHead(6, fireball.active ? {
+            writeHead(2, fragmentHeads, 0.74, -spread * 0.72, spread * 0.35);
+            writeHead(3, fragmentHeads, 0.66, spread * 0.88, -spread * 0.48);
+            writeHead(4, fragmentHeads, 0.58, spread * 0.30, spread * 0.94);
+            writeHead(5, fireball.active ? {
                 ...fireball,
                 opacity: fireball.terminalFlash * fireball.opacity
             } : null, 1);
@@ -731,6 +1035,8 @@
                 meteorPeriod: tracks.meteor.period,
                 fireballPeriod: tracks.fireball.period,
                 ribbonCount: RIBBON_SPECS.length,
+                cometMeshCount: 1 + 1 + 1 + 4 + 2 + 2,
+                cometRendering: 'volumetric-3d-meshes',
                 headCount: headSizes.length
             })
         });
@@ -745,6 +1051,8 @@
         getCometTailOrientation,
         calculateLayerPosition,
         createRibbonBatch,
+        createCometTailGeometry,
+        createCometModel,
         create
     });
     root.BlackKnightSkyPhenomena = api;
