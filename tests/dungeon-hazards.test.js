@@ -4,11 +4,54 @@ const { DungeonGenerator } = require('../dungeon-generator.js');
 const hazards = require('../dungeon-hazards.js');
 const monsterSpawning = require('../monster-spawning.js');
 const dungeonCollision = require('../dungeon-collision.js');
+const dungeonWalls = require('../dungeon-walls.js');
+const dungeonTextures = require('../dungeon-textures.js');
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+const CAMERA_COS_PITCH = WORLD_SCALE.CAMERA_HEIGHT /
+    Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
+const TOP_WALL_DEPTH_LIMIT =
+    WORLD_SCALE.CHARACTER_WORLD_SIZE *
+    WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
+const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
+const UPPER_WALL_HALF_BRICK_DEPTH =
+    TOP_WALL_DEPTH_LIMIT / (dungeonTextures.wallPattern.courses * 2);
+
+function buildUpperWallSegments(grid) {
+    return dungeonWalls.getUpperWallSegments(grid, TILE_SIZE, {
+        maxDepth: TOP_WALL_DEPTH_LIMIT,
+        dividerDepth: WALL_DIVIDER_DEPTH,
+        halfBrickDepth: UPPER_WALL_HALF_BRICK_DEPTH
+    });
+}
 assert.equal(hazards.TYPE_WALL_DART, 'wall-dart');
 assert.equal(hazards.DEFAULT_VARIANT, 'iron_single');
 assert.equal(hazards.VARIANTS.iron_single.typeId, 'wall-dart');
+const upperWallFixture = {
+    side: 'top',
+    startX: TILE_SIZE,
+    endX: TILE_SIZE * 5,
+    pitClearanceStartZ: TILE_SIZE - 6,
+    pitClearanceEndZ: TILE_SIZE * 2 - 5
+};
+assert.equal(
+    hazards.tileOverlapsUpperWallSegment(2, 1, TILE_SIZE, upperWallFixture),
+    true,
+    'a grid-floor tile partially covered by an upper wall must be reserved'
+);
+assert.equal(
+    hazards.tileOverlapsUpperWallSegment(2, 2, TILE_SIZE, upperWallFixture),
+    false,
+    'a complete tile beyond the upper-wall contact line remains eligible'
+);
+assert.equal(
+    hazards.tileOverlapsUpperWallSegment(2, 1, TILE_SIZE, {
+        ...upperWallFixture,
+        side: 'bottom'
+    }),
+    false,
+    'lower-wall segments must not receive the upper-wall exclusion'
+);
 
 function isFloor(grid, x, y) {
     return grid[y]?.[x] === 1;
@@ -19,6 +62,7 @@ function validatePlan(seed) {
         seed,
         tileSize: TILE_SIZE
     }).generate();
+    const upperWallSegments = buildUpperWallSegments(dungeon.grid);
     const plan = hazards.createPlan({
         grid: dungeon.grid,
         rooms: dungeon.rooms,
@@ -56,7 +100,8 @@ function validatePlan(seed) {
         tileSize: TILE_SIZE,
         seed: (seed ^ 0x50495453) >>> 0,
         wallDartPlan: plan,
-        monsterSpawns
+        monsterSpawns,
+        upperWallSegments
     });
     const repeatedPits = hazards.createPitPlan({
         grid: dungeon.grid,
@@ -68,7 +113,8 @@ function validatePlan(seed) {
         tileSize: TILE_SIZE,
         seed: (seed ^ 0x50495453) >>> 0,
         wallDartPlan: repeated,
-        monsterSpawns
+        monsterSpawns,
+        upperWallSegments
     });
 
     assert.deepEqual(plan, repeated, 'same level seed must reproduce the exact wall-dart plan');
@@ -135,6 +181,8 @@ function validatePlan(seed) {
     const pitKeys = new Set(pitPlan.blockedTileKeys);
     assert.equal(pitKeys.size, pitPlan.traps.length,
         'each fatal pit must reserve exactly one unique floor tile');
+    assert.ok(upperWallSegments.every(segment => segment.side === 'top'),
+        'pit exclusions must include only upper-wall runs');
     assert.ok(hazards.allRoomsReachableWithoutPits(
         dungeon.grid, dungeon.rooms, dungeon.startRoom, dungeon.portalRoom, pitKeys
     ), 'every room and the portal must remain reachable when pit tiles are treated as blocked');
@@ -147,6 +195,11 @@ function validatePlan(seed) {
         assert.notEqual(pit.roomId, dungeon.startRoom.id, 'the start room must stay safe');
         assert.notEqual(pit.roomId, dungeon.portalRoom.id, 'the portal room must stay safe');
         assert.equal(dungeon.grid[pit.tileY]?.[pit.tileX], 1);
+        assert.ok(!upperWallSegments.some(segment =>
+            hazards.tileOverlapsUpperWallSegment(
+                pit.tileX, pit.tileY, TILE_SIZE, segment
+            )
+        ), 'a pit cell and its full-size rim must stay outside upper-wall art/contact space');
         assert.ok(dungeonCollision.isBlockedPosition(
             pit.tileX * TILE_SIZE,
             pit.tileY * TILE_SIZE,
@@ -318,7 +371,8 @@ const pitRuntimeSample = (() => {
             tileSize: TILE_SIZE,
             seed: seed * 79,
             wallDartPlan: wallPlan,
-            monsterSpawns: spawns
+            monsterSpawns: spawns,
+            upperWallSegments: buildUpperWallSegments(dungeon.grid)
         });
         if (pits.traps.length) return pits;
     }

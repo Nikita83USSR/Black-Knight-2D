@@ -666,10 +666,35 @@
         return true;
     }
 
+    function tileOverlapsUpperWallSegment(tileX, tileY, tileSize, segment) {
+        if (!segment || segment.side !== 'top' ||
+            ![segment.startX, segment.endX].every(Number.isFinite)) return false;
+        const clearStartZ = Number.isFinite(segment.pitClearanceStartZ)
+            ? segment.pitClearanceStartZ
+            : segment.wallStart;
+        const clearEndZ = Number.isFinite(segment.pitClearanceEndZ)
+            ? segment.pitClearanceEndZ
+            : (segment.footContactLine ?? segment.wallFaceEnd);
+        if (![clearStartZ, clearEndZ].every(Number.isFinite)) return false;
+
+        const tileLeft = tileX * tileSize;
+        const tileRight = tileLeft + tileSize;
+        const tileTop = tileY * tileSize;
+        const tileBottom = tileTop + tileSize;
+        // The pit rim occupies the complete cell, so test the full tile footprint.
+        return tileRight > segment.startX &&
+            tileLeft < segment.endX &&
+            tileBottom > clearStartZ &&
+            tileTop < clearEndZ;
+    }
+
     function createPitPlan(options = {}) {
         const { grid, rooms, connections, startRoom, portalRoom, portal } = options;
         const tileSize = Number(options.tileSize) || root.BlackKnightWorldScale?.TILE_SIZE || 64;
         const wallDartPlan = options.wallDartPlan;
+        const upperWallSegments = Array.isArray(options.upperWallSegments)
+            ? options.upperWallSegments
+            : [];
         if (!Array.isArray(grid) || !grid.length || !Array.isArray(rooms) ||
             !Array.isArray(connections) || !wallDartPlan ||
             !Array.isArray(wallDartPlan.selectedZoneIds) || tileSize <= 0) {
@@ -718,7 +743,10 @@
                 for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
                     const key = x + ':' + y;
                     if (!isFloor(grid, x, y) || connectionLanes.has(key) ||
-                        dartLaneCells.has(key) || occupiedPitKeys.has(key)) continue;
+                        dartLaneCells.has(key) || occupiedPitKeys.has(key) ||
+                        upperWallSegments.some(segment =>
+                            tileOverlapsUpperWallSegment(x, y, tileSize, segment)
+                        )) continue;
 
                     let clearPatch = true;
                     for (let oy = -1; oy <= 1 && clearPatch; oy++) {
@@ -1081,6 +1109,7 @@
         createRuntime,
         createPitRuntime,
         segmentIntersectsAabb,
+        tileOverlapsUpperWallSegment,
         allRoomsReachableWithoutPits
     });
     root.DungeonHazards = api;

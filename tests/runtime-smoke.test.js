@@ -32,6 +32,7 @@ assert.equal(typeof dungeonHazards.createPlan, 'function');
 assert.equal(typeof dungeonHazards.createRuntime, 'function');
 assert.equal(typeof dungeonHazards.createPitPlan, 'function');
 assert.equal(typeof dungeonHazards.createPitRuntime, 'function');
+assert.equal(typeof dungeonHazards.tileOverlapsUpperWallSegment, 'function');
 assert.equal(dungeonHazards.TYPE_FALLING_FLOOR, 'falling-floor');
 assert.equal(dungeonHazards.TYPE_WALL_DART, 'wall-dart');
 
@@ -499,7 +500,9 @@ assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDecla
     contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
-assert.match(main, /upperWallSegments\.push\([\s\S]*?wallStart: run\.boundary[\s\S]*?footContactLine/);
+assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
+assert.match(main, /upperWallSegments: upperWallSegments/);
+assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
 assert.match(main, /startX: centerX - joinedWallLength \/ 2/);
 assert.match(main, /const WALL_CONTOUR_RENDER_ORDER = 8/);
 assert.match(main, /wall\.renderOrder = 0/);
@@ -830,7 +833,10 @@ assert.match(texturesSource, /function createFloorHeightPixels/);
 assert.match(texturesSource, /function createFloorNormalPixels/);
 
 const walls = require('../dungeon-walls.js');
+const wallsSource = fs.readFileSync(path.join(root, 'dungeon-walls.js'), 'utf8');
 assert.equal(typeof walls.getRuns, 'function');
+assert.equal(typeof walls.getUpperWallSegments, 'function');
+assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');

@@ -52,6 +52,10 @@ let selectedGameResolutionMode = initialGameSettings.resolutionMode;
 const PIXEL_ART_SCALE = WORLD_SCALE.PIXEL_ART_SCALE;
 const PLAYER_ARTWORK_SIZE = WORLD_SCALE.CHARACTER_ARTWORK_SIZE;
 const PLAYER_WORLD_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
+const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
+// Match the exact depth used by the rendered upper-wall face.
+const TOP_WALL_DEPTH_LIMIT =
+    PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
 // World scale is fixed in CSS pixels. The camera shows more or less of the
 // same-size world on different screens; it never stretches the geometry.
 const GRID_WIDTH = 96;
@@ -576,6 +580,19 @@ gameState.monsterSpawnPlan = monsterSpawning.createSpawnPlan({
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
 });
+// Cache upper-wall runs before hazard planning. Movement collision and pit
+// placement now consume the same geometry-aware segment list.
+const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
+const upperWallSegments = dungeonWalls.getUpperWallSegments(
+    gameState.grid,
+    TILE_SIZE,
+    {
+        maxDepth: TOP_WALL_DEPTH_LIMIT,
+        dividerDepth: WALL_DIVIDER_DEPTH,
+        halfBrickDepth: TOP_WALL_DEPTH_LIMIT /
+            (globalThis.DungeonTextures.wallPattern.courses * 2)
+    }
+);
 gameState.pitPlan = dungeonHazards.createPitPlan({
     grid: gameState.grid,
     rooms: gameState.rooms,
@@ -586,7 +603,8 @@ gameState.pitPlan = dungeonHazards.createPitPlan({
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
     wallDartPlan: gameState.hazardPlan,
-    monsterSpawns: gameState.monsterSpawnPlan
+    monsterSpawns: gameState.monsterSpawnPlan,
+    upperWallSegments
 });
 gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
 // Enemies route around fatal pits even while their stone plates are closed.
@@ -892,8 +910,7 @@ async function createDungeonTexturesAsync(THREE, seed) {
     });
 }
 
-// Horizontal and vertical divider runs share one height; corner caps close their joins.
-const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
+// Horizontal and vertical divider runs were cached before hazard planning.
 updateLoadingScreen(34, 'Генерируем материалы подземелья',
     'Расчёт карт выполняется в отдельном потоке — экран остаётся отзывчивым');
 await yieldToLoadingScreen();
@@ -1054,7 +1071,6 @@ const floorNormalLightVectors = Array.from(
 );
 const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
 const floorNormalLightCount = { value: 0 };
-const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
@@ -1116,11 +1132,7 @@ function createRaisedUpperWallEdgeGeometry(length) {
     return geometry;
 }
 
-// The upper wall is a textured ground-facing strip extending down from
-// the top contour. Its projected depth is 4/3 of the visible character height.
-const TOP_WALL_DEPTH_LIMIT =
-    PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
-const upperWallSegments = [];
+// Upper-wall segments were precomputed before pit placement from this same depth limit.
 if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
     !dungeonTextures.wallEdge || !dungeonTextures.wallEdgeNormal ||
     !dungeonTextures.wallEdgeRoughness ||
@@ -1591,14 +1603,6 @@ async function buildDungeonScene() {
                 };
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
-                upperWallSegments.push({
-                    // Match the actual face, including its half-divider end overlaps.
-                    startX: centerX - joinedWallLength / 2,
-                    endX: centerX + joinedWallLength / 2,
-                    wallStart: run.boundary,
-                    wallFaceEnd,
-                    footContactLine
-                });
             }
 
             // A dedicated one-course strip ends at the inner faces of the

@@ -58,7 +58,57 @@
         return runs;
     }
 
-    const api = { getRuns };
+    // Use the exact rendered upper-wall footprint for both collision and hazard placement.
+    function getUpperWallSegments(
+        grid,
+        tileSize = root.BlackKnightWorldScale?.TILE_SIZE ?? 64,
+        options = {}
+    ) {
+        const maxDepth = Number(options.maxDepth);
+        const dividerDepth = Math.max(0, Number(options.dividerDepth) || 0);
+        const halfBrickDepth = Math.max(0, Number(options.halfBrickDepth) || 0);
+        if (!Array.isArray(grid) || !grid.length || tileSize <= 0 ||
+            !Number.isFinite(maxDepth) || maxDepth <= 0) return [];
+
+        return getRuns(grid, tileSize)
+            .filter(run => run.side === 'top')
+            .map(run => {
+                let continuousRows = grid.length - run.line;
+                for (let tileX = run.startTile; tileX < run.endTile; tileX++) {
+                    let rows = 0;
+                    for (let tileY = run.line; tileY < grid.length &&
+                        grid[tileY]?.[tileX] === 1; tileY++) {
+                        rows++;
+                    }
+                    continuousRows = Math.min(continuousRows, rows);
+                }
+
+                const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
+                if (wallDepth <= 0) return null;
+                const joinedWallLength = run.length + dividerDepth;
+                const centerX = (run.startTile + run.endTile) * tileSize / 2;
+                const wallFaceEnd = run.boundary + wallDepth;
+                const footContactLine = wallFaceEnd + halfBrickDepth;
+                return {
+                    side: 'top',
+                    line: run.line,
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    startX: centerX - joinedWallLength / 2,
+                    endX: centerX + joinedWallLength / 2,
+                    wallStart: run.boundary,
+                    wallDepth,
+                    wallFaceEnd,
+                    halfBrickDepth,
+                    footContactLine,
+                    pitClearanceStartZ: run.boundary - dividerDepth / 2,
+                    pitClearanceEndZ: footContactLine
+                };
+            })
+            .filter(Boolean);
+    }
+
+    const api = { getRuns, getUpperWallSegments };
     root.DungeonWalls = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
