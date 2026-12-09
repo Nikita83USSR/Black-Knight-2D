@@ -569,6 +569,8 @@ assert.match(main, /canvas\.getBoundingClientRect\?\.\(\)/);
 assert.match(main, /window\.addEventListener\('orientationchange', scheduleViewportResize/);
 assert.match(main, /window\.visualViewport\?\.addEventListener\('resize'/);
 assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
+assert.match(main, /dungeonLighting\.update\(torchAnimationClock\)/,
+    'lighting masks must derive their view size from the updated orthographic camera after F11');
 assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
 assert.match(main, /renderer\.resetState\?\.\(\)/);
 assert.match(main, /renderer\.setRenderTarget\(null\)/);
