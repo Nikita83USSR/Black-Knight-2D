@@ -49,12 +49,12 @@ const manager = createSoundEffectsManager({
     volume: 0.6
 });
 
-assert.equal(manager.preload(), 15, 'all sound variants are synthesized and cached');
+assert.equal(manager.preload(), 16, 'all sound variants are synthesized and cached');
 assert.deepEqual(soundNames, [
     'swordSwing', 'swordImpact', 'skeletonHit', 'skeletonDeath', 'playerHurt',
-    'trapWarning', 'dartLaunch', 'footstep', 'itemPickup', 'menuOpen', 'menuHover', 'menuConfirm', 'menuBack'
+    'trapWarning', 'dartLaunch', 'pitCollapse', 'footstep', 'itemPickup', 'menuOpen', 'menuHover', 'menuConfirm', 'menuBack'
 ]);
-assert.equal(context.buffers.length, 15);
+assert.equal(context.buffers.length, 16);
 assert.ok(context.buffers.every(entry => entry.data.every(Number.isFinite)), 'samples must be finite');
 assert.ok(context.buffers.every(entry => entry.data.some(sample => Math.abs(sample) > 0.001)),
     'every sound must contain an audible signal');
@@ -98,6 +98,7 @@ assert.equal(manager.play('skeletonDeath'), true);
 assert.equal(manager.play('playerHurt'), true);
 assert.equal(manager.play('trapWarning'), true);
 assert.equal(manager.play('dartLaunch'), true);
+assert.equal(manager.play('pitCollapse'), true);
 assert.equal(manager.play('itemPickup'), true);
 assert.equal(manager.play('menuOpen'), true);
 assert.equal(manager.play('menuHover'), true);
@@ -105,7 +106,7 @@ assert.equal(manager.play('menuConfirm'), true);
 assert.equal(manager.play('menuBack'), true);
 
 assert.equal(manager.setVolume(0.4), 0.4);
-assert.equal(manager.getState().loadedSounds, 15);
+assert.equal(manager.getState().loadedSounds, 16);
 assert.equal(manager.getState().activeVoices, context.sources.length);
 manager.stopAll();
 assert.equal(manager.getState().activeVoices, 0);
