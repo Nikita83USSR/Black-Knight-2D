@@ -58,6 +58,10 @@ const GRID_WIDTH = 96;
 const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonHazards = globalThis.DungeonHazards;
+if (!dungeonHazards?.createPlan || !dungeonHazards?.createRuntime) {
+    throw new Error('Dungeon hazard module was not loaded.');
+}
 const ceilingReflectionLayout = globalThis.BlackKnightCeilingReflectionLayout;
 if (!ceilingReflectionLayout?.buildLayoutMap) throw new Error('Ceiling reflection layout module was not loaded.');
 const dungeonDecoration = globalThis.DungeonDecoration;
@@ -448,6 +452,7 @@ const gameState = {
     grid: [],
     rooms: [],
     connections: [],
+    hazardPlan: null,
     portal: null,
     startRoom: null,
     dungeonSeed: 0,
@@ -548,6 +553,23 @@ gameState.connections = dungeonData.connections;
 gameState.portal = dungeonData.portal;
 gameState.startRoom = dungeonData.startRoom;
 gameState.dungeonSeed = dungeonData.seed;
+// Trap placement uses its own deterministic stream; adding hazards never changes room or monster seeds.
+gameState.hazardPlan = dungeonHazards.createPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x57414c4c) >>> 0
+});
+console.info('[Black Knight] Wall-dart plan:', {
+    eligibleZones: gameState.hazardPlan.eligibleZoneCount,
+    trappedZones: gameState.hazardPlan.selectedZoneCount,
+    density: Number(gameState.hazardPlan.actualDensity.toFixed(3)),
+    launchers: gameState.hazardPlan.traps.length
+});
 
 // Spawn exactly at the center of the safe starting room.
 if (gameState.startRoom) {
@@ -1748,6 +1770,18 @@ async function buildDungeonScene() {
     }
 }
 await buildDungeonScene();
+const wallDartRuntime = dungeonHazards.createRuntime(
+    THREE,
+    scene,
+    gameState.hazardPlan,
+    {
+        tileSize: TILE_SIZE,
+        getTargetHitbox: target => combatSystem.getBodyHitbox(target),
+        onEvent: event => gameSfx.play(
+            event.type === 'warning' ? 'trapWarning' : 'dartLaunch'
+        )
+    }
+);
 updateLoadingScreen(66, 'Загружаем настоящие спрайты персонажей');
 
 function configureSpriteTexture(texture) {
@@ -4731,6 +4765,23 @@ function update(timestamp) {
         p.currentAnimation = 'idle';
         p.currentFrame = 0;
         p.animTime = 0;
+    }
+
+    // Mechanical wall darts update independently from the floor grid. Their swept collision
+    // catches fast projectiles even when they cross the player between rendered frames.
+    const wallDartHits = wallDartRuntime.update(dt, p);
+    for (const hit of wallDartHits) {
+        const damage = combatSystem.applyDamage(p, hit.damage);
+        if (!damage.applied) continue;
+        knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+        if (!damage.killed) gameSfx.play('playerHurt');
+        spawnBloodBurst(p, {
+            x: hit.x - 4,
+            y: hit.z - 4,
+            width: 8,
+            height: 8
+        }, { count: 4, intensity: 0.92 });
+        if (damage.killed) beginPlayerDeathSequence(timestamp);
     }
 
     // Resolve hitboxes after advancing the visible animation frame.
