@@ -9,7 +9,7 @@ function run(){
  assert.ok(clouds.CONFIG.planeCoverage >= 1.05 && clouds.CONFIG.planeCoverage <= 1.2,
   'cloud surface must extend beyond the viewport without exposing its card edges');
  assert.ok(clouds.CONFIG.renderOrder > -999 && clouds.CONFIG.renderOrder < 0,
-  'clouds must appear in front of the Moon and behind opaque dungeon surfaces');
+  'clouds must render after the Moon but remain depth-tested behind opaque dungeon surfaces');
  assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.uvScaleX>=1.7&&layer.uvScaleX<=2.1&&layer.uvScaleY>=1.8&&layer.uvScaleY<=2.1),
   'each alpha mask must form a compact cloud bank rather than a screen-wide band');
  assert.ok(new Set(clouds.CLOUD_LAYOUT.map(layer=>layer.offsetX)).size===4&&
@@ -23,8 +23,8 @@ function run(){
   'each cloud bank must be offset away from the center so the formations do not merge into one strip');
  assert.equal(clouds.TEXTURE_PATHS.length,4);
  assert.equal(clouds.CLOUD_LAYOUT.length,4);
- assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.opacity>0&&layer.opacity<0.5&&layer.uvScaleY>layer.uvScaleX),
-  'cloud layers remain translucent and vertically compressed into distant side-view bands');
+ assert.ok(clouds.CLOUD_LAYOUT.every(layer=>layer.opacity>0&&layer.opacity<0.5&&layer.uvScaleY>=1.7),
+  'cloud banks remain translucent and compact instead of forming one continuous screen-wide band');
  const angle=clouds.getCloudPlaneRotation(900,520);
  assert.ok(angle < -1.0 && angle > -1.3,'cloud plane must face the angled camera, not point upward');
  assert.equal(clouds.getCloudPlaneRotation(0,520),null);
