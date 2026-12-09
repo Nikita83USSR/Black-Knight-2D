@@ -1,6 +1,6 @@
-/* Black Knight — layered starfield with a static, starless Milky Way nebula asset.
- * The nebula is decoded with startup resources; all 12,600 procedural stars remain
- * independent GPU point layers. No nebula generation runs in the gameplay loop.
+/* Black Knight — layered starfield with a static Milky Way JPEG background.
+ * The image is loaded with startup resources; all 12,600 procedural stars remain
+ * independent GPU point layers and are rendered above the dimmed texture.
  */
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
@@ -364,35 +364,24 @@
     }
 
     const MILKY_WAY_TEXTURE_URL =
-        './assets/sky/milky-way-nebula-01.svg?v=starless-nebula-01';
+        './assets/milkyway.jpg?v=milkyway-photo-dark-01';
+    // 0x4d4d4d is approximately 30% sRGB brightness: a 70% reduction.
+    const MILKY_WAY_DIM_TINT = 0x4d4d4d;
     const MILKY_WAY_ASSET_LABEL =
-        'Black Knight 2D — starless Milky Way nebula asset';
+        'Black Knight 2D — Milky Way JPEG texture (70% darker)';
 
     function createMilkyWayNebulaGeometry(THREE, width, height) {
-        // Subdivision allows the real all-sky photograph to bend into the Galactic
-        // coordinate orientation while remaining attached to the ICRS star map.
-        const geometry = new THREE.PlaneGeometry(width, height, 256, 128);
+        // The supplied image is a composed rectangular sky texture, not a 360°
+        // equirectangular atlas. Preserve its native UV layout to avoid sky-map warping.
+        const geometry = new THREE.PlaneGeometry(width, height);
         geometry.rotateX(Math.PI / 2);
-        const uv = geometry.attributes.uv;
-        for (let index = 0; index < uv.count; index++) {
-            const rightAscension = uv.getX(index) * 360;
-            const declination = (uv.getY(index) - 0.5) * 180;
-            const galactic = equatorialToGalactic(rightAscension, declination);
-            if (!galactic) continue;
-            // The ESO panorama is a Galactic-centred equirectangular projection:
-            // l=0° is in the middle, and b=+90° is the upper edge.
-            const longitudeU = (galactic.longitudeDegrees / 360 + 0.5) % 1;
-            const latitudeV = galactic.latitudeDegrees / 180 + 0.5;
-            uv.setXY(index, longitudeU, latitudeV);
-        }
-        uv.needsUpdate = true;
         return geometry;
     }
 
     function configureMilkyWayTexture(texture, THREE) {
         if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
-        // Galactic longitude wraps around; latitude remains clamped at the poles.
-        texture.wrapS = THREE.RepeatWrapping;
+        // This is a single rectangular artwork, so its edges must not wrap.
+        texture.wrapS = THREE.ClampToEdgeWrapping;
         texture.wrapT = THREE.ClampToEdgeWrapping;
         texture.magFilter = THREE.LinearFilter;
         texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -405,7 +394,7 @@
         const loader = new THREE.TextureLoader();
         return loader.load(
             MILKY_WAY_TEXTURE_URL,
-            texture => onLoad(configureMilkyWayTexture(texture, THREE), 'local starless nebula asset'),
+            texture => onLoad(configureMilkyWayTexture(texture, THREE), 'local Milky Way JPEG texture'),
             undefined,
             onError
         );
@@ -572,7 +561,7 @@
         let disposed = false;
 
         const milkyWayGroup = new THREE.Group();
-        milkyWayGroup.name = 'Black Knight — starless Milky Way nebula';
+        milkyWayGroup.name = 'Black Knight — Milky Way JPEG background';
         const milkyWayGeometry = createMilkyWayNebulaGeometry(
             THREE,
             halfViewWidth * CONFIG.coverageScale * 2,
@@ -581,7 +570,7 @@
         const milkyWayNebula = new THREE.Mesh(
             milkyWayGeometry,
             new THREE.MeshBasicMaterial({
-                color: 0xffffff,
+                color: MILKY_WAY_DIM_TINT,
                 transparent: false,
                 side: THREE.DoubleSide,
                 depthTest: true,
@@ -589,7 +578,7 @@
                 toneMapped: false
             })
         );
-        milkyWayNebula.name = 'Black Knight 2D — starless Galactic gas and dust';
+        milkyWayNebula.name = 'Black Knight 2D — Milky Way JPEG texture';
         milkyWayNebula.renderOrder = -1300;
         milkyWayNebula.frustumCulled = false;
         milkyWayNebula.visible = false;
@@ -618,7 +607,7 @@
             error => {
                 milkyWayNebulaFailed = true;
                 resolveMilkyWayReady(false);
-                console.warn('[BlackKnightStars] Starless Milky Way nebula asset could not be loaded.', error);
+                console.warn('[BlackKnightStars] Milky Way JPEG texture could not be loaded.', error);
             }
         );
 
