@@ -4121,15 +4121,30 @@ function resizeGame(forceRefresh = false) {
 
     gameViewportWidth = viewport.width;
     gameViewportHeight = viewport.height;
+    // Fullscreen and orientation changes can leave WebGL's cached viewport,
+    // scissor and render-target state out of sync with the new drawing buffer.
+    renderer.resetState?.();
+    renderer.setRenderTarget(null);
     renderer.setSize(gameViewportWidth, gameViewportHeight, false);
+    const drawingBufferSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+    renderer.setViewport(0, 0, drawingBufferSize.x, drawingBufferSize.y);
+    renderer.setScissor(0, 0, drawingBufferSize.x, drawingBufferSize.y);
+    renderer.setScissorTest(false);
     camera.left = -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
     camera.right = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
     camera.top = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
     camera.bottom = -gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
     camera.updateProjectionMatrix();
-    updateCamera();
+    updateCamera(0);
     dungeonLighting.invalidateViewport();
     bloodReflectionSystem.invalidate();
+    // Rebuild the torch, dungeon-coverage and character-shadow masks immediately.
+    dungeonLighting.update(
+        torchAnimationClock,
+        gameViewportWidth / ACTIVE_CAMERA_ZOOM,
+        gameViewportHeight / ACTIVE_CAMERA_ZOOM
+    );
+    gameState.lastTime = performance.now();
     return true;
 }
 
@@ -4159,7 +4174,7 @@ function scheduleViewportResize(forceRefresh = false) {
         previousHeight = viewport.height;
         checkedFrameCount++;
 
-        if ((checkedFrameCount < 3 || stableFrameCount < 2) && checkedFrameCount < 12) {
+        if ((checkedFrameCount < 3 || stableFrameCount < 2) && checkedFrameCount < 30) {
             window.requestAnimationFrame(settleViewport);
             return;
         }
@@ -4175,6 +4190,9 @@ function scheduleViewportResize(forceRefresh = false) {
 
 window.addEventListener('resize', scheduleViewportResize, { passive: true });
 window.addEventListener('orientationchange', scheduleViewportResize, { passive: true });
+document.addEventListener('fullscreenchange', () => scheduleViewportResize(true), { passive: true });
+document.addEventListener('webkitfullscreenchange', () => scheduleViewportResize(true), { passive: true });
+window.screen?.orientation?.addEventListener?.('change', () => scheduleViewportResize(true), { passive: true });
 window.visualViewport?.addEventListener('resize', scheduleViewportResize, { passive: true });
 window.visualViewport?.addEventListener('scroll', scheduleViewportResize, { passive: true });
 
@@ -5180,6 +5198,8 @@ function updateMobileRenderProfile(timestamp) {
     if (Math.abs(nextPixelRatio - activeRenderPixelRatio) >= 0.01) {
         activeRenderPixelRatio = nextPixelRatio;
         renderer.setPixelRatio(activeRenderPixelRatio);
+        // Keep render targets and masks in sync with adaptive drawing-buffer changes.
+        resizeGame(true);
     }
 
     if (MOBILE_PERF_DEBUG) {
