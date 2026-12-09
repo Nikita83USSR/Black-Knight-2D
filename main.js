@@ -455,6 +455,7 @@ const gameState = {
     hazardPlan: null,
     pitPlan: null,
     pitTileKeys: new Set(),
+    monsterGrid: [],
     monsterSpawnPlan: [],
     portal: null,
     startRoom: null,
@@ -588,6 +589,16 @@ gameState.pitPlan = dungeonHazards.createPitPlan({
     monsterSpawns: gameState.monsterSpawnPlan
 });
 gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
+// Enemies route around fatal pits even while their stone plates are closed.
+// The player's grid and the permanent floor geometry remain unchanged.
+gameState.monsterGrid = gameState.grid.map(row => row.slice());
+for (const key of gameState.pitTileKeys) {
+    const [tileX, tileY] = key.split(':').map(Number);
+    if (Number.isInteger(tileX) && Number.isInteger(tileY) &&
+        gameState.monsterGrid[tileY]?.[tileX] === 1) {
+        gameState.monsterGrid[tileY][tileX] = 0;
+    }
+}
 console.info('[Black Knight] Falling-floor plan:', {
     eligibleRooms: gameState.pitPlan.eligibleRoomCount,
     pits: gameState.pitPlan.traps.length
@@ -4853,7 +4864,7 @@ function update(timestamp) {
     for (const monster of gameState.monsters) {
         const aiResult = monsterAI.updateMonster(monster, p, dt, {
             tileSize: TILE_SIZE,
-            grid: gameState.grid,
+            grid: gameState.monsterGrid,
             collision: dungeonCollision,
             upperWallSegments,
             epsilon: COLLISION_EPSILON,
