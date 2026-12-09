@@ -1,21 +1,23 @@
 /* Black Knight — distant, moonlit cloud bank. CC0 alpha maps + slow shader morphing. */
 (function attachBlackKnightClouds(root) {
     const CONFIG = Object.freeze({
-        cloudDepth: -8, parallax: 0.055, planeCoverage: 2.05,
-        renderOrder: 1200, initiallyVisible: false, textureCount: 4
+        cloudDepth: -8, parallax: 0.055, planeCoverage: 1.08,
+        // After the Moon, before opaque dungeon surfaces.
+        renderOrder: -980, initiallyVisible: false, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
-        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-bank-depth-light-02',
-        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-bank-depth-light-02',
-        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-bank-depth-light-02',
-        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-bank-depth-light-02'
+        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-map-fill-occlusion-03',
+        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-map-fill-occlusion-03',
+        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-map-fill-occlusion-03',
+        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-map-fill-occlusion-03'
     ]);
     const CLOUD_LAYOUT = Object.freeze([
         // Deliberately staggered across the horizon so four maps read as separate cloud banks.
-        Object.freeze({ texture: 2, uvScaleX: 1.35, uvScaleY: 2.35, offsetX: -0.42, offsetY: 0.06, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
-        Object.freeze({ texture: 0, uvScaleX: 1.55, uvScaleY: 2.50, offsetX: -0.12, offsetY: -0.11, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
-        Object.freeze({ texture: 1, uvScaleX: 1.40, uvScaleY: 2.40, offsetX: 0.20, offsetY: 0.12, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
-        Object.freeze({ texture: 3, uvScaleX: 1.62, uvScaleY: 2.65, offsetX: 0.42, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
+        // Each alpha map spans the viewport; phase offsets spread independent banks across it.
+        Object.freeze({ texture: 2, uvScaleX: 1.00, uvScaleY: 1.24, offsetX: 0.00, offsetY: 0.02, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
+        Object.freeze({ texture: 0, uvScaleX: 1.08, uvScaleY: 1.30, offsetX: 0.25, offsetY: -0.08, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
+        Object.freeze({ texture: 1, uvScaleX: 1.04, uvScaleY: 1.27, offsetX: 0.50, offsetY: 0.10, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
+        Object.freeze({ texture: 3, uvScaleX: 1.12, uvScaleY: 1.34, offsetX: 0.75, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
     ]);
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     function getCloudPlaneRotation(cameraHeight, cameraDepth) {
@@ -118,7 +120,7 @@
         }
         function configureTexture(texture){
             if(THREE.SRGBColorSpace) texture.colorSpace=THREE.SRGBColorSpace;
-            texture.wrapS=THREE.ClampToEdgeWrapping; texture.wrapT=THREE.ClampToEdgeWrapping;
+            texture.wrapS=THREE.RepeatWrapping; texture.wrapT=THREE.ClampToEdgeWrapping;
             texture.magFilter=THREE.LinearFilter; texture.minFilter=THREE.LinearMipmapLinearFilter;
             texture.generateMipmaps=true; texture.needsUpdate=true; return texture;
         }
