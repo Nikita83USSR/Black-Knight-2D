@@ -1,20 +1,21 @@
 /* Black Knight — distant, moonlit cloud bank. CC0 alpha maps + slow shader morphing. */
 (function attachBlackKnightClouds(root) {
     const CONFIG = Object.freeze({
-        cloudDepth: -96, parallax: 0.045, planeCoverage: 1.8,
+        cloudDepth: -8, parallax: 0.055, planeCoverage: 2.05,
         renderOrder: 1200, initiallyVisible: false, textureCount: 4
     });
     const TEXTURE_PATHS = Object.freeze([
-        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-bank-f3-01',
-        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-bank-f3-01',
-        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-bank-f3-01',
-        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-bank-f3-01'
+        './assets/sky/clouds/fx-cloudalpha-01.png?v=cloud-bank-depth-light-02',
+        './assets/sky/clouds/fx-cloudalpha-04.png?v=cloud-bank-depth-light-02',
+        './assets/sky/clouds/fx-cloudalpha-07.png?v=cloud-bank-depth-light-02',
+        './assets/sky/clouds/fx-cloudalpha-10.png?v=cloud-bank-depth-light-02'
     ]);
     const CLOUD_LAYOUT = Object.freeze([
-        Object.freeze({ texture: 2, uvScaleX: 1.8, uvScaleY: 3.45, offsetX: 0.00, offsetY: 0.02, opacity: 0.36, drift: 0.0022, phase: 0.6, z: 0.00 }),
-        Object.freeze({ texture: 0, uvScaleX: 1.8, uvScaleY: 3.10, offsetX: -0.12, offsetY: -0.11, opacity: 0.24, drift: -0.0015, phase: 1.9, z: 0.12 }),
-        Object.freeze({ texture: 1, uvScaleX: 1.8, uvScaleY: 3.55, offsetX: 0.13, offsetY: 0.12, opacity: 0.27, drift: 0.0017, phase: 3.3, z: 0.24 }),
-        Object.freeze({ texture: 3, uvScaleX: 1.8, uvScaleY: 3.25, offsetX: 0.03, offsetY: -0.02, opacity: 0.17, drift: -0.0011, phase: 4.7, z: 0.36 })
+        // Deliberately staggered across the horizon so four maps read as separate cloud banks.
+        Object.freeze({ texture: 2, uvScaleX: 1.35, uvScaleY: 2.35, offsetX: -0.42, offsetY: 0.06, opacity: 0.46, drift: 0.0042, phase: 0.6, z: 0.00 }),
+        Object.freeze({ texture: 0, uvScaleX: 1.55, uvScaleY: 2.50, offsetX: -0.12, offsetY: -0.11, opacity: 0.39, drift: -0.0030, phase: 1.9, z: 0.12 }),
+        Object.freeze({ texture: 1, uvScaleX: 1.40, uvScaleY: 2.40, offsetX: 0.20, offsetY: 0.12, opacity: 0.43, drift: 0.0035, phase: 3.3, z: 0.24 }),
+        Object.freeze({ texture: 3, uvScaleX: 1.62, uvScaleY: 2.65, offsetX: 0.42, offsetY: -0.02, opacity: 0.34, drift: -0.0026, phase: 4.7, z: 0.36 })
     ]);
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     function getCloudPlaneRotation(cameraHeight, cameraDepth) {
@@ -40,10 +41,11 @@
         'float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<3;i++){v+=noise2d(p)*a;p=p*2.03+vec2(13.7,9.2);a*=0.5;} return v; }',
         'void main(){',
         ' float t=uTime; vec2 domain=(vUv-0.5)*vec2(4.3,6.1);',
-        ' vec2 warp=vec2(fbm(domain+vec2(t*0.018+uPhase,-uPhase*0.4)),fbm(domain+vec2(uPhase*0.7,-t*0.014)))-0.5;',
-        ' vec2 fineWarp=vec2(fbm(domain*2.1+vec2(-t*0.031,uPhase+4.0)),fbm(domain*2.3+vec2(uPhase+8.0,t*0.026)))-0.5;',
+        ' vec2 warp=vec2(fbm(domain+vec2(t*0.028+uPhase,-uPhase*0.4)),fbm(domain+vec2(uPhase*0.7,-t*0.022)))-0.5;',
+        ' vec2 fineWarp=vec2(fbm(domain*2.1+vec2(-t*0.046,uPhase+4.0)),fbm(domain*2.3+vec2(uPhase+8.0,t*0.039)))-0.5;',
         ' vec2 uv=(vUv-0.5)*uUvScale+0.5+uUvOffset+warp*vec2(0.055,0.070)+fineWarp*vec2(0.014,0.020);',
-        ' float d=smoothstep(0.015,0.88,texture2D(uCloudMap,uv).a); if(d<0.006) discard;',
+        ' float rawDensity=texture2D(uCloudMap,uv).a;',
+        ' float d=smoothstep(0.01,0.68,rawDensity); d=clamp(d*1.22,0.0,1.0); if(d<0.004) discard;',
         ' vec2 texel=vec2(0.006,0.009);',
         ' float l=texture2D(uCloudMap,uv-vec2(texel.x,0.0)).a; float r=texture2D(uCloudMap,uv+vec2(texel.x,0.0)).a;',
         ' float b=texture2D(uCloudMap,uv-vec2(0.0,texel.y)).a; float u=texture2D(uCloudMap,uv+vec2(0.0,texel.y)).a;',
@@ -51,7 +53,7 @@
         ' float moonGlow=uMoonEnabled*exp(-dot(toMoon,toMoon)*26.0);',
         ' float edge=smoothstep(0.025,0.20,length(grad));',
         ' float facing=max(dot(normalize(grad+vec2(0.00001)),normalize(toMoon+vec2(0.00001))),0.0);',
-        ' float silver=clamp(0.10+moonGlow*0.68+edge*facing*moonGlow*0.90,0.0,1.0);',
+        ' float silver=clamp(0.28+moonGlow*0.72+edge*facing*moonGlow*1.05,0.0,1.0);',
         ' vec3 color=mix(uShadowColor,uMoonColor,silver); gl_FragColor=vec4(color,d*uOpacity);',
         '}'
     ].join('\n');
@@ -64,8 +66,8 @@
                 uUvOffset:{value:new THREE.Vector2(layout.offsetX,layout.offsetY)},
                 uMoonUv:{value:new THREE.Vector2(0.5,0.5)},
                 uPlaneAspect:{value:new THREE.Vector2(1.6,1)}, uMoonEnabled:{value:0},
-                uShadowColor:{value:new THREE.Color(0x263247)},
-                uMoonColor:{value:new THREE.Color(0xb8c9e2)}
+                uShadowColor:{value:new THREE.Color(0x536176)},
+                uMoonColor:{value:new THREE.Color(0xdce8f7)}
             },
             vertexShader:VERTEX_SHADER, fragmentShader:FRAGMENT_SHADER,
             transparent:true, depthTest:true, depthWrite:false, side:THREE.DoubleSide, toneMapped:false
