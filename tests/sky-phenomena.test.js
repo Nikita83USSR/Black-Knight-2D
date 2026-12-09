@@ -7,7 +7,9 @@ const {
     createEventTracks,
     getEventState,
     getCometTailOrientation,
-    createCometTailGeometry,
+    getCometWorldTailOrientation,
+    createCometParticleGeometry,
+    createCometParticleRecords,
     calculateLayerPosition
 } = require('../sky-phenomena.js');
 
@@ -47,17 +49,54 @@ function run() {
     'the ion tail must point directly away from the Sun rather than behind the motion vector');
     assert.ok(Number.isFinite(solar.dustAngle) && Math.abs(solar.dustAngle - solar.ionAngle) < 0.23,
         'the broad dust tail must curve gently near the anti-solar direction');
-    assert.ok(source.includes('createCometModel') &&
-        source.includes('createCometTailGeometry') &&
-        source.includes('createComaMaterial') &&
-        source.includes('createCometTailMaterial') &&
-        source.includes('uBaseOpacity') &&
-        source.includes('density * uOpacity * uBaseOpacity') &&
-        source.includes('new THREE.SphereGeometry') &&
+    const solar = getCometTailOrientation(comet.u, comet.v, CONFIG.sunPosition, comet.velocity);
+    const awayFromSun = Math.atan2(comet.v - CONFIG.sunPosition.v, comet.u - CONFIG.sunPosition.u);
+    assert.ok(Math.abs(Math.atan2(
+        Math.sin(solar.ionAngle - awayFromSun),
+        Math.cos(solar.ionAngle - awayFromSun)
+    )) < 1e-8,
+    'the ion tail must point directly away from the Sun rather than behind the motion vector');
+
+    const worldSolar = getCometWorldTailOrientation(
+        comet.u, comet.v, CONFIG.sunPosition, comet.velocity, 2200, 1300
+    );
+    const worldAwayFromSun = Math.atan2(
+        (comet.v - CONFIG.sunPosition.v) * 1300,
+        (comet.u - CONFIG.sunPosition.u) * 2200
+    );
+    assert.ok(Math.abs(Math.atan2(
+        Math.sin(worldSolar.ionAngle - worldAwayFromSun),
+        Math.cos(worldSolar.ionAngle - worldAwayFromSun)
+    )) < 1e-8,
+    'the rendered ion tail must use world-space aspect ratio instead of normalized screen coordinates');
+    assert.ok(Number.isFinite(worldSolar.dustAngle) &&
+        Math.abs(worldSolar.dustAngle - worldSolar.ionAngle) < 0.10,
+        'the dust plume must remain gently offset from the anti-solar ion direction');
+
+    const particleLayout = createCometParticleRecords(2400, 123456);
+    const particleLayoutAgain = createCometParticleRecords(2400, 123456);
+    assert.deepEqual(particleLayout, particleLayoutAgain,
+        'comet particles must be deterministic for a dungeon seed');
+    assert.equal(particleLayout.coma.length, 980);
+    assert.equal(particleLayout.dust.length, 5600);
+    assert.equal(particleLayout.ion.length, 1550);
+    const allParticles = [...particleLayout.coma, ...particleLayout.dust, ...particleLayout.ion];
+    assert.equal(allParticles.length, 8130,
+        'the comet must use a dense volumetric particle field');
+    assert.ok(allParticles.every(p => [p.x, p.y, p.z, p.size, p.alpha, ...p.color].every(Number.isFinite) &&
+        p.size > 0 && p.alpha > 0 && p.alpha < 1),
+        'all comet particle attributes must be finite and safely translucent');
+
+    assert.ok(source.includes('createCometParticleRecords') &&
+        source.includes('createCometParticleGeometry') &&
+        source.includes('createCometParticleMaterial') &&
+        source.includes('new THREE.Points') &&
         source.includes('new THREE.IcosahedronGeometry') &&
-        source.includes('Broad curved dust plume') &&
-        source.includes('Narrow anti-solar ion tail'),
-        'the comet must be built from volumetric 3D coma, rough nucleus, dust plume and ion-tail meshes');
+        source.includes('volumetric-3d-particle-cloud') &&
+        !source.includes('createCometTailGeometry') &&
+        !source.includes('createComaMaterial') &&
+        !source.includes('new THREE.SphereGeometry'),
+        'the comet must use a volumetric 3D particle field and one irregular nucleus, not intersecting transparent tubes or nested spheres');
     assert.ok(source.includes('angleOffset: Math.PI') &&
         source.includes('angleOffset: Math.PI - 0.22') &&
         source.includes('angleOffset: Math.PI + 0.34'),
@@ -99,7 +138,7 @@ function run() {
         source.includes('geometry.attributes.position.needsUpdate = true'),
         'only meteor, bolide, fragments and atmospheric train remain in the batched ribbon mesh');
     assert.ok(source.includes('headCount: headSizes.length') &&
-        source.includes('cometRendering: \'volumetric-3d-meshes\'') &&
+        source.includes('cometRendering: \'volumetric-3d-particle-cloud\'') &&
         source.includes('fragmentation') && source.includes('terminalFlash') &&
         source.includes('persistentTrain'),
         'the separate meteor and bolide head layer must retain fragments and terminal flash without replacing the 3D comet');
@@ -115,32 +154,24 @@ function run() {
         }
     }
     class FakeBufferGeometry {
-        constructor() { this.attributes = {}; this.index = null; }
+        constructor() { this.attributes = {}; this.boundingSphereComputed = false; }
         setAttribute(name, attribute) { this.attributes[name] = attribute; }
-        setIndex(index) { this.index = index; }
-        computeVertexNormals() {}
-        computeBoundingSphere() {}
+        computeBoundingSphere() { this.boundingSphereComputed = true; }
     }
     const fakeThree = {
         BufferGeometry: FakeBufferGeometry,
         BufferAttribute: FakeBufferAttribute
     };
-    const tailGeometry = createCometTailGeometry(fakeThree, {
-        segments: 24, radialSegments: 12, maxRadius: 8,
-        thicknessRatio: 0.25, curve: 1.2
-    });
-    const tailPositions = tailGeometry.attributes.position.array;
-    assert.equal(tailGeometry.attributes.uv.count, 25 * 13);
-    assert.equal(tailGeometry.index.length, 24 * 12 * 6);
-    assert.ok(tailPositions.every(Number.isFinite),
-        'the volumetric comet tail mesh must contain only finite 3D vertices');
-    const firstRingFront = tailPositions[(0 * 13 + 3) * 3 + 2];
-    const firstRingBack = tailPositions[(0 * 13 + 9) * 3 + 2];
-    const lastRingFront = tailPositions[(24 * 13 + 3) * 3 + 2];
-    const lastRingBack = tailPositions[(24 * 13 + 9) * 3 + 2];
-    assert.ok(Math.abs(lastRingFront - lastRingBack) >
-        Math.abs(firstRingFront - firstRingBack) * 20,
-        'the comet dust and ion envelopes must physically widen away from the nucleus');
+    const particleGeometry = createCometParticleGeometry(fakeThree, allParticles);
+    assert.equal(particleGeometry.attributes.position.count, 8130);
+    assert.equal(particleGeometry.attributes.aSize.count, 8130);
+    assert.equal(particleGeometry.attributes.aAlpha.count, 8130);
+    assert.equal(particleGeometry.attributes.aColor.count, 8130);
+    assert.equal(particleGeometry.attributes.aSeed.count, 8130);
+    assert.ok(particleGeometry.attributes.position.array.every(Number.isFinite) &&
+        particleGeometry.attributes.aSize.array.every(value => value > 0) &&
+        particleGeometry.boundingSphereComputed,
+        'the single-draw particle layers must upload valid 3D attributes and bounds');
 
     const start = calculateLayerPosition({
         targetX: 500, targetZ: 600,
