@@ -46,6 +46,7 @@ const context = new FakeAudioContext();
 const manager = createSoundEffectsManager({
     audioContextFactory: () => context,
     random: () => 0,
+    maxVoices: 18,
     volume: 0.6
 });
 
