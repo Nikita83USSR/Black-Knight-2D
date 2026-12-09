@@ -26,7 +26,10 @@ function run() {
         'even the nearest star layer must have less parallax than the Moon');
     assert.ok(CONFIG.layers.every(layer => layer.count > 0),
         'every depth layer must contain stars');
-    assert.equal(CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0), 4200,
+    assert.equal(near.count, 720, 'the near layer should contain three times its original 240 stars');
+    assert.equal(middle.count, 2880, 'the middle layer should contain three times its original 960 stars');
+    assert.equal(far.count, 9000, 'the far layer should contain three times its original 3000 stars');
+    assert.equal(CONFIG.layers.reduce((sum, layer) => sum + layer.count, 0), 12600,
         'the sky should have a dense base field with more even coverage');
     assert.ok(near.sizeMin >= 1.5 && middle.sizeMin >= 1.2 && far.sizeMin >= 1.0,
         'stars must have a visible minimum pixel size');
