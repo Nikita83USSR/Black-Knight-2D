@@ -572,7 +572,9 @@ assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
 assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
 assert.match(main, /renderer\.resetState\?\.\(\)/);
 assert.match(main, /renderer\.setRenderTarget\(null\)/);
-assert.match(main, /renderer\.setViewport\(0, 0, drawingBufferSize\.x, drawingBufferSize\.y\)/);
+assert.match(main, /renderer\.setSize\(gameViewportWidth, gameViewportHeight, false\)/);
+assert.doesNotMatch(main, /getDrawingBufferSize\(new THREE\.Vector2\(\)\)[\s\S]{0,180}setViewport/,
+    'logical viewport sizes must not be multiplied by devicePixelRatio twice');
 assert.match(main, /renderer\.setScissorTest\(false\)/);
 assert.match(main, /dungeonLighting\.update\(\s*torchAnimationClock/);
 assert.match(main, /document\.addEventListener\('fullscreenchange'/);
