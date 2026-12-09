@@ -283,306 +283,285 @@
     }
 
 
-    // A comet is a set of real 3D meshes: a textured coma volume, a rough
-    // nucleus, a broad dust plume and a separate narrow ion tail.
-    function createCometTailGeometry(THREE, options = {}) {
-        const segments = clamp(Math.floor(options.segments || 72), 16, 128);
-        const radialSegments = clamp(Math.floor(options.radialSegments || 20), 8, 40);
-        const maxRadius = Math.max(0.001, Number(options.maxRadius) || 1);
-        const thicknessRatio = clamp(Number(options.thicknessRatio) || 0.28, 0.06, 1);
-        const widthPower = Math.max(0.35, Number(options.widthPower) || 0.92);
-        const curve = Number.isFinite(options.curve) ? options.curve : 0;
-        const curveY = Number.isFinite(options.curveY) ? options.curveY : 0;
-        const offsetY = Number.isFinite(options.offsetY) ? options.offsetY : 0;
-        const offsetZ = Number.isFinite(options.offsetZ) ? options.offsetZ : 0;
-        const positions = new Float32Array((segments + 1) * (radialSegments + 1) * 3);
-        const uvs = new Float32Array((segments + 1) * (radialSegments + 1) * 2);
-        const indices = [];
 
-        for (let i = 0; i <= segments; i++) {
-            const t = i / segments;
-            const radius = maxRadius * (0.012 + 0.988 * Math.pow(t, widthPower));
-            const thickness = radius * thicknessRatio;
-            const centerY = offsetY + curveY * Math.pow(t, 1.55);
-            const centerZ = offsetZ + curve * Math.pow(t, 1.65);
+    function gaussianRandom(random) {
+        const u = Math.max(1e-6, random());
+        const v = random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
 
-            for (let j = 0; j <= radialSegments; j++) {
-                const angle = (j / radialSegments) * Math.PI * 2;
-                const vertex = i * (radialSegments + 1) + j;
-                const p = vertex * 3;
-                const uv = vertex * 2;
-                const surfaceRipple = 1 + 0.018 * Math.sin(t * 47 + angle * 5.0) *
-                    Math.sin(t * 13 - angle * 3.0);
-                positions[p] = t;
-                positions[p + 1] = centerY + Math.cos(angle) * thickness * surfaceRipple;
-                positions[p + 2] = centerZ + Math.sin(angle) * radius * surfaceRipple;
-                uvs[uv] = t;
-                uvs[uv + 1] = j / radialSegments;
+    function createCometParticleGeometry(THREE, records) {
+        const count = records.length;
+        const positions = new Float32Array(count * 3);
+        const sizes = new Float32Array(count);
+        const alphas = new Float32Array(count);
+        const colors = new Float32Array(count * 3);
+        const seeds = new Float32Array(count);
 
-                if (i < segments && j < radialSegments) {
-                    const a = vertex;
-                    const b = vertex + radialSegments + 1;
-                    const c = vertex + 1;
-                    const d = b + 1;
-                    indices.push(a, b, c, b, d, c);
-                }
-            }
+        for (let i = 0; i < count; i++) {
+            const record = records[i];
+            const p = i * 3;
+            positions[p] = record.x;
+            positions[p + 1] = record.y;
+            positions[p + 2] = record.z;
+            sizes[i] = record.size;
+            alphas[i] = record.alpha;
+            colors[p] = record.color[0];
+            colors[p + 1] = record.color[1];
+            colors[p + 2] = record.color[2];
+            seeds[i] = record.seed ?? i * 0.61803398875;
         }
 
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        geometry.setIndex(indices);
-        if (typeof geometry.computeVertexNormals === 'function') geometry.computeVertexNormals();
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+        geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+        geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
         if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere();
         return geometry;
     }
 
-    function createCometTailMaterial(THREE, color, opacity) {
+    function createCometParticleMaterial(THREE) {
         return new THREE.ShaderMaterial({
             uniforms: {
-                uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
-                uOpacity: { value: 1 },
-                uBaseOpacity: { value: opacity },
+                uPixelRatio: { value: 1 },
+                uOpacity: { value: 0 },
                 uTime: { value: 0 }
             },
             vertexShader: [
-                'varying vec2 vUv;',
-                'varying vec3 vLocal;',
+                'attribute float aSize;',
+                'attribute float aAlpha;',
+                'attribute vec3 aColor;',
+                'attribute float aSeed;',
+                'uniform float uPixelRatio;',
+                'varying float vAlpha;',
+                'varying vec3 vColor;',
+                'varying float vSeed;',
                 'void main() {',
-                '    vUv = uv;',
-                '    vLocal = position;',
-                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+                '    vAlpha = aAlpha;',
+                '    vColor = aColor;',
+                '    vSeed = aSeed;',
+                '    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
+                '    gl_PointSize = min(48.0, max(1.0, aSize * uPixelRatio));',
+                '    gl_Position = projectionMatrix * mvPosition;',
                 '}'
             ].join('\n'),
             fragmentShader: [
-                'uniform vec3 uColor;',
                 'uniform float uOpacity;',
-                'uniform float uBaseOpacity;',
                 'uniform float uTime;',
-                'varying vec2 vUv;',
-                'varying vec3 vLocal;',
-                'float hash21(vec2 p) {',
-                '    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);',
-                '}',
-                'float noise21(vec2 p) {',
-                '    vec2 i = floor(p);',
-                '    vec2 f = fract(p);',
-                '    f = f * f * (3.0 - 2.0 * f);',
-                '    float a = hash21(i);',
-                '    float b = hash21(i + vec2(1.0, 0.0));',
-                '    float c = hash21(i + vec2(0.0, 1.0));',
-                '    float d = hash21(i + vec2(1.0, 1.0));',
-                '    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
-                '}',
+                'varying float vAlpha;',
+                'varying vec3 vColor;',
+                'varying float vSeed;',
                 'void main() {',
-                '    float along = vUv.x;',
-                '    float noiseA = noise21(vec2(along * 27.0, vUv.y * 7.0 + uTime * 0.018));',
-                '    float noiseB = noise21(vec2(along * 61.0 - 4.0, vUv.y * 13.0));',
-                '    float filaments = 0.64 + 0.20 * sin(vUv.y * 43.0 + along * 26.0) +',
-                '        0.12 * sin(vUv.y * 91.0 - along * 49.0);',
-                '    float nearHead = smoothstep(0.0, 0.055, along);',
-                '    float farFade = 1.0 - smoothstep(0.76, 1.0, along);',
-                '    float grain = 0.22 + 0.48 * noiseA + 0.20 * noiseB;',
-                '    float density = nearHead * farFade * grain * clamp(filaments, 0.12, 1.0);',
-                '    vec3 tint = uColor * (0.82 + 0.28 * noiseA);',
-                '    gl_FragColor = vec4(tint, density * uOpacity * uBaseOpacity);',
+                '    vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0;',
+                '    float r2 = dot(p, p);',
+                '    if (r2 > 1.0) discard;',
+                '    float softCore = exp(-r2 * 3.6);',
+                '    float feather = 1.0 - smoothstep(0.22, 1.0, r2);',
+                '    float fineVariation = 0.94 + 0.06 * sin(vSeed * 71.0 + uTime * 0.17);',
+                '    float alpha = softCore * feather * vAlpha * fineVariation * uOpacity;',
+                '    gl_FragColor = vec4(vColor, alpha);',
                 '}'
             ].join('\n'),
             transparent: true,
             blending: THREE.AdditiveBlending,
-            depthTest: true,
+            depthTest: false,
             depthWrite: false,
-            side: THREE.DoubleSide,
             toneMapped: false
         });
     }
 
-    function createComaMaterial(THREE, color, opacity, layerStrength) {
+    function createCometNucleusMaterial(THREE) {
         return new THREE.ShaderMaterial({
-            uniforms: {
-                uColor: { value: new THREE.Color(color[0], color[1], color[2]) },
-                uOpacity: { value: 1 },
-                uBaseOpacity: { value: opacity },
-                uLayer: { value: layerStrength },
-                uTime: { value: 0 }
-            },
             vertexShader: [
-                'varying vec3 vLocal;',
-                'varying vec3 vNormal;',
+                'varying vec3 vNormalView;',
                 'varying vec3 vView;',
                 'void main() {',
-                '    vLocal = position;',
-                '    vNormal = normalize(normalMatrix * normal);',
+                '    vNormalView = normalize(normalMatrix * normal);',
                 '    vec4 mv = modelViewMatrix * vec4(position, 1.0);',
                 '    vView = normalize(-mv.xyz);',
                 '    gl_Position = projectionMatrix * mv;',
                 '}'
             ].join('\n'),
             fragmentShader: [
-                'uniform vec3 uColor;',
-                'uniform float uOpacity;',
-                'uniform float uBaseOpacity;',
-                'uniform float uLayer;',
-                'uniform float uTime;',
-                'varying vec3 vLocal;',
-                'varying vec3 vNormal;',
+                'varying vec3 vNormalView;',
                 'varying vec3 vView;',
-                'float hash31(vec3 p) {',
-                '    p = fract(p * 0.1031);',
-                '    p += dot(p, p.yxz + 33.33);',
-                '    return fract((p.x + p.y) * p.z);',
-                '}',
-                'float noise31(vec3 p) {',
-                '    vec3 i = floor(p);',
-                '    vec3 f = fract(p);',
-                '    f = f * f * (3.0 - 2.0 * f);',
-                '    float n000 = hash31(i);',
-                '    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));',
-                '    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));',
-                '    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));',
-                '    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));',
-                '    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));',
-                '    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));',
-                '    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));',
-                '    float x00 = mix(n000, n100, f.x);',
-                '    float x10 = mix(n010, n110, f.x);',
-                '    float x01 = mix(n001, n101, f.x);',
-                '    float x11 = mix(n011, n111, f.x);',
-                '    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);',
-                '}',
                 'void main() {',
-                '    vec3 n = normalize(vNormal);',
+                '    vec3 n = normalize(vNormalView);',
                 '    vec3 viewDir = normalize(vView);',
-                '    float cloudA = noise31(vLocal * 23.0 + vec3(0.0, 0.0, uTime * 0.012));',
-                '    float cloudB = noise31(vLocal * 51.0 - vec3(uTime * 0.008, 0.0, 0.0));',
-                '    float face = pow(max(dot(n, viewDir), 0.0), 0.58);',
-                '    float sunlit = 0.34 + 0.66 * max(dot(n, normalize(vec3(-1.0, 0.18, 0.07))), 0.0);',
-                '    float textureDensity = 0.42 + 0.36 * cloudA + 0.22 * cloudB;',
-                '    float density = (0.045 + 0.15 * face + 0.13 * textureDensity) * sunlit;',
-                '    vec3 tint = uColor * (0.80 + 0.24 * cloudA);',
-                '    gl_FragColor = vec4(tint, density * uOpacity * uBaseOpacity * uLayer);',
+                '    vec3 lightDir = normalize(vec3(-0.62, 0.48, 0.61));',
+                '    float light = max(dot(n, lightDir), 0.0);',
+                '    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8);',
+                '    vec3 darkStone = vec3(0.012, 0.017, 0.024);',
+                '    vec3 coldRim = vec3(0.10, 0.15, 0.20);',
+                '    vec3 surface = darkStone + coldRim * (0.12 + 0.34 * light + 0.28 * rim);',
+                '    gl_FragColor = vec4(surface, 1.0);',
                 '}'
             ].join('\n'),
-            transparent: true,
-            blending: THREE.AdditiveBlending,
+            transparent: false,
             depthTest: true,
-            depthWrite: false,
-            side: THREE.FrontSide,
+            depthWrite: true,
             toneMapped: false
         });
     }
 
-    function createCometModel(THREE, minDimension) {
-        const root = new THREE.Group();
-        root.name = 'Volumetric 3D comet';
-        root.visible = false;
-        const dustTail = new THREE.Group();
-        dustTail.name = 'Broad curved dust plume';
-        const ionTail = new THREE.Group();
-        ionTail.name = 'Narrow anti-solar ion tail';
-        root.add(dustTail);
-        root.add(ionTail);
-
-        const materials = [];
-        const minSize = Math.max(1, minDimension);
-        const addTailMesh = (parent, name, geometryOptions, color, opacity) => {
-            const geometry = createCometTailGeometry(THREE, geometryOptions);
-            const material = createCometTailMaterial(THREE, color, opacity);
-            const mesh = new THREE.Mesh(geometry, material);
-            mesh.name = name;
-            mesh.frustumCulled = false;
-            mesh.renderOrder = -1080;
-            parent.add(mesh);
-            materials.push(material);
-            return mesh;
-        };
-
-        addTailMesh(dustTail, 'Dust coma — broad translucent volume', {
-            maxRadius: minSize * 0.040, thicknessRatio: 0.23,
-            curve: minSize * 0.010, curveY: minSize * 0.0018,
-            widthPower: 0.84, segments: 76, radialSegments: 22
-        }, [0.91, 0.82, 0.68], 0.35);
-        addTailMesh(dustTail, 'Warm central dust condensation', {
-            maxRadius: minSize * 0.012, thicknessRatio: 0.62,
-            curve: minSize * 0.006, widthPower: 0.92,
-            segments: 68, radialSegments: 16
-        }, [1.00, 0.91, 0.78], 0.34);
-
-        const dustFilaments = [
-            { y: -0.007, z: -0.008, curve: -0.014, color: [0.86, 0.79, 0.69], opacity: 0.22 },
-            { y: 0.008, z: 0.007, curve: 0.016, color: [0.95, 0.86, 0.73], opacity: 0.20 },
-            { y: -0.010, z: 0.005, curve: 0.021, color: [0.75, 0.76, 0.78], opacity: 0.16 },
-            { y: 0.011, z: -0.004, curve: -0.019, color: [0.91, 0.83, 0.72], opacity: 0.18 }
+    function createCometParticleRecords(minDimension, seed) {
+        const random = createRandom((Number(seed) ^ 0x434F4D45) >>> 0);
+        const records = [];
+        const dimension = Math.max(1, minDimension);
+        const comaRadius = dimension * 0.013;
+        const dustLength = dimension * 0.48;
+        const dustWidth = dimension * 0.035;
+        const ionLength = dimension * 0.63;
+        const ionWidth = dimension * 0.0045;
+        const comaColors = [
+            [0.62, 0.76, 0.91],
+            [0.78, 0.84, 0.91],
+            [0.94, 0.91, 0.83],
+            [0.72, 0.80, 0.91]
         ];
-        for (let i = 0; i < dustFilaments.length; i++) {
-            const strand = dustFilaments[i];
-            addTailMesh(dustTail, 'Dust filament ' + (i + 1), {
-                maxRadius: minSize * 0.0023, thicknessRatio: 0.74,
-                offsetY: minSize * strand.y, offsetZ: minSize * strand.z,
-                curve: minSize * strand.curve,
-                widthPower: 0.96, segments: 62, radialSegments: 10
-            }, strand.color, strand.opacity);
+        const dustColors = [
+            [0.78, 0.75, 0.69],
+            [0.88, 0.83, 0.73],
+            [0.72, 0.75, 0.78],
+            [0.91, 0.88, 0.81]
+        ];
+        const ionColors = [
+            [0.27, 0.48, 0.77],
+            [0.39, 0.61, 0.91],
+            [0.55, 0.72, 0.96]
+        ];
+
+        // Dense, soft coma around the nucleus. The depth spread makes it a
+        // volume instead of a flat circular sprite.
+        for (let i = 0; i < 980; i++) {
+            const x = gaussianRandom(random) * comaRadius * 0.46;
+            const y = gaussianRandom(random) * comaRadius * 0.24;
+            const z = gaussianRandom(random) * comaRadius * 0.46;
+            const radius = Math.hypot(x, z) / comaRadius;
+            const fade = Math.exp(-radius * radius * 1.7);
+            records.push({
+                x, y, z,
+                size: randomBetween(random, 5.5, 15.5),
+                alpha: randomBetween(random, 0.045, 0.105) * fade,
+                color: comaColors[Math.floor(random() * comaColors.length)],
+                seed: random()
+            });
         }
 
-        addTailMesh(ionTail, 'Blue ion gas envelope', {
-            maxRadius: minSize * 0.0042, thicknessRatio: 0.34,
-            widthPower: 0.88, segments: 76, radialSegments: 14
-        }, [0.46, 0.69, 0.98], 0.44);
-        addTailMesh(ionTail, 'Ion tail luminous spine', {
-            maxRadius: minSize * 0.00125, thicknessRatio: 0.82,
-            widthPower: 0.92, segments: 76, radialSegments: 10
-        }, [0.72, 0.86, 1.00], 0.38);
-
-        const comaGeometry = new THREE.SphereGeometry(1, 36, 26);
-        const outerComaMaterial = createComaMaterial(THREE, [0.61, 0.72, 0.86], 1, 0.72);
-        const innerComaMaterial = createComaMaterial(THREE, [0.92, 0.88, 0.79], 1, 0.90);
-        const comaRadius = minSize * 0.018;
-        const outerComa = new THREE.Mesh(comaGeometry, outerComaMaterial);
-        outerComa.name = 'Diffuse blue-white spherical coma';
-        outerComa.scale.setScalar(comaRadius);
-        outerComa.renderOrder = -1075;
-        outerComa.frustumCulled = false;
-        root.add(outerComa);
-
-        const innerComa = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 22), innerComaMaterial);
-        innerComa.name = 'Dense inner coma';
-        innerComa.scale.setScalar(comaRadius * 0.58);
-        innerComa.renderOrder = -1074;
-        innerComa.frustumCulled = false;
-        root.add(innerComa);
-
-        const nucleusGeometry = new THREE.IcosahedronGeometry(1, 2);
-        const nucleusPositions = nucleusGeometry.attributes.position;
-        for (let i = 0; i < nucleusPositions.count; i++) {
-            const x = nucleusPositions.getX(i);
-            const y = nucleusPositions.getY(i);
-            const z = nucleusPositions.getZ(i);
-            const roughness = 1 + 0.075 * Math.sin(x * 17.0 + y * 11.0 + z * 23.0);
-            nucleusPositions.setXYZ(i, x * roughness, y * roughness, z * roughness);
+        // Broad dusty tail: thousands of overlapping, soft particles create
+        // a continuous plume without intersecting transparent tube surfaces.
+        for (let i = 0; i < 5600; i++) {
+            const t = random();
+            const spread = dustWidth * (0.045 + 0.955 * Math.pow(t, 0.88));
+            const lateral = gaussianRandom(random) * spread * 0.34;
+            const depth = gaussianRandom(random) * (2.5 + spread * 0.16);
+            const gentleBend = Math.sin(t * Math.PI * 1.15) * dustWidth * 0.025;
+            const filament = random() < 0.29
+                ? (random() < 0.5 ? -1 : 1) * spread * randomBetween(random, 0.12, 0.52)
+                : 0;
+            const centerline = comaRadius * 0.30 + t * dustLength;
+            const alphaFade = 1 - t * 0.42;
+            records.push({
+                x: centerline + gaussianRandom(random) * dustLength * 0.0018,
+                y: depth,
+                z: lateral + gentleBend + filament,
+                size: randomBetween(random, 4.5, 12.5) * (1.0 - t * 0.18),
+                alpha: randomBetween(random, 0.030, 0.082) * alphaFade,
+                color: dustColors[Math.floor(random() * dustColors.length)],
+                seed: random()
+            });
         }
-        nucleusPositions.needsUpdate = true;
-        nucleusGeometry.computeVertexNormals();
-        const nucleus = new THREE.Mesh(nucleusGeometry, new THREE.MeshBasicMaterial({
-            color: 0x29313a,
-            transparent: true,
-            opacity: 0.92,
-            depthWrite: false,
-            toneMapped: false
-        }));
-        nucleus.name = 'Small irregular dark icy nucleus';
-        nucleus.scale.setScalar(minSize * 0.0024);
-        nucleus.renderOrder = -1072;
+
+        // The blue ion component is much narrower and longer than the dust
+        // tail. Its slight depth variation keeps the plume genuinely 3D.
+        for (let i = 0; i < 1550; i++) {
+            const t = random();
+            const spread = ionWidth * (0.22 + 0.78 * t);
+            const lateral = gaussianRandom(random) * spread * 0.48;
+            const depth = gaussianRandom(random) * (0.8 + spread * 0.55);
+            records.push({
+                x: comaRadius * 0.45 + t * ionLength,
+                y: depth,
+                z: lateral + Math.sin(t * Math.PI) * ionWidth * 0.18,
+                size: randomBetween(random, 2.8, 6.8),
+                alpha: randomBetween(random, 0.055, 0.125) * (1 - t * 0.28),
+                color: ionColors[Math.floor(random() * ionColors.length)],
+                seed: random()
+            });
+        }
+
+        return {
+            coma: records.slice(0, 980),
+            dust: records.slice(980, 980 + 5600),
+            ion: records.slice(980 + 5600)
+        };
+    }
+
+    function getCometWorldTailOrientation(u, v, sun, velocity, coverageWidth, coverageDepth) {
+        if (![u, v, sun?.u, sun?.v, velocity?.u, velocity?.v,
+            coverageWidth, coverageDepth].every(Number.isFinite) ||
+            coverageWidth <= 0 || coverageDepth <= 0) {
+            return { ionAngle: -Math.PI / 2, dustAngle: -Math.PI / 2 };
+        }
+        const awayX = (u - sun.u) * coverageWidth;
+        const awayZ = (v - sun.v) * coverageDepth;
+        const speedX = velocity.u * coverageWidth;
+        const speedZ = velocity.v * coverageDepth;
+        const distance = Math.max(0.001, Math.hypot(awayX, awayZ));
+        const ionAngle = Math.atan2(awayZ, awayX);
+        const lateralVelocity = (speedX * -awayZ + speedZ * awayX) / distance;
+        const dustAngle = ionAngle + clamp(lateralVelocity * 0.012, -0.075, 0.075) - 0.018;
+        return { ionAngle, dustAngle };
+    }
+
+    function createCometPointLayer(THREE, records, name) {
+        const geometry = createCometParticleGeometry(THREE, records);
+        const material = createCometParticleMaterial(THREE);
+        const points = new THREE.Points(geometry, material);
+        points.name = name;
+        points.renderOrder = -1070;
+        points.frustumCulled = false;
+        return { points, geometry, material };
+    }
+
+    function createCometModel(THREE, minDimension, seed) {
+        const root = new THREE.Group();
+        root.name = 'Volumetric comet particle system';
+        root.visible = false;
+
+        const layouts = createCometParticleRecords(minDimension, seed);
+        const coma = createCometPointLayer(THREE, layouts.coma, 'Dense three-dimensional coma');
+        const dustRoot = new THREE.Group();
+        dustRoot.name = 'Broad dust tail — volume particle field';
+        const dust = createCometPointLayer(THREE, layouts.dust, 'Diffuse warm dust plume');
+        dustRoot.add(dust.points);
+
+        const ionRoot = new THREE.Group();
+        ionRoot.name = 'Narrow ion tail — volume particle field';
+        const ion = createCometPointLayer(THREE, layouts.ion, 'Blue anti-solar ion stream');
+        ionRoot.add(ion.points);
+
+        root.add(coma.points);
+        root.add(dustRoot);
+        root.add(ionRoot);
+
+        const nucleusRadius = Math.max(2.2, minDimension * 0.0021);
+        const nucleus = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(nucleusRadius, 2),
+            createCometNucleusMaterial(THREE)
+        );
+        nucleus.name = 'Small irregular dark comet nucleus';
+        nucleus.renderOrder = -1065;
         nucleus.frustumCulled = false;
         root.add(nucleus);
 
-        const allMaterials = materials.concat([outerComaMaterial, innerComaMaterial]);
+        const layers = [coma, dust, ion];
+        let pixelRatio = 1;
         return {
             group: root,
-            dustTail,
-            ionTail,
-            materials: allMaterials,
-            nucleusMaterial: nucleus.material,
+            materials: layers.map(layer => layer.material),
             setState(state, orientation, timeSeconds, coverageWidth, coverageDepth) {
                 if (!state || !state.active) {
                     root.visible = false;
@@ -594,27 +573,32 @@
                     0,
                     (state.v - 0.5) * coverageDepth
                 );
-                dustTail.rotation.y = -orientation.dustAngle;
-                ionTail.rotation.y = -orientation.ionAngle;
-                const dustProjection = Math.hypot(
-                    Math.cos(orientation.dustAngle) * coverageWidth,
-                    Math.sin(orientation.dustAngle) * coverageDepth
-                );
-                const ionProjection = Math.hypot(
-                    Math.cos(orientation.ionAngle) * coverageWidth,
-                    Math.sin(orientation.ionAngle) * coverageDepth
-                );
-                dustTail.scale.x = dustProjection * 0.41;
-                ionTail.scale.x = ionProjection * 0.51;
-                for (const material of allMaterials) {
-                    if (material.uniforms.uOpacity) {
-                        material.uniforms.uOpacity.value = state.opacity;
-                    }
-                    if (material.uniforms.uTime) {
-                        material.uniforms.uTime.value = timeSeconds;
-                    }
+                dustRoot.rotation.y = -orientation.dustAngle;
+                ionRoot.rotation.y = -orientation.ionAngle;
+                for (const layer of layers) {
+                    layer.material.uniforms.uOpacity.value = state.opacity;
+                    layer.material.uniforms.uTime.value = timeSeconds;
+                    layer.material.uniforms.uPixelRatio.value = pixelRatio;
                 }
-                nucleus.material.opacity = 0.92 * state.opacity;
+            },
+            setPixelRatio(value) {
+                pixelRatio = clamp(Number.isFinite(value) ? value : 1, 0.5, 3);
+            },
+            dispose() {
+                for (const layer of layers) {
+                    layer.geometry.dispose();
+                    layer.material.dispose();
+                }
+                nucleus.geometry.dispose();
+                nucleus.material.dispose();
+            },
+            getStatus() {
+                return {
+                    pointCount: layouts.coma.length + layouts.dust.length + layouts.ion.length,
+                    comaPoints: layouts.coma.length,
+                    dustPoints: layouts.dust.length,
+                    ionPoints: layouts.ion.length
+                };
             }
         };
     }
