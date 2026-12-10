@@ -500,7 +500,7 @@ assert.match(lightingSource, /cutout\.points\.length < 3/);
 assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
 assert.doesNotMatch(main, /isGothicWindowFloorCutout|gothicWindowCutoutBoundsUniform|gothicWindowCutoutBottomZUniform|gothicWindowCutoutShaderChunk/);
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
-assert.match(main, /addGothicArchWallDetails\(run, wallVisualDepth, gothicLayout\)/);
+assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);
 assert.match(main, /gothicMoonlightSources\.push/);
 assert.match(main, /moonlight: true/);
@@ -556,15 +556,9 @@ const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n          
 assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
     contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
-assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallVisualDepth \/ 2\)/);
+assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
-assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5,\s*halfBrickDepth:/);
-assert.match(main, /const wallVisualDepth = upperWallSegment\?\.visualDepth \?\? wallDepth/);
-assert.match(main, /getGothicWindowLayout\(run, wallVisualDepth\)/);
-assert.match(main, /GOTHIC_ARCH_CAMERA_LOOK_AHEAD_RATIO = CAMERA_DEPTH \/ \(2 \* CAMERA_HEIGHT\)/);
-assert.match(main, /nearbyGothicWall\.visualDepth - nearbyGothicWall\.wallDepth/);
-assert.match(main, /upperWallSegments\.some\(segment =>[\s\S]*?segment\.style === 'gothic-arch'/,
-    'regular north-wall sconces must be excluded only for rooms that actually receive Gothic windows');
+assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
 assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
 assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
 
@@ -903,44 +897,6 @@ assert.equal(typeof walls.getUpperWallSegments, 'function');
 assert.match(wallsSource, /startX: centerX - joinedWallLength \/ 2/);
 assert.match(wallsSource, /footContactLine/);
 assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
-
-// Gothic facades are selected independently per room from exposed north-edge
-// runs. A corridor interruption splits the edge, and the facade stays at the
-// standard upper-wall depth instead of expanding into the room.
-const makeRoomGrid = (width, height, rooms) => {
-    const grid = Array.from({ length: height }, () => Array(width).fill(0));
-    for (const room of rooms) {
-        for (let y = room.y; y < room.y + room.h; y++) {
-            for (let x = room.x; x < room.x + room.w; x++) grid[y][x] = 1;
-        }
-    }
-    return grid;
-};
-const gothicTestRooms = [
-    { id: 1, x: 2, y: 2, w: 8, h: 7 },
-    { id: 2, x: 14, y: 2, w: 8, h: 7 },
-    { id: 3, x: 2, y: 20, w: 8, h: 6 },
-    { id: 4, x: 26, y: 20, w: 6, h: 6 }
-];
-const gothicTestGrid = makeRoomGrid(40, 28, gothicTestRooms);
-const gothicTestSegments = walls.getUpperWallSegments(gothicTestGrid, 10, {
-    maxDepth: 24,
-    dividerDepth: 2,
-    halfBrickDepth: 1,
-    rooms: gothicTestRooms,
-    gothicHeightMultiplier: 2.5
-});
-const gothicTestNorthWalls = gothicTestSegments.filter(segment => segment.style === 'gothic-arch');
-assert.equal(gothicTestNorthWalls.length, 2,
-    'only the globally northernmost room row receives Gothic arches');
-assert.ok(gothicTestNorthWalls.every(segment => segment.line === 2),
-    'lower rooms must never receive the Gothic wall treatment');
-assert.ok(gothicTestNorthWalls.every(segment =>
-    segment.wallDepth === 24 && segment.visualDepth === 60
-), 'Gothic arches must be tall visually while retaining ordinary collision depth');
-assert.ok(gothicTestSegments.filter(segment => segment.line === 20)
-    .every(segment => segment.style === 'standard' && segment.visualDepth === 24),
-'other top-facing room walls must remain standard');
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
@@ -1077,7 +1033,7 @@ assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-04/);
+assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);

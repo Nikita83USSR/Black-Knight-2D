@@ -56,7 +56,6 @@ const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
 // Match the exact depth used by the rendered upper-wall face.
 const TOP_WALL_DEPTH_LIMIT =
     PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
-const GOTHIC_ARCH_CAMERA_LOOK_AHEAD_RATIO = CAMERA_DEPTH / (2 * CAMERA_HEIGHT);
 // World scale is fixed in CSS pixels. The camera shows more or less of the
 // same-size world on different screens; it never stretches the geometry.
 const GRID_WIDTH = 96;
@@ -1930,7 +1929,6 @@ async function buildDungeonScene() {
                 TOP_WALL_DEPTH_LIMIT,
                 continuousRows * TILE_SIZE
             );
-            const wallVisualDepth = upperWallSegment?.visualDepth ?? wallDepth;
             if (wallDepth > 0) {
                 const texture = dungeonTextures.wall.clone();
                 texture.wrapS = THREE.RepeatWrapping;
@@ -1940,10 +1938,10 @@ async function buildDungeonScene() {
                 // Lay the masonry face onto the floor so it extends down
                 // from the upper contour into the playable room.
                 const gothicLayout = upperWallSegment?.style === 'gothic-arch'
-                    ? getGothicWindowLayout(run, wallVisualDepth)
+                    ? getGothicWindowLayout(run, wallDepth)
                     : null;
                 const geometry = gothicLayout
-                    ? createGothicWallFaceGeometry(joinedWallLength, wallVisualDepth, gothicLayout.windows)
+                    ? createGothicWallFaceGeometry(joinedWallLength, wallDepth, gothicLayout.windows)
                     : new THREE.PlaneGeometry(joinedWallLength, wallDepth);
                 if (!gothicLayout) geometry.rotateX(-Math.PI / 2);
                 const wallBaseMaterial = new THREE.MeshBasicMaterial({
@@ -1965,7 +1963,7 @@ async function buildDungeonScene() {
                 );
                 wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
                 wall.renderOrder = 0;
-                wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallVisualDepth / 2);
+                wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
                 // Stop with the heels half a masonry course below the
                 // visible end of the floor face, not standing on its edge.
                 const halfBrickDepth = TOP_WALL_DEPTH_LIMIT /
@@ -1978,7 +1976,6 @@ async function buildDungeonScene() {
                     endTile: run.endTile,
                     wallStart: run.boundary,
                     wallDepth,
-                    visualDepth: wallVisualDepth,
                     wallFaceEnd,
                     halfBrickDepth,
                     joinOverlap: WALL_DIVIDER_DEPTH / 2,
@@ -1988,7 +1985,7 @@ async function buildDungeonScene() {
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
                 if (gothicLayout) {
-                    addGothicArchWallDetails(run, wallVisualDepth, gothicLayout);
+                    addGothicArchWallDetails(run, wallDepth, gothicLayout);
                 }
             }
 
@@ -4735,13 +4732,9 @@ async function loadDungeonTorchFixtures() {
             loadAtlas(corridorAsset)
         ]);
 
+        const topmostRoomY = Math.min(...gameState.rooms.map(room => room.y));
         const gothicRoomIds = new Set(gameState.rooms
-            .filter(room => upperWallSegments.some(segment =>
-                segment.style === 'gothic-arch' &&
-                segment.line === room.y &&
-                segment.startTile < room.x + room.w &&
-                segment.endTile > room.x
-            ))
+            .filter(room => room.y === topmostRoomY)
             .map(room => room.id));
         const northRoomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
             gameState.grid,
@@ -5039,29 +5032,9 @@ function updateCamera(animationDeltaMs = 0) {
     const tx = skyOnlyMode
         ? skyPreviewTargetX
         : Math.max(viewWidth / 2, Math.min(worldWidth - viewWidth / 2, p.x + p.width / 2));
-    const playerCenterX = p.x + p.width / 2;
-    const playerFootY = p.y + p.height;
-    const nearbyGothicWall = !skyOnlyMode && upperWallSegments.find(segment =>
-        segment.style === 'gothic-arch' &&
-        Number.isFinite(segment.visualDepth) &&
-        playerCenterX >= segment.startX &&
-        playerCenterX < segment.endX &&
-        playerFootY >= segment.wallStart - TILE_SIZE * 0.25 &&
-        playerFootY <= segment.wallStart + TILE_SIZE * 2
-    );
-    const gothicCameraLookAhead = nearbyGothicWall
-        ? Math.max(0, nearbyGothicWall.visualDepth - nearbyGothicWall.wallDepth) *
-            GOTHIC_ARCH_CAMERA_LOOK_AHEAD_RATIO
-        : 0;
     const tz = skyOnlyMode
         ? skyPreviewTargetZ
-        : Math.max(
-            viewDepth / 2 - gothicCameraLookAhead,
-            Math.min(
-                worldDepth - viewDepth / 2,
-                p.y + p.height / 2 - gothicCameraLookAhead
-            )
-        );
+        : Math.max(viewDepth / 2, Math.min(worldDepth - viewDepth / 2, p.y + p.height / 2));
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);

@@ -93,30 +93,18 @@
                     continuousRows = Math.min(continuousRows, rows);
                 }
 
-                // Only the rooms on the dungeon's northernmost room row receive
-                // Gothic arches. Tied rooms all qualify; lower rooms stay standard.
+                // Only the north-facing edge of the map's topmost rooms gets
+                // the monumental Gothic treatment. Tied rooms all qualify.
                 const isGothicArch = Number.isFinite(topmostRoomY) &&
-                    rooms.some(room => {
-                        const roomX = Number(room?.x);
-                        const roomY = Number(room?.y);
-                        const roomWidth = Number(room?.w);
-                        if (!Number.isFinite(roomX) || !Number.isFinite(roomY) ||
-                            !Number.isFinite(roomWidth) || roomWidth <= 0 ||
-                            roomY !== topmostRoomY || run.line !== roomY) {
-                            return false;
-                        }
-                        const exposedStart = Math.max(run.startTile, roomX);
-                        const exposedEnd = Math.min(run.endTile, roomX + roomWidth);
-                        const exposedTiles = Math.max(0, exposedEnd - exposedStart);
-                        const minimumExposedTiles = Math.max(3, Math.ceil(roomWidth * 0.35));
-                        return exposedTiles >= minimumExposedTiles;
-                    });
-                // Collision uses the ordinary wall footprint. The tall Gothic
-                // face is visual-only and never pushes the player's stop line.
-                const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
-                const visualDepth = isGothicArch
-                    ? maxDepth * gothicHeightMultiplier
-                    : wallDepth;
+                    rooms.some(room => Number(room?.y) === topmostRoomY &&
+                        run.line === Number(room?.y) &&
+                        run.startTile < Number(room?.x) + Number(room?.w) &&
+                        run.endTile > Number(room?.x));
+                const wallDepthMultiplier = isGothicArch ? gothicHeightMultiplier : 1;
+                const wallDepth = Math.min(
+                    maxDepth * wallDepthMultiplier,
+                    continuousRows * tileSize
+                );
                 if (wallDepth <= 0) return null;
                 const joinedWallLength = run.length + dividerDepth;
                 const centerX = (run.startTile + run.endTile) * tileSize / 2;
@@ -131,7 +119,7 @@
                     endX: centerX + joinedWallLength / 2,
                     wallStart: run.boundary,
                     wallDepth,
-                    visualDepth,
+                    wallDepthMultiplier,
                     style: isGothicArch ? 'gothic-arch' : 'standard',
                     wallFaceEnd,
                     halfBrickDepth,

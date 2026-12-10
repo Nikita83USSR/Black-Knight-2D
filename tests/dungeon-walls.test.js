@@ -65,30 +65,28 @@ const upperSegments = getUpperWallSegments(archGrid, 10, {
 });
 const gothicSegments = upperSegments.filter(segment => segment.style === 'gothic-arch');
 assert.equal(gothicSegments.length, 2,
-    'only rooms tied for the globally northernmost room position receive Gothic windows');
-assert.ok(gothicSegments.every(segment => segment.wallDepth === 20),
-    'the physical wall footprint stays at ordinary depth');
-assert.ok(gothicSegments.every(segment => segment.visualDepth === 50),
-    'the Gothic visual face is restored to 2.5 times ordinary height');
+    'all rooms tied for the smallest north-side Y coordinate receive Gothic walls');
+assert.ok(gothicSegments.every(segment => segment.wallDepth === 50),
+    'Gothic upper walls reach 2.5 times the ordinary wall depth');
+assert.ok(gothicSegments.every(segment => segment.wallDepthMultiplier === 2.5));
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );
 assert.equal(lowerRoomWall.style, 'standard',
-    'every lower room retains the ordinary upper wall');
+    'rooms below the map top retain ordinary upper walls');
 assert.equal(lowerRoomWall.wallDepth, 20);
-assert.equal(lowerRoomWall.visualDepth, 20);
 assert.equal(gothicSegments[0].footContactLine, gothicSegments[0].wallFaceEnd + 2,
-    'the walk-on stop line follows the ordinary upper-wall footprint');
+    'the walk-on stop line follows the full Gothic wall footprint');
 
 const collision = require('../dungeon-collision.js');
 const gothicMove = collision.moveWithWallSlide(
     { x: 25, y: 75, width: 10, height: 10 },
-    { dx: 0, dy: -60 },
+    { dx: 0, dy: -20 },
     archGrid,
     { tileSize: 10, upperWallSegments: [gothicSegments[0]] }
 );
 assert.equal(gothicMove.y, gothicSegments[0].footContactLine - 10,
-    'the hero stops at the ordinary upper-wall edge, with no enlarged Gothic strip');
+    'the hero can enter the extended Gothic wall strip, then stops at its far edge');
 const ordinarySegments = getUpperWallSegments(archGrid, 10, {
     maxDepth: 20,
     dividerDepth: 4,
@@ -99,11 +97,11 @@ const ordinaryTop = ordinarySegments.find(segment =>
 );
 const ordinaryMove = collision.moveWithWallSlide(
     { x: 25, y: 75, width: 10, height: 10 },
-    { dx: 0, dy: -60 },
+    { dx: 0, dy: -20 },
     archGrid,
     { tileSize: 10, upperWallSegments: [ordinaryTop] }
 );
-assert.equal(gothicMove.y, ordinaryMove.y,
-    'Gothic windows must not reduce movement space compared with an ordinary room wall');
+assert.equal(ordinaryMove.y, 55,
+    'ordinary upper-wall movement remains unchanged');
 
-console.log('PASS: exposed wall runs, topmost-only Gothic arches, full visual height and unchanged movement footprint.');
+console.log('PASS: exposed wall runs, topmost Gothic arches, extended walk-on clearance and ordinary walls.');
