@@ -489,11 +489,11 @@ assert.doesNotMatch(main, /WebGLRenderTarget|renderGothicWindowSky|gothicWindowS
     'Gothic windows must not allocate or redraw a separate sky texture');
 assert.match(main, /const MAX_GOTHIC_WINDOW_CUTOUTS = 64/);
 assert.match(main, /gothicWindowCutoutBoundsUniform/);
-assert.match(main, /isGothicWindowFloorCutout\\(vec2 worldXZ\\)/);
+assert.match(main, /isGothicWindowFloorCutout\(vec2 worldXZ\)/);
 assert.ok(main.includes('if (isGothicWindowFloorCutout(vReliefWorldPosition.xz)) discard;'));
-assert.match(main, /gothicWindowCutouts\\.push\\(cutout\\)/);
+assert.match(main, /gothicWindowCutouts\.push\(cutout\)/);
 assert.match(main, /windowCutouts: gothicWindowCutouts/);
-assert.match(lightingSource, /windowCutouts = Array\\.isArray\\(options\\.windowCutouts\\)/);
+assert.match(lightingSource, /windowCutouts = Array\.isArray\(options\.windowCutouts\)/);
 assert.match(lightingSource, /gothicWindowCutoutCorners/);
 assert.match(lightingSource, /dungeonMaskWindowCutoutCount/);
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
