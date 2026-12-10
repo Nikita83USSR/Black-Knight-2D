@@ -162,6 +162,9 @@
                 <button id="debug-player-vulnerability" type="button">Игрок теряет HP: ДА</button>
                 <p id="debug-monster-status">Пепельный страж</p>
                 <button id="debug-monster-vulnerability" type="button">Монстр теряет HP: ДА</button>
+                <small class="debug-blood-heading">ЛОВУШКИ ПОЛА</small>
+                <button id="debug-floor-traps" type="button" aria-pressed="false">Ловушки пола: СКРЫТЫ</button>
+                <small>Подсвечивает места установки напольных плит только в режиме отладки.</small>
                 <small class="debug-blood-heading">МАТЕРИАЛ КЛАДКИ · СРАВНЕНИЕ</small>
                 <button id="debug-floor-normal" type="button" aria-pressed="true">Рельеф поверхностей: ВКЛ</button>
                 <small>Клавиша N включает и выключает рельеф пола, стен и контуров.</small>
@@ -401,7 +404,7 @@
     <script src="character-render-order.js?v=screen-depth-order-01"></script>
     <script src="dungeon-generator.js"></script>
     <script src="dungeon-walls.js?v=upper-wall-hazard-clearance-02"></script>
-        <script src="dungeon-hazards.js?v=pit-trap-04"></script>
+        <script src="dungeon-hazards.js?v=pit-trap-05"></script>
 <script src="dungeon-decoration.js?v=room-south-glow-only-01"></script>
     <script src="dungeon-collision.js?v=upper-wall-side-entry-04"></script>
     <script src="dungeon-textures.js?v=upper-wall-joint-stone-row-01"></script>
@@ -409,7 +412,7 @@
     <script src="input-controls.js?v=mobile-platform-controls-02"></script>
     <script src="music-player.js?v=pause-resume-01"></script>
     <script src="audio-manager.js?v=voice-volume-02"></script>
-    <script src="sfx-manager.js?v=procedural-sfx-03"></script>
+    <script src="sfx-manager.js?v=procedural-sfx-04"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=camera-frustum-mask-resize-02"></script>
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
@@ -420,6 +423,6 @@
     <script src="sky-clouds.js?v=cloud-on-default-07"></script>
     <script src="sky-structures.js?v=cosmic-layer-toggle-01"></script>
     <script src="sky-phenomena.js?v=cosmic-layer-toggle-01"></script>
-    <script type="module" src="main.js?v=viewport-resize-recovery-15"></script>
+    <script type="module" src="main.js?v=viewport-resize-recovery-16"></script>
 </body>
 </html>

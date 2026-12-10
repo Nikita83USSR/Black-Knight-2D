@@ -286,7 +286,7 @@ class FakeNode {
         this.position = { x: 0, y: 0, z: 0, set(x, y, z) {
             this.x = x; this.y = y; this.z = z;
         } };
-        this.rotation = { y: 0 };
+        this.rotation = { x: 0, y: 0, z: 0 };
         this.children = [];
         this.visible = true;
         this.frustumCulled = true;
@@ -408,6 +408,7 @@ const pitTarget = {
     isDead: false
 };
 const pitEvents = [];
+const pitFloorVisibility = [];
 const pitScene = {
     children: [],
     add(node) { this.children.push(node); },
@@ -415,19 +416,39 @@ const pitScene = {
 };
 const pitRuntime = hazards.createPitRuntime(fakeThree, pitScene, pitRuntimeSample, {
     tileSize: TILE_SIZE,
+    floorMaterial: new FakeMaterial({ name: 'shared floor surface' }),
+    setFloorTileVisible: (tileX, tileY, visible) => pitFloorVisibility.push({ tileX, tileY, visible }),
     onEvent: event => pitEvents.push(event.type)
 });
 assert.equal(pitRuntime.inspect().length, pitRuntimeSample.traps.length);
+assert.equal(pitRuntime.inspect()[0].phase, 'armed');
+assert.equal(pitRuntime.inspect()[0].tileVisible, false,
+    'a dormant pit must not draw an obvious separate stone plate');
+assert.equal(pitRuntime.inspect()[0].shaftVisible, false,
+    'a dormant pit must stay covered by the normal floor instance');
+assert.equal(pitFloorVisibility.length, 0,
+    'the regular floor tile remains visible until the player steps on it');
+assert.equal(pitRuntime.setDebugVisible(true), true);
+assert.equal(pitRuntime.inspect()[0].debugVisible, true,
+    'F3 debug markers must be independently toggleable');
 let fatalPitHits = [];
 for (let frame = 0; frame < 30 && !fatalPitHits.length; frame++) {
     fatalPitHits = pitRuntime.update(100, pitTarget);
 }
-assert.ok(pitEvents.includes('warning'), 'stepping on a plate must start a warning');
+assert.ok(pitEvents.includes('warning'), 'stepping on the hidden tile must start a warning');
 assert.ok(pitEvents.includes('collapse'), 'the warning must lead to a stone collapse');
 assert.ok(fatalPitHits.some(hit => hit.fatal && hit.typeId === 'falling-floor'),
-    'remaining on a plate until it falls must be immediately fatal');
+    'remaining on the shaking floor until it falls must be fatal after the shaft opens');
 assert.equal(pitRuntime.inspect()[0].phase, 'open',
-    'the tile must disappear and leave an open pit after collapse');
+    'the floor slab must disappear and leave an open pit after collapse');
+assert.equal(pitFloorVisibility[0].visible, false,
+    'the original floor instance must be hidden when the warning starts');
+assert.equal(pitRuntime.inspect()[0].shaftVisible, true,
+    'the shaft becomes visible only after the stone slab has dropped');
+assert.equal(pitRuntime.inspect()[0].tileVisible, false,
+    'the moving slab must disappear into the shaft after the drop');
+pitRuntime.setDebugVisible(false);
+assert.equal(pitRuntime.inspect()[0].debugVisible, false);
 pitRuntime.dispose();
 assert.equal(pitScene.children.length, 0, 'pit runtime disposal must remove all pit geometry');
 
@@ -519,8 +540,10 @@ const escapeScene = {
     add(node) { this.children.push(node); },
     remove(node) { this.children = this.children.filter(item => item !== node); }
 };
+const escapeFloorVisibility = [];
 const escapeRuntime = hazards.createPitRuntime(fakeThree, escapeScene, pitRuntimeSample, {
-    tileSize: TILE_SIZE
+    tileSize: TILE_SIZE,
+    setFloorTileVisible: (tileX, tileY, visible) => escapeFloorVisibility.push(visible)
 });
 escapeRuntime.update(100, pitTarget);
 const escapedTarget = {
@@ -534,6 +557,8 @@ const escapeHits = escapeRuntime.update(100, escapedTarget);
 assert.equal(escapeHits.length, 0, 'leaving during the warning must avoid falling into the pit');
 assert.equal(escapeRuntime.inspect()[0].phase, 'cooldown',
     'an escaped pressure plate must reset instead of collapsing');
+assert.deepEqual(escapeFloorVisibility, [false, true],
+    'escaping during the warning must restore the untouched ordinary floor tile');
 escapeRuntime.dispose();
 assert.equal(escapeScene.children.length, 0);
 

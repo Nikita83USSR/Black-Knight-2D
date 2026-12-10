@@ -943,8 +943,12 @@
         }
         const tileSize = Number(options.tileSize) || plan.tileSize || 64;
         const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
+        const setFloorTileVisible = typeof options.setFloorTileVisible === 'function'
+            ? options.setFloorTileVisible : null;
+        const floorMaterial = options.floorMaterial || null;
         const variantCache = new Map();
         const states = [];
+        let debugVisible = false;
         const makeMesh = (geometry, material, renderOrder = 8.82) => {
             const mesh = new THREE.Mesh(geometry, material);
             mesh.renderOrder = renderOrder;
@@ -957,13 +961,24 @@
         const innerWallHeight = tileSize * 0.62;
         const innerWallThickness = 3.2;
         const rimHeight = 4;
-        const plateGeometry = new THREE.BoxGeometry(tileSize * 0.88, 4.2, tileSize * 0.88);
-        const crackGeometry = new THREE.BoxGeometry(tileSize * 0.53, 0.9, 1.35);
-        const crackBranchGeometry = new THREE.BoxGeometry(tileSize * 0.27, 0.9, 1.1);
+        const plateTopGeometry = new THREE.PlaneGeometry(tileSize, tileSize);
+        plateTopGeometry.rotateX(-Math.PI / 2);
+        const plateBodyGeometry = new THREE.BoxGeometry(tileSize - 2, 4, tileSize - 2);
         const rimLongGeometry = new THREE.BoxGeometry(tileSize, rimHeight, 6);
         const rimShortGeometry = new THREE.BoxGeometry(6, rimHeight, tileSize - 12);
         const wallLongGeometry = new THREE.BoxGeometry(tileSize * 0.72, innerWallHeight, innerWallThickness);
         const wallShortGeometry = new THREE.BoxGeometry(innerWallThickness, innerWallHeight, tileSize * 0.72);
+        const debugPlaneGeometry = new THREE.PlaneGeometry(tileSize * 0.86, tileSize * 0.86);
+        debugPlaneGeometry.rotateX(-Math.PI / 2);
+        const debugBarGeometry = new THREE.BoxGeometry(tileSize * 0.48, 0.9, 2.4);
+        const debugMarkerMaterial = new THREE.MeshBasicMaterial({
+            color: 0xff294f, transparent: true, opacity: 0.25,
+            depthWrite: false, depthTest: false, side: THREE.DoubleSide
+        });
+        const debugCrossMaterial = new THREE.MeshBasicMaterial({
+            color: 0xff7185, transparent: true, opacity: 0.92,
+            depthWrite: false, depthTest: false
+        });
 
         function getMaterials(variant) {
             if (variantCache.has(variant.id)) return variantCache.get(variant.id);
@@ -978,13 +993,30 @@
             variantCache.set(variant.id, materials);
             return materials;
         }
-
-        function setPlateAtRest(state) {
-            state.plate.visible = true;
-            state.plate.position.set(0, 0.05, 0);
+        function emit(type, trap) {
+            if (!onEvent) return;
+            try { onEvent({ type, trap }); } catch (_) {
+                // Audio or renderer callbacks must never interrupt the trap simulation.
+            }
+        }
+        function changeFloorTile(state, visible) {
+            if (!setFloorTileVisible) return;
+            try {
+                setFloorTileVisible(state.definition.tileX, state.definition.tileY,
+                    Boolean(visible), state.definition);
+                state.floorTileHidden = !visible;
+            } catch (_) {
+                // Keep the trap state machine alive if a renderer callback fails.
+            }
+        }
+        function setPlateAtRest(state, restoreFloor = true) {
+            state.plate.visible = false;
+            state.plate.position.set(0, 0, 0);
             state.plate.rotation.x = 0;
+            state.plate.rotation.y = 0;
             state.plate.rotation.z = 0;
-            state.plateMesh.material = state.materials.plate;
+            state.shaft.visible = false;
+            if (restoreFloor) changeFloorTile(state, true);
         }
 
         for (const trap of plan.traps) {
@@ -992,83 +1024,86 @@
             if (!variant) continue;
             const materials = getMaterials(variant);
             const group = new THREE.Group();
-            group.name = trap.id + ' — fatal falling floor';
+            group.name = trap.id + ' — concealed falling floor';
             group.position.set(trap.center.x, 0, trap.center.z);
 
+            const shaft = new THREE.Group();
+            shaft.name = trap.id + ' — open stone shaft';
             const depth = makeMesh(holeGeometry, materials.depth, 8.80);
             depth.position.y = -innerWallHeight - 3;
-            group.add(depth);
-
+            shaft.add(depth);
             const northWall = makeMesh(wallLongGeometry, materials.wall);
             northWall.position.set(0, -innerWallHeight / 2, -tileSize * 0.36);
-            group.add(northWall);
+            shaft.add(northWall);
             const southWall = makeMesh(wallLongGeometry, materials.wall);
             southWall.position.set(0, -innerWallHeight / 2, tileSize * 0.36);
-            group.add(southWall);
+            shaft.add(southWall);
             const westWall = makeMesh(wallShortGeometry, materials.wall);
             westWall.position.set(-tileSize * 0.36, -innerWallHeight / 2, 0);
-            group.add(westWall);
+            shaft.add(westWall);
             const eastWall = makeMesh(wallShortGeometry, materials.wall);
             eastWall.position.set(tileSize * 0.36, -innerWallHeight / 2, 0);
-            group.add(eastWall);
-
+            shaft.add(eastWall);
             const rimNorth = makeMesh(rimLongGeometry, materials.rim);
             rimNorth.position.set(0, -0.1, -tileSize / 2 + 3);
-            group.add(rimNorth);
+            shaft.add(rimNorth);
             const rimSouth = makeMesh(rimLongGeometry, materials.rim);
             rimSouth.position.set(0, -0.1, tileSize / 2 - 3);
-            group.add(rimSouth);
+            shaft.add(rimSouth);
             const rimWest = makeMesh(rimShortGeometry, materials.rim);
             rimWest.position.set(-tileSize / 2 + 3, -0.1, 0);
-            group.add(rimWest);
+            shaft.add(rimWest);
             const rimEast = makeMesh(rimShortGeometry, materials.rim);
             rimEast.position.set(tileSize / 2 - 3, -0.1, 0);
-            group.add(rimEast);
+            shaft.add(rimEast);
+            shaft.visible = false;
+            group.add(shaft);
 
+            // The moving slab uses the same world-UV material as the ordinary floor.
             const plate = new THREE.Group();
-            plate.name = trap.id + ' — retracting stone tile';
-            plate.position.set(0, 0.05, 0);
-            const plateMesh = makeMesh(plateGeometry, materials.plate, 8.84);
-            plateMesh.position.y = 1.8;
-            plate.add(plateMesh);
-            const crackA = makeMesh(crackGeometry, materials.crack, 8.85);
-            crackA.position.set(-2, 4.1, 0);
-            crackA.rotation.y = -0.48;
-            plate.add(crackA);
-            const crackB = makeMesh(crackBranchGeometry, materials.crack, 8.85);
-            crackB.position.set(tileSize * 0.12, 4.12, -tileSize * 0.12);
-            crackB.rotation.y = 0.74;
-            plate.add(crackB);
+            plate.name = trap.id + ' — moving stone floor slab';
+            const plateBody = makeMesh(plateBodyGeometry, materials.wall, 8.82);
+            plateBody.position.y = -2.05;
+            plate.add(plateBody);
+            const plateTop = makeMesh(plateTopGeometry, floorMaterial || materials.plate, 8.84);
+            plateTop.position.y = 0.08;
+            plate.add(plateTop);
+            plate.visible = false;
             group.add(plate);
             scene.add(group);
 
+            const debugGroup = new THREE.Group();
+            debugGroup.name = trap.id + ' — F3 floor-trap marker';
+            debugGroup.position.set(trap.center.x, 0, trap.center.z);
+            const marker = makeMesh(debugPlaneGeometry, debugMarkerMaterial, 8.96);
+            marker.position.y = 0.65;
+            debugGroup.add(marker);
+            const crossA = makeMesh(debugBarGeometry, debugCrossMaterial, 8.97);
+            crossA.position.y = 1.1;
+            debugGroup.add(crossA);
+            const crossB = makeMesh(debugBarGeometry, debugCrossMaterial, 8.97);
+            crossB.position.y = 1.1;
+            crossB.rotation.y = Math.PI / 2;
+            debugGroup.add(crossB);
+            debugGroup.visible = debugVisible;
+            scene.add(debugGroup);
+
             states.push({
-                definition: trap,
-                variant,
-                materials,
-                group,
-                plate,
-                plateMesh,
-                phase: 'armed',
-                timerMs: 0,
-                animationMs: 0
+                definition: trap, variant, materials, group, shaft, plate, debugGroup,
+                phase: 'armed', timerMs: 0, animationMs: 0, floorTileHidden: false
             });
         }
 
         function isTargetOnTile(target, trap) {
             if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
                 !Number.isFinite(target.width) || !Number.isFinite(target.height)) return false;
-            const left = trap.tileX * tileSize;
-            const top = trap.tileY * tileSize;
-            // The full movement AABB starts the warning at first contact.
-            return target.x < left + tileSize &&
-                target.x + target.width > left &&
-                target.y < top + tileSize &&
-                target.y + target.height > top;
+            const left = trap.tileX * tileSize, top = trap.tileY * tileSize;
+            return target.x < left + tileSize && target.x + target.width > left &&
+                target.y < top + tileSize && target.y + target.height > top;
         }
-
         function isTargetInsidePitOpening(target, trap) {
-            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
+            if (!target || target.isDead || target.isFalling ||
+                !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
                 !Number.isFinite(target.width) || !Number.isFinite(target.height) ||
                 target.width <= 0 || target.height <= 0) return false;
             const openingSize = tileSize * 0.72;
@@ -1081,37 +1116,42 @@
                 centerY > top && centerY < top + openingSize;
         }
 
-        function emit(type, trap) {
-            if (!onEvent) return;
-            try { onEvent({ type, trap }); } catch (_) { /* effects must not interrupt pit simulation */ }
-        }
-
         function update(deltaMs, target) {
             const dt = Math.max(0, Math.min(100, Number(deltaMs) || 0));
             const fatalHits = [];
             for (const state of states) {
-                const onTile = !target?.isDead && isTargetOnTile(target, state.definition);
-                const insideOpening = !target?.isDead &&
-                    isTargetInsidePitOpening(target, state.definition);
+                const onTile = !target?.isDead && !target?.isFalling &&
+                    isTargetOnTile(target, state.definition);
+                const insideOpening = isTargetInsidePitOpening(target, state.definition);
                 const { variant } = state;
-
                 if (state.phase === 'armed' && onTile) {
                     state.phase = 'warning';
                     state.timerMs = variant.warningMs;
                     state.animationMs = 0;
-                    state.plateMesh.material = state.materials.warning;
+                    changeFloorTile(state, false);
+                    state.plate.visible = true;
+                    state.plate.position.set(0, 0.08, 0);
+                    state.plate.rotation.x = 0;
+                    state.plate.rotation.z = 0;
                     emit('warning', state.definition);
                 } else if (state.phase === 'warning') {
                     if (!onTile) {
                         state.phase = 'cooldown';
                         state.timerMs = variant.cooldownMs * 0.55;
-                        setPlateAtRest(state);
+                        setPlateAtRest(state, true);
+                        emit('reset', state.definition);
                     } else {
                         state.timerMs -= dt;
                         state.animationMs += dt;
-                        const wobble = Math.sin(state.animationMs * 0.055) * 0.025;
-                        state.plate.rotation.z = wobble;
-                        state.plate.position.y = 0.05 + Math.abs(wobble) * 5;
+                        const warningProgress = Math.max(0, Math.min(1,
+                            state.animationMs / variant.warningMs));
+                        const shake = 0.35 + warningProgress * 1.1;
+                        const tremor = Math.sin(state.animationMs * 0.105);
+                        state.plate.position.x = tremor * shake;
+                        state.plate.position.z = Math.cos(state.animationMs * 0.091) * shake * 0.72;
+                        state.plate.position.y = 0.08 + Math.abs(tremor) * (0.22 + warningProgress * 0.62);
+                        state.plate.rotation.x = Math.sin(state.animationMs * 0.12) * 0.008 * shake;
+                        state.plate.rotation.z = Math.cos(state.animationMs * 0.105) * 0.009 * shake;
                         if (state.timerMs <= 0) {
                             state.phase = 'collapsing';
                             state.timerMs = variant.collapseMs;
@@ -1120,39 +1160,30 @@
                         }
                     }
                 } else if (state.phase === 'collapsing') {
-                    // Once the mechanism has committed to the fall it cannot
-                    // reset instantly. The player may still dodge the last
-                    // part of the drop, but the opening remains dangerous.
                     state.timerMs -= dt;
                     state.animationMs += dt;
-                    const progress = Math.max(0, Math.min(
-                        1, state.animationMs / variant.collapseMs
-                    ));
-                    state.plate.position.y = 0.05 - tileSize * 0.86 * progress;
+                    const progress = Math.max(0, Math.min(1, state.animationMs / variant.collapseMs));
+                    state.plate.position.x *= 1 - progress;
+                    state.plate.position.z *= 1 - progress;
+                    state.plate.position.y = 0.08 - tileSize * 0.94 * progress;
                     state.plate.rotation.x = -0.22 * progress;
                     state.plate.rotation.z = 0.14 * progress;
                     if (progress >= 1) {
                         state.phase = 'open';
                         state.timerMs = variant.openMs;
                         state.plate.visible = false;
-                        if (insideOpening) {
-                            fatalHits.push({
-                                trapId: state.definition.id,
-                                typeId: TYPE_FALLING_FLOOR,
-                                fatal: true,
-                                tileX: state.definition.tileX,
-                                tileY: state.definition.tileY
-                            });
-                        }
+                        state.shaft.visible = true;
+                        emit('opened', state.definition);
+                        if (insideOpening) fatalHits.push({
+                            trapId: state.definition.id, typeId: TYPE_FALLING_FLOOR,
+                            fatal: true, tileX: state.definition.tileX, tileY: state.definition.tileY
+                        });
                     }
                 } else if (state.phase === 'open') {
                     if (insideOpening) {
                         fatalHits.push({
-                            trapId: state.definition.id,
-                            typeId: TYPE_FALLING_FLOOR,
-                            fatal: true,
-                            tileX: state.definition.tileX,
-                            tileY: state.definition.tileY
+                            trapId: state.definition.id, typeId: TYPE_FALLING_FLOOR,
+                            fatal: true, tileX: state.definition.tileX, tileY: state.definition.tileY
                         });
                     } else {
                         state.timerMs -= dt;
@@ -1160,30 +1191,31 @@
                             state.phase = 'recovering';
                             state.timerMs = variant.recoverMs;
                             state.animationMs = 0;
+                            state.plate.visible = true;
+                            state.plate.position.set(0, -tileSize * 0.94, 0);
+                            state.plate.rotation.x = -0.22;
+                            state.plate.rotation.z = 0.14;
+                            emit('recovering', state.definition);
                         }
                     }
                 } else if (state.phase === 'recovering') {
                     if (insideOpening) {
                         fatalHits.push({
-                            trapId: state.definition.id,
-                            typeId: TYPE_FALLING_FLOOR,
-                            fatal: true,
-                            tileX: state.definition.tileX,
-                            tileY: state.definition.tileY
+                            trapId: state.definition.id, typeId: TYPE_FALLING_FLOOR,
+                            fatal: true, tileX: state.definition.tileX, tileY: state.definition.tileY
                         });
                     } else {
                         state.timerMs -= dt;
                         state.animationMs += dt;
-                        const progress = Math.max(0, Math.min(
-                            1, state.animationMs / variant.recoverMs
-                        ));
-                        state.plate.position.y = -tileSize * 0.86 * (1 - progress) + 0.05;
+                        const progress = Math.max(0, Math.min(1, state.animationMs / variant.recoverMs));
+                        state.plate.position.y = -tileSize * 0.94 * (1 - progress) + 0.08;
                         state.plate.rotation.x = -0.22 * (1 - progress);
                         state.plate.rotation.z = 0.14 * (1 - progress);
                         if (progress >= 1) {
-                            setPlateAtRest(state);
+                            setPlateAtRest(state, true);
                             state.phase = 'cooldown';
                             state.timerMs = variant.cooldownMs;
+                            emit('recovered', state.definition);
                         }
                     }
                 } else if (state.phase === 'cooldown') {
@@ -1193,33 +1225,40 @@
             }
             return fatalHits;
         }
-
+        function setDebugVisible(enabled) {
+            debugVisible = Boolean(enabled);
+            for (const state of states) state.debugGroup.visible = debugVisible;
+            return debugVisible;
+        }
         function dispose() {
-            for (const state of states) scene.remove(state.group);
+            for (const state of states) {
+                scene.remove(state.group);
+                scene.remove(state.debugGroup);
+            }
             for (const geometry of [
-                holeGeometry, wallLongGeometry, wallShortGeometry,
-                plateGeometry, crackGeometry, crackBranchGeometry,
-                rimLongGeometry, rimShortGeometry
+                holeGeometry, plateTopGeometry, plateBodyGeometry, wallLongGeometry,
+                wallShortGeometry, rimLongGeometry, rimShortGeometry,
+                debugPlaneGeometry, debugBarGeometry
             ]) geometry.dispose();
             for (const materials of variantCache.values()) {
                 for (const material of Object.values(materials)) material.dispose();
             }
+            debugMarkerMaterial.dispose();
+            debugCrossMaterial.dispose();
             variantCache.clear();
             states.length = 0;
         }
-
         return Object.freeze({
-            update,
-            dispose,
+            update, setDebugVisible, dispose,
             inspect() {
                 return states.map(state => ({
-                    id: state.definition.id,
-                    zoneId: state.definition.zoneId,
+                    id: state.definition.id, zoneId: state.definition.zoneId,
                     variantId: state.definition.variantId,
-                    tileX: state.definition.tileX,
-                    tileY: state.definition.tileY,
-                    phase: state.phase,
-                    tileVisible: state.plate.visible
+                    tileX: state.definition.tileX, tileY: state.definition.tileY,
+                    phase: state.phase, tileVisible: state.plate.visible,
+                    shaftVisible: state.shaft.visible,
+                    debugVisible: state.debugGroup.visible,
+                    floorTileHidden: state.floorTileHidden
                 }));
             }
         });

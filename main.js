@@ -425,6 +425,9 @@ const gameState = {
         canReceiveDamage: true,
         isDead: false,
         hitFlashMs: 0,
+        isFalling: false,
+        pitFallElapsedMs: 0,
+        pitFallProgress: 0,
         attackDirection: 'south',
         attackFrameDirection: 'south',
         attackSpriteRotation: 0,
@@ -1062,8 +1065,33 @@ waterReflectionFloorMaskTexture.colorSpace = THREE.NoColorSpace;
 waterReflectionFloorMaskTexture.needsUpdate = true;
 let floorMesh = null;
 let floorMaterials = null;
+const pitFloorInstanceIds = new Map();
+const pitFloorTransform = new THREE.Object3D();
 const reliefSurfaceMeshes = [];
 let floorModeNoticeTimer = null;
+
+function setPitFloorTileVisible(tileX, tileY, visible) {
+    const instanceId = pitFloorInstanceIds.get(tileX + ':' + tileY);
+    if (!floorMesh || !Number.isInteger(instanceId)) return false;
+    if (visible) {
+        pitFloorTransform.position.set((tileX + 0.5) * TILE_SIZE, 0, (tileY + 0.5) * TILE_SIZE);
+        pitFloorTransform.scale.set(1, 1, 1);
+    } else {
+        pitFloorTransform.position.set(0, -TILE_SIZE, 0);
+        pitFloorTransform.scale.set(0, 0, 0);
+    }
+    pitFloorTransform.rotation.set(0, 0, 0);
+    pitFloorTransform.updateMatrix();
+    floorMesh.setMatrixAt(instanceId, pitFloorTransform.matrix);
+    floorMesh.instanceMatrix.needsUpdate = true;
+    const pixel = (tileY * GRID_WIDTH + tileX) * 4;
+    const coverage = visible ? 255 : 0;
+    waterReflectionFloorMaskData[pixel] = coverage;
+    waterReflectionFloorMaskData[pixel + 1] = coverage;
+    waterReflectionFloorMaskData[pixel + 2] = coverage;
+    waterReflectionFloorMaskTexture.needsUpdate = true;
+    return true;
+}
 const FLOOR_NORMAL_MAX_LIGHTS = 16;
 const floorNormalLightVectors = Array.from(
     { length: FLOOR_NORMAL_MAX_LIGHTS },
@@ -1480,17 +1508,21 @@ function registerDungeonReliefMesh(mesh, materials) {
 
 async function buildDungeonScene() {
     const floorEntries = [];
+    pitFloorInstanceIds.clear();
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
         for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
-            if (gameState.grid[tileY][tileX] !== 1 ||
-                gameState.pitTileKeys.has(tileX + ':' + tileY)) continue;
+            if (gameState.grid[tileY][tileX] !== 1) continue;
             const px = tileX * TILE_SIZE;
             const pz = tileY * TILE_SIZE;
+            const instanceId = floorEntries.length;
             floorEntries.push({
                 x: px + TILE_SIZE / 2,
                 y: 0,
                 z: pz + TILE_SIZE / 2
             });
+            if (gameState.pitTileKeys.has(tileX + ':' + tileY)) {
+                pitFloorInstanceIds.set(tileX + ':' + tileY, instanceId);
+            }
         }
         if (tileY % 9 === 8 || tileY === GRID_HEIGHT - 1) {
             updateLoadingScreen(50 + Math.round((tileY + 1) / GRID_HEIGHT * 6),
@@ -1833,9 +1865,12 @@ const fallingFloorRuntime = dungeonHazards.createPitRuntime(
     gameState.pitPlan,
     {
         tileSize: TILE_SIZE,
-        onEvent: event => gameSfx.play(
-            event.type === 'warning' ? 'trapWarning' : 'pitCollapse'
-        )
+        floorMaterial: floorMaterials.normalMapped,
+        setFloorTileVisible: setPitFloorTileVisible,
+        onEvent: event => {
+            if (event.type === 'warning') gameSfx.play('pitWarning');
+            else if (event.type === 'collapse') gameSfx.play('pitCollapse');
+        }
     }
 );
 updateLoadingScreen(66, 'Загружаем настоящие спрайты персонажей');
@@ -2963,7 +2998,15 @@ function updatePlayerSprite() {
     playerSprite.position.copy(spriteFloorAnchor)
         .addScaledVector(spriteScreenUp, baseY * Math.cos(spriteRotation))
         .addScaledVector(spriteScreenRight, -baseY * Math.sin(spriteRotation));
-    playerSprite.scale.x = playerSprite.userData.directionalAtlas ? 1 : player.facing;
+    const fallProgress = Math.max(0, Math.min(1, Number(player.pitFallProgress) || 0));
+    const fallScale = 1 - fallProgress * 0.68;
+    playerSprite.position.y -= TILE_SIZE * 1.08 * fallProgress;
+    playerSprite.scale.set(
+        (playerSprite.userData.directionalAtlas ? 1 : player.facing) * fallScale,
+        fallScale,
+        1
+    );
+    playerMaterial.opacity = 1 - fallProgress * 0.88;
 
     const animation = player.animations[player.currentAnimation];
     const directionalFrames = animation?.byDirection?.[frameDirection];
@@ -3076,6 +3119,8 @@ const debugWaterReflections = document.getElementById('debug-water-reflections')
 const debugUnifiedWaterReflections = document.getElementById('debug-unified-water-reflections');
 const debugWaterVirtualLights = document.getElementById('debug-water-virtual-lights');
 const debugWaterVirtualLightSettings = document.getElementById('debug-water-virtual-settings');
+const debugFloorTraps = document.getElementById('debug-floor-traps');
+let floorTrapsDebugVisible = false;
 let debugVisible = false;
 let skyOnlyMode = false;
 const skyOnlySceneVisibility = new Map();
@@ -3323,6 +3368,10 @@ function refreshDebugPanel() {
         'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
     debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
     debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+    if (debugFloorTraps) {
+        debugFloorTraps.textContent = 'Ловушки пола: ' + (floorTrapsDebugVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+        debugFloorTraps.setAttribute('aria-pressed', floorTrapsDebugVisible ? 'true' : 'false');
+    }
     updateFloorNormalControls();
     updateSurfaceMaterialControls();
     updateSkyOnlyControl();
@@ -3422,6 +3471,13 @@ debugBloodStains.addEventListener('click', () => {
     bloodPuddleMesh.visible = bloodStainsVisible;
     refreshDebugPanel();
 });
+if (debugFloorTraps) {
+    debugFloorTraps.addEventListener('click', () => {
+        floorTrapsDebugVisible = !floorTrapsDebugVisible;
+        fallingFloorRuntime.setDebugVisible(floorTrapsDebugVisible);
+        refreshDebugPanel();
+    });
+}
 debugFloorNormal.addEventListener('click', () => {
     setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
 });
@@ -4495,6 +4551,48 @@ function showMainMenuOptions() {
     mainMenuOptions.classList.remove('hidden');
 }
 
+const PLAYER_PIT_FALL_DURATION_MS = 920;
+
+function beginPlayerPitFall(timestamp) {
+    const p = gameState.player;
+    if (!p || p.isDead || p.isFalling) return false;
+    p.isDead = true;
+    p.isFalling = true;
+    p.canReceiveDamage = false;
+    p.pitFallElapsedMs = 0;
+    p.pitFallProgress = 0;
+    p.vx = 0;
+    p.vy = 0;
+    p.isAttacking = false;
+    p.queuedAttack = false;
+    p.isShielding = false;
+    gameState.keys = {};
+    inputControls.setGameplayActive(false);
+    pauseButton.classList.add('hidden');
+    gameSfx.play('pitFall');
+    return true;
+}
+
+function updatePlayerPitFall(p, dt, timestamp) {
+    if (!p?.isFalling) return false;
+    p.pitFallElapsedMs = Math.min(
+        PLAYER_PIT_FALL_DURATION_MS,
+        (Number(p.pitFallElapsedMs) || 0) + Math.max(0, dt)
+    );
+    const progress = p.pitFallElapsedMs / PLAYER_PIT_FALL_DURATION_MS;
+    p.pitFallProgress = progress * progress * (3 - 2 * progress);
+    if (progress >= 1) {
+        p.isFalling = false;
+        p.hp = 0;
+        p.currentAnimation = 'death';
+        p.currentFrame = 0;
+        p.animTime = 0;
+        knightAudio.play('playerDeath');
+        beginPlayerDeathSequence(timestamp);
+    }
+    return true;
+}
+
 function beginPlayerDeathSequence(timestamp) {
     if (deathFlow.getState() !== 'idle' || !deathFlow.begin(timestamp)) return false;
     gameState.keys = {};
@@ -4696,6 +4794,13 @@ function update(timestamp) {
     }
 
     const p = gameState.player;
+    if (p.isFalling) {
+        updatePlayerPitFall(p, dt, timestamp);
+        updateCamera(dt);
+        updatePlayerSprite();
+        updateCharacterDepthOrder();
+        return;
+    }
     const inputMovement = inputControls.update(dt);
     if (inputControls.consumeAttackPress()) requestPlayerAttack(p, inputMovement);
     updateHitFlashTimer(p, dt);
@@ -4838,12 +4943,7 @@ function update(timestamp) {
     // A falling floor is lethal: the player must leave before the plate completes its collapse.
     const fallingFloorHits = fallingFloorRuntime.update(dt, p);
     if (fallingFloorHits.length && !p.isDead) {
-        p.hp = 0;
-        p.isDead = true;
-        p.canReceiveDamage = false;
-        p.hitFlashMs = Math.max(p.hitFlashMs || 0, 100);
-        knightAudio.play('playerDeath');
-        beginPlayerDeathSequence(timestamp);
+        beginPlayerPitFall(timestamp);
     }
 
     // Resolve hitboxes after advancing the visible animation frame.
