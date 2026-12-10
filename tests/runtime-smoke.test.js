@@ -487,15 +487,21 @@ assert.match(main, /function createGothicWallFaceGeometry\(width, depth, windows
 assert.match(main, /shape\.holes\.push\(createGothicWindowHolePath/);
 assert.doesNotMatch(main, /WebGLRenderTarget|renderGothicWindowSky|gothicWindowSkyTarget|apertureSky|uSkyTexture/,
     'Gothic windows must not allocate or redraw a separate sky texture');
-assert.match(main, /const MAX_GOTHIC_WINDOW_CUTOUTS = 64/);
-assert.match(main, /gothicWindowCutoutBoundsUniform/);
-assert.match(main, /isGothicWindowFloorCutout\(vec2 worldXZ\)/);
+assert.match(main, /const MAX_GOTHIC_WINDOW_CUTOUTS = 32/);
+assert.match(main, /gothicWindowCutoutShaderChunk/);
+assert.match(main, /float curveY = 3\.0 \* oneMinusT \* oneMinusT \* t \* 0\.08/);
+assert.match(main, /float apertureHalfWidth = halfWidth/);
 assert.ok(main.includes('if (isGothicWindowFloorCutout(vReliefWorldPosition.xz)) discard;'));
-assert.match(main, /gothicWindowCutouts\.push\(cutout\)/);
+assert.match(main, /cutoutShape\.getPoints\(64\)/);
+assert.match(main, /springZ: run\.boundary \+ window\.springInset/);
+assert.match(main, /gothicWindowCutoutBottomZUniform/);
+assert.match(main, /uGothicWindowCutoutBottomZ/);
 assert.match(main, /windowCutouts: gothicWindowCutouts/);
-assert.match(lightingSource, /windowCutouts = Array\.isArray\(options\.windowCutouts\)/);
-assert.match(lightingSource, /gothicWindowCutoutCorners/);
-assert.match(lightingSource, /dungeonMaskWindowCutoutCount/);
+assert.ok(main.includes("'    if (isGothicWindowFloorCutout(worldXZ)) discard;'"));
+assert.match(lightingSource, /cutout\.points\.length < 3/);
+assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
+assert.match(lightingSource, /gothicWindowProjectedPoint\.set\(vertex\.x, 0, vertex\.z\)\.project\(camera\)/);
+assert.doesNotMatch(lightingSource, /gothicWindowCutoutCorners|cutout\.minX|cutout\.maxX/);
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
 assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);

@@ -1119,12 +1119,51 @@ const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
-const MAX_GOTHIC_WINDOW_CUTOUTS = 64;
+const MAX_GOTHIC_WINDOW_CUTOUTS = 32;
 const gothicWindowCutouts = [];
 const gothicWindowCutoutCountUniform = { value: 0 };
 const gothicWindowCutoutBoundsUniform = {
     value: Array.from({ length: MAX_GOTHIC_WINDOW_CUTOUTS }, () => new THREE.Vector4())
 };
+const gothicWindowCutoutBottomZUniform = {
+    value: new Float32Array(MAX_GOTHIC_WINDOW_CUTOUTS)
+};
+const gothicWindowCutoutShaderChunk = [
+    'uniform int uGothicWindowCutoutCount;',
+    'uniform vec4 uGothicWindowCutoutBounds[' + MAX_GOTHIC_WINDOW_CUTOUTS + '];',
+    'uniform float uGothicWindowCutoutBottomZ[' + MAX_GOTHIC_WINDOW_CUTOUTS + '];',
+    'bool isGothicWindowFloorCutout(vec2 worldXZ) {',
+    '    for (int windowIndex = 0; windowIndex < ' + MAX_GOTHIC_WINDOW_CUTOUTS + '; windowIndex++) {',
+    '        if (windowIndex >= uGothicWindowCutoutCount) break;',
+    '        vec4 aperture = uGothicWindowCutoutBounds[windowIndex];',
+    '        float centerX = aperture.x;',
+    '        float halfWidth = aperture.y;',
+    '        float topZ = aperture.z;',
+    '        float springZ = aperture.w;',
+    '        float bottomZ = uGothicWindowCutoutBottomZ[windowIndex];',
+    '        float dx = abs(worldXZ.x - centerX);',
+    '        if (dx > halfWidth || worldXZ.y < topZ || worldXZ.y > bottomZ) continue;',
+    '        if (worldXZ.y >= springZ) return true;',
+    '        float targetY = clamp((worldXZ.y - topZ) / max(springZ - topZ, 0.0001), 0.0, 1.0);',
+    '        float lowT = 0.0;',
+    '        float highT = 1.0;',
+    '        for (int curveStep = 0; curveStep < 7; curveStep++) {',
+    '            float t = (lowT + highT) * 0.5;',
+    '            float oneMinusT = 1.0 - t;',
+    '            float curveY = 3.0 * oneMinusT * oneMinusT * t * 0.08 +',
+    '                3.0 * oneMinusT * t * t * 0.88 + t * t * t;',
+    '            if (curveY < targetY) lowT = t; else highT = t;',
+    '        }',
+    '        float curveT = (lowT + highT) * 0.5;',
+    '        float oneMinusT = 1.0 - curveT;',
+    '        float apertureHalfWidth = halfWidth * (',
+    '            3.0 * oneMinusT * oneMinusT * curveT * 0.12 +',
+    '            3.0 * oneMinusT * curveT * curveT + curveT * curveT * curveT);',
+    '        if (dx <= apertureHalfWidth) return true;',
+    '    }',
+    '    return false;',
+    '}'
+];
 
 // Corner caps occupy half a divider-width at each end. Start the contour
 // at their inner faces and fit an integer number of tile patterns between them.
@@ -1382,18 +1421,7 @@ function createDungeonReliefMaterialPair(
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
-                    ...(options.gothicWindowCutouts === true ? [
-                        'uniform int uGothicWindowCutoutCount;',
-                        'uniform vec4 uGothicWindowCutoutBounds[' + MAX_GOTHIC_WINDOW_CUTOUTS + '];',
-                        'bool isGothicWindowFloorCutout(vec2 worldXZ) {',
-                        '    for (int windowIndex = 0; windowIndex < ' + MAX_GOTHIC_WINDOW_CUTOUTS + '; windowIndex++) {',
-                        '        if (windowIndex >= uGothicWindowCutoutCount) break;',
-                        '        vec4 bounds = uGothicWindowCutoutBounds[windowIndex];',
-                        '        if (worldXZ.x >= bounds.x && worldXZ.x <= bounds.y && worldXZ.y >= bounds.z && worldXZ.y <= bounds.w) return true;',
-                        '    }',
-                        '    return false;',
-                        '}'
-                    ] : []),
+                    ...(options.gothicWindowCutouts === true ? gothicWindowCutoutShaderChunk : []),
                     'float reliefWetHash(vec2 cell) {',
                     '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
                     '}',
@@ -1749,24 +1777,36 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
     const band = Math.max(7, WALL_EDGE_BAND_WIDTH * 0.82);
 
     for (const window of layout.windows) {
-        // Slightly enlarge the floor opening to avoid sub-pixel texture fringes;
-        // the punched Gothic wall face defines the exact visible silhouette.
-        const cutoutPadding = 1.5;
+        // Reuse the same Bézier outline as the wall aperture for every
+        // floor, water and lighting cutout. No rectangular approximation.
+        const cutoutShape = createGothicWindowShape(
+            window.centerOffsetX,
+            window.halfWidth,
+            wallDepth / 2 - window.topInset,
+            wallDepth / 2 - window.springInset,
+            wallDepth / 2 - window.bottomInset
+        );
         const cutout = {
-            minX: window.centerX - window.halfWidth - cutoutPadding,
-            maxX: window.centerX + window.halfWidth + cutoutPadding,
-            minZ: run.boundary + window.topInset - cutoutPadding,
-            maxZ: run.boundary + window.bottomInset + cutoutPadding
+            centerX: window.centerX,
+            halfWidth: window.halfWidth,
+            topZ: run.boundary + window.topInset,
+            springZ: run.boundary + window.springInset,
+            bottomZ: run.boundary + window.bottomInset,
+            points: cutoutShape.getPoints(64).map(point => ({
+                x: layout.runCenterX + point.x,
+                z: run.boundary + wallDepth / 2 - point.y
+            }))
         };
         const cutoutIndex = gothicWindowCutouts.length;
         gothicWindowCutouts.push(cutout);
         if (cutoutIndex < MAX_GOTHIC_WINDOW_CUTOUTS) {
             gothicWindowCutoutBoundsUniform.value[cutoutIndex].set(
-                cutout.minX, cutout.maxX, cutout.minZ, cutout.maxZ
+                cutout.centerX, cutout.halfWidth, cutout.topZ, cutout.springZ
             );
+            gothicWindowCutoutBottomZUniform.value[cutoutIndex] = cutout.bottomZ;
             gothicWindowCutoutCountUniform.value = cutoutIndex + 1;
         } else if (cutoutIndex === MAX_GOTHIC_WINDOW_CUTOUTS) {
-            console.warn('[Black Knight] Gothic window floor-cutout capacity exceeded.');
+            console.warn('[Black Knight] Gothic window cutout capacity exceeded.');
         }
 
         const outerBand = new THREE.Mesh(
@@ -1844,6 +1884,7 @@ async function buildDungeonScene() {
     gothicWindowCutouts.length = 0;
     gothicWindowCutoutCountUniform.value = 0;
     for (const bounds of gothicWindowCutoutBoundsUniform.value) bounds.set(0, 0, 0, 0);
+    gothicWindowCutoutBottomZUniform.value.fill(0);
     gothicWallTorchAnchors.length = 0;
     gothicMoonlightSources.length = 0;
     const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [
@@ -4372,7 +4413,10 @@ function createWaterReflectionOverlay() {
             uWaterUnifiedSurfaceEnabled:unifiedWaterReflectionEnabledUniform,
             uWaterUnifiedSurfaceWorldRepeat:unifiedWaterReflectionWorldRepeatUniform,
             uWaterUnifiedCameraGridPosition:unifiedWaterReflectionCameraGridPositionUniform,
-            uWaterUnifiedParallax:unifiedWaterReflectionParallaxUniform
+            uWaterUnifiedParallax:unifiedWaterReflectionParallaxUniform,
+            uGothicWindowCutoutCount: gothicWindowCutoutCountUniform,
+            uGothicWindowCutoutBounds: gothicWindowCutoutBoundsUniform,
+            uGothicWindowCutoutBottomZ: gothicWindowCutoutBottomZUniform
         },
         vertexShader: [
             'uniform mat4 uWaterObjectReflectionMatrix;',
@@ -4419,6 +4463,7 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterCeilingBrightness;',
             'uniform float uWaterCeilingBlur;',
             'varying vec3 vWaterWorldPosition;',
+            ...gothicWindowCutoutShaderChunk,
             'float waterReflectionHash(vec2 cell) {',
             '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
             '}',
@@ -4463,6 +4508,7 @@ function createWaterReflectionOverlay() {
             'void main() {',
             '    if (uWaterReflectionEnabled < 0.5 || uWaterSurfaceMapsEnabled < 0.5) discard;',
             '    vec2 worldXZ = vWaterWorldPosition.xz;',
+            '    if (isGothicWindowFloorCutout(worldXZ)) discard;',
             '    vec2 tile = floor(worldXZ / 64.0);',
             '    float insideFloor = step(0.0, worldXZ.x) * step(worldXZ.x, 6143.999) * step(0.0, worldXZ.y) * step(worldXZ.y, 3455.999);',
             '    vec2 floorGridUv = (tile + vec2(0.5)) / vec2(96.0, 54.0);',

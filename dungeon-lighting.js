@@ -260,7 +260,7 @@
         const floorOriginProjected = new THREE.Vector3();
         const floorXProjected = new THREE.Vector3();
         const floorZProjected = new THREE.Vector3();
-        const gothicWindowCutoutCorners = Array.from({ length: 4 }, () => new THREE.Vector3());
+        const gothicWindowProjectedPoint = new THREE.Vector3();
         const dungeonMaskCameraState = new Float64Array(32);
         let dungeonMaskCacheValid = false;
         let dungeonMaskViewWidth = 0;
@@ -405,22 +405,17 @@
                 else context.stroke();
             }
 
-            // The sky is rendered only once in the main scene, behind the floor.
-            // Remove window footprints from the existing coverage mask so neither
-            // dungeon darkness nor torch glow is applied inside the openings.
+            // Clear only the curved Gothic opening from the dungeon coverage mask.
             context.globalCompositeOperation = 'source-over';
             context.fillStyle = '#000000';
             for (const cutout of windowCutouts) {
-                const corners = gothicWindowCutoutCorners;
-                corners[0].set(cutout.minX, 0, cutout.minZ).project(camera);
-                corners[1].set(cutout.maxX, 0, cutout.minZ).project(camera);
-                corners[2].set(cutout.maxX, 0, cutout.maxZ).project(camera);
-                corners[3].set(cutout.minX, 0, cutout.maxZ).project(camera);
+                if (!Array.isArray(cutout.points) || cutout.points.length < 3) continue;
                 context.beginPath();
-                for (let index = 0; index < 4; index++) {
-                    const point = corners[index];
-                    const x = (point.x * 0.5 + 0.5) * width;
-                    const y = (0.5 - point.y * 0.5) * height;
+                for (let index = 0; index < cutout.points.length; index++) {
+                    const vertex = cutout.points[index];
+                    gothicWindowProjectedPoint.set(vertex.x, 0, vertex.z).project(camera);
+                    const x = (gothicWindowProjectedPoint.x * 0.5 + 0.5) * width;
+                    const y = (0.5 - gothicWindowProjectedPoint.y * 0.5) * height;
                     if (index === 0) context.moveTo(x, y);
                     else context.lineTo(x, y);
                 }
@@ -632,6 +627,25 @@
                 }
             }
 
+            // Erase the same aperture from the separate full-screen shadow overlay.
+            context.globalCompositeOperation = 'destination-out';
+            context.globalAlpha = 1;
+            context.fillStyle = '#ffffff';
+            for (const cutout of windowCutouts) {
+                if (!Array.isArray(cutout.points) || cutout.points.length < 3) continue;
+                context.beginPath();
+                for (let index = 0; index < cutout.points.length; index++) {
+                    const vertex = cutout.points[index];
+                    gothicWindowProjectedPoint.set(vertex.x, 0, vertex.z).project(camera);
+                    const x = (gothicWindowProjectedPoint.x * 0.5 + 0.5) * width;
+                    const y = (0.5 - gothicWindowProjectedPoint.y * 0.5) * height;
+                    if (index === 0) context.moveTo(x, y);
+                    else context.lineTo(x, y);
+                }
+                context.closePath();
+                context.fill();
+            }
+            context.globalCompositeOperation = 'source-over';
             shadowMaskTexture.needsUpdate = true;
         }
 
