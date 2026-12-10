@@ -181,8 +181,8 @@ const sideEntryWhileOverlapping = moveWithWallSlide(
     gothicGrid,
     gothicSettings
 );
-assert.equal(sideEntryWhileOverlapping.x, gothicWall.startX - PLAYER_SIZE / 2,
-    'the hero cannot enter the wall overlap laterally from its side');
+assert.equal(sideEntryWhileOverlapping.x, gothicWall.startX - PLAYER_SIZE / 2 - 4,
+    'a small lateral step cannot slip into the Gothic wall through uncovered grid cells');
 
 const lowerY = TILE_SIZE * 7 - PLAYER_SIZE;
 assert.equal(isBlockedPosition(insideX, lowerY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
