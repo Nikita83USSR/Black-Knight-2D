@@ -206,55 +206,6 @@
             ].join('\n')
         });
         
-        const moonlightGlowMaterial = new THREE.ShaderMaterial({
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthTest: false,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            toneMapped: false,
-            uniforms: {
-                uPixelGrid: { value: CONFIG.GLOW_PIXEL_GRID },
-                uDungeonMask: { value: dungeonMaskTexture }
-            },
-            vertexShader: [
-                'varying vec2 vGlowUv;',
-                'varying vec2 vScreenUv;',
-                'void main() {',
-                '    vGlowUv = uv;',
-                '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
-                '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
-                '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
-                '}'
-            ].join('\n'),
-            fragmentShader: [
-                'uniform float uPixelGrid;',
-                'uniform sampler2D uDungeonMask;',
-                'varying vec2 vGlowUv;',
-                'varying vec2 vScreenUv;',
-                'void main() {',
-                '    vec2 pixelUv = (floor(vGlowUv * uPixelGrid) + 0.5) / uPixelGrid;',
-                '    vec2 centered = (pixelUv - 0.5) * 2.0;',
-                '    float radius = length(centered);',
-                '    float innerRadius = radius * 2.0;',
-                '    float edgeFade = 1.0 - smoothstep(0.88, 1.0, radius);',
-                '    float outerHalo = exp(-radius * radius * 2.6) * 0.13;',
-                '    float softBody = exp(-innerRadius * innerRadius * 8.0) * 0.25;',
-                '    float paleCore = exp(-innerRadius * innerRadius * 24.0) * 0.18;',
-                '    float intensity = (outerHalo + softBody + paleCore) * edgeFade * 0.62;',
-                '    float dungeonCoverage = texture2D(uDungeonMask, vScreenUv).r;',
-                '    if (dungeonCoverage < 0.01) discard;',
-                '    intensity *= dungeonCoverage;',
-                '    float windowCore = 1.0 - smoothstep(0.04, 0.78, innerRadius);',
-                '    vec3 deepBlue = vec3(0.20, 0.34, 0.57);',
-                '    vec3 moonSilver = vec3(0.62, 0.76, 0.98);',
-                '    vec3 moonGlow = mix(deepBlue, moonSilver, windowCore * 0.82);',
-                '    gl_FragColor = vec4(moonGlow, intensity);',
-                '    #include <colorspace_fragment>',
-                '}'
-            ].join('\n')
-        });
-
         const shadowMaterial = new THREE.ShaderMaterial({
             transparent: true,
             depthTest: false,
@@ -314,10 +265,8 @@
         let dungeonMaskViewHeight = 0;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
-        let moonlightGlowMesh = null;
         let sources = [];
         let torchGlowSources = [];
-        let moonlightSources = [];
         let shadowCasters = [];
         const registeredCharacters = new Map();
         const shadowSilhouettesByImage = new WeakMap();
@@ -815,19 +764,12 @@
         function setSources(nextSources) {
             sources = Array.isArray(nextSources) ? nextSources.slice() : [];
             torchGlowSources = sources.filter(source => source.moonlight !== true);
-            moonlightSources = sources.filter(source => source.moonlight === true);
 
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();
                 glowMesh = null;
             }
-            if (moonlightGlowMesh) {
-                scene.remove(moonlightGlowMesh);
-                moonlightGlowMesh.geometry.dispose();
-                moonlightGlowMesh = null;
-            }
-
             // Original orange torch shader and mesh remain a separate untouched batch.
             if (torchGlowSources.length) {
                 glowMesh = new THREE.InstancedMesh(
@@ -843,20 +785,6 @@
                 scene.add(glowMesh);
             }
 
-            // Cool moon halos are drawn by a distinct material and instanced batch.
-            if (moonlightSources.length) {
-                moonlightGlowMesh = new THREE.InstancedMesh(
-                    new THREE.PlaneGeometry(1, 1),
-                    moonlightGlowMaterial,
-                    moonlightSources.length
-                );
-                moonlightGlowMesh.name = 'Instanced cool Gothic window moonlight';
-                moonlightGlowMesh.renderOrder = glowRenderOrder + 0.01;
-                moonlightGlowMesh.frustumCulled = false;
-                moonlightGlowMesh.userData.excludeFromBloodReflection = true;
-                moonlightGlowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-                scene.add(moonlightGlowMesh);
-            }
         }
 
         function registerSource(source) {
@@ -969,9 +897,6 @@
             }
 
             updateGlowInstances(glowMesh, torchGlowSources, elapsedMs, width, height);
-            updateGlowInstances(
-                moonlightGlowMesh, moonlightSources, elapsedMs, width, height
-            );
 
 
         }
@@ -993,16 +918,9 @@
                 glowMesh.geometry.dispose();
                 glowMesh = null;
             }
-            if (moonlightGlowMesh) {
-                scene.remove(moonlightGlowMesh);
-                moonlightGlowMesh.geometry.dispose();
-                moonlightGlowMesh = null;
-            }
             glowMaterial.dispose();
-            moonlightGlowMaterial.dispose();
             sources = [];
             torchGlowSources = [];
-            moonlightSources = [];
             shadowCasters = [];
         }
 

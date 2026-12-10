@@ -1556,7 +1556,7 @@ function registerDungeonReliefMesh(mesh, materials) {
 }
 
 let gothicArchMaterials = null;
-const gothicWallWindowLayouts = [];
+const gothicWindowSkyMaterials = [];
 const gothicWallTorchAnchors = [];
 const gothicMoonlightSources = [];
 let gothicWindowSkyTarget = null;
@@ -1725,22 +1725,45 @@ function ensureGothicWindowSkyTarget() {
         gothicWindowSkyTarget.texture.generateMipmaps = false;
         gothicWindowSkyTarget.texture.colorSpace = THREE.NoColorSpace;
         gothicWindowSkyMaterial = new THREE.ShaderMaterial({
-            uniforms: { uSkyTexture: { value: gothicWindowSkyTarget.texture } },
+            uniforms: {
+                uSkyTexture: { value: gothicWindowSkyTarget.texture },
+                uSkyResolution: { value: new THREE.Vector2(1, 1) },
+                uApertureAspect: { value: 1 }
+            },
             vertexShader: [
-                'varying vec2 vSkyScreenUv;',
+                'varying vec2 vSkyUv;',
                 'void main() {',
-                '    vec4 clipPosition = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-                '    gl_Position = clipPosition;',
-                '    vSkyScreenUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;',
+                '    vSkyUv = uv;',
+                '    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
                 '}'
             ].join('\n'),
             fragmentShader: [
                 'uniform sampler2D uSkyTexture;',
-                'varying vec2 vSkyScreenUv;',
+                'uniform vec2 uSkyResolution;',
+                'uniform float uApertureAspect;',
+                'varying vec2 vSkyUv;',
                 'void main() {',
-                '    vec2 skyUv = clamp(vSkyScreenUv, vec2(0.0), vec2(1.0));',
-                '    vec4 sky = texture2D(uSkyTexture, skyUv);',
-                '    gl_FragColor = vec4(sky.rgb, 1.0);',
+                '    float skyAspect = max(uSkyResolution.x, 1.0) / max(uSkyResolution.y, 1.0);',
+                '    vec2 skyUv = vSkyUv;',
+                '    if (uApertureAspect < skyAspect) {',
+                '        float fit = uApertureAspect / skyAspect;',
+                '        float centeredY = vSkyUv.y - 0.5;',
+                '        if (abs(centeredY) > fit * 0.5) {',
+                '            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);',
+                '            return;',
+                '        }',
+                '        skyUv.y = centeredY / fit + 0.5;',
+                '    } else {',
+                '        float fit = skyAspect / uApertureAspect;',
+                '        float centeredX = vSkyUv.x - 0.5;',
+                '        if (abs(centeredX) > fit * 0.5) {',
+                '            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);',
+                '            return;',
+                '        }',
+                '        skyUv.x = centeredX / fit + 0.5;',
+                '    }',
+                '    vec3 sky = texture2D(uSkyTexture, skyUv).rgb;',
+                '    gl_FragColor = vec4(sky, 1.0);',
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\n'),
@@ -1763,11 +1786,12 @@ function ensureGothicWindowSkyTarget() {
         gothicWindowSkyTarget.height !== height) {
         gothicWindowSkyTarget.setSize(width, height);
     }
+    gothicWindowSkyMaterial.uniforms.uSkyResolution.value.set(width, height);
     return gothicWindowSkyMaterial;
 }
 
 function renderGothicWindowSky() {
-    if (!gothicWindowSkyTarget || !gothicWallWindowLayouts.length || skyOnlyMode) return;
+    if (!gothicWindowSkyTarget || !gothicWindowSkyMaterials.length || skyOnlyMode) return;
     const maxDimension = 1280;
     const scale = Math.min(
         1,
@@ -1778,6 +1802,10 @@ function renderGothicWindowSky() {
     if (gothicWindowSkyTarget.width !== width ||
         gothicWindowSkyTarget.height !== height) {
         gothicWindowSkyTarget.setSize(width, height);
+    }
+
+    for (const material of gothicWindowSkyMaterials) {
+        material.uniforms.uSkyResolution.value.set(width, height);
     }
 
     const hidden = [];
@@ -1815,7 +1843,11 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         );
         const apertureGeometry = new THREE.ShapeGeometry(apertureShape, 64);
         apertureGeometry.rotateX(-Math.PI / 2);
-        const apertureSky = new THREE.Mesh(apertureGeometry, skyMaterial);
+        const apertureSkyMaterial = skyMaterial.clone();
+        apertureSkyMaterial.uniforms.uApertureAspect.value =
+            (window.halfWidth * 2) / Math.max(1, window.bottomInset - window.topInset);
+        gothicWindowSkyMaterials.push(apertureSkyMaterial);
+        const apertureSky = new THREE.Mesh(apertureGeometry, apertureSkyMaterial);
         apertureSky.name = 'Live cosmic sky through Gothic lancet window';
         apertureSky.position.set(
             window.centerX,
@@ -1872,7 +1904,6 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             shadowStrength: 0.24,
             steady: true
         });
-        gothicWallWindowLayouts.push({ run, wallDepth, window });
     }
 
     // One fixed room-sconce per inter-window pier; no random scatter on this wall.
@@ -1900,7 +1931,8 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
 }
 
 async function buildDungeonScene() {
-    gothicWallWindowLayouts.length = 0;
+    for (const material of gothicWindowSkyMaterials) material.dispose();
+    gothicWindowSkyMaterials.length = 0;
     gothicWallTorchAnchors.length = 0;
     gothicMoonlightSources.length = 0;
     const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [

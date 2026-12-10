@@ -231,7 +231,7 @@ assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
 assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-03/);
+assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-04/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -431,6 +431,8 @@ assert.match(lightingSource, /registerCharacter\(character\)/);
 assert.match(lightingSource, /darknessMesh\.userData\.excludeFromBloodReflection = true/);
 assert.match(lightingSource, /shadowMesh\.userData\.excludeFromBloodReflection = true/);
 assert.match(lightingSource, /glowMesh\.userData\.excludeFromBloodReflection = true/);
+assert.doesNotMatch(lightingSource, /moonlightGlowMaterial|moonlightGlowMesh/,
+    'Gothic moonlight must illuminate the scene without drawing a visible halo');
 assert.match(lightingSource, /registerSource\(source\)/);
 assert.match(main, /playerSprite\.userData\.shadowAnchor = spriteFloorAnchor/);
 assert.match(main, /playerSprite\.userData\.shadowFrame =\s*player\.isFalling \|\| player\.pitFallHidden \? null : \(frame \|\| null\)/);
@@ -485,6 +487,12 @@ assert.match(main, /function createGothicWallFaceGeometry\(width, depth, windows
 assert.match(main, /shape\.holes\.push\(createGothicWindowHolePath/);
 assert.match(main, /function renderGothicWindowSky\(\)/);
 assert.match(main, /uSkyTexture/);
+assert.match(main, /uApertureAspect/);
+assert.match(main, /apertureSkyMaterial\.uniforms\.uApertureAspect\.value/);
+assert.match(main, /float skyAspect =/);
+assert.match(main, /vec4\(0\.0, 0\.0, 0\.0, 1\.0\)/);
+assert.doesNotMatch(main, /vSkyScreenUv/,
+    'the complete sky image must fit each Gothic opening without crop zoom');
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
 assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);
@@ -1023,7 +1031,7 @@ assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-03/);
+assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-04/);
 assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.doesNotMatch(html, /menu-renderer\.js/);
 assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
