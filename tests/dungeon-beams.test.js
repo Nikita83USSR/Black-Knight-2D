@@ -30,6 +30,7 @@ function makeHorizontalPassage() {
             line: 6,
             startTile: 7,
             endTile: 21,
+            wallStart: 6 * 64,
             wallFaceEnd: 6 * 64 + 96,
             footContactLine: 6 * 64 + 104
         }],
@@ -76,14 +77,16 @@ assert.deepEqual(SPRITES.support_vertical,
     'the support crop must include the wooden object only, with no caption pixels');
 const expectedLowerVisibleEdge = 9 * 64 - 64 / 12;
 assert.ok(horizontalPlan.placements.every(item =>
-    item.crossSpanStartZ === 6 * 64 + 96 &&
+    item.crossSpanStartZ === 6 * 64 + 64 / 12 &&
     item.crossSpanEndZ === expectedLowerVisibleEdge &&
     item.z === (item.crossSpanStartZ + item.crossSpanEndZ) / 2
-), 'the beam must meet the rendered upper wall edge (not collision margin) and the inner edge of the lower divider');
-const expectedSpan = expectedLowerVisibleEdge - (6 * 64 + 96);
+), 'the beam must start at the upper visible contour edge, not the inner collision edge, and end at the lower inner contour edge');
+const expectedSpan = expectedLowerVisibleEdge - (6 * 64 + 64 / 12);
 assert.ok(horizontalPlan.placements.every(item =>
     Math.abs(item.height - expectedSpan * horizontal.crossAxisProjectionScale) < 1e-8
-), 'the beam texture must span the exact visible edge-to-edge corridor distance');
+), 'the beam texture must span the FULL visible edge-to-edge corridor distance');
+assert.ok(expectedSpan > 2.7 * 64,
+    'the support must cover almost all of the three-tile passage, not just its walkable inner half');
 const defaultHorizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,
