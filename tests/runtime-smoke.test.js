@@ -500,7 +500,7 @@ assert.match(lightingSource, /cutout\.points\.length < 3/);
 assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
 assert.doesNotMatch(main, /isGothicWindowFloorCutout|gothicWindowCutoutBoundsUniform|gothicWindowCutoutBottomZUniform|gothicWindowCutoutShaderChunk/);
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
-assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
+assert.match(main, /addGothicArchWallDetails\(run, wallVisualDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);
 assert.match(main, /gothicMoonlightSources\.push/);
 assert.match(main, /moonlight: true/);
@@ -556,7 +556,7 @@ const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n          
 assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
     contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
-assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
+assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallVisualDepth \/ 2\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
 assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5,\s*halfBrickDepth:/);
 assert.match(main, /const wallVisualDepth = upperWallSegment\?\.visualDepth \?\? wallDepth/);
