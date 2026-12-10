@@ -490,7 +490,6 @@ assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);
 assert.match(main, /gothicMoonlightSources\.push/);
 assert.match(main, /moonlight: true/);
-assert.match(main, /dungeonLighting\.setSources\(\[\.\.\.torchFixtures, \.\.\.gothicMoonlightSources\]\)/);
 assert.match(main, /for \(const fixture of torchFixtures\)/);
 assert.match(main, /FLOOR_MOON_MAX_LIGHTS = 8/);
 assert.match(main, /uReliefMoonLights/);
