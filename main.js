@@ -96,6 +96,10 @@ const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
 if (!monsterAnimation?.createAnimationSet || !monsterAnimation?.advance) {
     throw new Error('Monster animation module was not loaded.');
 }
+const ghostAI = globalThis.BlackKnightGhostAI;
+if (!ghostAI?.createGhost || !ghostAI?.updateGhost || !ghostAI?.createAnimationSet) {
+    throw new Error('Flying ghost AI module was not loaded.');
+}
 const characterRenderOrder = globalThis.BlackKnightCharacterRenderOrder;
 if (!characterRenderOrder?.fromProjectedY) {
     throw new Error('Character depth-sorting module was not loaded.');
@@ -1212,6 +1216,11 @@ function registerCharacterDepthEntry(sprite, floorAnchor) {
     });
 }
 
+function unregisterCharacterDepthEntry(sprite) {
+    const index = characterDepthEntries.findIndex(entry => entry.sprite === sprite);
+    if (index >= 0) characterDepthEntries.splice(index, 1);
+}
+
 function updateCharacterDepthOrder() {
     camera.updateMatrixWorld(true);
     for (const entry of characterDepthEntries) {
@@ -1932,12 +1941,34 @@ bloodReflectionSystem.registerObject(playerSprite, {
 dungeonLighting.registerCharacter(playerSprite);
 
 const skeletonSpawnPlan = gameState.monsterSpawnPlan;
+// Each occupied room has a deterministic 20% chance to replace one skeleton
+// with a ghost. Its own AI/stat profile never mutates the Ashen Warden preset.
+const ghostReplacementSpawns = ghostAI.selectReplacementSpawns(
+    skeletonSpawnPlan,
+    (gameState.dungeonSeed ^ 0x47484f53) >>> 0,
+    0.2
+);
+const ghostSpawnKeys = new Set(ghostReplacementSpawns.map(spawn =>
+    spawn.roomId + ':' + spawn.tileX + ':' + spawn.tileY
+));
 
 for (const spawn of skeletonSpawnPlan) {
-    const monster = monsterAI.createMonster(
-        'ashenWarden', spawn.x, spawn.y,
-        { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
-    );
+    const isGhost = ghostSpawnKeys.has(spawn.roomId + ':' + spawn.tileX + ':' + spawn.tileY);
+    const ghostSeed = (
+        gameState.dungeonSeed ^
+        Math.imul((spawn.tileX + 1) >>> 0, 0x9e3779b1) ^
+        Math.imul((spawn.tileY + 1) >>> 0, 0x85ebca6b)
+    ) >>> 0;
+    const monster = isGhost
+        ? ghostAI.createGhost(spawn.x, spawn.y, {
+            tileSize: TILE_SIZE,
+            playerMoveSpeed: gameState.player.moveSpeed,
+            seed: ghostSeed
+        })
+        : monsterAI.createMonster(
+            'ashenWarden', spawn.x, spawn.y,
+            { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
+        );
     monster.spawnRoomId = spawn.roomId;
     monster.spawnTileX = spawn.tileX;
     monster.spawnTileY = spawn.tileY;
@@ -1951,17 +1982,46 @@ for (const spawn of skeletonSpawnPlan) {
     monster.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
         ? (initialMonsterDx >= 0 ? 'east' : 'west')
         : (initialMonsterDy >= 0 ? 'south' : 'north');
-    monster.homeDirection = monster.direction;
-    monster.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(monster.homeDirection);
+    if (isGhost) {
+        const angle = Math.atan2(initialMonsterDy, initialMonsterDx);
+        const idleDirectionsByAngle = [
+            'east', 'south-east', 'south', 'south-west',
+            'west', 'north-west', 'north', 'north-east'
+        ];
+        const idleIndex = (Math.round(angle / (Math.PI / 4)) + 8) % 8;
+        monster.idleDirection = idleDirectionsByAngle[idleIndex];
+        monster.aimAxis = Math.abs(initialMonsterDy) >= Math.abs(initialMonsterDx) * 0.72
+            ? 'vertical' : 'horizontal';
+        monster.aimSign = monster.aimAxis === 'vertical'
+            ? (initialMonsterDy >= 0 ? 1 : -1)
+            : (initialMonsterDx >= 0 ? 1 : -1);
+    } else {
+        monster.homeDirection = monster.direction;
+        monster.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(monster.homeDirection);
+    }
     gameState.monsters.push(monster);
 }
+console.info('[Black Knight] Flying ghost replacements:', {
+    rooms: ghostReplacementSpawns.length,
+    chancePerRoom: 0.2
+});
 
-// The first skeleton remains the debug-panel representative; every monster
-// owns independent AI and visual state.
-const ashenWarden = gameState.monsters[0] || null;
+// The debug panel continues to represent the skeleton, even if a ghost occupies
+// the first spawn slot in a particular dungeon seed.
+const ashenWarden = gameState.monsters.find(monster =>
+    monster.presetId === 'ashenWarden'
+) || null;
 
 let ashenWardenAnimationSet = null;
 let monsterAtlasTexture = null;
+let ghostAnimationSet = null;
+let ghostAtlasTexture = null;
+let ghostArrowTexture = null;
+let ghostBoltGeometry = null;
+let ghostBoltMaterial = null;
+let ghostParticleGeometry = null;
+const ghostBolts = [];
+const ghostDissolveParticles = [];
 
 function createMonsterVisual(monster) {
     // Materials are independent for hit flashes; the atlas texture is shared.
@@ -1978,7 +2038,9 @@ function createMonsterVisual(monster) {
         new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE),
         material
     );
-    sprite.name = 'Ashen Warden PixelLab billboard ' + monster.id;
+    sprite.name = (monster.presetId === ghostAI.PRESET.id
+        ? 'Floating Ghost Crossbow PixelLab billboard '
+        : 'Ashen Warden PixelLab billboard ') + monster.id;
     sprite.visible = false;
     sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
     sprite.userData.baseY = TILE_SIZE / 2;
@@ -2030,7 +2092,10 @@ function updateMonsterSprite(monster, dt = 0) {
     const visual = monster.visual;
     if (!visual) return;
     const { sprite, material, floorAnchor } = visual;
-    if (!monsterAtlasTexture || !ashenWardenAnimationSet) {
+    const isGhost = monster.presetId === ghostAI.PRESET.id;
+    const activeAtlas = isGhost ? ghostAtlasTexture : monsterAtlasTexture;
+    const activeAnimationSet = isGhost ? ghostAnimationSet : ashenWardenAnimationSet;
+    if (!activeAtlas || !activeAnimationSet || monster.dissolved) {
         sprite.visible = false;
         return;
     }
@@ -2040,12 +2105,13 @@ function updateMonsterSprite(monster, dt = 0) {
         0,
         monster.y + monster.height
     );
+    const hoverOffset = isGhost ? ghostAI.getHoverOffset(monster) : 0;
     sprite.position.copy(floorAnchor)
-        .addScaledVector(spriteScreenUp, sprite.userData.baseY);
+        .addScaledVector(spriteScreenUp, sprite.userData.baseY + hoverOffset);
 
-    const frame = ashenWardenAnimationSet
-        ? monsterAnimation.advance(monster, ashenWardenAnimationSet, dt)
-        : null;
+    const frame = isGhost
+        ? ghostAI.getFrame(monster, activeAnimationSet)
+        : monsterAnimation.advance(monster, activeAnimationSet, dt);
     const image = material.map?.image;
     if (frame && image?.width && image?.height) {
         const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
@@ -2060,8 +2126,16 @@ function updateMonsterSprite(monster, dt = 0) {
         sprite.scale.x = monster.direction === 'west' ? -1 : 1;
     }
 
-    material.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
-    sprite.visible = true;
+    if (isGhost) {
+        const opacity = ghostAI.getVisualOpacity(monster);
+        material.opacity = opacity;
+        material.color.setHex(monster.hitFlashMs > 0 ? 0xd9fbff : 0xffffff);
+        sprite.visible = opacity > 0.01;
+    } else {
+        material.opacity = 1;
+        material.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
+        sprite.visible = true;
+    }
 }
 
 async function loadAshenWardenAtlas() {
@@ -2097,6 +2171,7 @@ async function loadAshenWardenAtlas() {
         const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
 
         for (const monster of gameState.monsters) {
+            if (monster.presetId !== 'ashenWarden') continue;
             const visual = monster.visual;
             if (!visual) continue;
             const previousGeometry = visual.sprite.geometry;
@@ -2115,7 +2190,7 @@ async function loadAshenWardenAtlas() {
         }
 
         console.info('Loaded Ashen Warden PixelLab atlas:', {
-            monsters: gameState.monsters.length,
+            monsters: gameState.monsters.filter(monster => monster.presetId === 'ashenWarden').length,
             idleRotations: 4,
             runFrames: animationSet.animations.run.length,
             attackFrames: animationSet.animations.attack.length,
@@ -2131,6 +2206,302 @@ async function loadAshenWardenAtlas() {
 
 const ashenWardenAtlasLoad = loadAshenWardenAtlas();
 for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
+
+async function loadFloatingGhostAtlas() {
+    try {
+        const manifestUrl = new URL(
+            './assets/monsters/floating-ghost-grim-reap-Idle.json?v=ghost-ranged-ai-01',
+            window.location.href
+        );
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) {
+            throw new Error('Floating Ghost atlas manifest request failed: ' + response.status);
+        }
+        const manifest = await response.json();
+        if (!manifest.projectile?.path) {
+            throw new Error('Floating Ghost manifest has no extracted projectile sprite.');
+        }
+        const animationSet = ghostAI.createAnimationSet(manifest);
+        const sheet = manifest.spritesheet;
+        const atlasUrl = new URL(sheet.path, manifestUrl);
+        atlasUrl.searchParams.set('v', 'ghost-ranged-ai-01');
+        const projectileUrl = new URL(manifest.projectile.path, manifestUrl);
+        projectileUrl.searchParams.set('v', 'ghost-bolt-01');
+        const loadTexture = url => new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(url.href, resolve, undefined, reject);
+        });
+        const [atlasTexture, arrowTexture] = await Promise.all([
+            loadTexture(atlasUrl),
+            loadTexture(projectileUrl)
+        ]);
+        if (atlasTexture.image.width !== sheet.sheet_size.width ||
+            atlasTexture.image.height !== sheet.sheet_size.height) {
+            atlasTexture.dispose();
+            arrowTexture.dispose();
+            throw new Error('Floating Ghost atlas dimensions do not match its manifest.');
+        }
+        if (arrowTexture.image.width !== manifest.projectile.cell_size.width ||
+            arrowTexture.image.height !== manifest.projectile.cell_size.height) {
+            atlasTexture.dispose();
+            arrowTexture.dispose();
+            throw new Error('Floating Ghost bolt dimensions do not match its manifest.');
+        }
+
+        configureSpriteTexture(atlasTexture);
+        configureSpriteTexture(arrowTexture);
+        ghostAtlasTexture = atlasTexture;
+        ghostArrowTexture = arrowTexture;
+        ghostAnimationSet = animationSet;
+        const spriteWidth = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        for (const monster of gameState.monsters) {
+            if (monster.presetId !== ghostAI.PRESET.id) continue;
+            const visual = monster.visual;
+            if (!visual) continue;
+            const previousGeometry = visual.sprite.geometry;
+            visual.sprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+            visual.baseUvs = Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+            visual.sprite.userData.baseY =
+                animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+            visual.material.map = ghostAtlasTexture;
+            visual.material.needsUpdate = true;
+            visual.uvFrameKey = '';
+            monster.currentFrame = 0;
+            monster.animTime = 0;
+            updateMonsterSprite(monster, 0);
+            previousGeometry.dispose();
+        }
+
+        const boltWidth = TILE_SIZE * 0.36;
+        const boltHeight = boltWidth * manifest.projectile.cell_size.height /
+            manifest.projectile.cell_size.width;
+        ghostBoltGeometry = new THREE.PlaneGeometry(boltWidth, boltHeight);
+        ghostBoltMaterial = new THREE.MeshBasicMaterial({
+            map: ghostArrowTexture,
+            transparent: true,
+            alphaTest: 0.04,
+            depthWrite: false,
+            depthTest: false,
+            side: THREE.DoubleSide,
+            toneMapped: false
+        });
+        ghostParticleGeometry = new THREE.PlaneGeometry(4.8, 4.8);
+        console.info('Loaded Floating Ghost Crossbow atlas:', {
+            ghosts: gameState.monsters.filter(monster => monster.presetId === ghostAI.PRESET.id).length,
+            idleRotations: 8,
+            shootingDirections: 4,
+            shootingFrames: animationSet.shoot.length,
+            boltSize: [manifest.projectile.cell_size.width, manifest.projectile.cell_size.height]
+        });
+    } catch (error) {
+        console.error('Could not load required Floating Ghost atlas and bolt sprite.', error);
+        throw error;
+    }
+}
+
+const floatingGhostAtlasLoad = loadFloatingGhostAtlas();
+
+function spawnGhostBolt(ghost) {
+    if (!ghostBoltGeometry || !ghostBoltMaterial || !ghostArrowTexture) return false;
+    const direction = {
+        north: { x: 0, y: -1, angle: Math.PI / 2 },
+        south: { x: 0, y: 1, angle: -Math.PI / 2 },
+        east: { x: 1, y: 0, angle: 0 },
+        west: { x: -1, y: 0, angle: Math.PI }
+    }[ghost.direction] || { x: 0, y: 1, angle: -Math.PI / 2 };
+    const centerX = ghost.x + ghost.width / 2;
+    const centerY = ghost.y + ghost.height / 2;
+    const offset = ghost.width * 0.48;
+    const x = centerX + direction.x * offset;
+    const y = centerY + direction.y * offset;
+    const floorAnchor = new THREE.Vector3(x, 0, y);
+    const sprite = new THREE.Mesh(ghostBoltGeometry, ghostBoltMaterial);
+    sprite.name = 'Floating Ghost fired crossbow bolt';
+    sprite.quaternion.copy(camera.quaternion);
+    sprite.rotateZ(direction.angle);
+    sprite.position.copy(floorAnchor)
+        .addScaledVector(spriteScreenUp, ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.20);
+    sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+    scene.add(sprite);
+    registerCharacterDepthEntry(sprite, floorAnchor);
+    ghostBolts.push({
+        sprite,
+        floorAnchor,
+        owner: ghost,
+        x,
+        y,
+        previousX: x,
+        previousY: y,
+        dx: direction.x,
+        dy: direction.y,
+        angle: direction.angle,
+        height: ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.20,
+        distance: 0,
+        radius: TILE_SIZE * 0.055,
+        alive: true
+    });
+    gameSfx.play('ghostCrossbow');
+    return true;
+}
+
+function ghostBoltCrossesWall(bolt, nextX, nextY) {
+    const travel = Math.hypot(nextX - bolt.x, nextY - bolt.y);
+    const samples = Math.max(1, Math.ceil(travel / (TILE_SIZE * 0.12)));
+    for (let sample = 1; sample <= samples; sample++) {
+        const amount = sample / samples;
+        const x = bolt.x + (nextX - bolt.x) * amount;
+        const y = bolt.y + (nextY - bolt.y) * amount;
+        const tileX = Math.floor(x / TILE_SIZE);
+        const tileY = Math.floor(y / TILE_SIZE);
+        if (gameState.monsterGrid[tileY]?.[tileX] !== 1) return true;
+    }
+    return false;
+}
+
+function segmentIntersectsAabb(startX, startY, endX, endY, bounds, padding = 0) {
+    const minX = bounds.x - padding;
+    const maxX = bounds.x + bounds.width + padding;
+    const minY = bounds.y - padding;
+    const maxY = bounds.y + bounds.height + padding;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    let tMin = 0;
+    let tMax = 1;
+    const clip = (origin, delta, minimum, maximum) => {
+        if (Math.abs(delta) < 0.000001) return origin >= minimum && origin <= maximum;
+        let first = (minimum - origin) / delta;
+        let last = (maximum - origin) / delta;
+        if (first > last) [first, last] = [last, first];
+        tMin = Math.max(tMin, first);
+        tMax = Math.min(tMax, last);
+        return tMin <= tMax;
+    };
+    return clip(startX, dx, minX, maxX) && clip(startY, dy, minY, maxY);
+}
+
+function removeGhostBolt(index) {
+    const bolt = ghostBolts[index];
+    if (!bolt) return;
+    scene.remove(bolt.sprite);
+    unregisterCharacterDepthEntry(bolt.sprite);
+    ghostBolts.splice(index, 1);
+}
+
+function updateGhostBolts(dt, timestamp) {
+    const p = gameState.player;
+    for (let index = ghostBolts.length - 1; index >= 0; index--) {
+        const bolt = ghostBolts[index];
+        const step = ghostAI.PRESET.projectileSpeed * dt / 1000;
+        const nextX = bolt.x + bolt.dx * step;
+        const nextY = bolt.y + bolt.dy * step;
+        const hitbox = combatSystem.getBodyHitbox(p);
+        const hitPlayer = !p.isDead && segmentIntersectsAabb(
+            bolt.x, bolt.y, nextX, nextY, hitbox, bolt.radius
+        );
+        const hitWall = ghostBoltCrossesWall(bolt, nextX, nextY);
+
+        if (hitPlayer && !hitWall) {
+            const damage = combatSystem.applyDamage(p, ghostAI.PRESET.projectileDamage);
+            if (damage.applied) {
+                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                if (!damage.killed) gameSfx.play('playerHurt');
+                else beginPlayerDeathSequence(timestamp);
+                spawnBloodBurst(p, bolt.owner);
+                gameSfx.play('ghostHit');
+            }
+            removeGhostBolt(index);
+            continue;
+        }
+        if (hitWall || bolt.distance + step >= ghostAI.PRESET.projectileRangeTiles * TILE_SIZE) {
+            removeGhostBolt(index);
+            continue;
+        }
+
+        bolt.previousX = bolt.x;
+        bolt.previousY = bolt.y;
+        bolt.x = nextX;
+        bolt.y = nextY;
+        bolt.distance += step;
+        bolt.floorAnchor.set(bolt.x, 0, bolt.y);
+        bolt.sprite.quaternion.copy(camera.quaternion);
+        bolt.sprite.rotateZ(bolt.angle);
+        bolt.sprite.position.copy(bolt.floorAnchor)
+            .addScaledVector(spriteScreenUp, bolt.height);
+    }
+}
+
+function spawnGhostDissolveParticles(ghost) {
+    if (!ghostParticleGeometry) return;
+    const palette = [0x9af5ff, 0x54c7ed, 0xd5fbff, 0x78b8e8, 0x357fb6];
+    const centerX = ghost.x + ghost.width / 2;
+    const centerY = ghost.y + ghost.height / 2;
+    const baseHeight = ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.14;
+    for (let index = 0; index < 16; index++) {
+        const material = new THREE.MeshBasicMaterial({
+            color: palette[index % palette.length],
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false,
+            depthTest: false,
+            toneMapped: false
+        });
+        const sprite = new THREE.Mesh(ghostParticleGeometry, material);
+        sprite.name = 'Floating Ghost dissolve wisp';
+        sprite.quaternion.copy(camera.quaternion);
+        const x = centerX + (Math.random() - 0.5) * ghost.width * 0.65;
+        const y = centerY + (Math.random() - 0.5) * ghost.height * 0.65;
+        const floorAnchor = new THREE.Vector3(x, 0, y);
+        const baseScale = 0.65 + Math.random() * 0.75;
+        sprite.scale.setScalar(baseScale);
+        sprite.position.set(x, baseHeight, y);
+        sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+        scene.add(sprite);
+        registerCharacterDepthEntry(sprite, floorAnchor);
+        ghostDissolveParticles.push({
+            sprite,
+            material,
+            floorAnchor,
+            x,
+            y,
+            height: baseHeight,
+            vx: (Math.random() - 0.5) * 54,
+            vy: 18 + Math.random() * 34,
+            vz: (Math.random() - 0.5) * 54,
+            ageMs: 0,
+            durationMs: 560 + Math.random() * 300,
+            baseScale
+        });
+    }
+}
+
+function updateGhostDissolveParticles(dt) {
+    for (let index = ghostDissolveParticles.length - 1; index >= 0; index--) {
+        const particle = ghostDissolveParticles[index];
+        particle.ageMs += dt;
+        const progress = Math.min(1, particle.ageMs / particle.durationMs);
+        if (progress >= 1) {
+            scene.remove(particle.sprite);
+            unregisterCharacterDepthEntry(particle.sprite);
+            particle.material.dispose();
+            ghostDissolveParticles.splice(index, 1);
+            continue;
+        }
+        const seconds = dt / 1000;
+        particle.x += particle.vx * seconds;
+        particle.y += particle.vz * seconds;
+        particle.height += particle.vy * seconds;
+        particle.vx *= Math.exp(-seconds * 1.25);
+        particle.vz *= Math.exp(-seconds * 1.25);
+        particle.vy *= Math.exp(-seconds * 1.4);
+        particle.floorAnchor.set(particle.x, 0, particle.y);
+        particle.sprite.quaternion.copy(camera.quaternion);
+        particle.sprite.rotateZ(progress * 1.4);
+        particle.sprite.position.set(particle.x, particle.height, particle.y);
+        particle.material.opacity = Math.pow(1 - progress, 1.35);
+        particle.sprite.scale.setScalar(particle.baseScale * (0.72 + progress * 0.6));
+    }
+}
+
 const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
 // Ground blood stains stay behind every character, regardless of screen depth.
 // Keep blood after the base illumination mask, but behind torch sprites and characters.
@@ -5003,53 +5374,80 @@ function update(timestamp) {
         : null;
 
     for (const monster of gameState.monsters) {
-        const aiResult = monsterAI.updateMonster(monster, p, dt, {
-            tileSize: TILE_SIZE,
-            grid: gameState.monsterGrid,
-            collision: dungeonCollision,
-            upperWallSegments,
-            epsilon: COLLISION_EPSILON,
-            combat: combatSystem
-        });
+        const isGhost = monster.presetId === ghostAI.PRESET.id;
+        const aiResult = isGhost
+            ? ghostAI.updateGhost(monster, p, dt, {
+                tileSize: TILE_SIZE,
+                grid: gameState.monsterGrid,
+                collision: dungeonCollision,
+                upperWallSegments,
+                epsilon: COLLISION_EPSILON
+            })
+            : monsterAI.updateMonster(monster, p, dt, {
+                tileSize: TILE_SIZE,
+                grid: gameState.monsterGrid,
+                collision: dungeonCollision,
+                upperWallSegments,
+                epsilon: COLLISION_EPSILON,
+                combat: combatSystem
+            });
+
+        if (isGhost && aiResult.fireProjectile) spawnGhostBolt(monster);
+        if (isGhost && aiResult.dissolved && !monster.dissolved) {
+            monster.dissolved = true;
+            if (monster.visual) monster.visual.sprite.visible = false;
+        }
 
         if (playerAttackHitbox && !monster.isDead &&
+            (!isGhost || ghostAI.getVisualOpacity(monster) > 0.35) &&
             !p.attackHitTargets.has(monster.id) &&
             combatSystem.intersects(playerAttackHitbox, combatSystem.getBodyHitbox(monster))) {
             const damage = combatSystem.applyDamage(monster, p.attackDamage);
             if (damage.applied) {
                 gameSfx.play('swordImpact');
-                gameSfx.play('skeletonHit');
                 p.attackHitTargets.add(monster.id);
-                if (!damage.killed) monsterAI.applyHitStun(monster, p);
-                const deathProfile = BLOOD_PERF_ENABLED && damage.killed ? {
-                    monsterId: monster.id ?? null,
-                    dropsBefore: bloodDrops.length,
-                    stainsBefore: bloodStains.length,
-                    hitBurst: {},
-                    deathBurst: {},
-                    puddle: {}
-                } : null;
-                const hitBurstStart = deathProfile ? performance.now() : 0;
-                spawnBloodBurst(monster, p, {}, deathProfile?.hitBurst);
-                if (deathProfile) {
-                    deathProfile.hitBurstMs = performance.now() - hitBurstStart;
-                }
-                if (damage.killed) {
-                    gameSfx.play('skeletonDeath');
-                    knightAudio.playRandomKill();
-                    const deathBurstStart = deathProfile ? performance.now() : 0;
-                    spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 }, deathProfile?.deathBurst);
-                    if (deathProfile) {
-                        deathProfile.deathBurstMs = performance.now() - deathBurstStart;
-                        deathProfile.puddle = {};
+                if (isGhost) {
+                    if (damage.killed) {
+                        ghostAI.beginDissolve(monster);
+                        gameSfx.play('ghostDissolve');
+                        spawnGhostDissolveParticles(monster);
+                    } else {
+                        ghostAI.interruptOnHit(monster, p);
+                        gameSfx.play('ghostHit');
                     }
-                    const deathMarkStart = deathProfile ? performance.now() : 0;
-                    createDeathBloodMark(monster, deathProfile?.puddle ?? null);
+                } else {
+                    gameSfx.play('skeletonHit');
+                    if (!damage.killed) monsterAI.applyHitStun(monster, p);
+                    const deathProfile = BLOOD_PERF_ENABLED && damage.killed ? {
+                        monsterId: monster.id ?? null,
+                        dropsBefore: bloodDrops.length,
+                        stainsBefore: bloodStains.length,
+                        hitBurst: {},
+                        deathBurst: {},
+                        puddle: {}
+                    } : null;
+                    const hitBurstStart = deathProfile ? performance.now() : 0;
+                    spawnBloodBurst(monster, p, {}, deathProfile?.hitBurst);
                     if (deathProfile) {
-                        deathProfile.deathMarkCallMs = performance.now() - deathMarkStart;
-                        deathProfile.dropsAfter = bloodDrops.length;
-                        deathProfile.stainsAfter = bloodStains.length;
-                        bloodDeathPerfPending.push(deathProfile);
+                        deathProfile.hitBurstMs = performance.now() - hitBurstStart;
+                    }
+                    if (damage.killed) {
+                        gameSfx.play('skeletonDeath');
+                        knightAudio.playRandomKill();
+                        const deathBurstStart = performance.now();
+                        spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 }, deathProfile?.deathBurst);
+                        if (deathProfile) {
+                            deathProfile.deathBurstMs = performance.now() - deathBurstStart;
+                            deathProfile.puddle = {};
+                        }
+                        const deathMarkStart = performance.now();
+                        createDeathBloodMark(monster, deathProfile?.puddle ?? null);
+                        if (deathProfile) {
+                            deathProfile.deathMarkCallMs = performance.now() - deathMarkStart;
+                            deathProfile.dropsAfter = bloodDrops.length;
+                            deathProfile.stainsAfter = bloodStains.length;
+                            bloodDeathPerfPending.push(deathProfile);
+                        }
                     }
                 }
             }
@@ -5068,6 +5466,8 @@ function update(timestamp) {
         }
         updateMonsterSprite(monster, dt);
     }
+    updateGhostBolts(dt, timestamp);
+    updateGhostDissolveParticles(dt);
     updatePlayerFootstepAudio(gameState.player, dt);
     updateBloodFootsteps(gameState.player, dt);
     const bloodEffectsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
@@ -5617,12 +6017,13 @@ let completedStartupAssetCount = 0;
 const reportStartupAssetReady = label => {
     completedStartupAssetCount++;
     updateLoadingScreen(
-        66 + Math.round(completedStartupAssetCount / 6 * 10),
+        66 + Math.round(completedStartupAssetCount / 7 * 10),
         'Загружено: ' + label
     );
 };
 const requiredStartupAssets = Promise.all([
-    ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас монстров')),
+    ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас скелета')),
+    floatingGhostAtlasLoad.then(() => reportStartupAssetReady('атлас призрака и спрайт болта')),
     dungeonTorchFixturesLoad.then(() => reportStartupAssetReady('спрайты факелов')),
     playerAtlasLoad.then(() => reportStartupAssetReady('атлас игрока')),
     ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка')),
@@ -5640,7 +6041,7 @@ requiredStartupAssets.catch(() => {});
 async function completeGameStartup() {
     try {
         updateLoadingScreen(76, 'Загружаем ресурсы уровня',
-            'Проверяем атласы персонажей, факелы, потолочные текстуры, туманность и карты облаков');
+            'Проверяем атласы скелета и призрака, факелы, потолочные текстуры, туманность и карты облаков');
         await requiredStartupAssets;
 
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');

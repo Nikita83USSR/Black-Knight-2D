@@ -31,6 +31,7 @@ jobs:
           node --check monster-ai.js
           node --check monster-spawning.js
           node --check monster-animation.js
+          node --check ghost-ai.js
           node --check menu-renderer.js
           node --check ceiling-reflection-layout.js
           node --check dungeon-generator.js
@@ -82,6 +83,8 @@ jobs:
           node tests/monster-ai.test.js
           node tests/monster-spawning.test.js
           node tests/monster-animation.test.js
+          node tests/ghost-ai.test.js
+          node tests/ghost-integration.test.js
           node tests/input-controls.test.js
           node tests/input-controls-dom.test.js
           node tests/runtime-smoke.test.js

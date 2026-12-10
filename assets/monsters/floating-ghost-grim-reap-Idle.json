@@ -42,7 +42,7 @@
         "row": 1,
         "type": "animation",
         "frame_count": 9,
-        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation": "Fire a crossbow bolt straight down toward the player.",
         "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
         "direction": "south"
       },
@@ -50,7 +50,7 @@
         "row": 2,
         "type": "animation",
         "frame_count": 9,
-        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation": "Fire a crossbow bolt straight right toward the player.",
         "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
         "direction": "east"
       },
@@ -58,7 +58,7 @@
         "row": 3,
         "type": "animation",
         "frame_count": 9,
-        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation": "Fire a crossbow bolt straight up toward the player.",
         "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
         "direction": "north"
       },
@@ -66,12 +66,30 @@
         "row": 4,
         "type": "animation",
         "frame_count": 9,
-        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation": "Fire a crossbow bolt straight left toward the player.",
         "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
         "direction": "west"
       }
     ]
   },
   "export_version": "1.0",
-  "export_date": "2026-12-10T01:14:14.971222+00:00"
+  "export_date": "2026-12-10T01:14:14.971222+00:00",
+  "projectile": {
+    "path": "floating-ghost-bolt.png",
+    "cell_size": {
+      "width": 7,
+      "height": 5
+    },
+    "source_frame": {
+      "row": 2,
+      "column": 5,
+      "crop": {
+        "x": 70,
+        "y": 37,
+        "width": 18,
+        "height": 9
+      }
+    },
+    "note": "Cropped from the east-facing firing frame and alpha-trimmed into a separate transparent projectile sprite."
+  }
 }

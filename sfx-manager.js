@@ -10,6 +10,9 @@
         pitCollapse: [{ duration: 0.72, gain: 0.62 }],
         pitWarning: [{ duration: 0.72, gain: 0.96 }],
         pitFall: [{ duration: 1.02, gain: 0.72 }],
+        ghostCrossbow: [{ duration: 0.28, gain: 0.68 }],
+        ghostHit: [{ duration: 0.42, gain: 0.54 }],
+        ghostDissolve: [{ duration: 1.16, gain: 0.72 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
         itemPickup: [{ duration: 0.72, gain: 0.55 }],
         menuOpen: [{ duration: 0.52, gain: 0.40 }],
@@ -181,6 +184,34 @@
                         * (time < 0.20 ? 0.9 : 0.55);
                     sample = debris * 0.52 + impact * (fastNoise * 0.48 + rumble * 0.32)
                         + rumble * 0.58 + hollowResonance * 0.24;
+                } else if (name === 'ghostCrossbow') {
+                    const snap = Math.exp(-time * 48) * (1 - Math.exp(-time * 260));
+                    phaseA += Math.PI * 2 * (260 - progress * 72) / sampleRate;
+                    phaseB += Math.PI * 2 * (510 - progress * 135) / sampleRate;
+                    const woodenTwang = (Math.sin(phaseA) * 0.43 + Math.sin(phaseB) * 0.22)
+                        * Math.exp(-time * 8.2);
+                    const spring = Math.sin(2 * Math.PI * (118 + progress * 32) * time)
+                        * Math.exp(-time * 15);
+                    sample = bandNoise * snap * 0.62 + woodenTwang + spring * 0.18;
+                } else if (name === 'ghostHit') {
+                    phaseA += Math.PI * 2 * (360 + progress * 560) / sampleRate;
+                    phaseB += Math.PI * 2 * (720 + progress * 780) / sampleRate;
+                    const spectralRing = (Math.sin(phaseA) * 0.48 + Math.sin(phaseB) * 0.22)
+                        * Math.exp(-time * 5.2);
+                    sample = spectralRing + bandNoise * Math.exp(-time * 10) * 0.22;
+                } else if (name === 'ghostDissolve') {
+                    phaseA += Math.PI * 2 * (410 + progress * 720) / sampleRate;
+                    phaseB += Math.PI * 2 * (625 + progress * 940) / sampleRate;
+                    phaseC += Math.PI * 2 * (1040 + progress * 1180) / sampleRate;
+                    const spectralTail = (
+                        Math.sin(phaseA) * 0.34 + Math.sin(phaseB) * 0.24 +
+                        Math.sin(phaseC) * 0.12
+                    ) * Math.exp(-time * 2.55);
+                    const airyBreath = (fastNoise * 0.42 + slowNoise * 0.16)
+                        * Math.exp(-time * 3.5);
+                    const lowUndertone = Math.sin(2 * Math.PI * (92 - progress * 28) * time)
+                        * Math.exp(-time * 3.8);
+                    sample = spectralTail + airyBreath + lowUndertone * 0.18;
                 } else if (name === 'footstep') {
                     const impact = Math.exp(-time * 28) * (1 - Math.exp(-time * 150));
                     const low = Math.sin(2 * Math.PI * (variant ? 83 : 96) * time) * Math.exp(-time * 17);
