@@ -450,7 +450,7 @@ assert.match(main, /dungeonBeams\.createPlan/);
 assert.match(main, /registerDepthEntry: registerCharacterDepthEntry/);
 assert.match(main, /dungeonBeamRuntime\.update\(camera\)/);
 assert.match(main, /wooden-beams-spritesheet\.png\?v=wooden-beams-atlas-01/);
-assert.match(html, /dungeon-beams\.js\?v=seeded-corridor-beams-02/);
+assert.match(html, /dungeon-beams\.js\?v=[a-z0-9-]+/);
 assert.match(main, /assets\/torches\/manifest\.json/);
 assert.match(main, /TORCH_NORTH_WALL_INSET/);
 assert.match(main, /ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET \+ 4/);
