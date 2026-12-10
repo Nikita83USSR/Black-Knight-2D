@@ -46,20 +46,22 @@ const context = new FakeAudioContext();
 const manager = createSoundEffectsManager({
     audioContextFactory: () => context,
     random: () => 0,
-    maxVoices: 18,
+    maxVoices: 24,
     volume: 0.6
 });
 
-assert.equal(manager.preload(), 18, 'all sound variants are synthesized and cached');
+assert.equal(manager.preload(), 21, 'all sound variants are synthesized and cached');
 assert.deepEqual(soundNames, [
     'swordSwing', 'swordImpact', 'skeletonHit', 'skeletonDeath', 'playerHurt',
-    'trapWarning', 'dartLaunch', 'pitCollapse', 'pitWarning', 'pitFall', 'footstep', 'itemPickup', 'menuOpen', 'menuHover', 'menuConfirm', 'menuBack'
+    'trapWarning', 'dartLaunch', 'pitCollapse', 'pitWarning', 'pitFall',
+    'ghostCrossbow', 'ghostHit', 'ghostDissolve',
+    'footstep', 'itemPickup', 'menuOpen', 'menuHover', 'menuConfirm', 'menuBack'
 ]);
-assert.equal(context.buffers.length, 18);
+assert.equal(context.buffers.length, 21);
 assert.ok(context.buffers.every(entry => entry.data.every(Number.isFinite)), 'samples must be finite');
 assert.ok(context.buffers.every(entry => entry.data.some(sample => Math.abs(sample) > 0.001)),
     'every sound must contain an audible signal');
-assert.ok(context.buffers.every(entry => entry.buffer.duration > 0.08 && entry.buffer.duration < 1.1));
+assert.ok(context.buffers.every(entry => entry.buffer.duration > 0.08 && entry.buffer.duration < 1.3));
 const pitWarningBuffer = context.buffers[soundNames.indexOf('pitWarning')];
 assert.ok(pitWarningBuffer.buffer.duration >= 0.7,
     'the warning sound must last long enough to read as a stone groan');
@@ -67,7 +69,7 @@ assert.ok(pitWarningBuffer.data.some(sample => Math.abs(sample) > 0.04),
     'the stone rocking warning must contain an audible signal');
 
 // The skeleton hit must carry clear upper-mid/high-frequency resonance, not only a dull low thud.
-const skeletonHitBuffer = context.buffers[3];
+const skeletonHitBuffer = context.buffers[soundNames.indexOf('skeletonHit')];
 const samples = skeletonHitBuffer.data;
 function frequencyAmplitude(frequency, fromSeconds, toSeconds) {
     const start = Math.floor(fromSeconds * context.sampleRate);
@@ -107,6 +109,9 @@ assert.equal(manager.play('dartLaunch'), true);
 assert.equal(manager.play('pitCollapse'), true);
 assert.equal(manager.play('pitWarning'), true);
 assert.equal(manager.play('pitFall'), true);
+assert.equal(manager.play('ghostCrossbow'), true);
+assert.equal(manager.play('ghostHit'), true);
+assert.equal(manager.play('ghostDissolve'), true);
 assert.equal(manager.play('itemPickup'), true);
 assert.equal(manager.play('menuOpen'), true);
 assert.equal(manager.play('menuHover'), true);
@@ -114,7 +119,7 @@ assert.equal(manager.play('menuConfirm'), true);
 assert.equal(manager.play('menuBack'), true);
 
 assert.equal(manager.setVolume(0.4), 0.4);
-assert.equal(manager.getState().loadedSounds, 18);
+assert.equal(manager.getState().loadedSounds, 21);
 assert.equal(manager.getState().activeVoices, context.sources.length);
 manager.stopAll();
 assert.equal(manager.getState().activeVoices, 0);
