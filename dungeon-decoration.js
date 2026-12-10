@@ -139,6 +139,43 @@
         return anchors;
     }
 
+    function isBeamBlockingTorch(side, alongTile, tileSize, placement, projectionScale) {
+        const position = (alongTile + 0.5) * tileSize;
+        const margin = tileSize * 0.12;
+
+        if (placement?.axis === 'horizontal' && side === 'top') {
+            const width = Math.max(0, Number(placement.width) || 0);
+            const height = Math.max(0, Number(placement.height) || 0);
+            const yaw = Number(placement.yaw) || 0;
+            const halfExtent = (
+                Math.abs(Math.cos(yaw)) * width +
+                Math.abs(Math.sin(yaw)) * height
+            ) * 0.5 + margin;
+            return Math.abs(position - Number(placement.x)) <= halfExtent;
+        }
+
+        if (placement?.axis === 'vertical' && (side === 'left' || side === 'right')) {
+            const scale = Number.isFinite(projectionScale) && projectionScale > 0
+                ? projectionScale : 0.8660254037844386;
+            const span = Math.max(0, Number(placement.height) || 0) / scale;
+            const edge = Number(placement.z);
+            if (!Number.isFinite(edge)) return false;
+
+            let min = edge - span * 0.5;
+            let max = edge + span * 0.5;
+            if (placement.edgeAlignment === 'start') {
+                min = edge;
+                max = edge + span;
+            } else if (placement.edgeAlignment === 'end') {
+                min = edge - span;
+                max = edge;
+            }
+            return position >= min - margin && position <= max + margin;
+        }
+
+        return false;
+    }
+
     function getCorridorWallTorchAnchors(
         grid,
         rooms,
@@ -162,6 +199,14 @@
         const minRunTiles = Number.isFinite(options.minRunTiles)
             ? Math.max(3, Math.floor(options.minRunTiles))
             : 5;
+        const avoidBeamPlacements = Array.isArray(options.avoidBeamPlacements)
+            ? options.avoidBeamPlacements
+            : [];
+        const requestedProjectionScale = Number(options.beamProjectionScale);
+        const beamProjectionScale = Number.isFinite(requestedProjectionScale) &&
+            requestedProjectionScale > 0
+            ? requestedProjectionScale
+            : 0.8660254037844386;
 
         const isFloor = (x, y) => !!(grid[y] && grid[y][x] === 1);
         const isRoomTile = (x, y) => rooms.some(room =>
@@ -228,7 +273,47 @@
                             )
                         )
                     );
-                    const key = 'corridor:' + group.side + ':' + group.line + ':' + along;
+                    let selectedAlong = along;
+                    let relocatedFromTile = null;
+                    const isBlocked = candidateTile => avoidBeamPlacements.some(placement =>
+                        isBeamBlockingTorch(
+                            group.side,
+                            candidateTile,
+                            tileSize,
+                            placement,
+                            beamProjectionScale
+                        )
+                    );
+
+                    if (isBlocked(selectedAlong)) {
+                        const minFixtureSpacing = Math.max(2, spacingTiles * 0.5);
+                        const findAlternative = enforceSpacing => {
+                            for (let distance = 1; distance <= usableLength; distance++) {
+                                for (const candidateTile of [along - distance, along + distance]) {
+                                    if (candidateTile < startTile + 1 ||
+                                        candidateTile > endTile - 2 ||
+                                        occupied.has('corridor:' + group.side + ':' +
+                                            group.line + ':' + candidateTile) ||
+                                        isBlocked(candidateTile)) continue;
+
+                                    if (enforceSpacing && anchors.some(anchor =>
+                                        anchor.wallSide === group.side &&
+                                        anchor.wallLine === group.line &&
+                                        Math.abs(anchor.tile - candidateTile) < minFixtureSpacing
+                                    )) continue;
+                                    return candidateTile;
+                                }
+                            }
+                            return null;
+                        };
+
+                        selectedAlong = findAlternative(true);
+                        if (selectedAlong === null) selectedAlong = findAlternative(false);
+                        if (selectedAlong === null) continue;
+                        relocatedFromTile = along;
+                    }
+
+                    const key = 'corridor:' + group.side + ':' + group.line + ':' + selectedAlong;
                     if (occupied.has(key)) continue;
                     occupied.add(key);
 
@@ -236,16 +321,16 @@
                     let z;
                     let direction;
                     if (group.side === 'top') {
-                        x = (along + 0.5) * tileSize;
+                        x = (selectedAlong + 0.5) * tileSize;
                         z = group.line * tileSize + northFaceDepth;
                         direction = 'south_front';
                     } else if (group.side === 'left') {
                         x = group.line * tileSize + sideFaceInset;
-                        z = (along + 0.5) * tileSize;
+                        z = (selectedAlong + 0.5) * tileSize;
                         direction = 'east_right_side';
                     } else {
                         x = group.line * tileSize - sideFaceInset;
-                        z = (along + 0.5) * tileSize;
+                        z = (selectedAlong + 0.5) * tileSize;
                         direction = 'west_left_side';
                     }
 
@@ -257,7 +342,8 @@
                         direction,
                         wallSide: group.side,
                         wallLine: group.line,
-                        tile: along
+                        tile: selectedAlong,
+                        ...(relocatedFromTile === null ? {} : { relocatedFromTile })
                     });
                 }
             }

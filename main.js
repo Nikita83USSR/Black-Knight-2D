@@ -634,17 +634,6 @@ for (const key of gameState.pitTileKeys) {
         gameState.monsterGrid[tileY][tileX] = 0;
     }
 }
-console.info('[Black Knight] Falling-floor plan:', {
-    eligibleRooms: gameState.pitPlan.eligibleRoomCount,
-    pits: gameState.pitPlan.traps.length
-});
-console.info('[Black Knight] Wall-dart plan:', {
-    eligibleZones: gameState.hazardPlan.eligibleZoneCount,
-    trappedZones: gameState.hazardPlan.selectedZoneCount,
-    density: Number(gameState.hazardPlan.actualDensity.toFixed(3)),
-    launchers: gameState.hazardPlan.traps.length
-});
-
 // Spawn exactly at the center of the safe starting room.
 if (gameState.startRoom) {
     const sr = gameState.startRoom;
@@ -1302,6 +1291,68 @@ const dungeonBeamPlan = dungeonBeams.createPlan({
     verticalExitInset: WALL_DIVIDER_DEPTH / 2,
     verticalGateExitDrop: TOP_WALL_DEPTH_LIMIT
 });
+// Keep the beam plan fixed. Move corridor sconces and wall-dart launchers
+// away from its actual sprite footprint rather than drawing them above timber.
+const finalCorridorTorchAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
+    gameState.grid,
+    gameState.rooms,
+    TILE_SIZE,
+    {
+        northFaceDepth: TORCH_NORTH_WALL_INSET,
+        sideFaceInset: TORCH_SIDE_WALL_INSET,
+        spacingTiles: 5,
+        minRunTiles: 5,
+        avoidBeamPlacements: dungeonBeamPlan.placements,
+        beamProjectionScale: CAMERA_COS_PITCH
+    }
+);
+
+gameState.hazardPlan = dungeonHazards.createPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x57414c4c) >>> 0,
+    avoidBeamPlacements: dungeonBeamPlan.placements,
+    beamProjectionScale: CAMERA_COS_PITCH
+});
+gameState.pitPlan = dungeonHazards.createPitPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
+    wallDartPlan: gameState.hazardPlan,
+    monsterSpawns: gameState.monsterSpawnPlan,
+    upperWallSegments
+});
+gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
+gameState.monsterGrid = gameState.grid.map(row => row.slice());
+for (const key of gameState.pitTileKeys) {
+    const [tileX, tileY] = key.split(':').map(Number);
+    if (Number.isInteger(tileX) && Number.isInteger(tileY) &&
+        gameState.monsterGrid[tileY]?.[tileX] === 1) {
+        gameState.monsterGrid[tileY][tileX] = 0;
+    }
+}
+console.info('[Black Knight] Falling-floor plan:', {
+    eligibleRooms: gameState.pitPlan.eligibleRoomCount,
+    pits: gameState.pitPlan.traps.length
+});
+console.info('[Black Knight] Wall-dart plan:', {
+    eligibleZones: gameState.hazardPlan.eligibleZoneCount,
+    trappedZones: gameState.hazardPlan.selectedZoneCount,
+    density: Number(gameState.hazardPlan.actualDensity.toFixed(3)),
+    launchers: gameState.hazardPlan.traps.length,
+    beamAvoidedCandidates: gameState.hazardPlan.beamBlockedCandidateCount
+});
+
 const dungeonBeamRuntime = dungeonBeams.createRuntime(
     THREE,
     scene,
@@ -4904,17 +4955,7 @@ async function loadDungeonTorchFixtures() {
             ...gothicWallTorchAnchors,
             ...southRoomAnchors
         ];
-        const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
-            gameState.grid,
-            gameState.rooms,
-            TILE_SIZE,
-            {
-                northFaceDepth: TORCH_NORTH_WALL_INSET,
-                sideFaceInset: TORCH_SIDE_WALL_INSET,
-                spacingTiles: 5,
-                minRunTiles: 5
-            }
-        );
+        const corridorAnchors = finalCorridorTorchAnchors;
 
         createTorchFixtures(
             roomAnchors, roomTexture, roomAsset, rows, frameCount, frameDurationMs

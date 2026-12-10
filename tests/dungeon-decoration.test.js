@@ -98,6 +98,33 @@ assert.ok(horizontalAnchors.every(anchor => !horizontalRooms.some(room =>
     anchor.z >= room.y * 64 && anchor.z < (room.y + room.h) * 64
 )));
 
+const horizontalBeamAvoidance = getCorridorWallTorchAnchors(
+    horizontalGrid, horizontalRooms, 64,
+    {
+        northFaceDepth: 43,
+        sideFaceInset: 5,
+        spacingTiles: 5,
+        avoidBeamPlacements: [{
+            axis: 'horizontal',
+            x: 10.5 * 64,
+            z: 5 * 64,
+            width: 28,
+            height: 144,
+            yaw: 0
+        }]
+    }
+);
+assert.equal(horizontalBeamAvoidance.length, horizontalAnchors.length,
+    'relocating a corridor torch must preserve the fixture count when a clear wall tile exists');
+assert.ok(!horizontalBeamAvoidance.some(anchor => anchor.tile === 10),
+    'a torch must not remain directly behind a vertical beam support');
+assert.ok(horizontalBeamAvoidance.some(anchor =>
+    anchor.relocatedFromTile === 10 && anchor.tile !== 10
+), 'the blocked torch must move to a nearby tile on the same wall run');
+assert.ok(horizontalBeamAvoidance.every(anchor => anchor.wallSide === 'top' &&
+    anchor.wallLine === horizontalAnchors[0].wallLine
+), 'torch relocation must preserve the exposed wall face and its run');
+
 // Vertical corridor: the left wall faces east and the right wall faces west.
 // The ends are joined to rooms, so no front/back cap fixtures are created.
 const verticalGrid = makeGrid(24, 24);
@@ -122,6 +149,34 @@ assert.ok(verticalAnchors.every(anchor => anchor.wallSide === 'left' || anchor.w
 assert.ok(verticalAnchors.some(anchor => anchor.direction === 'east_right_side'));
 assert.ok(verticalAnchors.some(anchor => anchor.direction === 'west_left_side'));
 assert.ok(verticalAnchors.every(anchor => verticalGrid[Math.floor(anchor.z / 64)]?.[Math.floor(anchor.x / 64)] === 1));
+
+const blockedVerticalTorch = verticalAnchors[0];
+const verticalBeamAvoidance = getCorridorWallTorchAnchors(
+    verticalGrid, verticalRooms, 64,
+    {
+        northFaceDepth: 43,
+        sideFaceInset: 5,
+        spacingTiles: 5,
+        avoidBeamPlacements: [{
+            axis: 'vertical',
+            x: blockedVerticalTorch.x,
+            z: (blockedVerticalTorch.tile + 0.5) * 64,
+            width: 160,
+            height: 36,
+            edgeAlignment: 'center',
+            yaw: 0
+        }]
+    }
+);
+assert.equal(verticalBeamAvoidance.length, verticalAnchors.length,
+    'side-wall torches should relocate without reducing their count where space exists');
+assert.ok(!verticalBeamAvoidance.some(anchor =>
+    anchor.wallSide === blockedVerticalTorch.wallSide &&
+    anchor.tile === blockedVerticalTorch.tile
+), 'a side-wall torch must move away from a horizontal beam crossing');
+assert.ok(verticalBeamAvoidance.some(anchor =>
+    anchor.relocatedFromTile === blockedVerticalTorch.tile
+), 'the side-wall torch must be relocated along its original wall run');
 
 
 // Smoke-test the placement rules against repeatable generated dungeons.

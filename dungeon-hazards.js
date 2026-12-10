@@ -261,6 +261,49 @@
         return Array.from(candidatesByZone.values());
     }
 
+    function isCandidateBlockedByBeam(candidate, placements, tileSize, projectionScale) {
+        if (!candidate || !Array.isArray(placements) || !placements.length) return false;
+        const margin = tileSize * 0.12;
+
+        for (const placement of placements) {
+            if (placement?.axis === 'horizontal' &&
+                (candidate.side === 'top' || candidate.side === 'bottom')) {
+                const width = Math.max(0, Number(placement.width) || 0);
+                const height = Math.max(0, Number(placement.height) || 0);
+                const yaw = Number(placement.yaw) || 0;
+                const halfExtent = (
+                    Math.abs(Math.cos(yaw)) * width +
+                    Math.abs(Math.sin(yaw)) * height
+                ) * 0.5 + margin;
+                if (Math.abs(candidate.origin.x - Number(placement.x)) <= halfExtent) {
+                    return true;
+                }
+            }
+
+            if (placement?.axis === 'vertical' &&
+                (candidate.side === 'left' || candidate.side === 'right')) {
+                const scale = Number.isFinite(projectionScale) && projectionScale > 0
+                    ? projectionScale : 0.8660254037844386;
+                const span = Math.max(0, Number(placement.height) || 0) / scale;
+                const edge = Number(placement.z);
+                if (!Number.isFinite(edge)) continue;
+
+                let min = edge - span * 0.5;
+                let max = edge + span * 0.5;
+                if (placement.edgeAlignment === 'start') {
+                    min = edge;
+                    max = edge + span;
+                } else if (placement.edgeAlignment === 'end') {
+                    min = edge - span;
+                    max = edge;
+                }
+                if (candidate.origin.z >= min - margin &&
+                    candidate.origin.z <= max + margin) return true;
+            }
+        }
+        return false;
+    }
+
     function pathsConflict(a, b, tileSize, minSpacingTiles) {
         const minDistance = tileSize * minSpacingTiles;
         const minDistanceSq = minDistance * minDistance;
@@ -287,7 +330,7 @@
             ? Math.max(DEFAULTS.minZoneDensity, Math.min(DEFAULTS.maxZoneDensity, options.targetDensity))
             : DEFAULTS.minZoneDensity + random() * (DEFAULTS.maxZoneDensity - DEFAULTS.minZoneDensity);
 
-        const zones = collectCandidates({
+        const collectedZones = collectCandidates({
             grid,
             rooms,
             connections,
@@ -295,7 +338,29 @@
             portal: options.portal,
             startRoom: options.startRoom
         }, random).filter(zone => zone.candidates.length > 0);
-        const zoneCount = zones.length;
+        const avoidBeamPlacements = Array.isArray(options.avoidBeamPlacements)
+            ? options.avoidBeamPlacements
+            : [];
+        const requestedBeamProjectionScale = Number(options.beamProjectionScale);
+        const beamProjectionScale = Number.isFinite(requestedBeamProjectionScale) &&
+            requestedBeamProjectionScale > 0
+            ? requestedBeamProjectionScale
+            : 0.8660254037844386;
+        let beamBlockedCandidateCount = 0;
+        const zones = collectedZones.map(zone => {
+            const candidates = zone.candidates.filter(candidate => {
+                const blocked = isCandidateBlockedByBeam(
+                    candidate,
+                    avoidBeamPlacements,
+                    tileSize,
+                    beamProjectionScale
+                );
+                if (blocked) beamBlockedCandidateCount++;
+                return !blocked;
+            });
+            return { ...zone, candidates };
+        });
+        const zoneCount = collectedZones.length;
         const minCount = zoneCount >= 4 ? Math.ceil(zoneCount * DEFAULTS.minZoneDensity) : 0;
         const maxCount = zoneCount >= 4 ? Math.floor(zoneCount * DEFAULTS.maxZoneDensity) : 0;
         const targetZoneCount = maxCount > 0
@@ -356,7 +421,8 @@
             selectedZoneCount: actualZoneIds.size,
             selectedZoneIds: Array.from(actualZoneIds).sort(),
             actualDensity: zoneCount ? actualZoneIds.size / zoneCount : 0,
-            traps
+            traps,
+            beamBlockedCandidateCount
         };
     }
 

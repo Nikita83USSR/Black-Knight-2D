@@ -5,6 +5,7 @@ const hazards = require('../dungeon-hazards.js');
 const monsterSpawning = require('../monster-spawning.js');
 const dungeonCollision = require('../dungeon-collision.js');
 const dungeonWalls = require('../dungeon-walls.js');
+const dungeonBeams = require('../dungeon-beams.js');
 const dungeonTextures = require('../dungeon-textures.js');
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
@@ -115,7 +116,17 @@ function validatePlan(seed) {
         tileSize: TILE_SIZE
     }).generate();
     const upperWallSegments = buildUpperWallSegments(dungeon.grid);
-    const plan = hazards.createPlan({
+    const beamPlan = dungeonBeams.createPlan({
+        grid: dungeon.grid,
+        rooms: dungeon.rooms,
+        connections: dungeon.connections,
+        tileSize: TILE_SIZE,
+        seed: (seed ^ 0x4245414d) >>> 0,
+        upperWallSegments,
+        wallRuns: dungeonWalls.getRuns(dungeon.grid, TILE_SIZE),
+        crossAxisProjectionScale: CAMERA_COS_PITCH
+    });
+    const basePlan = hazards.createPlan({
         grid: dungeon.grid,
         rooms: dungeon.rooms,
         connections: dungeon.connections,
@@ -125,6 +136,18 @@ function validatePlan(seed) {
         tileSize: TILE_SIZE,
         seed: (seed ^ 0x51f15e) >>> 0
     });
+    const plan = hazards.createPlan({
+        grid: dungeon.grid,
+        rooms: dungeon.rooms,
+        connections: dungeon.connections,
+        startRoom: dungeon.startRoom,
+        portal: dungeon.portal,
+        portalRoom: dungeon.portalRoom,
+        tileSize: TILE_SIZE,
+        seed: (seed ^ 0x51f15e) >>> 0,
+        avoidBeamPlacements: beamPlan.placements,
+        beamProjectionScale: CAMERA_COS_PITCH
+    });
     const repeated = hazards.createPlan({
         grid: dungeon.grid,
         rooms: dungeon.rooms,
@@ -133,7 +156,9 @@ function validatePlan(seed) {
         portal: dungeon.portal,
         portalRoom: dungeon.portalRoom,
         tileSize: TILE_SIZE,
-        seed: (seed ^ 0x51f15e) >>> 0
+        seed: (seed ^ 0x51f15e) >>> 0,
+        avoidBeamPlacements: beamPlan.placements,
+        beamProjectionScale: CAMERA_COS_PITCH
     });
     const monsterSpawns = monsterSpawning.createSpawnPlan({
         grid: dungeon.grid,
@@ -171,6 +196,36 @@ function validatePlan(seed) {
 
     assert.deepEqual(plan, repeated, 'same level seed must reproduce the exact wall-dart plan');
     assert.deepEqual(pitPlan, repeatedPits, 'same level seed must reproduce the exact pit plan');
+    assert.equal(plan.eligibleZoneCount, basePlan.eligibleZoneCount,
+        'beam clearance must not change the dungeon hazard-zone budget');
+    for (const trap of plan.traps) {
+        for (const beam of beamPlan.placements) {
+            if (beam.axis === 'horizontal' &&
+                (trap.side === 'top' || trap.side === 'bottom')) {
+                const halfExtent = (
+                    Math.abs(Math.cos(beam.yaw || 0)) * beam.width +
+                    Math.abs(Math.sin(beam.yaw || 0)) * beam.height
+                ) * 0.5 + TILE_SIZE * 0.12;
+                assert.ok(Math.abs(trap.origin.x - beam.x) > halfExtent,
+                    'wall-dart launcher must be moved away from a vertical beam support');
+            } else if (beam.axis === 'vertical' &&
+                (trap.side === 'left' || trap.side === 'right')) {
+                const span = beam.height / CAMERA_COS_PITCH;
+                let min = beam.z - span * 0.5;
+                let max = beam.z + span * 0.5;
+                if (beam.edgeAlignment === 'start') {
+                    min = beam.z;
+                    max = beam.z + span;
+                } else if (beam.edgeAlignment === 'end') {
+                    min = beam.z - span;
+                    max = beam.z;
+                }
+                assert.ok(trap.origin.z < min - TILE_SIZE * 0.12 ||
+                    trap.origin.z > max + TILE_SIZE * 0.12,
+                    'side-wall dart launcher must be moved away from a horizontal beam crossbar');
+            }
+        }
+    }
     assert.ok(plan.targetDensity >= 0.10 && plan.targetDensity <= 0.30);
     assert.ok(plan.selectedZoneCount <= Math.floor(plan.eligibleZoneCount * 0.30 + 1e-9) ||
         plan.eligibleZoneCount < 4);
