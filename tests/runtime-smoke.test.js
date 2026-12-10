@@ -532,7 +532,7 @@ assert.match(main, /uReliefWorldUvOffset/);
 assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
 assert.match(main, /dividerUvMapping = createDividerRunUvMapping\(run\)/);
 assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
-assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary\)/);
+assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, wallStartZ\)/);
 assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
 assert.match(main, /texture2D\(uReliefNormalMap, vMapUv\)/, 'normal and albedo maps must share the world-space UV');
 assert.match(main, /texture2D\(uReliefRoughnessMap, vMapUv\)/, 'roughness and albedo maps must share the world-space UV');
