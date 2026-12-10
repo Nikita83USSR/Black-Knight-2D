@@ -487,13 +487,13 @@ assert.match(main, /function createGothicWallFaceGeometry\(width, depth, windows
 assert.match(main, /shape\.holes\.push\(createGothicWindowHolePath/);
 assert.match(main, /function renderGothicWindowSky\(\)/);
 assert.match(main, /uSkyTexture/);
-assert.match(main, /vSkyScreenUv = clipPosition\\.xy \/ clipPosition\\.w \\* 0\\.5 \\+ 0\\.5/);
-assert.match(main, /apertureSky = new THREE\\.Mesh\\(apertureGeometry, skyMaterial\\)/);
-assert.match(main, /apertureSky\\.renderOrder = WALL_CONTOUR_RENDER_ORDER \\+ 1\\.3/);
-assert.match(main, /depthTest: true,[\\s\\S]*?depthWrite: false/);
-assert.match(main, /gothicWallWindowLayouts\\.push\\(\\{ run, wallDepth, window \\}\\)/);
+assert.ok(main.includes('vSkyScreenUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;'));
+assert.ok(main.includes('const apertureSky = new THREE.Mesh(apertureGeometry, skyMaterial);'));
+assert.ok(main.includes('apertureSky.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.3;'));
+assert.ok(main.includes('depthTest: true,\n            depthWrite: false'));
+assert.ok(main.includes('gothicWallWindowLayouts.push({ run, wallDepth, window });'));
 assert.doesNotMatch(main, /uApertureAspect|vSkyUv/,
-    'Gothic apertures must sample the actual screen-space sky, without ShapeGeometry UV scaling');
+    'Gothic apertures must sample the screen-space sky, not raw ShapeGeometry UVs');
 assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
 assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
 assert.match(main, /gothicWallTorchAnchors\.push/);
