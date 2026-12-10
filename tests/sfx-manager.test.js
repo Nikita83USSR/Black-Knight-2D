@@ -69,7 +69,7 @@ assert.ok(pitWarningBuffer.data.some(sample => Math.abs(sample) > 0.04),
     'the stone rocking warning must contain an audible signal');
 
 // The skeleton hit must carry clear upper-mid/high-frequency resonance, not only a dull low thud.
-const skeletonHitBuffer = context.buffers[soundNames.indexOf('skeletonHit')];
+const skeletonHitBuffer = context.buffers[3];
 const samples = skeletonHitBuffer.data;
 function frequencyAmplitude(frequency, fromSeconds, toSeconds) {
     const start = Math.floor(fromSeconds * context.sampleRate);
