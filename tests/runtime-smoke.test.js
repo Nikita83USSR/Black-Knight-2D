@@ -69,7 +69,7 @@ assert.match(hazardsSource, /if \(insideOpening\)/);
 assert.match(main, /dungeonHazards\.createPitRuntime\(/);
 assert.match(main, /fallingFloorRuntime\.update\(dt, p\)/);
 assert.match(main, /function setPitFloorTileVisible\(tileX, tileY, visible\)/);
-assert.match(main, /function beginPlayerPitFall\(timestamp\)/);
+assert.match(main, /function beginPlayerPitFall\(timestamp, trapHit = null\)/);
 assert.match(main, /function updatePlayerPitFall\(p, dt, timestamp\)/);
 assert.match(main, /fallingFloorRuntime\.setDebugVisible\(floorTrapsDebugVisible\)/);
 assert.match(main, /event\.type === 'approach' \|\| event\.type === 'rattle' \|\| event\.type === 'warning'/);
