@@ -39,7 +39,7 @@ assert.equal(typeof dungeonHazards.createPitRuntime, 'function');
 assert.equal(typeof dungeonBeams.createPlan, 'function');
 assert.equal(typeof dungeonBeams.createRuntime, 'function');
 assert.equal(typeof require('../dungeon-niches.js').createPlan, 'function');
-assert.match(nichesSource, /segment\.style !== 'gothic-arch'/);
+assert.match(nichesSource, /segment\?\.style !== 'gothic-arch'/);
 assert.match(nichesSource, /overlapsReservedPoint\(/);
 assert.equal(typeof dungeonHazards.tileOverlapsUpperWallSegment, 'function');
 assert.equal(dungeonHazards.TYPE_FALLING_FLOOR, 'falling-floor');
