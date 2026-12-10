@@ -1009,6 +1009,7 @@
 
         return Object.freeze({
             dungeonMaskTexture,
+            applyMaterialLighting: applyCharacterLightingMaterial,
             setSources,
             registerSource,
             unregisterSource,

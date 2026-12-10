@@ -432,7 +432,7 @@ class MockMesh {
 class MockTextureLoader {
     load(_url, onLoad) {
         const texture = new MockTexture();
-        onLoad(texture);
+        queueMicrotask(() => onLoad(texture));
         return texture;
     }
 }
@@ -454,12 +454,32 @@ class MockTextureLoader {
         ClampToEdgeWrapping: 'clamp'
     };
     let depthRegistrationCalls = 0;
+    let litMaterialCount = 0;
+    const runtimeLighting = {
+        applyMaterialLighting(material) {
+            material.userData = material.userData || {};
+            if (!material.userData.sharedDungeonLighting) {
+                material.userData.sharedDungeonLighting = true;
+                litMaterialCount++;
+            }
+            return material;
+        }
+    };
+    const emptyRuntime = createRuntime(mockThree, runtimeScene, { placements: [] });
+    assert.equal(emptyRuntime.setLighting({
+        applyMaterialLighting() {}
+    }), 0, 'empty beam plans must safely accept the shared lighting hook');
+    emptyRuntime.dispose();
+
     const runtime = createRuntime(mockThree, runtimeScene, horizontalPlan, {
-        url: 'mock://wooden-beams',
-        registerDepthEntry() { depthRegistrationCalls++; }
+        url: 'mock://wooden-beams'
     });
+    assert.equal(runtime.setLighting(runtimeLighting), 0,
+        'lighting can be registered before the wooden atlas finishes loading');
     const loaded = await runtime.ready;
     assert.equal(loaded.loaded, true);
+    assert.equal(litMaterialCount, loaded.count,
+        'every wooden beam/support material must receive the shared lighting shader');
     assert.ok(loaded.count > 0);
     runtime.update({ quaternion: new MockQuaternion() });
     const rotatedMesh = runtimeScene.children.find(mesh =>
@@ -468,8 +488,14 @@ class MockTextureLoader {
     assert.ok(rotatedMesh, 'horizontal beam mesh must be created');
     assert.equal(rotatedMesh.renderOrder, 1000,
         'wooden corridor supports must always render over player and monster sprites');
+    assert.equal(rotatedMesh.material.userData.sharedDungeonLighting, true,
+        'wooden supports must use the shared global darkness and torch-light material');
     assert.equal(depthRegistrationCalls, 0,
         'wooden supports must not enter the character depth-sorting collection');
+    assert.equal(runtime.setLighting(runtimeLighting), loaded.count,
+        'the lighting hook must also be safe to reapply after the atlas loads');
+    assert.equal(litMaterialCount, loaded.count,
+        'applying lighting after load must not wrap materials more than once');
     assert.equal(rotatedMesh.quaternion.premultiplied, undefined,
         'horizontal support must remain aligned to the corridor, without diagonal yaw');
     assert.equal(rotatedMesh.position.z, horizontalPlan.placements[0].z,

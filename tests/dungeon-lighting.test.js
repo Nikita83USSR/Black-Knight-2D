@@ -39,6 +39,7 @@ assert.match(source, /let imageCache = shadowSilhouettesByImage\.get\(image\)/);
 assert.match(source, /imageCache\.get\(frameKey\)/);
 assert.match(source, /imageCache\.set\(frameKey, cached\)/);
 assert.match(source, /function applyCharacterLightingMaterial\(material\)/);
+assert.match(source, /applyMaterialLighting: applyCharacterLightingMaterial/);
 assert.match(source, /function registerCharacter\(character\)/);
 assert.match(source, /function unregisterCharacter\(character\)/);
 assert.match(source, /function registerSource\(source\)/);

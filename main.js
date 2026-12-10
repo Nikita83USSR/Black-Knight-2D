@@ -1387,6 +1387,9 @@ const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, 
         ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
         : 0
 });
+// Every timber part (cross-beams, supports and gate frames) uses the exact
+// same 85% darkness and torch-light mask as the character materials.
+dungeonBeamRuntime.setLighting(dungeonLighting);
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;

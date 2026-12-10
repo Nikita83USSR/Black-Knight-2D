@@ -586,6 +586,23 @@
         const sprites = [];
         let loadedTexture = null;
         let disposed = false;
+        let activeLighting = options.lighting || null;
+
+        function applyLightingToMaterial(material) {
+            if (typeof activeLighting?.applyMaterialLighting === 'function') {
+                activeLighting.applyMaterialLighting(material);
+            }
+        }
+
+        function setLighting(lighting) {
+            activeLighting = lighting &&
+                typeof lighting.applyMaterialLighting === 'function'
+                ? lighting
+                : null;
+            if (!activeLighting) return 0;
+            for (const sprite of sprites) applyLightingToMaterial(sprite.material);
+            return sprites.length;
+        }
 
         // Shared by the asynchronous atlas callback and update() closure.
         const worldUp = new THREE.Vector3(0, 1, 0);
@@ -597,6 +614,7 @@
             return {
                 ready: Promise.resolve({ loaded: true, count: 0 }),
                 update() {},
+                setLighting() { return 0; },
                 dispose() {},
                 get count() { return 0; }
             };
@@ -663,6 +681,7 @@
                         depthTest: false,
                         toneMapped: false
                     });
+                    applyLightingToMaterial(material);
                     const mesh = new THREE.Mesh(geometry, material);
                     mesh.name = 'Wooden corridor beam ' + placement.id;
                     // These are foreground architectural sprites: character depth
@@ -748,6 +767,7 @@
         return {
             ready,
             update,
+            setLighting,
             dispose,
             get count() { return sprites.length; }
         };
