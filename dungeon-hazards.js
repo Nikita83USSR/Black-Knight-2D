@@ -1186,7 +1186,8 @@
                             state.timerMs = 0;
                             state.soundTimerMs = 0;
                         } else {
-                            state.phase = 'armed';
+                            state.phase = 'cooldown';
+                            state.timerMs = variant.cooldownMs * 0.55;
                             state.animationMs = 0;
                             state.soundTimerMs = 0;
                             setPlateAtRest(state, true);
