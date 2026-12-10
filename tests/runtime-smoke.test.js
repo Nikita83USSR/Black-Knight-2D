@@ -285,7 +285,7 @@ assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
 assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
 assert.match(starsSource, /ready: milkyWayReady/);
 assert.match(main, /skyStars\.ready/);
-assert.match(main, /completedStartupAssetCount \/ 6/);
+assert.match(main, /completedStartupAssetCount \/ 7/);
 assert.match(structuresSource, /addPointLayer\(\s*'binaries'/);
 assert.match(structuresSource, /addPointLayer\(\s*'clusters'/);
 assert.match(structuresSource, /id: 'constellations'/);
