@@ -1119,191 +1119,7 @@ const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
-const MAX_GOTHIC_WINDOW_CUTOUTS = 32;
 const gothicWindowCutouts = [];
-const gothicWindowCutoutCountUniform = { value: 0 };
-const gothicWindowCutoutBoundsUniform = {
-    value: Array.from({ length: MAX_GOTHIC_WINDOW_CUTOUTS }, () => new THREE.Vector4())
-};
-const gothicWindowCutoutBottomZUniform = {
-    value: new Float32Array(MAX_GOTHIC_WINDOW_CUTOUTS)
-};
-const gothicWindowCutoutShaderChunk = [
-    'uniform int uGothicWindowCutoutCount;',
-    'uniform vec4 uGothicWindowCutoutBounds[' + MAX_GOTHIC_WINDOW_CUTOUTS + '];',
-    'uniform float uGothicWindowCutoutBottomZ[' + MAX_GOTHIC_WINDOW_CUTOUTS + '];',
-    'bool isGothicWindowFloorCutout(vec2 worldXZ) {',
-    '    for (int windowIndex = 0; windowIndex < ' + MAX_GOTHIC_WINDOW_CUTOUTS + '; windowIndex++) {',
-    '        if (windowIndex >= uGothicWindowCutoutCount) break;',
-    '        vec4 aperture = uGothicWindowCutoutBounds[windowIndex];',
-    '        float centerX = aperture.x;',
-    '        float halfWidth = aperture.y;',
-    '        float topZ = aperture.z;',
-    '        float springZ = aperture.w;',
-    '        float bottomZ = uGothicWindowCutoutBottomZ[windowIndex];',
-    '        float dx = abs(worldXZ.x - centerX);',
-    '        if (dx > halfWidth || worldXZ.y < topZ || worldXZ.y > bottomZ) continue;',
-    '        if (worldXZ.y >= springZ) return true;',
-    '        float targetY = clamp((worldXZ.y - topZ) / max(springZ - topZ, 0.0001), 0.0, 1.0);',
-    '        float lowT = 0.0;',
-    '        float highT = 1.0;',
-    '        for (int curveStep = 0; curveStep < 7; curveStep++) {',
-    '            float t = (lowT + highT) * 0.5;',
-    '            float oneMinusT = 1.0 - t;',
-    '            float curveY = 3.0 * oneMinusT * oneMinusT * t * 0.08 +',
-    '                3.0 * oneMinusT * t * t * 0.88 + t * t * t;',
-    '            if (curveY < targetY) lowT = t; else highT = t;',
-    '        }',
-    '        float curveT = (lowT + highT) * 0.5;',
-    '        float oneMinusT = 1.0 - curveT;',
-    '        float apertureHalfWidth = halfWidth * (',
-    '            3.0 * oneMinusT * oneMinusT * curveT * 0.12 +',
-    '            3.0 * oneMinusT * curveT * curveT + curveT * curveT * curveT);',
-    '        if (dx <= apertureHalfWidth) return true;',
-    '    }',
-    '    return false;',
-    '}'
-];
-
-// Corner caps occupy half a divider-width at each end. Start the contour
-// at their inner faces and fit an integer number of tile patterns between them.
-function createDividerRunUvMapping(run) {
-    const tileCount = Math.max(1, run.endTile - run.startTile);
-    const length = Math.max(0, run.length - WALL_DIVIDER_DEPTH);
-    const tilesPerTexture = globalThis.DungeonTextures.dividerPattern.tilesPerTexture;
-    return {
-        length,
-        offset: new THREE.Vector2(
-            run.startTile * TILE_SIZE + WALL_DIVIDER_DEPTH / 2,
-            run.boundary - WALL_DIVIDER_DEPTH / 2
-        ),
-        repeat: new THREE.Vector2(
-            length * tilesPerTexture / tileCount,
-            WALL_DIVIDER_DEPTH
-        )
-    };
-}
-
-function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
-    const tileCount = Math.max(1, run.endTile - run.startTile);
-    const tilesPerTexture = globalThis.DungeonTextures.wallEdgePattern.tilesPerTexture;
-    const length = run.length;
-    return {
-        length,
-        offset: new THREE.Vector2(
-            run.startTile * TILE_SIZE + tileOffset,
-            bandStartZ
-        ),
-        repeat: new THREE.Vector2(
-            length * tilesPerTexture / tileCount,
-            WALL_EDGE_BAND_WIDTH
-        )
-    };
-}
-
-// A shallow five-point crown makes the joint stones catch light as a real
-// raised course; the generated normal map adds independent stone-level relief.
-const UPPER_WALL_EDGE_CROWN_HEIGHT = 0.08;
-
-function createRaisedUpperWallEdgeGeometry(length) {
-    const geometry = new THREE.PlaneGeometry(length, WALL_EDGE_BAND_WIDTH, 1, 4);
-    geometry.rotateX(-Math.PI / 2);
-    const positions = geometry.getAttribute('position');
-    for (let index = 0; index < positions.count; index++) {
-        const across = Math.min(
-            1,
-            Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
-        );
-        positions.setY(index, UPPER_WALL_EDGE_CROWN_HEIGHT * (1 - across * across));
-    }
-    positions.needsUpdate = true;
-    geometry.computeVertexNormals();
-    return geometry;
-}
-
-// Upper-wall segments were precomputed before pit placement from this same depth limit.
-if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
-    !dungeonTextures.wallEdge || !dungeonTextures.wallEdgeNormal ||
-    !dungeonTextures.wallEdgeRoughness ||
-    !globalThis.DungeonTextures.wallEdgePattern?.bricksPerTile ||
-    !globalThis.DungeonTextures.wallEdgePattern?.tilesPerTexture ||
-    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
-    !globalThis.DungeonTextures.dividerPattern?.tilesPerTexture ||
-    !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
-    !globalThis.DungeonTextures.wallPattern?.courses) {
-    throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
-}
-// The mount sits on the upper masonry face one half-course above its midpoint.
-// Side-wall fixtures stay centered on the narrow divider itself.
-const TORCH_NORTH_WALL_INSET = Math.max(
-    WALL_DIVIDER_DEPTH / 2,
-    TOP_WALL_DEPTH_LIMIT / 2 -
-        TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
-);
-const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
-// Lower-wall sources sit directly on the bottom contour; they have no visible sprite.
-// Declare the art scale before calculating the billboard's world-space inset.
-const TORCH_ART_SCALE = 0.5;
-// Side sprites are centered billboards. Place their visible rear edge at
-// the divider face, with exactly one screen pixel overlapping the masonry.
-const TORCH_SIDE_CONTENT_WIDTH_PX = 30;
-const TORCH_SIDE_WALL_OVERLAP_PX = 1;
-const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =
-    TORCH_SIDE_CONTENT_WIDTH_PX * PIXEL_ART_SCALE *
-    TORCH_ART_SCALE / (2 * CAMERA_ZOOM);
-const TORCH_SIDE_WALL_OVERLAP_WORLD = TORCH_SIDE_WALL_OVERLAP_PX / CAMERA_ZOOM;
-const TORCH_SIDE_WALL_INSET =
-    WALL_DIVIDER_DEPTH / 2 +
-    TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD -
-    TORCH_SIDE_WALL_OVERLAP_WORLD;
-const PLAYER_SPRITE_RENDER_ORDER = 10;
-const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
-const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
-const characterDepthEntries = [];
-const characterDepthProjection = new THREE.Vector3();
-
-function registerCharacterDepthEntry(sprite, floorAnchor) {
-    if (!sprite || !floorAnchor) {
-        throw new TypeError('Character depth sorting requires a sprite and its floor anchor.');
-    }
-    if (characterDepthEntries.some(entry => entry.sprite === sprite)) return;
-    characterDepthEntries.push({
-        sprite,
-        floorAnchor,
-        tieBreak: characterDepthEntries.length
-    });
-}
-
-function unregisterCharacterDepthEntry(sprite) {
-    const index = characterDepthEntries.findIndex(entry => entry.sprite === sprite);
-    if (index >= 0) characterDepthEntries.splice(index, 1);
-}
-
-function updateCharacterDepthOrder() {
-    camera.updateMatrixWorld(true);
-    for (const entry of characterDepthEntries) {
-        characterDepthProjection.copy(entry.floorAnchor).project(camera);
-        entry.sprite.renderOrder = characterRenderOrder.fromProjectedY(
-            characterDepthProjection.y,
-            PLAYER_SPRITE_RENDER_ORDER,
-            entry.tieBreak
-        );
-    }
-}
-if (!globalThis.DungeonLighting?.create) {
-    throw new Error('Dungeon lighting module is unavailable.');
-}
-const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, {
-    darknessRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1,
-    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1,
-    floorGrid: gameState.grid,
-    tileSize: TILE_SIZE,
-    windowCutouts: gothicWindowCutouts,
-    wallThickness: WALL_DIVIDER_DEPTH,
-    maskUpdateIntervalMs: mobileRenderProfileEnabled
-        ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
-        : 0
-});
 
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
@@ -1373,8 +1189,7 @@ function createDungeonReliefMaterialPair(
             value: uvMapping?.repeat || uvRepeats[uvLayout] || uvRepeats.floor
         };
         if (options.gothicWindowCutouts === true) {
-            shader.uniforms.uGothicWindowCutoutCount = gothicWindowCutoutCountUniform;
-            shader.uniforms.uGothicWindowCutoutBounds = gothicWindowCutoutBoundsUniform;
+            shader.uniforms.uGothicWindowMask = { value: dungeonLighting.dungeonMaskTexture };
         }
 
         shader.vertexShader = shader.vertexShader
@@ -1402,6 +1217,18 @@ function createDungeonReliefMaterialPair(
                 ].join('\n')
             );
 
+        if (options.gothicWindowCutouts === true) {
+            shader.vertexShader = shader.vertexShader
+                .replace(
+                    '#include <common>',
+                    '#include <common>\\nvarying vec2 vGothicWindowScreenUv;'
+                )
+                .replace(
+                    '#include <project_vertex>',
+                    '#include <project_vertex>\\nvGothicWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
+                );
+        }
+
         shader.fragmentShader = shader.fragmentShader
             .replace(
                 '#include <common>',
@@ -1421,7 +1248,10 @@ function createDungeonReliefMaterialPair(
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
-                    ...(options.gothicWindowCutouts === true ? gothicWindowCutoutShaderChunk : []),
+                    ...(options.gothicWindowCutouts === true ? [
+                        'uniform sampler2D uGothicWindowMask;',
+                        'varying vec2 vGothicWindowScreenUv;'
+                    ] : []),
                     'float reliefWetHash(vec2 cell) {',
                     '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
                     '}',
@@ -1461,7 +1291,7 @@ function createDungeonReliefMaterialPair(
             .replace(
                 '#include <map_fragment>',
                 options.gothicWindowCutouts === true
-                    ? 'if (isGothicWindowFloorCutout(vReliefWorldPosition.xz)) discard;\n#include <map_fragment>'
+                    ? 'if (texture2D(uGothicWindowMask, vGothicWindowScreenUv).r < 0.5) discard;\n#include <map_fragment>'
                     : '#include <map_fragment>'
             )
             .replace(
@@ -1797,17 +1627,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
                 z: run.boundary + wallDepth / 2 - point.y
             }))
         };
-        const cutoutIndex = gothicWindowCutouts.length;
         gothicWindowCutouts.push(cutout);
-        if (cutoutIndex < MAX_GOTHIC_WINDOW_CUTOUTS) {
-            gothicWindowCutoutBoundsUniform.value[cutoutIndex].set(
-                cutout.centerX, cutout.halfWidth, cutout.topZ, cutout.springZ
-            );
-            gothicWindowCutoutBottomZUniform.value[cutoutIndex] = cutout.bottomZ;
-            gothicWindowCutoutCountUniform.value = cutoutIndex + 1;
-        } else if (cutoutIndex === MAX_GOTHIC_WINDOW_CUTOUTS) {
-            console.warn('[Black Knight] Gothic window cutout capacity exceeded.');
-        }
 
         const outerBand = new THREE.Mesh(
             createGothicArchBandGeometry(window, wallDepth, band * 1.7, band * 0.62),
@@ -1882,9 +1702,6 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
 
 async function buildDungeonScene() {
     gothicWindowCutouts.length = 0;
-    gothicWindowCutoutCountUniform.value = 0;
-    for (const bounds of gothicWindowCutoutBoundsUniform.value) bounds.set(0, 0, 0, 0);
-    gothicWindowCutoutBottomZUniform.value.fill(0);
     gothicWallTorchAnchors.length = 0;
     gothicMoonlightSources.length = 0;
     const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [
@@ -4414,24 +4231,25 @@ function createWaterReflectionOverlay() {
             uWaterUnifiedSurfaceWorldRepeat:unifiedWaterReflectionWorldRepeatUniform,
             uWaterUnifiedCameraGridPosition:unifiedWaterReflectionCameraGridPositionUniform,
             uWaterUnifiedParallax:unifiedWaterReflectionParallaxUniform,
-            uGothicWindowCutoutCount: gothicWindowCutoutCountUniform,
-            uGothicWindowCutoutBounds: gothicWindowCutoutBoundsUniform,
-            uGothicWindowCutoutBottomZ: gothicWindowCutoutBottomZUniform
+            uGothicWindowMask: { value: dungeonLighting.dungeonMaskTexture }
         },
         vertexShader: [
             'uniform mat4 uWaterObjectReflectionMatrix;',
             'varying vec3 vWaterWorldPosition;',
+            'varying vec2 vWaterWindowScreenUv;',
             'varying vec4 vWaterObjectReflectionCoord;',
             'void main() {',
             '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
             '    vWaterWorldPosition = worldPosition.xyz;',
             '    vWaterObjectReflectionCoord = uWaterObjectReflectionMatrix * worldPosition;',
             '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
+            '    vWaterWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
             '}'
         ].join('\n'),
         fragmentShader: [
             'uniform sampler2D uWaterFloorMask;',
             'uniform sampler2D uWaterFloorRoughness;',
+            'uniform sampler2D uGothicWindowMask;',
             'uniform vec2 uWaterFloorWorldRepeat;',
             'uniform sampler2D uWaterObjectReflectionMap;',
             'uniform sampler2D uWaterUnifiedSurfaceMap;',
@@ -4448,6 +4266,7 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterUnifiedParallax;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
+            'varying vec2 vWaterWindowScreenUv;',
             'uniform float uWaterSurfaceMapsEnabled;',
             'uniform float uWaterReflectionEnabled;',
             'uniform float uWaterReflectionTime;',
@@ -4463,7 +4282,7 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterCeilingBrightness;',
             'uniform float uWaterCeilingBlur;',
             'varying vec3 vWaterWorldPosition;',
-            ...gothicWindowCutoutShaderChunk,
+            ...[],
             'float waterReflectionHash(vec2 cell) {',
             '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
             '}',
@@ -4508,7 +4327,7 @@ function createWaterReflectionOverlay() {
             'void main() {',
             '    if (uWaterReflectionEnabled < 0.5 || uWaterSurfaceMapsEnabled < 0.5) discard;',
             '    vec2 worldXZ = vWaterWorldPosition.xz;',
-            '    if (isGothicWindowFloorCutout(worldXZ)) discard;',
+            '    if (texture2D(uGothicWindowMask, vWaterWindowScreenUv).r < 0.5) discard;',
             '    vec2 tile = floor(worldXZ / 64.0);',
             '    float insideFloor = step(0.0, worldXZ.x) * step(worldXZ.x, 6143.999) * step(0.0, worldXZ.y) * step(worldXZ.y, 3455.999);',
             '    vec2 floorGridUv = (tile + vec2(0.5)) / vec2(96.0, 54.0);',

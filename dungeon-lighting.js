@@ -967,6 +967,7 @@
         }
 
         return Object.freeze({
+            dungeonMaskTexture,
             setSources,
             registerSource,
             unregisterSource,
