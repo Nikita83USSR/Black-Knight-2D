@@ -95,7 +95,7 @@ assert.match(main, /const coverage = gameState\.grid\[tileY\]\?\.\[tileX\] === 1
 assert.match(main, /pitTileKeys\.has\(tileX \+ ':' \+ tileY\)/);
 assert.match(main, /gameState\.monsterGrid = gameState\.grid\.map\(row => row\.slice\(\)\)/);
 assert.match(main, /grid: gameState\.monsterGrid/);
-assert.match(html, /dungeon-hazards\.js\?v=pit-trap-07/);
+assert.match(html, /dungeon-hazards\.js\?v=beam-aware-dart-relocation-01/);
 assert.match(main, /globalThis\.DungeonDecoration/);
 assert.match(main, /globalThis\.BlackKnightTorchAnimation/);
 assert.match(main, /globalThis\.DungeonLighting\.create/);
@@ -1093,7 +1093,7 @@ assert.doesNotMatch(html, /menu-renderer\.js/);
 assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
-assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
+assert.match(html, /dungeon-decoration\.js\?v=beam-aware-torch-relocation-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=pause-resume-01/);
 assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
