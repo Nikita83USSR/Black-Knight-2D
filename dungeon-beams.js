@@ -13,12 +13,12 @@
     });
 
     const DEFAULTS = Object.freeze({
-        minSegmentTiles: 7,
-        startClearanceTiles: 2,
-        endClearanceTiles: 2,
+        minSegmentTiles: 5,
+        startClearanceTiles: 1,
+        endClearanceTiles: 1,
         minSpacingTiles: 5,
         maxSpacingTiles: 7,
-        decorateChance: 0.82,
+        maxPlacementsPerRun: 2,
         horizontalYaw: Math.PI * 0.32,
         verticalWidthTiles: 2.6,
         horizontalWidthTiles: 3.55,
@@ -197,8 +197,6 @@
 
         for (const run of runs) {
             const random = createRandom(hashRunSeed(seed, run.key));
-            if (random() > config.decorateChance) continue;
-
             const choices = run.axis === 'vertical'
                 ? [
                     { id: 'arch_simple', weight: 0.48 },
@@ -211,21 +209,64 @@
                     { id: 'beam_reinforced', weight: 0.28 }
                 ];
 
-            let cursor = config.startClearanceTiles + Math.floor(random() * 2);
-            let placedInRun = 0;
-            while (cursor < run.cells.length - config.endClearanceTiles) {
-                const tile = run.cells[cursor];
-                const point = {
-                    tileX: tile.tileX,
-                    tileY: tile.tileY,
-                    x: (tile.tileX + 0.5) * tileSize,
-                    z: (tile.tileY + 0.5) * tileSize
-                };
+            const firstUsableIndex = Math.max(0, Math.ceil(config.startClearanceTiles));
+            const lastUsableIndex = Math.min(
+                run.cells.length - 1,
+                run.cells.length - Math.ceil(config.endClearanceTiles) - 1
+            );
+            const minSpacing = Math.max(0, Math.ceil(config.minSpacingTiles));
+            const maxPlacements = Math.max(1, Math.floor(config.maxPlacementsPerRun));
+            const placedIndices = [];
+            const findNearestClearIndex = preferredIndex => {
+                const maxSearchDistance = Math.max(
+                    preferredIndex - firstUsableIndex,
+                    lastUsableIndex - preferredIndex
+                );
+                for (let distance = 0; distance <= maxSearchDistance; distance++) {
+                    const before = preferredIndex - distance;
+                    const after = preferredIndex + distance;
+                    const candidates = distance === 0
+                        ? [before]
+                        : random() < 0.5 ? [before, after] : [after, before];
+                    for (const candidateIndex of candidates) {
+                        if (candidateIndex < firstUsableIndex ||
+                            candidateIndex > lastUsableIndex ||
+                            placedIndices.some(index => Math.abs(index - candidateIndex) < minSpacing)) {
+                            continue;
+                        }
+                        const tile = run.cells[candidateIndex];
+                        const point = {
+                            tileX: tile.tileX,
+                            tileY: tile.tileY,
+                            x: (tile.tileX + 0.5) * tileSize,
+                            z: (tile.tileY + 0.5) * tileSize
+                        };
+                        if (isNearTorch(point, run.axis, tileSize, torchAnchors,
+                            config.torchClearanceTiles) ||
+                            isNearHazard(point, run.axis, hazards,
+                                config.hazardClearanceTiles)) {
+                            continue;
+                        }
+                        return candidateIndex;
+                    }
+                }
+                return -1;
+            };
 
-                if (!isNearTorch(point, run.axis, tileSize, torchAnchors,
-                    config.torchClearanceTiles) &&
-                    !isNearHazard(point, run.axis, hazards,
-                        config.hazardClearanceTiles)) {
+            let cursor = firstUsableIndex + Math.floor(random() * 2);
+            let placedInRun = 0;
+            while (cursor <= lastUsableIndex && placedInRun < maxPlacements) {
+                // If the preferred beam point is occupied by a torch/trap clearance
+                // zone, slide to the nearest free tile instead of abandoning the run.
+                const placementIndex = findNearestClearIndex(cursor);
+                if (placementIndex >= 0) {
+                    const tile = run.cells[placementIndex];
+                    const point = {
+                        tileX: tile.tileX,
+                        tileY: tile.tileY,
+                        x: (tile.tileX + 0.5) * tileSize,
+                        z: (tile.tileY + 0.5) * tileSize
+                    };
                     const variantId = weightedChoice(random, choices);
                     const region = SPRITES[variantId];
                     const width = tileSize * (run.axis === 'vertical'
@@ -233,7 +274,7 @@
                         : config.horizontalWidthTiles);
                     const height = width * region.height / region.width;
                     placements.push({
-                        id: 'beam-' + run.key + '-' + cursor,
+                        id: 'beam-' + run.key + '-' + placementIndex,
                         axis: run.axis,
                         variantId,
                         tileX: tile.tileX,
@@ -244,6 +285,7 @@
                         height,
                         yaw: run.axis === 'horizontal' ? config.horizontalYaw : 0
                     });
+                    placedIndices.push(placementIndex);
                     placedInRun++;
                 }
 

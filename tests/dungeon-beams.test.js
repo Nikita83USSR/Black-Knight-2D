@@ -49,12 +49,49 @@ const horizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,
     seed: 12345,
-    config: { decorateChance: 1 }
+    config: {}
 });
 assert.ok(horizontalPlan.placements.length > 0);
 assert.ok(horizontalPlan.placements.every(item => item.axis === 'horizontal'));
 assert.ok(horizontalPlan.placements.every(item => item.yaw > 0));
 assert.ok(horizontalPlan.placements.every(item => item.variantId.startsWith('beam_')));
+const defaultHorizontalPlan = createPlan({
+    ...horizontal,
+    tileSize: 64,
+    seed: 12345
+});
+assert.ok(defaultHorizontalPlan.placements.length >= 2,
+    'a long clear corridor should receive two beams by default');
+
+const preferredBeamPoint = defaultHorizontalPlan.placements[0];
+const relocatedPlan = createPlan({
+    ...horizontal,
+    tileSize: 64,
+    seed: 12345,
+    torchAnchors: [{
+        kind: 'corridor',
+        x: preferredBeamPoint.x,
+        z: preferredBeamPoint.z
+    }],
+    hazards: [{ tileX: preferredBeamPoint.tileX, tileY: preferredBeamPoint.tileY }]
+});
+assert.ok(relocatedPlan.placements.length > 0,
+    'a blocked preferred point must be relocated, not suppress the whole corridor');
+assert.ok(relocatedPlan.placements.every(item =>
+    Math.abs(item.x - preferredBeamPoint.x) >= 64 * 0.95 ||
+    Math.abs(item.z - preferredBeamPoint.z) >= 64 * 0.95
+), 'relocated beams must stay clear of the reserved point');
+
+const shortPassage = makeHorizontalPassage();
+for (let y = 6; y <= 8; y++) {
+    for (let x = 13; x < 21; x++) shortPassage.grid[y][x] = 0;
+}
+shortPassage.rooms[1] = { id: 2, x: 13, y: 3, w: 5, h: 8 };
+carveRoom(shortPassage.grid, shortPassage.rooms[1]);
+shortPassage.connections = [{ route: [{ x: 4, y: 7 }, { x: 15, y: 7 }] }];
+const shortPlan = createPlan({ ...shortPassage, tileSize: 64, seed: 2468 });
+assert.ok(shortPlan.placements.length >= 1,
+    'a six-tile clear passage should receive at least one beam');
 for (const item of horizontalPlan.placements) {
     assert.equal(horizontal.grid[item.tileY]?.[item.tileX], 1);
     assert.equal(horizontal.rooms.some(room =>
@@ -68,7 +105,7 @@ const verticalPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
-    config: { decorateChance: 1 }
+    config: {}
 });
 assert.ok(verticalPlan.placements.length > 0);
 assert.ok(verticalPlan.placements.every(item => item.axis === 'vertical'));
@@ -86,7 +123,7 @@ const repeatPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
-    config: { decorateChance: 1 }
+    config: {}
 });
 assert.deepEqual(repeatPlan, verticalPlan,
     'the same dungeon seed must reproduce identical beam variants and positions');
@@ -95,7 +132,7 @@ const differentSeedPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67891,
-    config: { decorateChance: 1 }
+    config: {}
 });
 assert.notEqual(differentSeedPlan.seed, verticalPlan.seed,
     'the plan records its independent decoration seed');
@@ -106,7 +143,7 @@ const clearances = createPlan({
     seed: 12345,
     torchAnchors: [{ kind: 'corridor', x: 11.5 * 64, z: 7.5 * 64 }],
     hazards: [{ tileX: 13, tileY: 7 }],
-    config: { decorateChance: 1 }
+    config: {}
 });
 assert.ok(clearances.placements.every(item =>
     Math.abs(item.x - 11.5 * 64) >= 64 * 0.95
@@ -116,6 +153,7 @@ assert.ok(clearances.placements.every(item =>
 ));
 
 let generatedPlacementCount = 0;
+let generatedEmptySeedCount = 0;
 for (let seed = 1; seed <= 120; seed++) {
     const dungeon = new DungeonGenerator(96, 54, {
         seed: seed * 7919,
@@ -129,6 +167,7 @@ for (let seed = 1; seed <= 120; seed++) {
         seed: dungeon.seed ^ 0x4245414d
     });
     generatedPlacementCount += plan.placements.length;
+    if (plan.placements.length === 0) generatedEmptySeedCount++;
 
     const occupied = new Set();
     for (const item of plan.placements) {
@@ -157,6 +196,8 @@ for (let seed = 1; seed <= 120; seed++) {
 }
 assert.ok(generatedPlacementCount > 0,
     'sampled generated dungeons should produce wooden support placements');
+assert.equal(generatedEmptySeedCount, 0,
+    'every sampled generated dungeon should have at least one suitable decorated passage');
 
 console.log('PASS: wooden beams use clear, seeded corridor segments and preserve room entrances and junctions.');
 
