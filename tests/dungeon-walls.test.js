@@ -63,8 +63,8 @@ const upperSegments = getUpperWallSegments(archGrid, 10, {
     rooms
 });
 const gothicSegments = upperSegments.filter(segment => segment.style === 'gothic-arch');
-assert.equal(gothicSegments.length, 3,
-    'every room with an exposed north wall receives Gothic windows, not only the map top');
+assert.equal(gothicSegments.length, 2,
+    'rooms without another room north of their exposed wall receive Gothic windows');
 assert.ok(gothicSegments.every(segment => segment.wallDepth === 20),
     'Gothic wall depth must remain the same as an ordinary upper wall');
 assert.ok(gothicSegments.every(segment => !('wallDepthMultiplier' in segment)),
@@ -72,8 +72,8 @@ assert.ok(gothicSegments.every(segment => !('wallDepthMultiplier' in segment)),
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );
-assert.equal(lowerRoomWall.style, 'gothic-arch',
-    'a lower room also receives windows when its north boundary is exposed');
+assert.equal(lowerRoomWall.style, 'standard',
+    'a room with another room north of it must keep an ordinary upper wall');
 assert.equal(lowerRoomWall.wallDepth, 20);
 assert.equal(gothicSegments[0].footContactLine, gothicSegments[0].wallFaceEnd + 2,
     'the walk-on stop line follows the ordinary upper-wall footprint');
@@ -104,4 +104,4 @@ const ordinaryMove = collision.moveWithWallSlide(
 assert.equal(gothicMove.y, ordinaryMove.y,
     'Gothic windows must not reduce movement space compared with an ordinary room wall');
 
-console.log('PASS: exposed wall runs, per-room Gothic arches, unchanged wall depth and walkable room area.');
+console.log('PASS: exposed wall runs, room-above Gothic selection, unchanged wall depth and walkable room area.');

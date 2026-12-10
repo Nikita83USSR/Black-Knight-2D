@@ -917,12 +917,12 @@ const makeRoomGrid = (width, height, rooms) => {
 const gothicTestRooms = [
     { id: 1, x: 2, y: 2, w: 8, h: 7 },
     { id: 2, x: 14, y: 11, w: 8, h: 7 },
-    { id: 3, x: 2, y: 20, w: 8, h: 6 }
+    { id: 3, x: 2, y: 20, w: 8, h: 6 },
+    { id: 4, x: 26, y: 20, w: 6, h: 6 }
 ];
-const gothicTestGrid = makeRoomGrid(32, 28, gothicTestRooms);
-// A two-tile corridor reaches the north edge of room 3 and splits its wall.
-gothicTestGrid[19][4] = 1;
-gothicTestGrid[19][5] = 1;
+const gothicTestGrid = makeRoomGrid(40, 28, gothicTestRooms);
+// A north room blocks room 3's view; a one-tile corridor splits room 4's edge.
+gothicTestGrid[19][28] = 1;
 const gothicTestSegments = walls.getUpperWallSegments(gothicTestGrid, 10, {
     maxDepth: 24,
     dividerDepth: 2,
@@ -937,13 +937,20 @@ assert.deepEqual(gothicTestNorthWalls.map(segment => segment.line).sort((a, b) =
     'Gothic wall selection must not be limited to the map-wide topmost room');
 assert.ok(gothicTestNorthWalls.every(segment => segment.wallDepth === 24),
     'Gothic wall depth must stay equal to the ordinary upper-wall depth');
-const splitRoomNorthWalls = gothicTestSegments.filter(segment => segment.line === 20);
+const roomBlockedByAnotherRoom = gothicTestSegments.find(segment =>
+    segment.line === 20 && segment.startTile === 2
+);
+assert.equal(roomBlockedByAnotherRoom.style, 'standard',
+    'a room with another room farther north in front of it must not receive windows');
+const splitRoomNorthWalls = gothicTestSegments.filter(segment =>
+    segment.line === 20 && segment.startTile >= 26
+);
 assert.equal(splitRoomNorthWalls.length, 2,
-    'the corridor must split the room north edge into separate wall runs');
+    'the corridor must split the independently exposed room north edge');
 assert.equal(splitRoomNorthWalls.filter(segment => segment.style === 'gothic-arch').length, 1,
     'only the wide exposed part of the split room wall may receive Gothic windows');
 assert.ok(splitRoomNorthWalls.some(segment =>
-    segment.startTile === 2 && segment.endTile === 4 && segment.style === 'standard'
+    segment.startTile === 26 && segment.endTile === 28 && segment.style === 'standard'
 ), 'a narrow exposed fragment must remain a normal wall');
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
@@ -1081,7 +1088,7 @@ assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-02/);
+assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-03/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);

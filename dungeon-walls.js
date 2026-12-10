@@ -84,10 +84,9 @@
                     continuousRows = Math.min(continuousRows, rows);
                 }
 
-                // A room qualifies when a meaningful part of its north edge is
-                // an actual exposed floor boundary. Runs interrupted by a
-                // corridor remain separate, so openings are never covered.
-                const isGothicArch = rooms.some(room => {
+                // Find a sufficiently wide, genuinely exposed part of a room's
+                // north wall. A neighbouring corridor splits runs naturally.
+                const gothicRoomCandidate = rooms.find(room => {
                     const roomY = Number(room?.y);
                     const roomX = Number(room?.x);
                     const roomWidth = Number(room?.w);
@@ -102,6 +101,32 @@
                     const minimumExposedTiles = Math.max(3, Math.ceil(roomWidth * 0.35));
                     return exposedTiles >= minimumExposedTiles;
                 });
+                const candidateRoomY = Number(gothicRoomCandidate?.y);
+                const candidateRoomStart = gothicRoomCandidate
+                    ? Math.max(run.startTile, Number(gothicRoomCandidate.x))
+                    : 0;
+                const candidateRoomEnd = gothicRoomCandidate
+                    ? Math.min(run.endTile, Number(gothicRoomCandidate.x) +
+                        Number(gothicRoomCandidate.w))
+                    : 0;
+                const hasRoomAbove = Boolean(gothicRoomCandidate) && rooms.some(room => {
+                    if (room === gothicRoomCandidate) return false;
+                    const roomY = Number(room?.y);
+                    const roomX = Number(room?.x);
+                    const roomWidth = Number(room?.w);
+                    const roomHeight = Number(room?.h);
+                    if (!Number.isFinite(roomY) || !Number.isFinite(roomX) ||
+                        !Number.isFinite(roomWidth) || !Number.isFinite(roomHeight) ||
+                        roomWidth <= 0 || roomHeight <= 0) {
+                        return false;
+                    }
+                    return roomY < candidateRoomY &&
+                        roomY + roomHeight <= candidateRoomY &&
+                        roomX < candidateRoomEnd &&
+                        roomX + roomWidth > candidateRoomStart;
+                });
+                // Do not place a window looking into another room's footprint.
+                const isGothicArch = Boolean(gothicRoomCandidate) && !hasRoomAbove;
                 // Gothic masonry uses the same footprint as an ordinary upper
                 // wall. Window dressing must never consume extra walkable floor.
                 const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
