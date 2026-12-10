@@ -433,7 +433,7 @@ assert.match(lightingSource, /shadowMesh\.userData\.excludeFromBloodReflection =
 assert.match(lightingSource, /glowMesh\.userData\.excludeFromBloodReflection = true/);
 assert.match(lightingSource, /registerSource\(source\)/);
 assert.match(main, /playerSprite\.userData\.shadowAnchor = spriteFloorAnchor/);
-assert.match(main, /playerSprite\.userData\.shadowFrame = frame \|\| null/);
+assert.match(main, /playerSprite\.userData\.shadowFrame =\s*player\.isFalling \|\| player\.pitFallHidden \? null : \(frame \|\| null\)/);
 assert.match(main, /fixture\.glowPosition\.copy\(fixture\.mesh\.position\)/);
 assert.match(main, /const glowOnly = anchor\.glowOnly === true;[\s\S]*?if \(!glowOnly\)/);
 assert.match(main, /if \(fixture\.glowOnly\)\s*\{[\s\S]*?fixture\.glowPosition\.copy\(fixture\.anchor\)/);
