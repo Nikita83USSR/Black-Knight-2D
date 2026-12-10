@@ -67,8 +67,14 @@ const gothicSegments = upperSegments.filter(segment => segment.style === 'gothic
 assert.equal(gothicSegments.length, 2,
     'all rooms tied for the smallest north-side Y coordinate receive Gothic walls');
 assert.ok(gothicSegments.every(segment => segment.wallDepth === 50),
-    'Gothic upper walls reach 2.5 times the ordinary wall depth');
+    'Gothic upper walls keep their original 2.5x visual depth');
 assert.ok(gothicSegments.every(segment => segment.wallDepthMultiplier === 2.5));
+assert.ok(gothicSegments.every(segment => segment.wallStart === segment.wallFaceEnd - segment.wallDepth),
+    'the complete Gothic wall plane is moved north of the room boundary');
+assert.ok(gothicSegments.every(segment => segment.wallFaceEnd === rooms[0].y * 10),
+    'the room-facing edge of each Gothic wall aligns with the upper room boundary');
+assert.ok(gothicSegments.every(segment => segment.footContactLine === rooms[0].y * 10 + 2),
+    'the hero stops at the real room edge plus the small masonry overlap');
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );
@@ -81,12 +87,12 @@ assert.equal(gothicSegments[0].footContactLine, gothicSegments[0].wallFaceEnd + 
 const collision = require('../dungeon-collision.js');
 const gothicMove = collision.moveWithWallSlide(
     { x: 25, y: 75, width: 10, height: 10 },
-    { dx: 0, dy: -20 },
+    { dx: 0, dy: -70 },
     archGrid,
     { tileSize: 10, upperWallSegments: [gothicSegments[0]] }
 );
-assert.equal(gothicMove.y, gothicSegments[0].footContactLine - 10,
-    'the hero can enter the extended Gothic wall strip, then stops at its far edge');
+assert.equal(gothicMove.y, 12,
+    'the hero can use the full room and stops at the Gothic wall on its north boundary');
 const ordinarySegments = getUpperWallSegments(archGrid, 10, {
     maxDepth: 20,
     dividerDepth: 4,
@@ -97,11 +103,11 @@ const ordinaryTop = ordinarySegments.find(segment =>
 );
 const ordinaryMove = collision.moveWithWallSlide(
     { x: 25, y: 75, width: 10, height: 10 },
-    { dx: 0, dy: -20 },
+    { dx: 0, dy: -70 },
     archGrid,
     { tileSize: 10, upperWallSegments: [ordinaryTop] }
 );
-assert.equal(ordinaryMove.y, 55,
+assert.equal(ordinaryMove.y, 32,
     'ordinary upper-wall movement remains unchanged');
 
 console.log('PASS: exposed wall runs, topmost Gothic arches, extended walk-on clearance and ordinary walls.');

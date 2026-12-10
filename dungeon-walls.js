@@ -108,7 +108,12 @@
                 if (wallDepth <= 0) return null;
                 const joinedWallLength = run.length + dividerDepth;
                 const centerX = (run.startTile + run.endTile) * tileSize / 2;
-                const wallFaceEnd = run.boundary + wallDepth;
+                const wallStart = isGothicArch
+                    ? run.boundary - wallDepth
+                    : run.boundary;
+                const wallFaceEnd = isGothicArch
+                    ? run.boundary
+                    : run.boundary + wallDepth;
                 const footContactLine = wallFaceEnd + halfBrickDepth;
                 return {
                     side: 'top',
@@ -117,14 +122,14 @@
                     endTile: run.endTile,
                     startX: centerX - joinedWallLength / 2,
                     endX: centerX + joinedWallLength / 2,
-                    wallStart: run.boundary,
+                    wallStart,
                     wallDepth,
                     wallDepthMultiplier,
                     style: isGothicArch ? 'gothic-arch' : 'standard',
                     wallFaceEnd,
                     halfBrickDepth,
                     footContactLine,
-                    pitClearanceStartZ: run.boundary - dividerDepth / 2,
+                    pitClearanceStartZ: wallStart - dividerDepth / 2,
                     pitClearanceEndZ: footContactLine
                 };
             })

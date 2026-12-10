@@ -1744,6 +1744,8 @@ function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad) {
 function addGothicArchWallDetails(run, wallDepth, layout) {
     const materials = getGothicArchMaterials();
     const band = Math.max(7, WALL_EDGE_BAND_WIDTH * 0.82);
+    const wallStartZ = run.boundary - wallDepth;
+    const wallCenterZ = wallStartZ + wallDepth / 2;
 
     for (const window of layout.windows) {
         // Reuse the same Bézier outline as the wall aperture for every
@@ -1758,12 +1760,12 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         const cutout = {
             centerX: window.centerX,
             halfWidth: window.halfWidth,
-            topZ: run.boundary + window.topInset,
-            springZ: run.boundary + window.springInset,
-            bottomZ: run.boundary + window.bottomInset,
+            topZ: wallStartZ + window.topInset,
+            springZ: wallStartZ + window.springInset,
+            bottomZ: wallStartZ + window.bottomInset,
             points: cutoutShape.getPoints(64).map(point => ({
                 x: layout.runCenterX + point.x,
-                z: run.boundary + wallDepth / 2 - point.y
+                z: wallCenterZ - point.y
             }))
         };
         gothicWindowCutouts.push(cutout);
@@ -1776,7 +1778,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         outerBand.position.set(
             layout.runCenterX,
             WALL_DIVIDER_LIFT + 0.145,
-            run.boundary + wallDepth / 2
+            wallCenterZ
         );
         outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.4;
         outerBand.userData.gothicWallDetail = true;
@@ -1791,7 +1793,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         innerBand.position.set(
             layout.runCenterX,
             WALL_DIVIDER_LIFT + 0.17,
-            run.boundary + wallDepth / 2
+            wallCenterZ
         );
         innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.45;
         innerBand.userData.gothicWallDetail = true;
@@ -1804,7 +1806,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             glowPosition: new THREE.Vector3(
                 window.centerX,
                 WALL_DIVIDER_LIFT + 0.24,
-                run.boundary + window.bottomInset - TILE_SIZE * 0.24
+                wallStartZ + window.bottomInset - TILE_SIZE * 0.24
             ),
             glowSizeWorld: 238,
             glowColor: new THREE.Color(0x91b5e8),
@@ -1831,7 +1833,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             roomId: room?.id ?? -1,
             tileX,
             x,
-            z: run.boundary + wallDepth * 0.57,
+            z: wallStartZ + wallDepth * 0.57,
             direction: 'south_front',
             wallSide: 'north',
             primary: index === 0
@@ -1929,6 +1931,14 @@ async function buildDungeonScene() {
                 TOP_WALL_DEPTH_LIMIT,
                 continuousRows * TILE_SIZE
             );
+            const wallStartZ = upperWallSegment?.wallStart ?? run.boundary;
+            const wallCenterZ = wallStartZ + wallDepth / 2;
+            const wallFaceEnd = upperWallSegment?.wallFaceEnd ??
+                run.boundary + wallDepth;
+            const halfBrickDepth = TOP_WALL_DEPTH_LIMIT /
+                (globalThis.DungeonTextures.wallPattern.courses * 2);
+            const footContactLine = upperWallSegment?.footContactLine ??
+                wallFaceEnd + halfBrickDepth;
             if (wallDepth > 0) {
                 const texture = dungeonTextures.wall.clone();
                 texture.wrapS = THREE.RepeatWrapping;
@@ -1963,18 +1973,14 @@ async function buildDungeonScene() {
                 );
                 wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
                 wall.renderOrder = 0;
-                wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
-                // Stop with the heels half a masonry course below the
-                // visible end of the floor face, not standing on its edge.
-                const halfBrickDepth = TOP_WALL_DEPTH_LIMIT /
-                    (globalThis.DungeonTextures.wallPattern.courses * 2);
-                const wallFaceEnd = run.boundary + wallDepth;
-                const footContactLine = wallFaceEnd + halfBrickDepth;
+                wall.position.set(centerX, WALL_DIVIDER_LIFT, wallCenterZ);
+                // The Gothic plane sits outside the room. Its inner edge and
+                // movement stop line align with the room's north boundary.
                 wall.userData.wallRun = {
                     side: run.side,
                     startTile: run.startTile,
                     endTile: run.endTile,
-                    wallStart: run.boundary,
+                    wallStart: wallStartZ,
                     wallDepth,
                     wallFaceEnd,
                     halfBrickDepth,
@@ -2024,7 +2030,7 @@ async function buildDungeonScene() {
             contour.name = 'Top contour horizontal brick divider ' +
                 run.startTile + '-' + run.endTile;
             contour.renderOrder = WALL_CONTOUR_RENDER_ORDER;
-            contour.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary);
+            contour.position.set(centerX, WALL_DIVIDER_LIFT, wallStartZ);
             contour.userData.wallRun = {
                 side: 'top-contour',
                 startTile: run.startTile,
@@ -2086,9 +2092,9 @@ async function buildDungeonScene() {
 
             if (wallDepth >= WALL_EDGE_BAND_WIDTH * 2) {
                 const contourSideBandStart =
-                    run.boundary + WALL_DIVIDER_DEPTH / 2;
+                    wallStartZ + WALL_DIVIDER_DEPTH / 2;
                 const floorSideBandStart =
-                    run.boundary + wallDepth - WALL_EDGE_BAND_WIDTH;
+                    wallFaceEnd - WALL_EDGE_BAND_WIDTH;
                 addUpperWallEdgeRow('contour', contourSideBandStart);
                 // Shift by one complete tile segment so the floor-side course
                 // gets a different sequence while keeping every end joint whole.
@@ -2100,8 +2106,8 @@ async function buildDungeonScene() {
             }
 
             // The side dividers join the upper face at its visible top corners.
-            registerCorner(run.startTile * TILE_SIZE, run.boundary);
-            registerCorner(run.endTile * TILE_SIZE, run.boundary);
+            registerCorner(run.startTile * TILE_SIZE, wallStartZ);
+            registerCorner(run.endTile * TILE_SIZE, wallStartZ);
             await yieldAfterWallRun();
             continue;
         }

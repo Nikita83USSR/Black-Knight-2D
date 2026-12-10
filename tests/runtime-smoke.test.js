@@ -523,7 +523,7 @@ assert.match(main, /dungeonTextures\.wallEdgeNormal/);
 assert.match(main, /dungeonTextures\.wallEdgeRoughness/);
 assert.match(main, /'horizontal',[\s\S]*?'wall',[\s\S]*?'divider',[\s\S]*?edgeUvMapping/);
 assert.match(main, /addUpperWallEdgeRow\('contour', contourSideBandStart\)/);
-assert.match(main, /const floorSideBandStart =\s*run\.boundary \+ wallDepth - WALL_EDGE_BAND_WIDTH/);
+assert.match(main, /const floorSideBandStart =\s*wallFaceEnd - WALL_EDGE_BAND_WIDTH/);
 assert.match(main, /new THREE\.PlaneGeometry\(\s*contourUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
 assert.match(main, /function createDividerRunUvMapping\(run\)/);
 assert.match(main, /const length = Math\.max\(0, run\.length - WALL_DIVIDER_DEPTH\)/);
@@ -556,7 +556,15 @@ const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n          
 assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
     contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
-assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
+assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, wallCenterZ\)/);
+assert.match(main, /const wallStartZ = upperWallSegment\?\.wallStart \?\? run\.boundary/);
+assert.match(main, /const wallCenterZ = wallStartZ \+ wallDepth \/ 2/);
+assert.match(main, /const wallStartZ = run\.boundary - wallDepth/);
+assert.match(main, /z: wallCenterZ - point\.y/);
+assert.match(main, /outerBand\.position\.set\([\s\S]*?wallCenterZ/);
+assert.match(main, /innerBand\.position\.set\([\s\S]*?wallCenterZ/);
+assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, wallStartZ\)/);
+assert.match(main, /registerCorner\(run\.startTile \* TILE_SIZE, wallStartZ\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
 assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
 assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
@@ -895,6 +903,8 @@ const wallsSource = fs.readFileSync(path.join(root, 'dungeon-walls.js'), 'utf8')
 assert.equal(typeof walls.getRuns, 'function');
 assert.equal(typeof walls.getUpperWallSegments, 'function');
 assert.match(wallsSource, /startX: centerX - joinedWallLength \/ 2/);
+assert.match(wallsSource, /const wallStart = isGothicArch[\s\S]*?run\.boundary - wallDepth/);
+assert.match(wallsSource, /const wallFaceEnd = isGothicArch[\s\S]*?run\.boundary/);
 assert.match(wallsSource, /footContactLine/);
 assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
 const collision = require('../dungeon-collision.js');
@@ -1033,7 +1043,7 @@ assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-05/);
+assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-06/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
