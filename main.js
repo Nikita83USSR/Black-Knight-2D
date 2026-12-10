@@ -1120,7 +1120,131 @@ const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
 const gothicWindowCutouts = [];
+// Corner caps occupy half a divider-width at each end. Start the contour
+// at their inner faces and fit an integer number of tile patterns between them.
+function createDividerRunUvMapping(run) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const length = Math.max(0, run.length - WALL_DIVIDER_DEPTH);
+    const tilesPerTexture = globalThis.DungeonTextures.dividerPattern.tilesPerTexture;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + WALL_DIVIDER_DEPTH / 2,
+            run.boundary - WALL_DIVIDER_DEPTH / 2
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_DIVIDER_DEPTH
+        )
+    };
+}
 
+function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const tilesPerTexture = globalThis.DungeonTextures.wallEdgePattern.tilesPerTexture;
+    const length = run.length;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + tileOffset,
+            bandStartZ
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_EDGE_BAND_WIDTH
+        )
+    };
+}
+
+// A shallow five-point crown makes the joint stones catch light as a real
+// raised course; the generated normal map adds independent stone-level relief.
+const UPPER_WALL_EDGE_CROWN_HEIGHT = 0.08;
+
+function createRaisedUpperWallEdgeGeometry(length) {
+    const geometry = new THREE.PlaneGeometry(length, WALL_EDGE_BAND_WIDTH, 1, 4);
+    geometry.rotateX(-Math.PI / 2);
+    const positions = geometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index++) {
+        const across = Math.min(
+            1,
+            Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
+        );
+        positions.setY(index, UPPER_WALL_EDGE_CROWN_HEIGHT * (1 - across * across));
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+// Upper-wall segments were precomputed before pit placement from this same depth limit.
+if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
+    !dungeonTextures.wallEdge || !dungeonTextures.wallEdgeNormal ||
+    !dungeonTextures.wallEdgeRoughness ||
+    !globalThis.DungeonTextures.wallEdgePattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.wallEdgePattern?.tilesPerTexture ||
+    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.dividerPattern?.tilesPerTexture ||
+    !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
+    !globalThis.DungeonTextures.wallPattern?.courses) {
+    throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
+}
+// The mount sits on the upper masonry face one half-course above its midpoint.
+// Side-wall fixtures stay centered on the narrow divider itself.
+const TORCH_NORTH_WALL_INSET = Math.max(
+    WALL_DIVIDER_DEPTH / 2,
+    TOP_WALL_DEPTH_LIMIT / 2 -
+        TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
+);
+const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
+// Lower-wall sources sit directly on the bottom contour; they have no visible sprite.
+// Declare the art scale before calculating the billboard's world-space inset.
+const TORCH_ART_SCALE = 0.5;
+// Side sprites are centered billboards. Place their visible rear edge at
+// the divider face, with exactly one screen pixel overlapping the masonry.
+const TORCH_SIDE_CONTENT_WIDTH_PX = 30;
+const TORCH_SIDE_WALL_OVERLAP_PX = 1;
+const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =
+    TORCH_SIDE_CONTENT_WIDTH_PX * PIXEL_ART_SCALE *
+    TORCH_ART_SCALE / (2 * CAMERA_ZOOM);
+const TORCH_SIDE_WALL_OVERLAP_WORLD = TORCH_SIDE_WALL_OVERLAP_PX / CAMERA_ZOOM;
+const TORCH_SIDE_WALL_INSET =
+    WALL_DIVIDER_DEPTH / 2 +
+    TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD -
+    TORCH_SIDE_WALL_OVERLAP_WORLD;
+const PLAYER_SPRITE_RENDER_ORDER = 10;
+const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
+const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
+const characterDepthEntries = [];
+const characterDepthProjection = new THREE.Vector3();
+
+function registerCharacterDepthEntry(sprite, floorAnchor) {
+    if (!sprite || !floorAnchor) {
+        throw new TypeError('Character depth sorting requires a sprite and its floor anchor.');
+    }
+    if (characterDepthEntries.some(entry => entry.sprite === sprite)) return;
+    characterDepthEntries.push({
+        sprite,
+        floorAnchor,
+        tieBreak: characterDepthEntries.length
+    });
+}
+
+function unregisterCharacterDepthEntry(sprite) {
+    const index = characterDepthEntries.findIndex(entry => entry.sprite === sprite);
+    if (index >= 0) characterDepthEntries.splice(index, 1);
+}
+
+function updateCharacterDepthOrder() {
+    camera.updateMatrixWorld(true);
+    for (const entry of characterDepthEntries) {
+        characterDepthProjection.copy(entry.floorAnchor).project(camera);
+        entry.sprite.renderOrder = characterRenderOrder.fromProjectedY(
+            characterDepthProjection.y,
+            PLAYER_SPRITE_RENDER_ORDER,
+            entry.tieBreak
+        );
+    }
+}
 if (!globalThis.DungeonLighting?.create) {
     throw new Error('Dungeon lighting module is unavailable.');
 }
@@ -4258,7 +4382,8 @@ function createWaterReflectionOverlay() {
             '    vWaterWorldPosition = worldPosition.xyz;',
             '    vWaterObjectReflectionCoord = uWaterObjectReflectionMatrix * worldPosition;',
             '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
-            '    vWaterWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
+            '    vec4 windowFloorClip = projectionMatrix * viewMatrix * vec4(worldPosition.x, 0.0, worldPosition.z, 1.0);',
+            '    vWaterWindowScreenUv = windowFloorClip.xy / windowFloorClip.w * 0.5 + 0.5;',
             '}'
         ].join('\n'),
         fragmentShader: [
@@ -4281,7 +4406,6 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterUnifiedParallax;',
             'uniform float uWaterWetnessSeed;',
             'varying vec4 vWaterObjectReflectionCoord;',
-            'varying vec2 vWaterWindowScreenUv;',
             'uniform float uWaterSurfaceMapsEnabled;',
             'uniform float uWaterReflectionEnabled;',
             'uniform float uWaterReflectionTime;',
@@ -4297,7 +4421,8 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterCeilingBrightness;',
             'uniform float uWaterCeilingBlur;',
             'varying vec3 vWaterWorldPosition;',
-            ...[],
+            'varying vec2 vWaterWindowScreenUv;',
+            'uniform sampler2D uGothicWindowMask;',
             'float waterReflectionHash(vec2 cell) {',
             '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
             '}',
