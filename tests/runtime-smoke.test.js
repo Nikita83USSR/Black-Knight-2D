@@ -1050,7 +1050,7 @@ assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-06/);
+assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
