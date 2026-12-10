@@ -366,7 +366,11 @@
         const targetZoneCount = maxCount > 0
             ? Math.max(minCount, Math.min(maxCount, Math.round(zoneCount * requestedDensity)))
             : 0;
-        const selectedZones = shuffle(zones, random).slice(0, targetZoneCount);
+        // A beam may block every candidate in a selected zone. Choose the
+        // same number of zones from the remaining safe pool instead of silently
+        // lowering the level's planned hazard density.
+        const placeableZones = zones.filter(zone => zone.candidates.length > 0);
+        const selectedZones = shuffle(placeableZones, random).slice(0, targetZoneCount);
         const traps = [];
         const usedCandidates = [];
 
