@@ -36,6 +36,7 @@ jobs:
           node --check ceiling-reflection-layout.js
           node --check dungeon-generator.js
           node --check dungeon-decoration.js
+          node --check dungeon-beams.js
           node --check torch-animation.js
           node --check dungeon-lighting.js
           node --check dungeon-collision.js
@@ -60,6 +61,7 @@ jobs:
           node tests/wall-navigation.test.js
           node tests/dungeon-hazards.test.js
           node tests/dungeon-decoration.test.js
+          node tests/dungeon-beams.test.js
           node tests/dungeon-lighting.test.js
           node tests/torch-atlases.test.js
           node tests/dungeon-collision.test.js
