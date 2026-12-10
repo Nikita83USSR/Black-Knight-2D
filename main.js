@@ -1139,6 +1139,24 @@ function createDividerRunUvMapping(run) {
     };
 }
 
+function createGothicSideContourUvMapping(wallStartZ, wallFaceEnd, boundaryX) {
+    const sideContourDepth = Math.max(0, wallFaceEnd - wallStartZ);
+    const length = Math.max(0, sideContourDepth - WALL_DIVIDER_DEPTH);
+    const tilesPerTexture = globalThis.DungeonTextures.dividerPattern.tilesPerTexture;
+    return {
+        length,
+        // Vertical divider surfaces use swapped world Z/X UV axes.
+        offset: new THREE.Vector2(
+            wallStartZ + WALL_DIVIDER_DEPTH / 2,
+            boundaryX - WALL_DIVIDER_DEPTH / 2
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / Math.max(1, sideContourDepth / TILE_SIZE),
+            WALL_DIVIDER_DEPTH
+        )
+    };
+}
+
 function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
     const tileCount = Math.max(1, run.endTile - run.startTile);
     const tilesPerTexture = globalThis.DungeonTextures.wallEdgePattern.tilesPerTexture;
@@ -2039,6 +2057,73 @@ async function buildDungeonScene() {
             };
             registerDungeonReliefMesh(contour, contourMaterials);
             scene.add(contour);
+
+            // The Gothic face extends north of the original dungeon boundary.
+            // Continue the same one-course perimeter up both sides so its outline
+            // joins the existing room-side dividers and the outer corner caps.
+            // Decorative meshes only: wall dimensions and collision stay untouched.
+            const addGothicSideContour = (side, boundaryX) => {
+                const sideContourUvMapping = createGothicSideContourUvMapping(
+                    wallStartZ,
+                    wallFaceEnd,
+                    boundaryX
+                );
+                if (sideContourUvMapping.length <= 0) return;
+
+                const sideContourTexture = dungeonTextures.divider.clone();
+                sideContourTexture.wrapS = THREE.RepeatWrapping;
+                sideContourTexture.needsUpdate = true;
+
+                const sideContourGeometry = new THREE.PlaneGeometry(
+                    sideContourUvMapping.length,
+                    WALL_DIVIDER_DEPTH
+                );
+                sideContourGeometry.rotateX(-Math.PI / 2);
+                sideContourGeometry.rotateY(Math.PI / 2);
+                const sideContourBaseMaterial = new THREE.MeshBasicMaterial({
+                    map: sideContourTexture,
+                    color: 0xffffff,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -2
+                });
+                const sideContourMaterials = createDungeonReliefMaterialPair(
+                    sideContourBaseMaterial,
+                    dungeonTextures.dividerNormal,
+                    dungeonTextures.dividerRoughness,
+                    'vertical',
+                    'floor',
+                    'divider',
+                    sideContourUvMapping
+                );
+                const sideContour = new THREE.Mesh(
+                    sideContourGeometry,
+                    floorNormalMappingEnabled
+                        ? sideContourMaterials.normalMapped
+                        : sideContourMaterials.legacy
+                );
+                sideContour.name = 'Gothic ' + side + ' one-course perimeter contour';
+                sideContour.renderOrder = WALL_CONTOUR_RENDER_ORDER;
+                sideContour.position.set(
+                    boundaryX,
+                    WALL_DIVIDER_LIFT,
+                    wallStartZ + (wallFaceEnd - wallStartZ) / 2
+                );
+                sideContour.userData.wallRun = {
+                    side: 'gothic-' + side + '-contour',
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    wallStart: wallStartZ,
+                    wallFaceEnd
+                };
+                registerDungeonReliefMesh(sideContour, sideContourMaterials);
+                scene.add(sideContour);
+            };
+
+            if (upperWallSegment?.style === 'gothic-arch') {
+                addGothicSideContour('left', run.startTile * TILE_SIZE);
+                addGothicSideContour('right', run.endTile * TILE_SIZE);
+            }
 
             const addUpperWallEdgeRow = (side, bandStartZ, tileOffset = 0) => {
                 const edgeUvMapping = createUpperWallEdgeUvMapping(
