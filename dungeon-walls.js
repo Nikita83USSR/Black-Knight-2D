@@ -201,7 +201,7 @@
         return {
             minTargetZ: Math.min(
                 safeHalfViewDepth,
-                safeHalfViewDepth + northmostWallStart - padding
+                northmostWallStart - padding
             ),
             lookAhead,
             northmostWallStart

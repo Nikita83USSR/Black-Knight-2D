@@ -90,15 +90,18 @@ const cameraPlayerAtWall = { x: 25, y: 12, width: 10, height: 10 };
 const cameraFramingAtWall = getGothicCameraFraming(
     [cameraWall], cameraPlayerAtWall, 20, 10, { padding: 2 }
 );
-assert.equal(cameraFramingAtWall.minTargetZ, -12,
-    'the camera may pan north far enough to frame the wall top plus padding');
+assert.equal(cameraFramingAtWall.minTargetZ, -32,
+    'the camera limit extends beyond the wall top so it never pins the player below the wall');
 assert.equal(cameraFramingAtWall.lookAhead, 29,
     'at the wall, camera look-ahead compensates for the arch height and viewport depth');
-assert.equal(
-    cameraPlayerAtWall.y + cameraPlayerAtWall.height / 2 - cameraFramingAtWall.lookAhead,
-    cameraFramingAtWall.minTargetZ,
-    'the full Gothic wall fits in frame when the hero reaches its heel-contact line'
-);
+const cameraTargetAtWall = cameraPlayerAtWall.y +
+    cameraPlayerAtWall.height / 2 - cameraFramingAtWall.lookAhead;
+assert.equal(cameraTargetAtWall, -12,
+    'the camera target follows the hero with the calculated northward look-ahead');
+assert.ok(cameraTargetAtWall > cameraFramingAtWall.minTargetZ,
+    'the map limit must not clamp the camera before it can follow the hero');
+assert.ok(cameraTargetAtWall - 20 <= cameraWall.wallStart - 2,
+    'the full Gothic wall top fits inside the viewport with the requested margin');
 const cameraPlayerOneTileAway = { ...cameraPlayerAtWall, y: 22 };
 const cameraFramingOneTileAway = getGothicCameraFraming(
     [cameraWall], cameraPlayerOneTileAway, 20, 10, { padding: 2 }
