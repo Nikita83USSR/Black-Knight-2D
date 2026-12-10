@@ -8,6 +8,58 @@ const dungeonWalls = require('../dungeon-walls.js');
 const dungeonTextures = require('../dungeon-textures.js');
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+
+// Wall-dart sound carries through the current zone and one directly connected
+// zone only; the second room beyond a connected room must be silent.
+const soundRooms = [
+    { id: 0, x: 0, y: 0, w: 8, h: 8 },
+    { id: 1, x: 12, y: 0, w: 8, h: 8 },
+    { id: 2, x: 24, y: 0, w: 8, h: 8 }
+];
+const soundConnections = [
+    { from: 0, to: 1, route: [{ x: 4, y: 4 }, { x: 16, y: 4 }] },
+    { from: 1, to: 2, route: [{ x: 16, y: 4 }, { x: 28, y: 4 }] }
+];
+const playerInRoom0 = {
+    x: 3 * TILE_SIZE, y: 3 * TILE_SIZE, width: 16, height: 16
+};
+const playerInCorridor0 = {
+    x: 9.5 * TILE_SIZE, y: 3.5 * TILE_SIZE, width: 8, height: 8
+};
+const room0Trap = { zoneId: 'room:0', zoneType: 'room', roomId: 0 };
+const room1Trap = { zoneId: 'room:1', zoneType: 'room', roomId: 1 };
+const room2Trap = { zoneId: 'room:2', zoneType: 'room', roomId: 2 };
+const corridor0Trap = {
+    zoneId: 'corridor:0', zoneType: 'corridor', connectionIndex: 0
+};
+const corridor1Trap = {
+    zoneId: 'corridor:1', zoneType: 'corridor', connectionIndex: 1
+};
+assert.equal(hazards.getWallDartAudibilityGain(
+    room0Trap, playerInRoom0, soundRooms, soundConnections, TILE_SIZE
+), 1, 'traps in the current room must be heard at full volume');
+assert.equal(hazards.getWallDartAudibilityGain(
+    room1Trap, playerInRoom0, soundRooms, soundConnections, TILE_SIZE
+), 0.7, 'traps in a directly connected room must be heard at 70% volume');
+assert.equal(hazards.getWallDartAudibilityGain(
+    room2Trap, playerInRoom0, soundRooms, soundConnections, TILE_SIZE
+), 0, 'traps beyond the directly connected room must be silent');
+assert.equal(hazards.getWallDartAudibilityGain(
+    corridor0Trap, playerInRoom0, soundRooms, soundConnections, TILE_SIZE
+), 0.7, 'the connecting corridor must be heard quietly from its room');
+assert.equal(hazards.getWallDartAudibilityGain(
+    corridor1Trap, playerInRoom0, soundRooms, soundConnections, TILE_SIZE
+), 0, 'a remote corridor must be silent');
+assert.equal(hazards.getWallDartAudibilityGain(
+    corridor0Trap, playerInCorridor0, soundRooms, soundConnections, TILE_SIZE
+), 1, 'traps in the current corridor must be heard at full volume');
+assert.equal(hazards.getWallDartAudibilityGain(
+    room0Trap, playerInCorridor0, soundRooms, soundConnections, TILE_SIZE
+), 0.7, 'a room at the end of the current corridor must be heard quietly');
+assert.equal(hazards.getWallDartAudibilityGain(
+    room2Trap, playerInCorridor0, soundRooms, soundConnections, TILE_SIZE
+), 0, 'rooms beyond the current corridor must be silent');
+
 const CAMERA_COS_PITCH = WORLD_SCALE.CAMERA_HEIGHT /
     Math.hypot(WORLD_SCALE.CAMERA_HEIGHT, WORLD_SCALE.CAMERA_DEPTH);
 const TOP_WALL_DEPTH_LIMIT =

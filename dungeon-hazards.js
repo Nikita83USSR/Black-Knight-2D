@@ -109,6 +109,61 @@
         return bestDistance <= 1.6 ? best : null;
     }
 
+    function getWallDartAudibilityGain(trap, target, rooms, connections, tileSize) {
+        const size = Number(tileSize) || root.BlackKnightWorldScale?.TILE_SIZE || 64;
+        if (!trap || !target || !Array.isArray(rooms) ||
+            !Array.isArray(connections) || size <= 0 ||
+            !Number.isFinite(target.x) || !Number.isFinite(target.y)) return 0;
+
+        const centerX = target.x + (Number(target.width) || 0) / 2;
+        const centerY = target.y + (Number(target.height) || 0) / 2;
+        const currentZone = findZone(centerX / size, centerY / size, rooms, connections);
+        if (!currentZone) return 0;
+        if (currentZone.id === trap.zoneId) return 1;
+
+        const connectionTouchesRoom = (connection, roomId) =>
+            Boolean(connection) &&
+            (connection.from === roomId || connection.to === roomId);
+
+        if (trap.zoneType === 'room') {
+            const roomIdSuffix = String(trap.zoneId || '');
+            const parsedRoomId = roomIdSuffix.startsWith('room:')
+                ? Number(roomIdSuffix.slice('room:'.length))
+                : NaN;
+            const trapRoomId = Number.isInteger(trap.roomId)
+                ? trap.roomId
+                : parsedRoomId;
+            if (!Number.isInteger(trapRoomId)) return 0;
+
+            if (currentZone.kind === 'room') {
+                return connections.some(connection =>
+                    connectionTouchesRoom(connection, trapRoomId) &&
+                    connectionTouchesRoom(connection, currentZone.roomId)
+                ) ? 0.7 : 0;
+            }
+            if (currentZone.kind === 'corridor') {
+                return connectionTouchesRoom(
+                    connections[currentZone.connectionIndex], trapRoomId
+                ) ? 0.7 : 0;
+            }
+            return 0;
+        }
+
+        if (trap.zoneType === 'corridor') {
+            const corridorSuffix = String(trap.zoneId || '');
+            const parsedConnectionIndex = corridorSuffix.startsWith('corridor:')
+                ? Number(corridorSuffix.slice('corridor:'.length))
+                : NaN;
+            const connectionIndex = Number.isInteger(trap.connectionIndex)
+                ? trap.connectionIndex
+                : parsedConnectionIndex;
+            const trapConnection = connections[connectionIndex];
+            if (currentZone.kind === 'room' &&
+                connectionTouchesRoom(trapConnection, currentZone.roomId)) return 0.7;
+        }
+        return 0;
+    }
+
     function getMountPosition(tileX, tileY, side, tileSize) {
         const inset = tileSize * 0.12;
         if (side === 'top') return {
@@ -269,6 +324,8 @@
                     variantId: DEFAULT_VARIANT,
                     zoneId: zone.id,
                     zoneType: zone.kind,
+                    roomId: zone.kind === 'room' ? zone.roomId : null,
+                    connectionIndex: zone.kind === 'corridor' ? zone.connectionIndex : null,
                     side: candidate.side,
                     tileX: candidate.tileX,
                     tileY: candidate.tileY,
@@ -1320,6 +1377,7 @@
         VARIANTS,
         PIT_VARIANTS,
         createPlan,
+        getWallDartAudibilityGain,
         createPitPlan,
         createRuntime,
         createPitRuntime,

@@ -430,6 +430,7 @@ const gameState = {
         isDead: false,
         hitFlashMs: 0,
         isFalling: false,
+        pitFallHidden: false,
         pitFallElapsedMs: 0,
         pitFallProgress: 0,
         attackDirection: 'south',
@@ -1862,9 +1863,20 @@ const wallDartRuntime = dungeonHazards.createRuntime(
     {
         tileSize: TILE_SIZE,
         getTargetHitbox: target => combatSystem.getBodyHitbox(target),
-        onEvent: event => gameSfx.play(
-            event.type === 'warning' ? 'trapWarning' : 'dartLaunch'
-        )
+        onEvent: event => {
+            const gain = dungeonHazards.getWallDartAudibilityGain(
+                event.trap,
+                gameState.player,
+                gameState.rooms,
+                gameState.connections,
+                TILE_SIZE
+            );
+            if (gain <= 0) return;
+            gameSfx.play(
+                event.type === 'warning' ? 'trapWarning' : 'dartLaunch',
+                { gain }
+            );
+        }
     }
 );
 const fallingFloorRuntime = dungeonHazards.createPitRuntime(
@@ -3355,9 +3367,15 @@ function updatePlayerSprite() {
         ? Math.sin(fallProgress * Math.PI) * 0.16 + fallProgress * 0.10
         : 0;
     playerMaterial.color.setHex(player.hitFlashMs > 0 ? 0xff3438 : 0xffffff);
-    // Keep the knight opaque. Its billboard physically descends in world height
-    // and gently leans as it falls through the opening.
-    playerMaterial.opacity = 1;
+    // Character billboards normally ignore depth so walls cannot cut through
+    // their atlas. During a pit fall, restore depth testing so the shaft and
+    // floor opening physically occlude the descending knight.
+    playerMaterial.depthTest = Boolean(player.isFalling || player.pitFallHidden);
+    const sinkFade = player.isFalling
+        ? Math.max(0, Math.min(1, (fallProgress - 0.72) / 0.28))
+        : 0;
+    const easedSinkFade = sinkFade * sinkFade * (3 - 2 * sinkFade);
+    playerMaterial.opacity = player.pitFallHidden ? 0 : 1 - easedSinkFade;
     playerSprite.quaternion.copy(camera.quaternion);
     if (Math.abs(spriteRotation + fallLean) > 0.0001) {
         attackSpriteRotationQuaternion.setFromAxisAngle(
@@ -3392,7 +3410,9 @@ function updatePlayerSprite() {
     const directionalFrames = animation?.byDirection?.[frameDirection];
     const frames = directionalFrames?.length ? directionalFrames : animation?.frames;
     const frame = frames?.length ? frames[player.currentFrame % frames.length] : null;
-    playerSprite.userData.shadowFrame = frame || null;
+    // Do not leave a standing shadow on the floor while the hero descends.
+    playerSprite.userData.shadowFrame =
+        player.isFalling || player.pitFallHidden ? null : (frame || null);
     const image = playerTexture.image;
 
     if (frame && image && image.width && image.height) {
@@ -3400,7 +3420,9 @@ function updatePlayerSprite() {
         playerTexture.offset.set(frame.x / image.width, 1 - (frame.y + frame.h) / image.height);
         playerTexture.updateMatrix();
     }
-    playerSprite.visible = Boolean(frame && image?.width && image?.height);
+    playerSprite.visible = Boolean(
+        frame && image?.width && image?.height && !player.pitFallHidden
+    );
 }
 
 const debugPanel = document.getElementById('debug-panel');
@@ -4942,6 +4964,7 @@ function beginPlayerPitFall(timestamp, trapHit = null) {
     p.pitFallElapsedMs = 0;
     p.pitFallProgress = 0;
     p.pitFallDepth = 0;
+    p.pitFallHidden = false;
     p.pitFallStartX = p.x;
     p.pitFallStartY = p.y;
     p.pitFallTargetX = Number.isInteger(trapHit?.tileX)
@@ -4976,7 +4999,8 @@ function updatePlayerPitFall(p, dt, timestamp) {
     p.pitFallProgress = progress;
     p.x = p.pitFallStartX + (p.pitFallTargetX - p.pitFallStartX) * easedCentering;
     p.y = p.pitFallStartY + (p.pitFallTargetY - p.pitFallStartY) * easedCentering;
-    // Accelerating gravity-like descent in world Y; no opacity is changed.
+    // Accelerating gravity-like descent in world Y; the sprite is depth-tested
+    // against the shaft and fades only during the final part of the fall.
     p.pitFallDepth = TILE_SIZE * 3.8 * progress * progress;
     const fallAnimation = p.animations?.death;
     const fallFrames = fallAnimation?.byDirection?.[p.direction]?.length ||
@@ -4989,6 +5013,7 @@ function updatePlayerPitFall(p, dt, timestamp) {
         }
     }
     if (progress >= 1) {
+        p.pitFallHidden = true;
         p.isFalling = false;
         p.hp = 0;
         p.currentAnimation = 'death';
