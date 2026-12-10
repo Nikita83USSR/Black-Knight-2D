@@ -49,25 +49,56 @@ const horizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,
     seed: 12345,
-    config: {}
+    config: { structureMode: 'beam' }
 });
 assert.ok(horizontalPlan.placements.length > 0);
 assert.ok(horizontalPlan.placements.every(item => item.axis === 'horizontal'));
 assert.ok(horizontalPlan.placements.every(item => item.yaw > 0));
-assert.ok(horizontalPlan.placements.every(item => item.variantId.startsWith('beam_')));
+assert.ok(horizontalPlan.placements.every(item => item.variantId === 'support_vertical'),
+    'horizontal passages must use the vertical support sprite from atlas row two');
+assert.ok(horizontalPlan.placements.every(item => item.height > item.width),
+    'the vertical support must span the cross-width of a horizontal passage');
 const defaultHorizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,
-    seed: 12345
+    seed: 12345,
+    config: { structureMode: 'beam' }
 });
-assert.ok(defaultHorizontalPlan.placements.length >= 2,
-    'a long clear corridor should receive two beams by default');
+assert.equal(defaultHorizontalPlan.placements.length, 2,
+    'a long clear corridor should receive two cross-beams by default');
+
+
+const gatePlan = createPlan({
+    ...horizontal,
+    tileSize: 64,
+    seed: 13579,
+    config: { structureMode: 'gate' }
+});
+assert.equal(gatePlan.placements.length, 2,
+    'a gate-style passage must receive exactly two frames');
+assert.ok(gatePlan.placements.every(item => item.structureType === 'gate'));
+assert.ok(gatePlan.placements.every(item => item.variantId.startsWith('arch_')));
+assert.deepEqual(
+    gatePlan.placements.map(item => item.role).sort(),
+    ['entry', 'exit'],
+    'gate frames must be placed at the two opposite ends of the passage'
+);
+assert.ok(
+    gatePlan.placements.some(item =>
+        item.tileX <= Math.min(...horizontalPlan.placements.map(p => p.tileX)) + 1
+    ) &&
+    gatePlan.placements.some(item =>
+        item.tileX >= Math.max(...horizontalPlan.placements.map(p => p.tileX)) - 1
+    ),
+    'gate frames must flank the corridor rather than repeat in its center'
+);
 
 const preferredBeamPoint = defaultHorizontalPlan.placements[0];
 const relocatedPlan = createPlan({
     ...horizontal,
     tileSize: 64,
     seed: 12345,
+    config: { structureMode: 'beam' },
     torchAnchors: [{
         kind: 'corridor',
         x: preferredBeamPoint.x,
@@ -77,6 +108,7 @@ const relocatedPlan = createPlan({
 });
 assert.ok(relocatedPlan.placements.length > 0,
     'a blocked preferred point must be relocated, not suppress the whole corridor');
+assert.ok(relocatedPlan.placements.every(item => item.variantId === 'support_vertical'));
 assert.ok(relocatedPlan.placements.every(item =>
     Math.abs(item.x - preferredBeamPoint.x) >= 64 * 0.95 ||
     Math.abs(item.z - preferredBeamPoint.z) >= 64 * 0.95
@@ -90,8 +122,8 @@ shortPassage.rooms[1] = { id: 2, x: 13, y: 3, w: 5, h: 8 };
 carveRoom(shortPassage.grid, shortPassage.rooms[1]);
 shortPassage.connections = [{ route: [{ x: 4, y: 7 }, { x: 15, y: 7 }] }];
 const shortPlan = createPlan({ ...shortPassage, tileSize: 64, seed: 2468 });
-assert.ok(shortPlan.placements.length >= 1,
-    'a six-tile clear passage should receive at least one beam');
+assert.equal(shortPlan.placements.length, 1,
+    'a short six-tile clear passage should receive one cross-beam');
 for (const item of horizontalPlan.placements) {
     assert.equal(horizontal.grid[item.tileY]?.[item.tileX], 1);
     assert.equal(horizontal.rooms.some(room =>
@@ -105,12 +137,13 @@ const verticalPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
-    config: {}
+    config: { structureMode: 'beam' }
 });
 assert.ok(verticalPlan.placements.length > 0);
 assert.ok(verticalPlan.placements.every(item => item.axis === 'vertical'));
 assert.ok(verticalPlan.placements.every(item => item.yaw === 0));
-assert.ok(verticalPlan.placements.every(item => item.variantId.startsWith('arch_')));
+assert.ok(verticalPlan.placements.every(item => item.variantId.startsWith('beam_')),
+    'vertical passages must use horizontal cross-beams from the atlas top row');
 for (const item of verticalPlan.placements) {
     assert.equal(vertical.grid[item.tileY]?.[item.tileX], 1);
     assert.equal(vertical.rooms.some(room =>
@@ -123,7 +156,7 @@ const repeatPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
-    config: {}
+    config: { structureMode: 'beam' }
 });
 assert.deepEqual(repeatPlan, verticalPlan,
     'the same dungeon seed must reproduce identical beam variants and positions');
@@ -132,7 +165,7 @@ const differentSeedPlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67891,
-    config: {}
+    config: { structureMode: 'beam' }
 });
 assert.notEqual(differentSeedPlan.seed, verticalPlan.seed,
     'the plan records its independent decoration seed');
@@ -143,7 +176,7 @@ const clearances = createPlan({
     seed: 12345,
     torchAnchors: [{ kind: 'corridor', x: 11.5 * 64, z: 7.5 * 64 }],
     hazards: [{ tileX: 13, tileY: 7 }],
-    config: {}
+    config: { structureMode: 'beam' }
 });
 assert.ok(clearances.placements.every(item =>
     Math.abs(item.x - 11.5 * 64) >= 64 * 0.95

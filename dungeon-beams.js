@@ -4,24 +4,33 @@
     const ATLAS_WIDTH = 1536;
     const ATLAS_HEIGHT = 1024;
     const SPRITES = Object.freeze({
+        // Top row: horizontal cross-beams for passages running vertically.
+        beam_simple: Object.freeze({ x: 16, y: 35, width: 228, height: 153 }),
+        beam_double: Object.freeze({ x: 281, y: 35, width: 328, height: 153 }),
+        beam_old: Object.freeze({ x: 650, y: 35, width: 278, height: 153 }),
+        beam_braced: Object.freeze({ x: 944, y: 34, width: 258, height: 154 }),
+        beam_reinforced: Object.freeze({ x: 1228, y: 33, width: 294, height: 156 }),
+        // Second row: vertical post used across the width of horizontal passages.
+        support_vertical: Object.freeze({ x: 112, y: 288, width: 68, height: 244 }),
+        // Bottom row: full gate frames. A gate is always placed as an entry/exit pair.
         arch_simple: Object.freeze({ x: 16, y: 628, width: 248, height: 274 }),
         arch_braced: Object.freeze({ x: 294, y: 620, width: 263, height: 283 }),
-        arch_reinforced: Object.freeze({ x: 600, y: 622, width: 274, height: 280 }),
-        beam_double: Object.freeze({ x: 281, y: 35, width: 328, height: 153 }),
-        beam_braced: Object.freeze({ x: 944, y: 34, width: 258, height: 154 }),
-        beam_reinforced: Object.freeze({ x: 1228, y: 33, width: 294, height: 156 })
+        arch_reinforced: Object.freeze({ x: 600, y: 622, width: 274, height: 280 })
     });
 
     const DEFAULTS = Object.freeze({
         minSegmentTiles: 5,
         startClearanceTiles: 1,
         endClearanceTiles: 1,
-        minSpacingTiles: 5,
-        maxSpacingTiles: 7,
-        maxPlacementsPerRun: 2,
+        beamSpacingTiles: 6,
+        minSpacingTiles: 3,
+        maxBeamsPerRun: 5,
+        gateChance: 0.28,
+        minimumGateLengthTiles: 7,
+        gateSeparationTiles: 3,
+        gateWidthTiles: 2.6,
+        beamSpanTiles: 2.8,
         horizontalYaw: Math.PI * 0.32,
-        verticalWidthTiles: 2.6,
-        horizontalWidthTiles: 3.55,
         torchClearanceTiles: 0.95,
         hazardClearanceTiles: 1.35
     });
@@ -194,30 +203,50 @@
         const hazards = Array.isArray(options.hazards) ? options.hazards : [];
         const placements = [];
         const decoratedSegments = [];
+        const segmentLayouts = new Map();
+
+        const gateChoices = [
+            { id: 'arch_simple', weight: 0.48 },
+            { id: 'arch_braced', weight: 0.34 },
+            { id: 'arch_reinforced', weight: 0.18 }
+        ];
+        const verticalPassageBeamChoices = [
+            { id: 'beam_simple', weight: 0.22 },
+            { id: 'beam_double', weight: 0.22 },
+            { id: 'beam_old', weight: 0.16 },
+            { id: 'beam_braced', weight: 0.22 },
+            { id: 'beam_reinforced', weight: 0.18 }
+        ];
 
         for (const run of runs) {
             const random = createRandom(hashRunSeed(seed, run.key));
-            const choices = run.axis === 'vertical'
-                ? [
-                    { id: 'arch_simple', weight: 0.48 },
-                    { id: 'arch_braced', weight: 0.34 },
-                    { id: 'arch_reinforced', weight: 0.18 }
-                ]
-                : [
-                    { id: 'beam_double', weight: 0.36 },
-                    { id: 'beam_braced', weight: 0.36 },
-                    { id: 'beam_reinforced', weight: 0.28 }
-                ];
-
+            const requestedMode = config.structureMode === 'gate' ||
+                config.structureMode === 'beam' ? config.structureMode : 'auto';
+            const useGate = requestedMode === 'gate' ||
+                (requestedMode === 'auto' && random() < config.gateChance);
             const firstUsableIndex = Math.max(0, Math.ceil(config.startClearanceTiles));
             const lastUsableIndex = Math.min(
                 run.cells.length - 1,
                 run.cells.length - Math.ceil(config.endClearanceTiles) - 1
             );
-            const minSpacing = Math.max(0, Math.ceil(config.minSpacingTiles));
-            const maxPlacements = Math.max(1, Math.floor(config.maxPlacementsPerRun));
-            const placedIndices = [];
-            const findNearestClearIndex = preferredIndex => {
+            if (lastUsableIndex < firstUsableIndex) continue;
+
+            const pointAt = index => {
+                const tile = run.cells[index];
+                return {
+                    tileX: tile.tileX,
+                    tileY: tile.tileY,
+                    x: (tile.tileX + 0.5) * tileSize,
+                    z: (tile.tileY + 0.5) * tileSize
+                };
+            };
+
+            const findNearestClearIndex = (
+                preferredIndex,
+                reservedIndices = [],
+                minSeparation = 0,
+                ignoreTorchClearance = false
+            ) => {
                 const maxSearchDistance = Math.max(
                     preferredIndex - firstUsableIndex,
                     lastUsableIndex - preferredIndex
@@ -231,71 +260,124 @@
                     for (const candidateIndex of candidates) {
                         if (candidateIndex < firstUsableIndex ||
                             candidateIndex > lastUsableIndex ||
-                            placedIndices.some(index => Math.abs(index - candidateIndex) < minSpacing)) {
+                            reservedIndices.some(index =>
+                                Math.abs(index - candidateIndex) < minSeparation
+                            )) {
                             continue;
                         }
-                        const tile = run.cells[candidateIndex];
-                        const point = {
-                            tileX: tile.tileX,
-                            tileY: tile.tileY,
-                            x: (tile.tileX + 0.5) * tileSize,
-                            z: (tile.tileY + 0.5) * tileSize
-                        };
-                        if (isNearTorch(point, run.axis, tileSize, torchAnchors,
-                            config.torchClearanceTiles) ||
-                            isNearHazard(point, run.axis, hazards,
-                                config.hazardClearanceTiles)) {
-                            continue;
-                        }
+                        const point = pointAt(candidateIndex);
+                        if (isNearHazard(point, run.axis, hazards,
+                            config.hazardClearanceTiles)) continue;
+                        if (!ignoreTorchClearance &&
+                            isNearTorch(point, run.axis, tileSize, torchAnchors,
+                                config.torchClearanceTiles)) continue;
                         return candidateIndex;
                     }
                 }
                 return -1;
             };
 
-            let cursor = firstUsableIndex + Math.floor(random() * 2);
-            let placedInRun = 0;
-            while (cursor <= lastUsableIndex && placedInRun < maxPlacements) {
-                // If the preferred beam point is occupied by a torch/trap clearance
-                // zone, slide to the nearest free tile instead of abandoning the run.
-                const placementIndex = findNearestClearIndex(cursor);
-                if (placementIndex >= 0) {
-                    const tile = run.cells[placementIndex];
-                    const point = {
-                        tileX: tile.tileX,
-                        tileY: tile.tileY,
-                        x: (tile.tileX + 0.5) * tileSize,
-                        z: (tile.tileY + 0.5) * tileSize
-                    };
-                    const variantId = weightedChoice(random, choices);
-                    const region = SPRITES[variantId];
-                    const width = tileSize * (run.axis === 'vertical'
-                        ? config.verticalWidthTiles
-                        : config.horizontalWidthTiles);
-                    const height = width * region.height / region.width;
-                    placements.push({
-                        id: 'beam-' + run.key + '-' + placementIndex,
-                        axis: run.axis,
-                        variantId,
-                        tileX: tile.tileX,
-                        tileY: tile.tileY,
-                        x: point.x,
-                        z: point.z,
-                        width,
-                        height,
-                        yaw: run.axis === 'horizontal' ? config.horizontalYaw : 0
-                    });
-                    placedIndices.push(placementIndex);
-                    placedInRun++;
+            const addPlacement = (index, variantId, structureType, role) => {
+                const point = pointAt(index);
+                const region = SPRITES[variantId];
+                let width;
+                let height;
+                if (structureType === 'gate') {
+                    width = tileSize * config.gateWidthTiles;
+                    height = width * region.height / region.width;
+                } else if (run.axis === 'horizontal') {
+                    // This portrait sprite spans the cross-width of a horizontal passage.
+                    height = tileSize * config.beamSpanTiles;
+                    width = height * region.width / region.height;
+                } else {
+                    // Landscape atlas beams span the cross-width of a vertical passage.
+                    width = tileSize * config.beamSpanTiles;
+                    height = width * region.height / region.width;
                 }
 
-                const spacingRange = Math.max(0,
-                    Math.floor(config.maxSpacingTiles - config.minSpacingTiles));
-                cursor += config.minSpacingTiles +
-                    Math.floor(random() * (spacingRange + 1));
+                placements.push({
+                    id: 'beam-' + run.key + '-' + index + '-' + role,
+                    axis: run.axis,
+                    structureType,
+                    role,
+                    variantId,
+                    tileX: point.tileX,
+                    tileY: point.tileY,
+                    x: point.x,
+                    z: point.z,
+                    width,
+                    height,
+                    yaw: run.axis === 'horizontal' ? config.horizontalYaw : 0
+                });
+            };
+
+            let placedInRun = 0;
+            let layoutType = 'beam';
+
+            if (useGate && run.cells.length >= config.minimumGateLengthTiles) {
+                const gateStartIndex = findNearestClearIndex(
+                    firstUsableIndex, [], config.gateSeparationTiles
+                );
+                const gateEndIndex = gateStartIndex >= 0
+                    ? findNearestClearIndex(
+                        lastUsableIndex, [gateStartIndex], config.gateSeparationTiles
+                    )
+                    : -1;
+
+                // A gate is a frame, not a repeating decoration: it needs one instance
+                // near each end. If a complete pair cannot fit, use cross-beams instead.
+                if (gateStartIndex >= 0 && gateEndIndex >= 0 &&
+                    gateEndIndex - gateStartIndex >= config.gateSeparationTiles) {
+                    const gateVariant = weightedChoice(random, gateChoices);
+                    addPlacement(gateStartIndex, gateVariant, 'gate', 'entry');
+                    addPlacement(gateEndIndex, gateVariant, 'gate', 'exit');
+                    placedInRun = 2;
+                    layoutType = 'gate-pair';
+                }
             }
 
-            if (placedInRun > 0) decoratedSegments.push(run.key);
+            if (placedInRun === 0) {
+                const usableLength = lastUsableIndex - firstUsableIndex + 1;
+                const beamCount = Math.max(1, Math.min(
+                    config.maxBeamsPerRun,
+                    Math.ceil(usableLength / config.beamSpacingTiles)
+                ));
+                const targetSpacing = beamCount > 1
+                    ? Math.min(config.beamSpacingTiles, (usableLength - 1) / (beamCount - 1))
+                    : 0;
+                const center = (firstUsableIndex + lastUsableIndex) / 2;
+                const firstTarget = center - ((beamCount - 1) * targetSpacing) / 2;
+                const placedIndices = [];
+                const variantId = run.axis === 'horizontal'
+                    ? 'support_vertical'
+                    : weightedChoice(random, verticalPassageBeamChoices);
+
+                for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
+                    const preferredIndex = Math.round(firstTarget + placementIndex * targetSpacing);
+                    let index = findNearestClearIndex(
+                        preferredIndex, placedIndices, config.minSpacingTiles
+                    );
+                    // A wall torch may coexist with an overhead support. Relax only torch
+                    // clearance as a last resort; never place a support on a trap.
+                    if (index < 0) {
+                        index = findNearestClearIndex(
+                            preferredIndex, placedIndices, config.minSpacingTiles, true
+                        );
+                    }
+                    if (index < 0) continue;
+                    addPlacement(index, variantId, 'beam', 'support');
+                    placedIndices.push(index);
+                    placedInRun++;
+                }
+            }
+
+            if (placedInRun > 0) {
+                decoratedSegments.push(run.key);
+                segmentLayouts.set(run.key, {
+                    structureType: layoutType,
+                    placementCount: placedInRun
+                });
+            }
         }
 
         return {
@@ -304,7 +386,8 @@
             segments: runs.map(run => ({
                 key: run.key,
                 axis: run.axis,
-                length: run.cells.length
+                length: run.cells.length,
+                ...(segmentLayouts.get(run.key) || {})
             })),
             decoratedSegments,
             placements
@@ -399,6 +482,8 @@
                     mesh.frustumCulled = false;
                     mesh.userData.dungeonBeam = {
                         axis: placement.axis,
+                        structureType: placement.structureType,
+                        role: placement.role,
                         variantId: placement.variantId,
                         tileX: placement.tileX,
                         tileY: placement.tileY,
