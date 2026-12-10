@@ -1221,11 +1221,11 @@ function createDungeonReliefMaterialPair(
             shader.vertexShader = shader.vertexShader
                 .replace(
                     '#include <common>',
-                    '#include <common>\\nvarying vec2 vGothicWindowScreenUv;'
+                    '#include <common>\nvarying vec2 vGothicWindowScreenUv;'
                 )
                 .replace(
                     '#include <project_vertex>',
-                    '#include <project_vertex>\\nvGothicWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
+                    '#include <project_vertex>\nvGothicWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
                 );
         }
 
