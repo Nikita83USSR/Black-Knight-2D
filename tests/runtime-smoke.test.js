@@ -72,6 +72,7 @@ assert.match(main, /function setPitFloorTileVisible\(tileX, tileY, visible\)/);
 assert.match(main, /function beginPlayerPitFall\(timestamp\)/);
 assert.match(main, /function updatePlayerPitFall\(p, dt, timestamp\)/);
 assert.match(main, /fallingFloorRuntime\.setDebugVisible\(floorTrapsDebugVisible\)/);
+assert.match(main, /const coverage = gameState\.grid\[tileY\]\?\.\[tileX\] === 1 \? 255 : 0/);
 assert.match(main, /pitTileKeys\.has\(tileX \+ ':' \+ tileY\)/);
 assert.match(main, /gameState\.monsterGrid = gameState\.grid\.map\(row => row\.slice\(\)\)/);
 assert.match(main, /grid: gameState\.monsterGrid/);

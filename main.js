@@ -1040,8 +1040,7 @@ const waterReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4
 for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
     for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
         const pixel = (tileY * GRID_WIDTH + tileX) * 4;
-        const coverage = gameState.grid[tileY]?.[tileX] === 1 &&
-            !gameState.pitTileKeys.has(tileX + ':' + tileY) ? 255 : 0;
+        const coverage = gameState.grid[tileY]?.[tileX] === 1 ? 255 : 0;
         waterReflectionFloorMaskData[pixel] = coverage;
         waterReflectionFloorMaskData[pixel + 1] = coverage;
         waterReflectionFloorMaskData[pixel + 2] = coverage;
