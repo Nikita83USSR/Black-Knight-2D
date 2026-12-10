@@ -1707,7 +1707,7 @@ function ensureGothicWindowSkyTarget() {
                 '    gl_Position = clipPosition;',
                 '    vSkyScreenUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;',
                 '}'
-            ].join('\\n'),
+            ].join('\n'),
             fragmentShader: [
                 'uniform sampler2D uSkyTexture;',
                 'varying vec2 vSkyScreenUv;',
@@ -1717,7 +1717,7 @@ function ensureGothicWindowSkyTarget() {
                 '    gl_FragColor = vec4(sky.rgb, 1.0);',
                 '    #include <colorspace_fragment>',
                 '}'
-            ].join('\\n'),
+            ].join('\n'),
             depthTest: false,
             depthWrite: false,
             transparent: false,
