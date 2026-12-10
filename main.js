@@ -1,1350 +1,6597 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+/** Black Knight — Three.js 3D game runtime. */
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
-const root = path.join(__dirname, '..');
-const WORLD_SCALE = require('../world-scale.js');
-const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
-const reflectionSource = fs.readFileSync(path.join(root, 'blood-reflection.js'), 'utf8');
-const lightingSource = fs.readFileSync(path.join(root, 'dungeon-lighting.js'), 'utf8');
-const moonSource = fs.readFileSync(path.join(root, 'sky-moon.js'), 'utf8');
-const cloudsSource = fs.readFileSync(path.join(root, 'sky-clouds.js'), 'utf8');
-const starsSource = fs.readFileSync(path.join(root, 'sky-stars.js'), 'utf8');
-const structuresSource = fs.readFileSync(path.join(root, 'sky-structures.js'), 'utf8');
-const phenomenaSource = fs.readFileSync(path.join(root, 'sky-phenomena.js'), 'utf8');
-const texturesSource = fs.readFileSync(path.join(root, 'dungeon-textures.js'), 'utf8');
-const textureWorkerSource = fs.readFileSync(path.join(root, 'dungeon-texture-worker.js'), 'utf8');
-const torchAnimation = require('../torch-animation.js');
-const monsterAnimation = require('../monster-animation.js');
-const impactEffects = require('../impact-effects.js');
-const bloodReflection = require('../blood-reflection.js');
-const characterRenderOrder = require('../character-render-order.js');
-const ceilingReflectionLayout = require('../ceiling-reflection-layout.js');
-const dungeonHazards = require('../dungeon-hazards.js');
-const hazardsSource = fs.readFileSync(path.join(root, 'dungeon-hazards.js'), 'utf8');
-assert.equal(typeof ceilingReflectionLayout.buildLayoutMap, 'function');
-assert.equal(typeof ceilingReflectionLayout.buildTransitionMask, 'function');
-assert.equal(typeof ceilingReflectionLayout.getTransitionFade, 'function');
-assert.equal(typeof ceilingReflectionLayout.getRoomUv, 'function');
-assert.equal(typeof ceilingReflectionLayout.getCorridorUv, 'function');
-assert.equal(typeof dungeonHazards.createPlan, 'function');
-assert.equal(typeof dungeonHazards.createRuntime, 'function');
-assert.equal(typeof dungeonHazards.createPitPlan, 'function');
-assert.equal(typeof dungeonHazards.createPitRuntime, 'function');
-assert.equal(typeof dungeonHazards.tileOverlapsUpperWallSegment, 'function');
-assert.equal(dungeonHazards.TYPE_FALLING_FLOOR, 'falling-floor');
-assert.equal(dungeonHazards.TYPE_WALL_DART, 'wall-dart');
+const loadingScreen = window.BlackKnightLoadingScreen;
+const yieldToLoadingScreen = () =>
+    new Promise(resolve => window.requestAnimationFrame(resolve));
+function updateLoadingScreen(progress, status, detail = '') {
+    loadingScreen?.update(progress, status, detail);
+}
+updateLoadingScreen(3, 'Подключаем игровой движок');
+await yieldToLoadingScreen();
 
-assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
-assert.match(main, /new THREE\.WebGLRenderer/);
-assert.match(main, /antialias: !mobileRenderProfileEnabled/);
-assert.match(main, /function createDungeonTexturesAsync\(THREE, seed\)/);
-assert.match(main, /dungeon-texture-worker\.js\?v=texture-worker-01/);
-assert.match(main, /await renderer\.compileAsync\(scene, camera\)/);
-assert.match(main, /requiredStartupAssets/);
-assert.doesNotMatch(main, /assets\/knight\.png|monsterPlaceholderTexture|createMonsterPlaceholderTexture/);
-assert.match(textureWorkerSource, /importScripts\('\.\/world-scale\.js', '\.\/dungeon-textures\.js'\)/);
-assert.match(textureWorkerSource, /postMessage\(\{ type: 'complete', pixels \}, transferables\)/);
-assert.match(texturesSource, /function createDungeonTexturePixels\(seed = 0, onProgress = null\)/);
-assert.match(texturesSource, /createNormalPixels\(floorHeightPixels, 2\.75\)/);
-assert.ok(main.includes("get('mobilePerf') === '1'"));
-assert.match(main, /MOBILE_RENDER_PROFILE\.MAX_PIXEL_RATIO/);
-assert.match(main, /MOBILE_RENDER_PROFILE\.LIGHTING_MASK_UPDATE_MS/);
-assert.match(main, /MOBILE_RENDER_PROFILE\.REFLECTION_UPDATE_MS/);
-assert.match(main, /bloodReflectionUpdateIntervalInput\.value =/);
-assert.match(main, /if \(mobileRenderProfileEnabled && bloodReflectionUpdateIntervalInput\)/);
-assert.match(main, /function updateMobileRenderProfile\(timestamp\)/);
-assert.match(main, /renderer\.setPixelRatio\(activeRenderPixelRatio\)/);
-assert.match(main, /resizeGame\(true\)/);
-assert.match(main, /new THREE\.OrthographicCamera/);
-assert.match(main, /dungeonWalls\.getRuns\(gameState\.grid, TILE_SIZE\)/);
-assert.match(main, /dungeonHazards\.createPlan\(/);
-assert.match(main, /dungeonHazards\.createRuntime\(/);
-assert.match(main, /dungeonHazards\.createPitPlan\(/);
-assert.match(hazardsSource, /function createRoomDoorwayApproaches[\s\S]*?approach: \{ side, depth, lateralOffset: 0 \}/);
-assert.match(hazardsSource, /function isTargetInsidePitOpening[\s\S]*?centerX > left/);
-assert.match(hazardsSource, /if \(insideOpening\)/);
-assert.match(main, /dungeonHazards\.createPitRuntime\(/);
-assert.match(main, /fallingFloorRuntime\.update\(dt, p\)/);
-assert.match(main, /function setPitFloorTileVisible\(tileX, tileY, visible\)/);
-assert.match(main, /function beginPlayerPitFall\(timestamp, trapHit = null\)/);
-assert.match(main, /function updatePlayerPitFall\(p, dt, timestamp\)/);
-assert.match(main, /fallingFloorRuntime\.setDebugVisible\(floorTrapsDebugVisible\)/);
-assert.match(main, /event\.type === 'approach' \|\| event\.type === 'rattle' \|\| event\.type === 'warning'/);
-assert.match(main, /p\.pitFallDepth = TILE_SIZE \* 3\.8 \* progress \* progress/);
-assert.equal(typeof dungeonHazards.getWallDartAudibilityGain, 'function');
-assert.match(main, /dungeonHazards\.getWallDartAudibilityGain\(/);
-assert.match(main, /playerMaterial\.depthTest = Boolean\(player\.isFalling \|\| player\.pitFallHidden\)/);
-assert.match(main, /p\.pitFallHidden = true/);
-assert.match(main, /!player\.pitFallHidden/);
-assert.match(main, /playerMaterial\.opacity = player\.pitFallHidden \? 0 : 1 - easedSinkFade/);
-assert.match(main, /player\.isFalling \|\| player\.pitFallHidden \? null/);
-assert.match(hazardsSource, /function isTargetNearTile\(target, trap\)[\s\S]*?tileSize \* 0\.5/);
-assert.match(hazardsSource, /state\.phase === 'approaching'/);
-assert.match(hazardsSource, /function animatePlate\(state, dt, intensity\)/);
-assert.match(hazardsSource, /color: 0x000000/);
-assert.match(main, /const coverage = gameState\.grid\[tileY\]\?\.\[tileX\] === 1 \? 255 : 0/);
-assert.match(main, /pitTileKeys\.has\(tileX \+ ':' \+ tileY\)/);
-assert.match(main, /gameState\.monsterGrid = gameState\.grid\.map\(row => row\.slice\(\)\)/);
-assert.match(main, /grid: gameState\.monsterGrid/);
-assert.match(html, /dungeon-hazards\.js\?v=pit-trap-07/);
-assert.match(main, /globalThis\.DungeonDecoration/);
-assert.match(main, /globalThis\.BlackKnightTorchAnimation/);
-assert.match(main, /globalThis\.DungeonLighting\.create/);
-assert.match(main, /globalThis\.BlackKnightCombat/);
-assert.match(main, /globalThis\.BlackKnightImpactEffects/);
-assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
-assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
-assert.match(main, /p\.currentAnimation = 'death'/);
-assert.match(main, /completedDeathClip/);
-assert.equal(typeof impactEffects.createBurst, 'function');
-assert.equal(typeof impactEffects.updateParticle, 'function');
-const impactBurstProfile = {};
-const profiledImpactBurst = impactEffects.createBurst(
-    { x: 0, y: 0, width: 16, height: 16 },
-    null,
-    { count: 2 },
-    () => 0.5,
-    impactBurstProfile
-);
-assert.equal(profiledImpactBurst.length, 2);
-assert.ok(Number.isFinite(impactBurstProfile.precomputeMs));
-assert.ok(Number.isFinite(impactBurstProfile.particleArrayBuildMs));
-assert.ok(Number.isFinite(impactBurstProfile.internalTotalMs));
-assert.equal(typeof bloodReflection.create, 'function');
-assert.equal(typeof characterRenderOrder.fromProjectedY, 'function');
-assert.ok(characterRenderOrder.fromProjectedY(0.8) <
-    characterRenderOrder.fromProjectedY(-0.8),
-    'characters lower on screen must have a higher draw order');
-assert.match(main, /updateHitFlashTimer\(p, dt\)/);
-assert.match(main, /playerMaterial\.color\.setHex\(player\.hitFlashMs > 0 \? 0xff3438 : 0xffffff\)/);
-assert.match(main, /monster\.hitFlashMs > 0 \? 0xffedb5 : 0xffffff/);
-assert.match(main, /spawnBloodBurst\(monster, p, \{\}, deathProfile\?\.hitBurst\)/);
-assert.match(main, /spawnBloodBurst\(p, monster\)/);
-assert.match(main, /impactEffects\.updateParticle\(particle, dt\)/);
-assert.match(main, /createBloodPuddles\(/);
-assert.match(main, /createDeathBloodMark\(monster, deathProfile\?\.puddle \?\? null\)/);
-assert.match(main, /if \(damage\.killed\)/);
-assert.match(main, /MAX_BLOOD_DROPS = 56/);
-assert.match(main, /MAX_BLOOD_STAINS = 2048/);
-assert.ok(2048 * 25 < 65536, 'shared 16-bit index buffer must address all blood stains');
-assert.match(main, /bloodDropGeometry\.computeVertexNormals\(\)/);
-assert.match(main, /const BLOOD_PUDDLE_CIRCLE_SEGMENTS = 24/);
-assert.match(main, /const bloodPuddleGeometry = new THREE\.BufferGeometry\(\)/);
-assert.match(main, /const bloodPuddleMaterial = new THREE\.MeshBasicMaterial\(/);
-assert.match(main, /bloodPuddleMesh\.name = 'Blood puddle oval and wall-drip batch'/);
-assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
-assert.match(main, /bloodPuddleOpacityAttribute/);
-assert.match(main, /bloodGlossStrength/);
-assert.match(main, /float bloodGlossSharpLine/);
-assert.match(main, /bloodGlossSharpLine \* 0\.72/);
-assert.match(main, /const BLOOD_FOOTSTEP_INTERVAL_MS = 133/);
-assert.match(main, /bloodReflectionSystem\.applyTo\(bloodPuddleMaterial, \{\s*maskAttribute: 'bloodPuddleReflection'/);
-assert.match(main, /baseOpacity: opacity/);
-assert.match(main, /opacity: 0\.96/);
-assert.doesNotMatch(main, /opacity: 0\.92|opacity: 0\.94/,
-    'fresh blood circles must never exceed 5% transparency');
-assert.match(main, /function createBloodPuddles\(circles, options = \{\}\)/);
-assert.match(main, /function writeBloodPuddleCircle\(stain\)/);
-assert.match(main, /landedBloodCircles\.push\(/);
-assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
-assert.match(main, /bloodPuddleGlossMask/);
-assert.match(main, /bloodPuddleReflectionMask/);
-assert.match(main, /bloodPuddleReflectionAttribute/);
-assert.match(main, /function findUpperWallBloodSurface\(x, z\)/);
-assert.match(main, /wallFaceEnd/);
-assert.match(main, /flowDistance: surface/);
-assert.match(main, /radiusZ = stain\.radius \* 0\.62 \* scale \+ stain\.flowDistance \* flowProgress/);
-assert.match(main, /centerZ = stain\.z \+ radiusZ/);
-assert.match(main, /Math\.max\(stain\.z, centerZ \+ worldZ\)/);
-assert.match(main, /const rotation = isWall \? 0 : \(stain\.angle \?\? 0\)/);
-assert.match(main, /bloodPuddleBuffersDirty/);
-assert.match(main, /lastWrittenFlowProgress/);
-assert.match(main, /lifeMs: 120000/);
-assert.match(main, /fadeStartMs: 60000/);
+const canvas = document.getElementById('gameCanvas');
+const WORLD_SCALE = globalThis.BlackKnightWorldScale;
+if (!WORLD_SCALE) throw new Error('Character-based world scale module was not loaded.');
+const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
+// Half-size repeat makes floor masonry features twice as dense.
+const FLOOR_MATERIAL_SCALE = 0.5;
+const FLOOR_MATERIAL_EFFECT_SCALE = (1 / FLOOR_MATERIAL_SCALE).toFixed(1);
+const CAMERA_HEIGHT = WORLD_SCALE.CAMERA_HEIGHT;
+const CAMERA_DEPTH = WORLD_SCALE.CAMERA_DEPTH;
+const CAMERA_DISTANCE = Math.hypot(CAMERA_HEIGHT, CAMERA_DEPTH);
+const CAMERA_COS_PITCH = CAMERA_HEIGHT / CAMERA_DISTANCE;
+const COLLISION_EPSILON = 0.001;
+const CAMERA_ZOOM = WORLD_SCALE.CAMERA_ZOOM;
+const GAME_SETTINGS_STORAGE_KEY = 'black-knight.game-settings.v1';
 
-assert.match(main, /const BLOOD_FOOTSTEP_TRAIL_STEPS = 6/);
-assert.match(main, /function updateBloodFootsteps\(player, dt\)/);
-assert.match(main, /kind: 'footprint'/);
-assert.match(main, /opacity \*= 0\.72/);
-assert.match(main, /const angle = Math\.atan2\(-player\.vx, player\.vy\)/);
-assert.match(main, /updateBloodFootsteps\(gameState\.player, dt\)/);
-assert.match(reflectionSource, /function applyTo\(material, options = \{\}\)/);
-assert.match(reflectionSource, /renderer\.setClearAlpha\?\.\(0\)/);
-assert.match(reflectionSource, /function inspectCapture\(\)/);
-assert.match(main, /objectReflectionStrength = reflectedBlur\.a \* reflectedInside \* wetness \* uWaterObjectReflectionStrength/);
-assert.match(main, /uReliefWallLighting/);
-assert.match(main, /reliefWallBaseNormal = normalize\(vec3\(0\.0, 0\.84, -0\.54\)\)/);
-assert.match(main, /wallFacingResponse = max\(dot\(reliefWallBaseNormal, floorLightDirection\), 0\.0\)/);
-assert.match(main, /getTorchReflectionAnchor\(anchor\)/);
-assert.match(main, /kind: 'torch'/);
-assert.match(reflectionSource, /function inspectCategoryCapture\(kind\)/);
-assert.match(reflectionSource, /vBloodReflectionMask/);
-assert.match(reflectionSource, /maskAttribute/);
+function clampSettingVolume(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : fallback;
+}
 
-assert.doesNotMatch(main, /bloodStainShapes|new THREE\.CanvasTexture|context\.globalCompositeOperation|stain\.material/);
-assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
-assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
-assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
-assert.match(reflectionSource, /renderer\.render\(reflectionScene, camera\)/);
-assert.ok(main.includes('bloodReflectionSystem.registerObject(sprite, {'));
-assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
-assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
-assert.doesNotMatch(main, /updateBloodStainDepthOrder/);
-assert.match(main, /monster\.visualAnimationKey = ''/);
-assert.match(main, /monster\.visualAnimationKey = ''/);
-assert.match(main, /transparent: true,[\s\S]*?opacity: 1/);
-assert.match(main, /baseOpacity: opacity/);
-assert.match(main, /opacity: 0\.96/);
-assert.match(main, /bloodGlossStrength/);
-assert.match(main, /diffuseColor\.a \*= vBloodPuddleOpacity/);
-assert.doesNotMatch(main, /createBloodStainTexture|rgba\(210, 24, 48/);
-assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
-assert.match(main, /function draw\(timestamp\)/);
-assert.match(main, /bloodReflectionSystem\.render\(timestamp\)/);
-assert.match(main, /updateIntervalMs: mobileRenderProfileEnabled\s*\?\s*MOBILE_RENDER_PROFILE\.REFLECTION_UPDATE_MS\s*:\s*0/,
-    'desktop reflections remain per-frame; mobile reflection capture is capped at 30 Hz');
+function loadInitialGameSettings() {
+    let stored = {};
+    try {
+        stored = JSON.parse(window.localStorage.getItem(GAME_SETTINGS_STORAGE_KEY) || '{}') || {};
+    } catch (_) {
+        stored = {};
+    }
+    if (typeof stored !== 'object' || Array.isArray(stored)) stored = {};
+    return {
+        musicVolume: clampSettingVolume(stored.musicVolume, 0.42),
+        soundVolume: clampSettingVolume(stored.soundVolume, 0.58),
+        resolutionMode: stored.resolutionMode === 'x1' ? 'x1' : 'x2'
+    };
+}
 
-assert.match(main, /globalThis\.BlackKnightBloodReflection/);
-assert.match(main, /player\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
-assert.match(main, /monster\.debugNoHpLoss \? 'ОТКЛ\.' : 'ВКЛ\.'/);
-assert.match(main, /gameState\.player\.debugNoHpLoss = !gameState\.player\.debugNoHpLoss/);
-assert.match(main, /ashenWarden\.debugNoHpLoss = !ashenWarden\.debugNoHpLoss/);
-assert.doesNotMatch(main, /gameState\.player\.canReceiveDamage = !/,
-    'debug HP toggle must not disable hit registration');
-assert.doesNotMatch(main, /ashenWarden\.canReceiveDamage = !/,
-    'debug HP toggle must not disable hit registration');
-assert.doesNotMatch(main, /bloodDropGlint|bloodPuddleGlint|entry\.glint/,
-    'blood drops must not render the old bright center stripe');
-assert.match(main, /globalThis\.BlackKnightMonsterAI/);
-assert.match(main, /globalThis\.BlackKnightMonsterAnimation/);
-assert.match(main, /loadAshenWardenAtlas\(\)/);
-assert.match(main, /monsterSpawning\.createSpawnPlan\(/);
-assert.match(main, /for \(const monster of gameState\.monsters\) createMonsterVisual\(monster\)/);
-assert.match(main, /updateMonsterSpriteFrameUV\(/);
-assert.match(main, /monsterAnimation\.advance\(monster, ashenWardenAnimationSet, dt\)/);
-assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
-assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
-assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-06/);
-assert.match(html, /monster-spawning\.js\?v=room-density-02/);
-assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
-assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
-    'player attack must originate at the body center like monster attacks');
-assert.match(main, /combatSystem\.applyDamage\(monster, p\.attackDamage\)/);
-assert.match(main, /monsterAI\.updateMonster\(monster, p, dt/);
-assert.match(main, /monsterAI\.applyHitStun\(monster, p\)/);
-assert.match(main, /monster\.hitStunRemainingMs <= 0 && !monster\.attackHasHit/);
-assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(main, /e\.code === 'F3'/);
-assert.match(main, /const skyLayer = new THREE\.Group\(\)/);
-assert.match(main, /skyMoonSystem\.create\(THREE, skyLayer, camera/);
-assert.ok(html.includes('sky-stars.js?v=milkyway-photo-dark-01'));
-assert.ok(main.includes('const skyStarsSystem = globalThis.BlackKnightStars'));
-assert.ok(main.includes('skyStarsSystem.create(THREE, skyLayer, camera'));
-assert.ok(main.includes('seed: gameState.dungeonSeed'));
-assert.ok(main.includes('skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
-assert.ok(main.includes('skyStars.setAnimationTime(timestamp)'));
-assert.ok(main.includes('skyStructures.setAnimationTime(timestamp)'));
-assert.ok(html.includes('sky-structures.js?v=cosmic-layer-toggle-01'));
-assert.ok(html.includes('sky-phenomena.js?v=cosmic-layer-toggle-01'));
-assert.ok(main.includes('const skyStructuresSystem = globalThis.BlackKnightSkyStructures'));
-assert.ok(main.includes('skyStructuresSystem.create(THREE, skyLayer, camera'));
-assert.ok(main.includes('skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
-assert.ok(main.includes('const skyPhenomenaSystem = globalThis.BlackKnightSkyPhenomena'));
-assert.ok(main.includes('skyPhenomenaSystem.create(THREE, skyLayer, camera'));
-assert.ok(main.includes('skyPhenomena.update(tx,tz,animationDeltaMs,renderer.getPixelRatio())'));
-assert.ok(main.includes('skyPhenomena.setAnimationTime(timestamp)'));
-assert.ok(fs.readFileSync(path.join(root, 'sky-stars.js'), 'utf8').includes('STAR_ANIMATION_BEHAVIOR_NAMES'));
-assert.ok(fs.readFileSync(path.join(root, 'sky-structures.js'), 'utf8').includes('eclipsingBinaryPairCount: 2'));
-assert.match(main, /function setSkyOnlyMode\(enabled\)/);
-assert.match(main, /hud\.classList\.add\('hidden'\)/);
-assert.match(main, /pauseButton\.classList\.add\('hidden'\)/);
-assert.match(main, /hud\.classList\.remove\('hidden'\)/);
-assert.match(main, /pauseButton\.classList\.remove\('hidden'\)/);
-assert.match(main, /child\.visible = child === skyLayer/);
-assert.match(main, /const tx = skyOnlyMode\s*\?\s*skyPreviewTargetX/);
-assert.match(main, /if \(skyOnlyMode\) \{[\s\S]*?updateCamera\(dt\);\s*return;/);
-assert.match(html, /id="debug-sky-only"/);
-assert.match(html, /id="debug-floor-traps"/);
-assert.match(hazardsSource, /function setDebugVisible\(enabled\)/);
-assert.match(hazardsSource, /floorMaterial \|\| materials\.plate/);
-assert.match(moonSource, /function setVisible\(enabled\)[\s\S]*?group\.visible = layerVisible && colorLoaded/);
-assert.match(moonSource, /function getWorldPosition\(target = new THREE\.Vector3\(\)\)/);
-assert.match(main, /const skyCloudsSystem = globalThis\.BlackKnightClouds/);
-assert.match(main, /skyCloudsSystem\.create\(THREE, skyLayer, camera/);
-assert.match(main, /skyClouds\.update\(tx,tz,animationDeltaMs,moonCloudLightPosition\)/);
-assert.match(main, /skyClouds\.ready/);
-assert.match(cloudsSource, /group\.rotation\.x=getCloudPlaneRotation\(cameraHeight,cameraDepth\)/);
-assert.match(cloudsSource, /uMoonUv/);
-assert.match(cloudsSource, /moonGlow/);
-assert.match(cloudsSource, /function setVisible\(enabled\)/);
-assert.match(html, /sky-clouds\.js\?v=cloud-[\w-]+/);
-assert.match(html, /id="debug-sky-clouds"[^>]*aria-pressed="true"/);
-assert.match(html, /id="debug-sky-clouds"/);
-assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
-assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
-assert.match(starsSource, /ready: milkyWayReady/);
-assert.match(main, /skyStars\.ready/);
-assert.match(main, /completedStartupAssetCount \/ 7/);
-assert.match(structuresSource, /addPointLayer\(\s*'binaries'/);
-assert.match(structuresSource, /addPointLayer\(\s*'clusters'/);
-assert.match(structuresSource, /id: 'constellations'/);
-assert.match(structuresSource, /function setLayerVisible\(layerId, enabled\)/);
-assert.match(phenomenaSource, /layerVisibility = \{ meteors: true, bolides: true \}/);
-assert.match(phenomenaSource, /opacityScale: layerVisibility\.meteors \? 1 : 0/);
-assert.match(phenomenaSource, /opacityScale: layerVisibility\.bolides \? 1 : 0/);
-assert.match(main, /const cosmicLayerControls = \[/);
-assert.match(main, /function setCosmicLayerVisibility\(key, enabled\)/);
-for (const id of [
-    'debug-sky-moon', 'debug-sky-milky-way', 'debug-sky-clouds', 'debug-sky-stars-near',
-    'debug-sky-stars-middle', 'debug-sky-stars-far', 'debug-sky-binaries',
-    'debug-sky-clusters', 'debug-sky-constellations', 'debug-sky-meteors',
-    'debug-sky-bolides'
-]) assert.ok(html.includes('id="' + id + '"'), 'F3 cosmic layer control is missing: ' + id);
-assert.match(main, /const diagonalAttackExperimentEnabled = false/);
-assert.doesNotMatch(main, /diagonalAttackExperimentEnabled = debugVisible/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(main, /if \(!e\.repeat\)/);
-assert.match(main, /capturePlayerAttackPose\(player, movementInput = null\)/);
-assert.match(main, /getAttackPose\?\./);
-assert.match(main, /attackSpriteRotationQuaternion\.setFromAxisAngle/);
-assert.match(main, /p\.attackDirection \|\| p\.direction/);
-assert.match(main, /attackHitboxDirection/);
-assert.match(main, /updateCombatDebug\(\)/);
-assert.match(html, /combat-system\.js\?v=impact-feedback-01/);
-assert.match(html, /impact-effects\.js\?v=blood-burst-profile-01/);
+const initialGameSettings = loadInitialGameSettings();
+let musicVolume = initialGameSettings.musicVolume;
+let soundVolume = initialGameSettings.soundVolume;
+let selectedGameResolutionMode = initialGameSettings.resolutionMode;
+const PIXEL_ART_SCALE = WORLD_SCALE.PIXEL_ART_SCALE;
+const PLAYER_ARTWORK_SIZE = WORLD_SCALE.CHARACTER_ARTWORK_SIZE;
+const PLAYER_WORLD_SIZE = WORLD_SCALE.CHARACTER_WORLD_SIZE;
+const WALL_DIVIDER_DEPTH = TILE_SIZE / 6;
+// Match the exact depth used by the rendered upper-wall face.
+const TOP_WALL_DEPTH_LIMIT =
+    PLAYER_WORLD_SIZE * WORLD_SCALE.UPPER_WALL_DEPTH_OVER_CHARACTER / CAMERA_COS_PITCH;
+// World scale is fixed in CSS pixels. The camera shows more or less of the
+// same-size world on different screens; it never stretches the geometry.
+const GRID_WIDTH = 96;
+const GRID_HEIGHT = 54;
+const dungeonWalls = globalThis.DungeonWalls;
+if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonHazards = globalThis.DungeonHazards;
+if (!dungeonHazards?.createPlan || !dungeonHazards?.createRuntime) {
+    throw new Error('Dungeon hazard module was not loaded.');
+}
+const ceilingReflectionLayout = globalThis.BlackKnightCeilingReflectionLayout;
+if (!ceilingReflectionLayout?.buildLayoutMap) throw new Error('Ceiling reflection layout module was not loaded.');
+const dungeonDecoration = globalThis.DungeonDecoration;
+const torchAnimation = globalThis.BlackKnightTorchAnimation;
+if (!torchAnimation?.createMotionProfile) {
+    throw new Error('Torch animation profile module was not loaded.');
+}
+if (!dungeonDecoration) throw new Error('Dungeon decoration module was not loaded.');
+const dungeonCollision = globalThis.DungeonCollision;
+if (!dungeonCollision) throw new Error('Dungeon collision module was not loaded.');
+const playerAnimation = globalThis.BlackKnightAnimation;
+if (!playerAnimation) throw new Error('Player animation timing module was not loaded.');
+const combatSystem = globalThis.BlackKnightCombat;
+if (!combatSystem) throw new Error('Combat system module was not loaded.');
+const impactEffects = globalThis.BlackKnightImpactEffects;
+if (!impactEffects?.createBurst || !impactEffects?.updateParticle) {
+    throw new Error('Impact effect physics module was not loaded.');
+}
+const bloodReflection = globalThis.BlackKnightBloodReflection;
+if (!bloodReflection?.create) {
+    throw new Error('Blood reflection module was not loaded.');
+}
+const monsterAI = globalThis.BlackKnightMonsterAI;
+if (!monsterAI) throw new Error('Monster AI module was not loaded.');
+const monsterSpawning = globalThis.BlackKnightMonsterSpawning;
+if (!monsterSpawning?.createSpawnPlan) throw new Error('Monster spawning module was not loaded.');
+const monsterAnimation = globalThis.BlackKnightMonsterAnimation;
+if (!monsterAnimation?.createAnimationSet || !monsterAnimation?.advance) {
+    throw new Error('Monster animation module was not loaded.');
+}
+const ghostAI = globalThis.BlackKnightGhostAI;
+if (!ghostAI?.createGhost || !ghostAI?.updateGhost || !ghostAI?.createAnimationSet) {
+    throw new Error('Flying ghost AI module was not loaded.');
+}
+const characterRenderOrder = globalThis.BlackKnightCharacterRenderOrder;
+if (!characterRenderOrder?.fromProjectedY) {
+    throw new Error('Character depth-sorting module was not loaded.');
+}
 
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
+const menuMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+    audioFactory: () => new Audio(),
+    basePath: 'music/',
+    tracks: [0],
+    loopSingle: true,
+    volume: initialGameSettings.musicVolume
+});
+// Fetch the title theme as soon as the game module initializes. Playback still
+// begins only inside the first real user gesture.
+menuMusicPlayer.preload();
+const gameMusicPlayer = globalThis.BlackKnightMusic.createMusicPlayer({
+    audioFactory: () => new Audio(),
+    basePath: 'music/',
+    tracks: Array.from({ length: 20 }, (_, index) => index + 1),
+    shuffle: true,
+    volume: initialGameSettings.musicVolume
+});
 
-assert.ok(main.includes("get('bloodPerf') === '1'"));
-assert.ok(main.includes("get('perf') === '1'"));
-assert.ok(main.includes("get('bloodNoReflection') === '1'"));
-assert.match(main, /GRAPHICS_DIAGNOSTICS_ENABLED/);
-assert.match(main, /\[Black Knight Perf\] WebGL device/);
-assert.match(main, /\[Black Knight Perf\] 5s frame summary/);
-assert.match(main, /previousLightingCpuMs: bloodPerfLastFrameLightingCpuMs/);
-assert.match(main, /lightingCpuMs: Math\.round\(bloodPerfLastFrameLightingCpuMs/);
-assert.match(main, /let bloodDropsVisible = true/);
-assert.match(main, /let bloodStainsVisible = true/);
-assert.match(main, /getExtension\('EXT_disjoint_timer_query_webgl2'\)/);
-assert.match(main, /gl\.beginQuery\(extension\.TIME_ELAPSED_EXT, query\)/);
-assert.match(main, /gl\.endQuery\(extension\.TIME_ELAPSED_EXT\)/);
-assert.match(main, /gl\.getQueryParameter\(query, gl\.QUERY_RESULT_AVAILABLE\)/);
-assert.match(main, /previousMainRenderGpuMs: bloodPerfLastFrameRenderGpuMs/);
-assert.match(main, /gpuTimerSupported: bloodGpuTimer\?\.supported/);
-assert.match(main, /group\.visible = bloodDropsVisible/);
-assert.match(main, /bloodPuddleMesh\.visible = bloodStainsVisible/);
-assert.match(main, /for \(const entry of bloodDrops\) entry\.group\.visible = bloodDropsVisible/);
-assert.doesNotMatch(main, /bloodDropsEnabled|bloodStainsEnabled/);
-assert.match(main, /debugBloodDrops\.addEventListener\('click'/);
-assert.match(main, /debugBloodStains\.addEventListener\('click'/);
-assert.ok(main.includes('stain.reflectionMask > 0 && stain.currentOpacity > 0.05'));
-assert.ok(main.includes("console.warn('[BloodPerf] long frame'"));
-assert.ok(main.includes("console.info('[BloodPerf] monster death'"));
-assert.ok(main.includes('deathProfile.hitBurstMs'));
-assert.ok(main.includes('deathProfile.deathBurstMs'));
-assert.ok(main.includes('deathProfile.deathMarkCallMs'));
-assert.ok(main.includes('deathProfile.puddle'));
-assert.ok(main.includes('circleLayoutBuildMs'));
-assert.ok(main.includes('circleBufferWriteMs'));
-assert.ok(main.includes('deathEvent.frameIntervalMs = bloodPerfCurrentFrameIntervalMs'));
-assert.ok(main.includes('bloodPerfCurrentFrameIntervalMs = frameIntervalMs'));
-assert.ok(main.includes('deathEvent.updateCpuMs = bloodPerfLastFrameUpdateCpuMs'));
-assert.ok(main.includes('deathEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs'));
-assert.ok(main.includes('deathEvent.drawCalls = renderer.info.render.calls'));
-assert.ok(main.includes('frameIntervalMs >= 25'));
-assert.ok(main.includes('previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs'));
-assert.ok(main.includes('previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs'));
-assert.ok(main.includes('previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs'));
-assert.ok(main.includes('previousMainRenderGpuMs: bloodPerfLastFrameRenderGpuMs'));
-assert.ok(main.includes('diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000'));
-assert.ok(main.includes('drawCalls: renderer.info.render.calls'));
-assert.match(main, /const BLOOD_TEST_ENABLED =/);
-assert.match(main, /function startBloodTestScenario\(monsterCount\)/);
-assert.match(main, /function recordBloodTestFrame\(timestamp\)/);
-assert.match(main, /BLOOD_TEST_SKIP_RENDER/);
-assert.match(main, /unrelatedGameUpdateSkipped: BLOOD_TEST_SKIP_RENDER/);
-assert.match(main, /bloodPerfLastFrameBloodEffectsCpuMs/);
-assert.match(main, /simulatedElapsedMs/);
-assert.match(main, /lastPuddleBuildSimulationMs/);
-assert.match(main, /particleGenerationMs/);
-assert.match(main, /dropObjectCreationMs/);
-assert.match(main, /previousBloodEffectsStages/);
-assert.match(main, /profileBloodStages\.puddleCreationMs/);
-assert.match(main, /window\.__BlackKnightBloodTest/);
-assert.match(main, /bloodTestSession\.lastPuddleBuildElapsedMs/);
-assert.match(main, /bloodTestSession\.flushes\.push/);
-assert.match(main, /bloodTestSession\.impactCount\+\+/);
-assert.ok(main.includes('triangles: renderer.info.render.triangles'));
-assert.ok(main.includes('shaderPrograms: renderer.info.programs?.length ?? 0'));
-assert.ok(main.includes('geometries: renderer.info.memory.geometries'));
-assert.ok(main.includes('textures: renderer.info.memory.textures'));
+const knightAudio = globalThis.BlackKnightAudio.createAudioManager({
+    audioFactory: src => new Audio(src),
+    basePath: 'assets/',
+    files: {
+        // This recording contains the knight's intro line and is also reused on player death.
+        dungeonIntro: 'Голос по описанию.mp3',
+        playerDamage: 'черт.mp3',
+        playerDeath: 'смерть.mp3',
+        enemyKills: ['на.mp3', 'Лови.mp3', 'Получай.mp3']
+    },
+    // Keep the original voice/effects balance while scaling both from one master slider.
+    volume: Math.min(1, initialGameSettings.soundVolume * (0.96 / 0.58))
+});
+// Buffer the short voice lines without trying to play audio before a user gesture.
+knightAudio.preload();
 
-assert.match(main, /const BLOOD_PUDDLE_CIRCLE_SEGMENTS = 24/);
-assert.match(main, /const bloodPuddleGeometry = new THREE\.BufferGeometry\(\)/);
-assert.match(main, /new THREE\.DataTexture\(/);
-assert.match(main, /const bloodPuddleMaterial = new THREE\.MeshBasicMaterial\(/);
-assert.match(main, /bloodReflectionSystem\.applyTo\(bloodPuddleMaterial, \{\s*maskAttribute: 'bloodPuddleReflection'/);
-assert.match(main, /bloodGlossStrength/);
-assert.match(main, /bloodPuddleMesh\.renderOrder = BLOOD_PUDDLE_RENDER_ORDER/);
-assert.match(main, /function writeBloodPuddleCircle\(stain\)/);
-assert.match(main, /function createBloodPuddles\(circles, options = \{\}\)/);
-assert.match(main, /createBloodPuddles\(circles,/);
-assert.match(main, /landedBloodCircles\.push\(/);
-assert.match(main, /createBloodPuddles\(landedBloodCircles,/);
-assert.match(main, /bloodPuddlePositionAttribute\.needsUpdate = true/);
-assert.doesNotMatch(main, /createBloodStainTexture|collectMergeBatch|BLOOD_BLOB_BATCH/);
-assert.doesNotMatch(html, /blood-stains\.js/);
-assert.match(html, /blood-reflection\.js\?v=viewport-capture-invalidate-02/);
-assert.match(reflectionSource, /function captureObjectState\(/);
-assert.match(reflectionSource, /if \(!targetResized && !cameraChanged && !objects\.changed\)/);
-assert.match(html, /monster-ai\.js\?v=hit-stun-01/);
-assert.match(html, /id="debug-panel"/);
-assert.match(html, /id="debug-player-vulnerability"/);
-assert.match(html, /id="debug-monster-vulnerability"/);
-assert.match(html, /id="debug-blood-drops"/);
-assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
-assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
-    'F3 debug panel must stay above the main menu but below the intro screen');
-assert.match(main, /floorGrid: gameState\.grid/);
-assert.match(main, /tileSize: TILE_SIZE/);
-assert.match(main, /wallThickness: WALL_DIVIDER_DEPTH/);
-assert.match(main, /dungeonLighting\.setSources\(\[\.\.\.torchFixtures, \.\.\.gothicMoonlightSources\]\)/);
-assert.match(main, /wallSide: anchor\.wallSide/);
-assert.match(main, /dungeonLighting\.registerCharacter\(playerSprite\)/);
-assert.match(main, /registerCharacterDepthEntry\(playerSprite, spriteFloorAnchor\)/);
-assert.match(main, /registerCharacterDepthEntry\(sprite, floorAnchor\)/);
-assert.match(main, /updateCharacterDepthOrder\(\)/);
-assert.match(main, /characterRenderOrder\.fromProjectedY\(/);
-assert.match(main, /characterDepthProjection\.copy\(entry\.floorAnchor\)\.project\(camera\)/);
-assert.match(lightingSource, /registerCharacter\(character\)/);
-assert.match(lightingSource, /darknessMesh\.userData\.excludeFromBloodReflection = true/);
-assert.match(lightingSource, /shadowMesh\.userData\.excludeFromBloodReflection = true/);
-assert.match(lightingSource, /glowMesh\.userData\.excludeFromBloodReflection = true/);
-assert.doesNotMatch(lightingSource, /moonlightGlowMaterial|moonlightGlowMesh/,
-    'Gothic moonlight must illuminate the scene without drawing a visible halo');
-assert.match(lightingSource, /registerSource\(source\)/);
-assert.match(main, /playerSprite\.userData\.shadowAnchor = spriteFloorAnchor/);
-assert.match(main, /playerSprite\.userData\.shadowFrame =\s*player\.isFalling \|\| player\.pitFallHidden \? null : \(frame \|\| null\)/);
-assert.match(main, /fixture\.glowPosition\.copy\(fixture\.mesh\.position\)/);
-assert.match(main, /const glowOnly = anchor\.glowOnly === true;[\s\S]*?if \(!glowOnly\)/);
-assert.match(main, /if \(fixture\.glowOnly\)\s*\{[\s\S]*?fixture\.glowPosition\.copy\(fixture\.anchor\)/);
-assert.match(main, /dungeonLighting\.update\(/);
-assert.match(main, /getNorthWallTorchAnchors/);
-assert.match(main, /getSouthWallTorchAnchors/);
-assert.match(main, /getCorridorWallTorchAnchors/);
-assert.match(main, /assets\/torches\/manifest\.json/);
-assert.match(main, /TORCH_NORTH_WALL_INSET/);
-assert.match(main, /ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET \+ 4/);
-assert.doesNotMatch(main, /ROOM_TORCH_SOUTH_WALL_INSET/);
-assert.match(main, /TORCH_SIDE_CONTENT_WIDTH_PX = 30/);
-assert.match(main, /TORCH_SIDE_WALL_OVERLAP_PX = 1/);
-assert.match(main, /TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =/);
-const torchScaleDeclarationIndex = main.indexOf('const TORCH_ART_SCALE = 0.5;');
-const torchScaleFormulaIndex = main.indexOf('const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =');
-assert.ok(
-    torchScaleDeclarationIndex !== -1 && torchScaleDeclarationIndex < torchScaleFormulaIndex,
-    'Torch art scale must be initialized before the side-wall placement formula.'
-);
-assert.match(main, /WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
-assert.match(main, /TORCH_ART_SCALE = 0\.5/);
-assert.match(main, /asset\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
-assert.match(main, /asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
-assert.match(main, /height: glowOnly\s*\?\s*0\s*:\s*asset\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM \* TORCH_ART_SCALE/);
-assert.match(main, /TORCH_SIDE_WALL_INSET =\s*WALL_DIVIDER_DEPTH \/ 2 \+[\s\S]*?TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD[\s\S]*?TORCH_SIDE_WALL_OVERLAP_WORLD/);
-assert.match(main, /SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER \+ 1/);
-assert.match(main, /const isSideWallTorch = anchor\.kind === 'corridor'[\s\S]*?SIDE_WALL_TORCH_RENDER_ORDER[\s\S]*?TORCH_RENDER_ORDER/);
-assert.match(main, /northRoomAnchors[\s\S]*?ROOM_TORCH_NORTH_WALL_INSET/);
-assert.match(main, /southRoomAnchors[\s\S]*?getSouthWallTorchAnchors[\s\S]*?TILE_SIZE/);
-assert.match(main, /playerSprite\.renderOrder = PLAYER_SPRITE_RENDER_ORDER/);
-assert.match(main, /TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.5/);
-assert.match(main, /updateTorchFixtures\(dt\)/);
-assert.match(main, /motionProfile\.initialFrame/);
-assert.match(main, /flickerSpeedA: motionProfile\.flickerSpeedA/);
-assert.match(lightingSource, /elapsedMs \* speedA \+ phaseA/);
-assert.match(lightingSource, /elapsedMs \* speedB \+ phaseB/);
-assert.match(lightingSource, /shadowSourceFloor\.set\(light\.x, anchor\.y, light\.z\)/);
-assert.match(lightingSource, /SHADOW_FULL_STRENGTH_RANGE: 0\.68/);
-assert.match(lightingSource, /characterLightCoverage = texture2D\(uDungeonLightMask, vDungeonLightUv\)\.r/);
-assert.doesNotMatch(lightingSource, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
-assert.match(lightingSource, /fade\.addColorStop\(1, 'rgba\(255,255,255,1\.0\)'\)/);
+// Synthesized effects are rendered to short AudioBuffers once, then mixed independently of voice lines.
+const gameSfx = globalThis.BlackKnightSfx.createSoundEffectsManager({
+    volume: initialGameSettings.soundVolume,
+    maxVoices: 14
+});
+gameSfx.preload();
+// Item drops are not in the current gameplay loop yet; this event is the ready-to-use pickup hook.
+window.addEventListener('blackknight:item-pickup', () => gameSfx.play('itemPickup'));
 
-assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
-assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
-assert.match(main, /if \(run\.side === 'top'\)/);
-assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
-assert.match(main, /function createGothicWallFaceGeometry\(width, depth, windows\)/);
-assert.match(main, /shape\.holes\.push\(createGothicWindowHolePath/);
-assert.doesNotMatch(main, /WebGLRenderTarget|renderGothicWindowSky|gothicWindowSkyTarget|apertureSky|uSkyTexture/,
-    'Gothic windows must not allocate or redraw a separate sky texture');
-assert.match(main, /uGothicWindowMask = \{ value: dungeonLighting\.dungeonMaskTexture \}/);
-assert.match(main, /vGothicWindowScreenUv = gl_Position\.xy \/ gl_Position\.w \* 0\.5 \+ 0\.5/);
-assert.match(main, /texture2D\(uGothicWindowMask, vGothicWindowScreenUv\)\.r < 0\.5/);
-assert.match(main, /cutoutShape\.getPoints\(64\)/);
-assert.match(main, /gothicWindowCutouts\.push\(cutout\)/);
-assert.match(main, /uWaterWindowMask/);
-assert.match(main, /vWaterWindowScreenUv/);
-assert.match(main, /texture2D\(uWaterWindowMask, vWaterWindowScreenUv\)\.r < 0\.5/);
-assert.match(lightingSource, /dungeonMaskTexture,/);
-assert.match(lightingSource, /cutout\.points\.length < 3/);
-assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
-assert.doesNotMatch(main, /isGothicWindowFloorCutout|gothicWindowCutoutBoundsUniform|gothicWindowCutoutBottomZUniform|gothicWindowCutoutShaderChunk/);
-assert.match(main, /function addGothicArchWallDetails\(run, wallDepth, layout\)/);
-assert.match(main, /addGothicArchWallDetails\(run, wallDepth, gothicLayout\)/);
-assert.match(main, /gothicWallTorchAnchors\.push/);
-assert.match(main, /gothicMoonlightSources\.push/);
-assert.match(main, /moonlight: true/);
-assert.match(main, /for \(const fixture of torchFixtures\)/);
-assert.match(main, /FLOOR_MOON_MAX_LIGHTS = 8/);
-assert.match(main, /uReliefMoonLights/);
-assert.match(main, /uReliefMoonLightColors/);
-assert.match(main, /function updateGothicMoonlightMaterialLights\(\)/);
-assert.match(main, /moonWindowEnergy/);
-assert.match(main, /lightStrength: 0\.58/);
-assert.match(main, /shadowStrength: 0\.24/);
-assert.match(main, /style: upperWallSegment\?\.style \?\? 'standard'/);
-assert.match(main, /new THREE\.PlaneGeometry\(joinedWallLength, wallDepth\)/);
-assert.match(main, /Top contour horizontal brick divider/);
-assert.match(main, /function createUpperWallEdgeUvMapping\(run, bandStartZ, tileOffset = 0\)/);
-assert.match(main, /function createRaisedUpperWallEdgeGeometry\(length\)/);
-assert.match(main, /Upper wall ' \+ side \+ ' joint stone row/);
-assert.match(main, /WALL_EDGE_BAND_WIDTH = TILE_SIZE \/ 8/);
-assert.match(main, /dungeonTextures\.wallEdgeNormal/);
-assert.match(main, /dungeonTextures\.wallEdgeRoughness/);
-assert.match(main, /'horizontal',[\s\S]*?'wall',[\s\S]*?'divider',[\s\S]*?edgeUvMapping/);
-assert.match(main, /addUpperWallEdgeRow\('contour', contourSideBandStart\)/);
-assert.match(main, /const floorSideBandStart =\s*run\.boundary \+ wallDepth - WALL_EDGE_BAND_WIDTH/);
-assert.match(main, /new THREE\.PlaneGeometry\(\s*contourUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
-assert.match(main, /function createDividerRunUvMapping\(run\)/);
-assert.match(main, /const length = Math\.max\(0, run\.length - WALL_DIVIDER_DEPTH\)/);
-assert.match(main, /length \* tilesPerTexture \/ tileCount/);
-assert.match(main, /uReliefWorldUvOffset/);
-assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
-assert.match(main, /dividerUvMapping = createDividerRunUvMapping\(run\)/);
-assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
-assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary\)/);
-assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
-assert.match(main, /texture2D\(uReliefNormalMap, vMapUv\)/, 'normal and albedo maps must share the world-space UV');
-assert.match(main, /texture2D\(uReliefRoughnessMap, vMapUv\)/, 'roughness and albedo maps must share the world-space UV');
-assert.match(main, /uWaterFloorWorldRepeat: \{ value: new THREE\.Vector2\(TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE, TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE\) \}/);
-assert.match(main, /floor: new THREE\.Vector2\(TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE, TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE\)/);
-assert.doesNotMatch(main, /uReliefFloorEffectScale/);
-assert.match(main, /surfaceWetness = reliefWorldWetness\(vReliefWorldPosition\.xz\)/);
-assert.match(main, /roughnessUv = fract\(worldXZ \/ uWaterFloorWorldRepeat\)/, 'water reflections must sample the same world-space floor roughness');
-assert.doesNotMatch(main, /roughnessUv = vec2\(fract\(worldXZ\.x \/ 64\.0\)/, 'water reflections must not use the old per-tile roughness coordinates');
-assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
-assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
-assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
-assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.doesNotMatch(main, /contourTexture\.offset\.set/);
-assert.doesNotMatch(main, /texture\.offset\.set\([\s\S]*?WALL_DIVIDER_DEPTH \/ 2/);
-assert.doesNotMatch(main, /texture\.repeat\.set\(joinedWallLength \/ TILE_SIZE/);
-const joinedLengthDeclaration = main.indexOf('const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;');
-const joinedWallGeometry = main.indexOf('new THREE.PlaneGeometry(joinedWallLength, wallDepth);');
-const contourUvMapping = main.indexOf('const contourUvMapping = createDividerRunUvMapping(run);');
-const contourLengthGeometry = main.indexOf('new THREE.PlaneGeometry(\n                contourUvMapping.length,\n                WALL_DIVIDER_DEPTH');
-assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDeclaration &&
-    contourUvMapping > joinedWallGeometry && contourLengthGeometry > contourUvMapping,
-    'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
-assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
-assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
-assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
-assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
-assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
+// The intro screen is the only input target until the user makes a real
+// gesture. That same trusted gesture reveals the menu and unlocks audio playback.
+const introScreen = document.getElementById('intro-screen');
+const inputControlsModule = globalThis.BlackKnightInputControls;
+if (!inputControlsModule?.createController) {
+    throw new Error('Mobile and gamepad input module was not loaded.');
+}
+const inputControls = inputControlsModule.createController();
+// Phones show exactly twice the world area: effective camera zoom 2 -> 1.
+// Sprite geometry remains at the desktop pixel-art scale; only the camera frustum changes.
+const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM / 2;
+let ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
+    ? MOBILE_CAMERA_ZOOM
+    : (selectedGameResolutionMode === 'x1' ? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM);
+// Reserved for future diagonal attack atlas frames. Keep disabled until x8 textures exist.
+const diagonalAttackExperimentEnabled = false;
+const MOBILE_RENDER_PROFILE = Object.freeze({
+    MAX_PIXEL_RATIO: 1.25,
+    MIN_PIXEL_RATIO: 0.85,
+    PIXEL_RATIO_STEP_DOWN: 0.15,
+    PIXEL_RATIO_STEP_UP: 0.1,
+    SAMPLE_WINDOW_MS: 2500,
+    DOWNGRADE_AVERAGE_FRAME_MS: 22.5,
+    UPGRADE_AVERAGE_FRAME_MS: 17.5,
+    UPGRADE_STABLE_WINDOWS: 2,
+    LIGHTING_MASK_UPDATE_MS: 1000 / 30,
+    REFLECTION_UPDATE_MS: 1000 / 30
+});
+const MOBILE_PERF_DEBUG =
+    new URLSearchParams(window.location.search).get('mobilePerf') === '1';
+const GRAPHICS_DIAGNOSTICS_ENABLED = MOBILE_PERF_DEBUG ||
+    new URLSearchParams(window.location.search).get('perf') === '1';
+let introDismissed = false;
+let menuMusicStarted = false;
+let gameMusicStarted = false;
+let gamePaused = false;
+let mainMenuRequiresFreshRun = false;
+let levelTransitionStarted = false;
+const launchParams = new URLSearchParams(window.location.search);
+const autoStartFromDeathRestart = launchParams.get('restart') === '1';
+// Portal progression bypasses the intro/menu after the new dungeon has loaded.
+const autoStartFromNextLevel = launchParams.get('nextLevel') === '1';
+const autoStartOnLaunch = autoStartFromDeathRestart || autoStartFromNextLevel;
 
-assert.match(main, /const WALL_CONTOUR_RENDER_ORDER = 8/);
-assert.match(main, /wall\.renderOrder = 0/);
-assert.match(main, /wall\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
-assert.match(main, /corner\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 1/);
-assert.match(main, /polygonOffsetFactor: -1/);
-assert.match(main, /polygonOffsetUnits: -2/);
-assert.doesNotMatch(main, /TOP_WALL_HEIGHT|TOP_WALL_FACE_OFFSET|allowUpperWallFootContact/);
-assert.match(main, /const GRID_WIDTH = 96/);
-assert.match(main, /const GRID_HEIGHT = 54/);
-assert.match(main, /renderer\.setSize\(gameViewportWidth, gameViewportHeight, false\)/);
-assert.match(main, /renderer\.setViewport\(0, 0, gameViewportWidth, gameViewportHeight\)/,
-    'the WebGL viewport must be restored using logical CSS dimensions');
-assert.match(main, /renderer\.setScissor\(0, 0, gameViewportWidth, gameViewportHeight\)/,
-    'the WebGL scissor must match the logical canvas dimensions');
-assert.match(main, /renderer\.setViewport\(0, 0, gameViewportWidth, gameViewportHeight\)/);
-assert.match(main, /renderer\.setScissor\(0, 0, gameViewportWidth, gameViewportHeight\)/);
-assert.match(main, /-gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
-assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
-assert.match(main, /const viewDepth=gameViewportHeight\/\(ACTIVE_CAMERA_ZOOM\*CAMERA_COS_PITCH\)/);
-assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
-assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.match(main, /geometry\.rotateY\(Math\.PI \/ 2\)/);
-assert.doesNotMatch(main, /new THREE\.BoxGeometry\(run\./);
-assert.match(main, /const WORLD_SCALE = globalThis\.BlackKnightWorldScale/);
-assert.match(main, /const PIXEL_ART_SCALE = WORLD_SCALE\.PIXEL_ART_SCALE/);
-assert.match(main, /const PLAYER_WORLD_SIZE = WORLD_SCALE\.CHARACTER_WORLD_SIZE/);
-assert.equal(WORLD_SCALE.TILE_SIZE, WORLD_SCALE.CHARACTER_WORLD_SIZE);
-assert.equal(WORLD_SCALE.WALL_DEPTH, WORLD_SCALE.CHARACTER_WORLD_SIZE / 6);
-assert.equal(WORLD_SCALE.CAMERA_ZOOM, 2);
-assert.match(main, /width: PLAYER_WORLD_SIZE,[\s\S]*?height: PLAYER_WORLD_SIZE/);
-assert.match(main, /spriteWidth = atlas\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /spriteHeight = atlas\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /padded 92px cells around a 64px character/);
-assert.match(main, /const WALL_DIVIDER_LIFT = 0\.1/);
-assert.match(main, /const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT \+ 0\.01/);
-assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, centerZ\)/);
-assert.match(main, /const cornerPoints = new Map\(\)/);
-assert.match(main, /registerCorner\(run\.startTile \* TILE_SIZE, run\.boundary\)/);
-assert.match(main, /new THREE\.PlaneGeometry\(\s*WALL_DIVIDER_DEPTH,\s*WALL_DIVIDER_DEPTH\s*\)/);
-assert.match(main, /dungeonTextures\.corner/);
-assert.match(main, /dungeonTextures\.divider\.clone\(\)/);
-assert.doesNotMatch(main, /WALL_DIVIDER_LIFT \+ \(horizontal \? 0 : 0\.05\)/);
-assert.doesNotMatch(main, /GAME_VIEW_WIDTH|GAME_VIEW_HEIGHT|177\.7778vh|56\.25vw/);
-assert.match(main, /new THREE\.PlaneGeometry\(\s*dividerUvMapping\.length,\s*WALL_DIVIDER_DEPTH\s*\)/);
-assert.match(main, /new THREE\.MeshBasicMaterial\(\{\s*map: texture,[\s\S]*?polygonOffset: true,[\s\S]*?polygonOffsetUnits: -2\s*\}\)/);
-const floorMaterial = main.match(/new THREE\.MeshBasicMaterial\(\{\s*map: dungeonTextures\.floor,[\s\S]*?\}\)/)?.[0];
-assert.ok(floorMaterial, 'the floor must use its generated DataTexture');
-assert.match(floorMaterial, /vertexColors:\s*false/,
-    'PlaneGeometry must not request a missing vertex color attribute');
-assert.match(main, /mesh\.setColorAt\(index, entry\.color\)/,
-    'floor variation must use InstancedMesh instanceColor instead');
-assert.doesNotMatch(main, /WALL_FACE_VISIBLE_HEIGHT|WALL_FOOT_COLLISION_HEIGHT|WALL_FACE_FADE|Fog\(|PointLight|DirectionalLight|HemisphereLight|playerLantern/);
-assert.doesNotMatch(main, /getCorners|upperFaceMaterial|lowerFaceMaterial|WALL_FACE_FADE/);
-assert.match(main, /dungeonCollision\.moveWithWallSlide/);
-assert.match(main, /tileSize: TILE_SIZE,\s*epsilon: COLLISION_EPSILON/);
-assert.match(main, /playerSprite\.name = '3D knight billboard'/);
-assert.match(main, /PLAYER_SPRITE_RENDER_ORDER = 10/);
-assert.match(main, /playerSprite\.renderOrder = PLAYER_SPRITE_RENDER_ORDER/);
-assert.match(main, /BlackKnightMusic\.createMusicPlayer/);
-assert.match(main, /tracks:\s*\[0\]/);
-assert.match(main, /loopSingle:\s*true/);
-assert.match(main, /tracks:\s*Array\.from\(\{ length: 20 \}/);
-assert.match(main, /shuffle:\s*true/);
-assert.match(main, /menuMusicPlayer\.preload\(\)/);
-assert.match(main, /const introScreen = document\.getElementById\('intro-screen'\)/);
-assert.match(main, /enterMainMenuFromGesture\(event\)/);
-assert.match(main, /introScreen\.classList\.add\('hidden'\)/);
-assert.match(main, /menuScreen\.inert = false/);
-assert.match(main, /menuScreen\.setAttribute\('aria-hidden', 'false'\)/);
-assert.match(main, /introScreen\.addEventListener\('pointerdown', enterMainMenuFromGesture/);
-assert.match(main, /introScreen\.addEventListener\('touchstart', enterMainMenuFromGesture/);
-assert.match(main, /introScreen\.addEventListener\('click', enterMainMenuFromGesture/);
-assert.match(main, /document\.addEventListener\('keydown', enterMainMenuFromGesture/);
-assert.match(main, /event\.isTrusted !== false/);
-assert.match(html, /id="mobile-immersive-hint"/);
-assert.match(html, /id="mobile-fullscreen-retry"/);
-assert.match(css, /\.mobile-immersive-hint/);
-assert.match(main, /document\.removeEventListener\('keydown', enterMainMenuFromGesture/);
-assert.match(main, /menuMusicPlayer\.start\(\)/);
-assert.match(main, /gameMusicPlayer\.prepare\(\)/);
-assert.match(main, /menuMusicPlayer\.stop\(\)/);
-assert.match(main, /gameMusicPlayer\.start\(\)/);
+function resolveDungeonSeed(search, fallbackSeed) {
+    const fallback = (Number(fallbackSeed) || 0) >>> 0;
+    const params = new URLSearchParams(String(search || ''));
+    const raw = params.get('seed');
+    if (raw === null || raw.length === 0) return fallback;
+    for (let index = 0; index < raw.length; index++) {
+        const character = raw.charCodeAt(index);
+        if (character < 48 || character > 57) return fallback;
+    }
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 0xffffffff
+        ? parsed >>> 0
+        : fallback;
+}
 
+function resolveLevelNumber(search) {
+    const parsed = Number(new URLSearchParams(String(search || '')).get('level'));
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? Math.min(parsed, 9999) : 1;
+}
 
-assert.match(main, /const MOBILE_CAMERA_ZOOM = CAMERA_ZOOM \/ 2/);
-assert.match(main, /function readGameViewportSize\(\)/,
-    'camera, canvas and screen-space effects must share actual canvas bounds');
-assert.match(main, /canvas\.getBoundingClientRect\?\.\(\)/);
-assert.match(main, /window\.addEventListener\('orientationchange', \(\) => scheduleViewportResize\(true\)/);
-assert.match(main, /window\.visualViewport\?\.addEventListener\('resize', \(\) => scheduleViewportResize\(true\)/);
-assert.match(main, /dungeonLighting\.invalidateViewport\(\)/);
-assert.match(main, /dungeonLighting\.update\(torchAnimationClock\)/,
-    'lighting masks must derive their view size from the updated orthographic camera after F11');
-assert.match(main, /bloodReflectionSystem\.invalidate\(\)/);
-assert.match(main, /renderer\.resetState\?\.\(\)/);
-assert.match(main, /renderer\.setRenderTarget\(null\)/);
-assert.match(main, /renderer\.setSize\(gameViewportWidth, gameViewportHeight, false\)/);
-assert.doesNotMatch(main, /getDrawingBufferSize\(new THREE\.Vector2\(\)\)[\s\S]{0,180}setViewport/,
-    'logical viewport sizes must not be multiplied by devicePixelRatio twice');
-assert.match(main, /renderer\.setScissorTest\(false\)/);
-assert.match(main, /dungeonLighting\.update\(\s*torchAnimationClock/);
-assert.match(main, /document\.addEventListener\('fullscreenchange'/);
-assert.match(main, /screen\?\.orientation\?\.addEventListener/);
-assert.match(main, /function resizeGame\(forceRefresh = false\)/);
-assert.match(main, /VIEWPORT_SETTLE_MIN_MS = 350/);
-assert.match(main, /VIEWPORT_SETTLE_MIN_FRAMES = 18/);
-assert.match(main, /VIEWPORT_SETTLE_STABLE_FRAMES = 6/);
-assert.match(main, /VIEWPORT_SETTLE_MAX_FRAMES = 120/);
-assert.match(main, /event\.code !== 'F11'/);
-assert.match(main, /window\.addEventListener\('keydown', handleBrowserFullscreenKey, true\)/);
-assert.match(main, /window\.addEventListener\('keyup', handleBrowserFullscreenKey, true\)/);
-assert.match(main, /window\.addEventListener\('resize', \(\) => scheduleViewportResize\(true\)/);
-assert.match(main, /scheduleViewportResize\(true\)/,
-    'initial layout and resumed pages must force graphics-resource refresh');
-assert.match(main, /canvas\.addEventListener\('webglcontextlost'/);
-assert.match(main, /canvas\.addEventListener\('webglcontextrestored'/);
-assert.match(main, /window\.addEventListener\('pageshow', refreshGraphicsAfterPageResume/);
-assert.match(main, /document\.addEventListener\('visibilitychange'/);
-assert.match(main, /if \(webglContextLost\)/,
-    'game updates and drawing must pause while the WebGL context is unavailable');
-assert.match(main, /resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx/,
-    'DPR changes must be observed even without a full page reload');
-assert.match(main, /let ACTIVE_CAMERA_ZOOM = inputControls\.isMobileDevice\s*\?\s*MOBILE_CAMERA_ZOOM\s*:\s*\(selectedGameResolutionMode === 'x1' \? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM\)/);
-assert.match(main, /camera\.left = -gameViewportWidth \/ \(2 \* ACTIVE_CAMERA_ZOOM\)/);
-assert.match(main, /const viewWidth=gameViewportWidth\/ACTIVE_CAMERA_ZOOM/);
-assert.match(main, /dungeonLighting\.update\(torchAnimationClock\)/);
-assert.doesNotMatch(main, /dungeonLighting\.update\([\s\S]{0,160}gameViewportWidth \/ ACTIVE_CAMERA_ZOOM/,
-    'screen-space lighting masks must use the camera frustum rather than independently supplied window dimensions');
-assert.match(main, /FLOOR_NORMAL_DEFAULT_ENABLED/);
-assert.match(main, /get\('floorNormal'\) !== '0'/,
-    'the full-surface relief must be enabled by default and switchable by URL');
-assert.match(main, /get\('surfaceMaps'\) !== '0'/,
-    'roughness and wetness maps must be enabled by default and switchable by URL');
-assert.ok(!main.includes('floorTileTonePalette'),
-    'floor tile instances must not tint the scene as a repeated square mosaic');
-assert.match(main, /uReliefWorldUvLayout/);
-assert.match(main, /uReliefNormalMap/);
-assert.match(main, /uReliefNormalMappingEnabled/);
-assert.match(main, /FLOOR_MATERIAL_EFFECT_SCALE = \(1 \/ FLOOR_MATERIAL_SCALE\)\.toFixed\(1\)/);
-assert.match(main, /waterEffectWorldXZ = worldXZ \* ' \+ FLOOR_MATERIAL_EFFECT_SCALE \+ '/);
-assert.match(main, /floorNormalMappingEnabledUniform/);
-assert.match(main, /reliefTangentNormalSample = texture2D\(uReliefNormalMap, vMapUv\)/);
-assert.match(main, /mix\(vec3\(0\.0, 0\.0, 1\.0\), reliefTangentNormalSample, clamp\(uReliefNormalMappingEnabled/);
-assert.match(main, /uReliefRoughnessMap/);
-assert.match(main, /uReliefWetnessSeed/);
+function createSameSeedRestartUrl(locationHref, seed, level = 1) {
+    const url = new URL(String(locationHref));
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('seed', String((Number(seed) || 0) >>> 0));
+    if (Number.isSafeInteger(level) && level > 1) {
+        url.searchParams.set('level', String(level));
+    }
+    url.searchParams.set('restart', '1');
+    return url.toString();
+}
 
-assert.match(main, /uSurfaceMaterialMapsEnabled/);
-assert.match(main, /reliefWorldWetness\(vReliefWorldPosition\.xz\)/);
-assert.match(main, /reliefWetRotate/);
-assert.match(main, /surfaceWetness/);
-assert.match(main, /effectiveRoughness/);
-assert.match(main, /floorMaterialSpecular/);
-assert.match(main, /specularExponent = mix\(28\.0, 5\.0/);
-assert.match(main, /surfaceWetness \* 0\.09/);
-assert.match(main, /wetSpecular = torchSpecular \* surfaceWetness \* 0\.36/);
-assert.match(main, /wallHalfCosine = max\(dot\(reliefWorldNormal, reliefHalfDirection\), 0\.0\)/);
-assert.match(main, /wallWetExponent = mix\(10\.0, 3\.0/);
-assert.match(main, /wallWetSpecular = pow\(wallHalfCosine, wallWetExponent\) \* surfaceWetness \* 0\.72/);
-assert.match(main, /floorWallWetBounce \+= wallFacingResponse \* surfaceWetness/);
-assert.match(main, /wallWetReflection = clamp\(floorWallWetBounce \* 0\.12, 0\.0, 0\.10\)/);
-assert.match(main, /highlightMask = clamp\(\(floorPositiveRelief \/ floorLightWeight\) \* 0\.9, 0\.0, 0\.275\)/);
+function createNextLevelUrl(locationHref, nextLevel, currentDungeonSeed) {
+    const url = new URL(String(locationHref));
+    url.search = '';
+    url.hash = '';
 
+    // Guarantee that the next dungeon does not reuse the current seed.
+    const currentSeed = (Number(currentDungeonSeed) || 0) >>> 0;
+    let nextSeed = makeFreshDungeonSeed();
+    if (nextSeed === currentSeed) nextSeed = (nextSeed + 1) >>> 0;
 
+    const nextLevelNumber = Math.min(
+        9999,
+        Math.max(2, Math.floor(Number(nextLevel) || 2))
+    );
+    url.searchParams.set('seed', String(nextSeed));
+    url.searchParams.set('level', String(nextLevelNumber));
+    // A dedicated flag makes the portal transition explicitly auto-start.
+    url.searchParams.set('nextLevel', '1');
+    return url.toString();
+}
 
+function createDeathFlow(fallDurationMs = 1100, bloodDurationMs = 2850) {
+    let state = 'idle';
+    let stateStartedAt = 0;
+    return Object.freeze({
+        begin(now) {
+            const timestamp = Number(now);
+            if (state !== 'idle' || !Number.isFinite(timestamp)) return false;
+            state = 'falling';
+            stateStartedAt = timestamp;
+            return true;
+        },
+        update(now) {
+            const timestamp = Number(now);
+            const previous = state;
+            if (!Number.isFinite(timestamp)) return { previous, state, changed: false };
+            if (state === 'falling' && timestamp - stateStartedAt >= fallDurationMs) {
+                state = 'filling';
+                stateStartedAt = timestamp;
+            } else if (state === 'filling' &&
+                timestamp - stateStartedAt >= bloodDurationMs) {
+                state = 'ready';
+            }
+            return { previous, state, changed: previous !== state };
+        },
+        reset() {
+            state = 'idle';
+            stateStartedAt = 0;
+        },
+        getState: () => state
+    });
+}
+const deathFlow = createDeathFlow();
+const makeFreshDungeonSeed = () =>
+    (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
 
+function startMenuMusicFromGesture() {
+    if (menuMusicStarted || gameMusicStarted) return false;
+    menuMusicStarted = true;
+    const started = menuMusicPlayer.start();
+    // Buffer one already-shuffled gameplay track while the player is in the
+    // menu. prepare() never calls play(), so it does not bypass autoplay rules.
+    gameMusicPlayer.prepare();
+    return started;
+}
 
+let menuRendererLoadPromise = null;
+function ensureMenuRenderer() {
+    if (!menuRendererLoadPromise) {
+        menuRendererLoadPromise = import('./menu-renderer.js?v=death-wipe-top-down-01')
+            .catch(error => {
+                console.warn('Menu renderer unavailable; using the lightweight CSS menu.', error);
+                return null;
+            });
+    }
+    return menuRendererLoadPromise;
+}
 
-assert.match(main, /stoneSurfaceMask = 1\.0 - smoothstep\(0\.88, 0\.96/);
-assert.match(main, /dungeonTextures\.floorRoughness/);
-assert.match(main, /dungeonTextures\.wallRoughness/);
-assert.match(main, /dungeonTextures\.dividerRoughness/);
-assert.match(main, /dungeonTextures\.cornerRoughness/);
-assert.match(main, /uReliefLights/);
-assert.match(main, /uReliefLightFlickers/);
-assert.match(main, /uReliefSurfaceOrientation/);
-assert.match(main, /updateFloorNormalLights\(\)/);
-assert.match(main, /reliefWorldNormal/);
-assert.ok(main.includes('reliefBaseWorldNormal = normalize(mix(vec3(0.0, 1.0, 0.0), reliefWallBaseNormal, uReliefWallLighting))'));
-assert.ok(main.includes('reliefAmbientLightDirection = normalize(vec3(-0.42, 0.78, 0.46))'));
-assert.ok(main.includes('reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18)'));
-assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
-assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
-assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
-assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.232 \* uWaterVirtualLightStrength, 0\.0, 0\.12/);
-assert.match(main, /objectLayerAlpha = clamp\(objectReflectionStrength, 0\.0, 1\.0\)/);
-assert.match(main, /ceilingLayerAlpha = clamp\(unifiedSurfaceReflectionStrength, 0\.0, 1\.0\)/);
-assert.match(main, /reflectionLayerPremultiplied = objectReflectionColor \* objectLayerAlpha \+ unifiedSurfaceReflectionColor \* ceilingLayerAlpha \* \(1\.0 - objectLayerAlpha\)/);
-assert.match(main, /reflectionLayerAlpha = objectLayerAlpha \+ ceilingLayerAlpha \* \(1\.0 - objectLayerAlpha\)/);
-assert.match(main, /combinedPremultiplied = reflectionLayerPremultiplied \+ vec3\(0\.48, 0\.56, 0\.66\) \* lightLayerAlpha \* \(1\.0 - reflectionLayerAlpha\)/);
-assert.match(main, /reflectedCenter = texture2D\(uWaterObjectReflectionMap, sampleUv\) \* 0\.64/);
-assert.match(main, /objectReflectionColor = reflectedBlur\.rgb \* vec3\(0\.98, 0\.94, 0\.96\)/);
-assert.match(main, /sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\)/, 'unified reflection must not add a flat gray veil');
-assert.match(main, /unifiedSurfaceReflectionColor = max\(sharedSurfaceBlur - vec3\(0\.016, 0\.018, 0\.021\), vec3\(0\.0\)\) \* vec3\(uWaterCeilingBrightness\)/);
-assert.match(main, /surfaceWarpA = waterReflectionNoise\(waterEffectWorldXZ \* 0\.018/);
-assert.match(main, /surfaceWarpB = waterReflectionNoise\(waterEffectWorldXZ \* 0\.024/);
-assert.match(main, /unevenWorldXZ = worldXZ \+ \(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(12\.0, 9\.0\)/);
-assert.match(main, /unevenEffectWorldXZ = unevenWorldXZ \* ' \+ FLOOR_MATERIAL_EFFECT_SCALE \+ '/);
-assert.match(main, /waterReflectionWetness\(worldXZ\)/);
-assert.match(main, /rippleWaveA = 0\.5 \+ 0\.5 \* sin\(unevenEffectWorldXZ\.x/);
-assert.match(main, /rippleWaveB = 0\.5 \+ 0\.5 \* sin\(unevenEffectWorldXZ\.y/);
-assert.match(main, /reflectionWarp = \(\(vec2\(surfaceWarpA, surfaceWarpB\) - 0\.5\) \* vec2\(0\.010, 0\.007\)/);
-assert.match(main, /sampleUv = clamp\(reflectedUv \+ reflectionWarp/);
-assert.match(main, /const WATER_REFLECTION_SOURCE_LAYOUT = Object\.freeze\(\[/);
-assert.equal((main.match(/intensity: 0\.\d+ \}\)/g) || []).length, 4,
-    'the water system must use exactly four virtual sources above the camera');
-assert.match(main, /function updateWaterReflectionSources\(\)/);
-assert.match(main, /function createWaterReflectionOverlay\(\)/);
-assert.match(main, /WATER_REFLECTION_RENDER_ORDER = 9\.05/);
-assert.match(main, /uWaterReflectionSources: \{ value: waterReflectionSourceVectors \}/);
-assert.match(main, /uniform vec4 uWaterReflectionSources\[4\]/);
-assert.match(main, /reflect\(-sourceDirection, vec3\(0\.0, 1\.0, 0\.0\)\)/);
-assert.match(main, /waterReflectionWetness\(worldXZ\)/);
-assert.match(main, /uWaterFloorMask/);
-assert.match(main, /uWaterFloorRoughness/);
-assert.match(main, /uWaterObjectReflectionMap/);
-assert.match(main, /uWaterObjectReflectionMatrix/);
-assert.match(main, /reflectedBlur \+= texture2D/);
-assert.match(main, /bloodReflectionSystem\.registerObject\(mesh/);
-assert.match(main, /getRegisteredObjectCount/);
-assert.match(reflectionSource, /mode === 'object'/);
-assert.match(reflectionSource, /source\.clone\(true\)/);
-assert.match(main, /blending: THREE\.AdditiveBlending/);
-assert.match(main, /waterReflectionCameraCenter\.set\(gameState\.camera\.x, gameState\.camera\.y\)/);
-assert.match(main, /waterReflectionOverlay\.mesh\.visible/);
-assert.match(main, /setWaterReflectionsEnabled\(/);
-assert.match(main, /waterReflectionSourceCount: waterReflectionSourceVectors\.length/);
-assert.doesNotMatch(main, /createWetTorchReflection/);
-assert.doesNotMatch(main, /updateWetTorchReflections/);
-assert.doesNotMatch(main, /new THREE\.(PointLight|SpotLight)\(/);
-assert.doesNotMatch(main, /playerReliefLight/);
-assert.doesNotMatch(main, /uReliefPlayerLight/);
-assert.match(main, /floorMesh\.userData\.legacyFloorMaterialAvailable = true/);
-assert.match(main, /function createDungeonFloorMaterials\(\)/);
-assert.match(main, /createDungeonReliefMaterialPair\(/);
-assert.match(main, /dungeonTextures\.wallNormal/);
-assert.match(main, /dungeonTextures\.dividerNormal/);
-assert.match(main, /dungeonTextures\.cornerNormal/);
-assert.match(main, /for \(const mesh of reliefSurfaceMeshes\)/);
-assert.match(main, /floorNormalMappingEnabledUniform\.value = nextEnabled \? 1 : 0/);
-assert.match(main, /mesh\.material = materials\.normalMapped/);
-assert.match(main, /e\.code === 'KeyN'/);
-assert.match(main, /setFloorNormalMappingEnabled\(!floorNormalMappingEnabled\)/);
-assert.match(main, /e\.code === 'KeyM'/);
-assert.match(main, /function setSurfaceMaterialMapsEnabled\(/);
-assert.match(main, /setSurfaceMaterialMapsEnabled\(!surfaceMaterialMapsEnabled\)/);
+function enterMainMenuFromGesture(event) {
+    if (introDismissed) return;
+    introDismissed = true;
 
+    // Request fullscreen synchronously from the original trusted touch/click.
+    // Some Android WebViews do not reliably dispatch Pointer Events for a
+    // full-screen button, so touchstart and the semantic click are fallbacks.
+    if (event.isTrusted !== false) inputControls.requestImmersiveMode();
 
+    introScreen.removeEventListener('pointerdown', enterMainMenuFromGesture);
+    introScreen.removeEventListener('touchstart', enterMainMenuFromGesture);
+    introScreen.removeEventListener('click', enterMainMenuFromGesture);
+    document.removeEventListener('keydown', enterMainMenuFromGesture, true);
 
+    if (event.type !== 'keydown') {
+        if (event.cancelable) event.preventDefault();
+        event.stopPropagation();
+        if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    } else {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
 
+    introScreen.classList.add('hidden');
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    ensureMenuRenderer();
+    gameSfx.play('menuOpen');
+    startMenuMusicFromGesture();
+}
 
+function startGameMusic() {
+    if (gameMusicStarted) return false;
+    gameMusicStarted = true;
+    menuMusicPlayer.stop();
+    return gameMusicPlayer.start();
+}
 
+// Bind directly to the visible intro button. Pointer Events are preferred;
+// Touch Events and click cover Android browsers/WebViews with inconsistent
+// pointer dispatch. A guard inside the handler makes these mutually exclusive.
+introScreen.addEventListener('pointerdown', enterMainMenuFromGesture, { passive: false });
+introScreen.addEventListener('touchstart', enterMainMenuFromGesture, { passive: false });
+introScreen.addEventListener('click', enterMainMenuFromGesture, { passive: false });
+document.addEventListener('keydown', enterMainMenuFromGesture, true);
 
-assert.match(html, /id="debug-floor-normal"/);
-assert.match(html, /id="debug-surface-maps"/);
-assert.match(html, /id="debug-water-reflections"/);
-assert.match(html, /id="debug-unified-water-reflections"/);
-assert.match(html, /id="debug-water-virtual-lights"/);
-assert.match(html, /id="debug-water-light-strength"/);
-assert.match(html, /id="debug-water-object-blur"/);
-assert.match(html, /id="debug-water-ceiling-parallax"/);
-assert.match(html, /id="debug-blood-strength"/);
-assert.match(html, /id="debug-blood-scene-blur"/);
-assert.match(html, /id="debug-blood-capture-scale"/);
-assert.match(main, /const unifiedWaterReflectionEnabledUniform = \{ value: 1 \}/);
-assert.match(main, /uWaterVirtualLightsEnabled/);
-assert.match(main, /uWaterVirtualLightRange/);
-assert.match(main, /uWaterObjectReflectionStrength/);
-assert.match(main, /uWaterReflectionDistortion/);
-assert.match(main, /waterVirtualLightsEnabledUniform\.value = debugWaterVirtualLights\.checked \? 1 : 0/);
-assert.match(main, /bloodReflectionSettings\.ceilingMix\.value = value/);
-assert.match(main, /bloodReflectionSystem\.setResolutionScale\(value\)/);
-assert.match(main, /bloodReflectionSystem\.setUpdateIntervalMs\(value\)/);
-assert.match(css, /max-height: calc\(100vh - 28px\)/);
-assert.match(main, /function setUnifiedWaterReflectionsEnabled\(/);
-assert.match(main, /uWaterUnifiedSurfaceMap: \{ value: dungeonTextures\.floor \}/);
-assert.match(main, /uWaterUnifiedRoomCeilingMap:/);
-assert.match(main, /uWaterUnifiedCorridorCeilingMap:/);
-assert.match(main, /uWaterUnifiedLayoutMap:/);
-assert.ok(!main.includes('vec4 layout ='), 'GLSL layout qualifier keyword must not be used as a variable');
-assert.ok(!reflectionSource.includes('vec4 layout ='), 'blood shader must not redeclare reserved GLSL layout keyword');
-assert.ok(main.includes("sampleUnifiedCeiling(worldXZ,rg)") || main.includes("sampleUnifiedCeiling(worldXZ,rg)"));
-assert.ok(main.includes("ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720"));
-assert.ok(html.includes("ceiling-reflection-layout.js"));
-assert.ok(main.includes('assets/room.jpg'));
-assert.ok(main.includes('assets/corridor.jpg'));
-assert.match(main, /unifiedSurfaceReflectionStrength=wetness\*uWaterCeilingStrength\*fade/);
-assert.match(main, /sharedSurfaceReflection: \{/);
-assert.match(main, /worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform/);
-assert.match(main, /transitionMask: unifiedWaterReflectionTransitionMaskTexture/);
-assert.match(main, /cameraGridPositionUniform: unifiedWaterReflectionCameraGridPositionUniform/);
-assert.match(main, /const unifiedWaterReflectionParallaxUniform = \{[\s\S]*?value: 0\s*\}/);
-assert.match(main, /uniform sampler2D uWaterUnifiedTransitionMask/);
-assert.match(main, /uniform vec2 uWaterUnifiedCameraGridPosition/);
-assert.doesNotMatch(main, /uniform float uWaterUnifiedVirtualCeilingHeight|uniform vec3 uWaterUnifiedCameraDirection|uniform vec2 uWaterUnifiedCameraOffset/);
-assert.match(main, /ceilingTransitionFade/);
-assert.match(main, /float sh=1\.-uWaterUnifiedParallax/);
-assert.match(main, /uv=vec2\(l\.x\/sz\.x,l\.y\/sz\.y\)/);
-assert.match(main, /uv=vec2\(\(gp\.x-i\.r\)\/run,\(gp\.y-i\.g\)\/3\.\)/);
-assert.match(main, /vec2 s=clamp\(uv,vec2\(\.001\),vec2\(\.999\)\)/);
-assert.doesNotMatch(main, /virtualCeilingWorldXZ|parallaxCeilingWorldXZ|virtualCeilingRay/);
-assert.match(html, /Отражения воды: ВКЛ/);
-assert.match(html, /Виртуальные блики в лужах/);
-assert.match(html, /не влияют на факелы и общее освещение/);
+// The world is deliberately larger than the viewport so exploration matters.
+// The dungeon layout is independent of screen resolution.
 
+// Gameplay is rendered by WebGL; no Canvas 2D context is created.
 
-assert.match(html, /Клавиша M отключает только карты влажности и шероховатости/);
-assert.match(html, /id="floor-mode-indicator"/);
-assert.match(html, /Клавиша N включает и выключает рельеф пола, стен и контуров/);
-assert.match(main, /const UPPER_WALL_EDGE_CROWN_HEIGHT = 0\.08/);
-assert.match(main, /positions\.setY\(index, UPPER_WALL_EDGE_CROWN_HEIGHT \* \(1 - across \* across\)\)/);
-assert.match(main, /const BLOOD_WALL_STAIN_HEIGHT =\s*WALL_DIVIDER_LIFT \+ UPPER_WALL_EDGE_CROWN_HEIGHT \+ 0\.06/);
-assert.match(main, /polygonOffset: true,[\s\S]*?polygonOffsetFactor: -3,[\s\S]*?polygonOffsetUnits: -6/);
-assert.match(main, /const stainHeight = isWall \? BLOOD_WALL_STAIN_HEIGHT : BLOOD_PUDDLE_HEIGHT/);
-assert.match(main, /bloodPuddlePositions\[positionOffset \+ 1\] = stainHeight/);
-assert.match(main, /bloodPuddlePositions\[p \+ 1\] = stainHeight/);
-assert.match(main, /const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ 1\.2/);
-const wallBloodOrderOffset = Number(
-    main.match(/const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ ([\d.]+)/)?.[1]
-);
-const torchSpriteOrderOffset = Number(
-    main.match(/const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER \+ ([\d.]+)/)?.[1]
-);
-assert.ok(Number.isFinite(wallBloodOrderOffset) && Number.isFinite(torchSpriteOrderOffset));
-assert.ok(wallBloodOrderOffset < torchSpriteOrderOffset,
-    'wall blood must render behind torch sprites');
-assert.match(texturesSource, /function createFloorHeightPixels/);
-assert.match(texturesSource, /function createFloorNormalPixels/);
+// UI Elements
+const hpFill = document.getElementById('hp-fill');
+const goldDisplay = document.getElementById('gold-count');
+const menuScreen = document.getElementById('menu-screen');
+const mainMenuOptions = document.getElementById('main-menu-options');
+const settingsScreen = document.getElementById('settings-screen');
+const startBtn = document.getElementById('start-btn');
+const settingsBtn = document.getElementById('settings-btn');
+const backBtn = document.getElementById('back-btn');
+const hud = document.getElementById('hud');
+const pauseButton = document.getElementById('pause-button');
+const resumeBtn = document.getElementById('resume-btn');
+const musicVolumeInput = document.getElementById('music-volume');
+const musicVolumeOutput = document.getElementById('music-volume-value');
+const soundVolumeInput = document.getElementById('sound-volume');
+const soundVolumeOutput = document.getElementById('sound-volume-value');
+const resolutionModeInput = document.getElementById('resolution-mode');
+const resolutionModeOutput = document.getElementById('resolution-mode-value');
+const resolutionSettingRow = document.getElementById('resolution-setting-row');
+const mobileStickSettings = document.getElementById('mobile-stick-settings');
+const deathTitleWrap = document.getElementById('death-title-wrap');
+const deathMenuOptions = document.getElementById('death-menu-options');
+const deathRestartBtn = document.getElementById('death-restart-btn');
+const deathMainMenuBtn = document.getElementById('death-main-menu-btn');
 
-const walls = require('../dungeon-walls.js');
-const wallsSource = fs.readFileSync(path.join(root, 'dungeon-walls.js'), 'utf8');
-assert.equal(typeof walls.getRuns, 'function');
-assert.equal(typeof walls.getUpperWallSegments, 'function');
-assert.match(wallsSource, /startX: centerX - joinedWallLength \/ 2/);
-assert.match(wallsSource, /footContactLine/);
-assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
-const collision = require('../dungeon-collision.js');
-assert.equal(typeof collision.isBlockedPosition, 'function');
-assert.equal(typeof collision.moveWithWallSlide, 'function');
-const collisionSource = fs.readFileSync(path.join(root, 'dungeon-collision.js'), 'utf8');
-assert.match(collisionSource, /findUpperWallFootLine[\s\S]*?settings\.upperWallSegments/);
-assert.match(collisionSource, /findUpperWallSideEntryLimit[\s\S]*?settings\.upperWallSegments/);
-assert.match(collisionSource, /alreadyInsideWall/);
-const textures = require('../dungeon-textures.js');
-assert.equal(typeof textures.createWallPixels, 'function');
-assert.equal(typeof textures.createWallDividerPixels, 'function');
-assert.equal(typeof textures.createWallCornerPixels, 'function');
-assert.equal(typeof textures.sampleWorldWetness, 'function');
-assert.equal(typeof textures.createDungeonTexturePixels, 'function');
-assert.equal(typeof textures.createDungeonTexturesFromPixels, 'function');
-const tinyMap = () => ({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) });
-const tinyTexturePixels = Object.fromEntries([
-    'floor', 'floorHeight', 'floorNormal', 'floorRoughness',
-    'wall', 'wallHeight', 'wallNormal', 'wallRoughness',
-    'wallEdge', 'wallEdgeHeight', 'wallEdgeNormal', 'wallEdgeRoughness',
-    'divider', 'dividerHeight', 'dividerNormal', 'dividerRoughness',
-    'corner', 'cornerHeight', 'cornerNormal', 'cornerRoughness'
-].map(key => [key, tinyMap()]));
-class SmokeDataTexture {
-    constructor(data, width, height, format) {
-        this.image = { data, width, height };
-        this.format = format;
+let lastMenuSoundTarget = null;
+menuScreen.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse') return;
+    const button = event.target.closest?.('button');
+    if (!button || !menuScreen.contains(button) ||
+        (event.relatedTarget && button.contains(event.relatedTarget))) return;
+    if (button === lastMenuSoundTarget) return;
+    lastMenuSoundTarget = button;
+    gameSfx.play('menuHover');
+});
+menuScreen.addEventListener('pointerout', event => {
+    const button = event.target.closest?.('button');
+    if (button && !button.contains(event.relatedTarget) && button === lastMenuSoundTarget) {
+        lastMenuSoundTarget = null;
+    }
+});
+menuScreen.addEventListener('focusin', event => {
+    const button = event.target.closest?.('button');
+    if (!button || !menuScreen.contains(button) || button === lastMenuSoundTarget) return;
+    lastMenuSoundTarget = button;
+    gameSfx.play('menuHover');
+});
+menuScreen.addEventListener('focusout', event => {
+    const button = event.target.closest?.('button');
+    if (button && button === lastMenuSoundTarget) lastMenuSoundTarget = null;
+});
+menuScreen.addEventListener('click', event => {
+    const button = event.target.closest?.('button');
+    if (button?.id === 'reset-stick-settings') gameSfx.play('menuConfirm');
+});
+
+// Game State
+const gameState = {
+    running: false,
+    gold: 0,
+    lastTime: 0,
+    player: {
+        x: 200,
+        y: 200,
+        width: PLAYER_WORLD_SIZE,
+        height: PLAYER_WORLD_SIZE,
+        vx: 0,
+        vy: 0,
+        moveSpeed: WORLD_SCALE.PLAYER_MOVE_SPEED,
+        hp: 100,
+        maxHp: 100,
+        attackDamage: 20,
+        canReceiveDamage: true,
+        isDead: false,
+        hitFlashMs: 0,
+        isFalling: false,
+        pitFallHidden: false,
+        pitFallElapsedMs: 0,
+        pitFallProgress: 0,
+        attackDirection: 'south',
+        attackFrameDirection: 'south',
+        attackSpriteRotation: 0,
+        hitboxes: {
+            body: { width: PLAYER_WORLD_SIZE * 0.56, height: PLAYER_WORLD_SIZE * 0.7, offsetY: PLAYER_WORLD_SIZE * 0.03 },
+            attack: { range: TILE_SIZE * 0.6175, crossWidth: TILE_SIZE * 0.828, originAtCenter: true }
+        },
+        attackSerial: 0,
+        attackHitTargets: new Set(),
+        color: '#ffffff',
+        currentAnimation: 'idle',
+        currentFrame: 0,
+        animTime: 0,
+        isAttacking: false,
+        queuedAttack: false,
+        isShielding: false,
+        facing: 1,
+        direction: 'south',
+        animations: {
+            idle: { frames: [], byDirection: {}, length: 4, speed: 200 },
+            run: { frames: [], byDirection: {}, length: 4, speed: 60 },
+            attack: { frames: [], byDirection: {}, length: 5, speed: 58 },
+            death: { frames: [], byDirection: {}, length: 0, speed: 115 },
+            shield: { frames: [], byDirection: {}, length: 4, speed: 200 }
+        }
+    },
+    monsters: [],
+    keys: {},
+    grid: [],
+    rooms: [],
+    connections: [],
+    hazardPlan: null,
+    pitPlan: null,
+    pitTileKeys: new Set(),
+    monsterGrid: [],
+    monsterSpawnPlan: [],
+    portal: null,
+    startRoom: null,
+    dungeonSeed: 0,
+    camera: { x: 0, y: 0, zoom: ACTIVE_CAMERA_ZOOM }
+};
+
+// code identifies physical keys, while key reflects the active keyboard layout.
+// Keep both so WASD works on English and Russian layouts, plus arrow keys.
+const MOVEMENT_KEY_BINDINGS = Object.freeze({
+    up: ['KeyW', 'ArrowUp', 'w', 'ц'],
+    down: ['KeyS', 'ArrowDown', 's', 'ы'],
+    left: ['KeyA', 'ArrowLeft', 'a', 'ф'],
+    right: ['KeyD', 'ArrowRight', 'd', 'в']
+});
+function isMovementKeyPressed(direction) {
+    return MOVEMENT_KEY_BINDINGS[direction].some(key => gameState.keys[key]);
+}
+
+function capturePlayerAttackPose(player, movementInput = null) {
+    let dx = Number.isFinite(movementInput?.x) ? movementInput.x : player.vx;
+    let dy = Number.isFinite(movementInput?.y) ? movementInput.y : player.vy;
+    const keyboardX = (isMovementKeyPressed('right') ? 1 : 0) -
+        (isMovementKeyPressed('left') ? 1 : 0);
+    const keyboardY = (isMovementKeyPressed('down') ? 1 : 0) -
+        (isMovementKeyPressed('up') ? 1 : 0);
+
+    if (movementInput && Number.isFinite(movementInput.x) &&
+        Number.isFinite(movementInput.y)) {
+        dx += keyboardX;
+        dy += keyboardY;
+    } else if (keyboardX || keyboardY) {
+        // A direct keyboard attack can arrive before the next movement update.
+        dx = keyboardX;
+        dy = keyboardY;
+    }
+
+    const pose = globalThis.BlackKnightPlayerAtlas?.getAttackPose?.(
+        dx, dy, diagonalAttackExperimentEnabled, player.direction
+    ) || {
+        direction: player.direction,
+        frameDirection: player.direction,
+        rotationZ: 0
+    };
+    player.attackDirection = pose.direction;
+    player.attackFrameDirection = pose.frameDirection;
+    player.attackSpriteRotation = pose.rotationZ;
+}
+
+function beginPlayerAttack(player, movementInput = null) {
+    if (gameState.running) gameSfx.play('swordSwing');
+    capturePlayerAttackPose(player, movementInput);
+    player.isAttacking = true;
+    player.queuedAttack = false;
+    player.currentAnimation = 'attack';
+    player.currentFrame = 0;
+    player.animTime = 0;
+    player.attackSerial++;
+    player.attackHitTargets.clear();
+}
+
+function requestPlayerAttack(player, movementInput = null) {
+    if (!player || player.isDead || player.isShielding) return;
+    const attackFrameDirection = diagonalAttackExperimentEnabled
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
+    const attackFrameCount =
+        player.animations.attack.byDirection?.[attackFrameDirection]?.length ||
+        player.animations.attack.length ||
+        player.animations.attack.frames?.length ||
+        0;
+    if (!player.isAttacking ||
+        playerAnimation.canChainAttack(player.currentFrame, attackFrameCount)) {
+        beginPlayerAttack(player, movementInput);
+    } else {
+        player.queuedAttack = true;
     }
 }
-const smokeThree = {
-    DataTexture: SmokeDataTexture,
-    RGBAFormat: 'rgba',
-    SRGBColorSpace: 'srgb',
-    NoColorSpace: 'none',
-    NearestFilter: 'nearest',
-    RepeatWrapping: 'repeat',
-    ClampToEdgeWrapping: 'clamp'
-};
-const assembledTextures = textures.createDungeonTexturesFromPixels(smokeThree, tinyTexturePixels);
-assert.equal(assembledTextures.floorHeight.image.data, tinyTexturePixels.floorHeight.data);
-assert.equal(assembledTextures.floorNormal.image.data, tinyTexturePixels.floorNormal.data);
-assert.equal(assembledTextures.wallEdgeNormal.wrapT, smokeThree.ClampToEdgeWrapping);
-assert.equal(assembledTextures.wallNormal.wrapT, smokeThree.RepeatWrapping);
-assert.deepEqual(textures.stoneTonePalettes.floor, [57, 65, 71]);
-assert.deepEqual(textures.stoneTonePalettes.wall, [106, 114, 121]);
-assert.deepEqual(textures.stoneTonePalettes.divider, [102, 110, 117]);
-assert.deepEqual(textures.stoneTonePalettes.corner, [101, 109, 116]);
-assert.ok(texturesSource.includes('function writeStoneFaceHeight'));
-assert.ok(texturesSource.includes('const tiltX = ((hash >>> 4) % 25) - 12;'));
-assert.ok(texturesSource.includes('depression = Math.round((1 - distance / (radius + 0.001)) * 38)'));
-assert.ok(texturesSource.includes('function writeStoneColorDetails'));
-assert.ok(texturesSource.includes('function createStoneFracturePaths'));
-assert.ok(texturesSource.includes('function createIrregularStonePath'));
-assert.ok(texturesSource.includes('damageRoll < 0.022'));
-assert.ok(texturesSource.includes('damageRoll < 0.067'));
-assert.ok(texturesSource.includes('random() < 0.008'));
-assert.ok(texturesSource.includes('features.chips'));
-assert.ok(texturesSource.includes('features.fracture'));
-assert.ok(texturesSource.includes('function writeFractureColor'));
-assert.ok(texturesSource.includes('applyPathHeight(path, 112'), 'major fractures must cut deeply into the height map');
-assert.ok(texturesSource.includes('function createIrregularCourseLayout'));
-assert.ok(texturesSource.includes('function createStonePolygon'));
-assert.ok(texturesSource.includes('function createRoundedStonePolygon'),
-    'contour bricks must use softly rounded individual silhouettes');
-assert.ok(texturesSource.includes('cornerRounding: 0.22'),
-    'rounded corners must be scoped to the contour masonry profile');
-assert.ok(texturesSource.includes('profile.cornerRounding')
-    && texturesSource.includes('createRoundedStonePolygon('),
-    'the floor and upper wall must keep their existing stone silhouette generator');
-assert.ok(texturesSource.includes('function applyStoneNotch'));
-assert.ok(texturesSource.includes('distanceToPolygonEdge'));
-assert.ok(texturesSource.includes('function createCourseSurfacePixels'), 'stone color and height must use the same irregular course layout');
-assert.ok(main.includes('vMapUv = (masonryWorldAxes - uReliefWorldUvOffset) / uReliefWorldUvRepeat'), 'all masonry maps must share continuous offset world-space UVs');
-assert.ok(main.includes('uReliefWorldUvLayout'), 'masonry materials must select a matching world-space projection');
-assert.ok(!main.includes('floorTileTonePalette'), 'floor tiles must not be visibly tinted as individual squares');
-const countDistinctHeightValues = map => {
-    const values = new Set();
-    for (let offset = 0; offset < map.data.length; offset += 4) values.add(map.data[offset]);
-    return values.size;
-};
-assert.ok(countDistinctHeightValues(textures.createFloorHeightPixels(31)) > 20,
-    'floor height map must preserve bevels, per-stone tilt and local height variation');
-assert.ok(countDistinctHeightValues(textures.createWallHeightPixels(31)) > 20,
-    'upper wall height map must preserve bevels, per-stone tilt and local height variation');
-assert.ok(countDistinctHeightValues(textures.createDividerHeightPixels(31)) > 15,
-    'wall contour height map must preserve its uneven stone relief');
-const wallNormals = textures.createWallNormalPixels(31).data;
-let variedWallNormalPixels = 0;
-for (let offset = 0; offset < wallNormals.length; offset += 4) {
-    if (Math.abs(wallNormals[offset] - 128) + Math.abs(wallNormals[offset + 1] - 128) > 10) {
-        variedWallNormalPixels++;
+
+// The first boot phase loads the game shell; the level phase starts when the
+// runtime begins constructing the actual dungeon.
+loadingScreen?.setMode('level');
+updateLoadingScreen(12, 'Генерируем подземелье');
+await yieldToLoadingScreen();
+
+// Generate one reproducible dungeon. Keep the seed in the HUD/debug readout
+// so a problematic layout can be recreated exactly.
+const dungeonSeed = resolveDungeonSeed(window.location.search, makeFreshDungeonSeed());
+const dungeon = new globalThis.DungeonGenerator(GRID_WIDTH, GRID_HEIGHT, {
+    seed: dungeonSeed,
+    tileSize: TILE_SIZE
+});
+const dungeonData = dungeon.generate();
+updateLoadingScreen(20, 'Инициализируем графику');
+await yieldToLoadingScreen();
+gameState.grid = dungeonData.grid;
+gameState.rooms = dungeonData.rooms;
+gameState.connections = dungeonData.connections;
+gameState.portal = dungeonData.portal;
+gameState.startRoom = dungeonData.startRoom;
+gameState.dungeonSeed = dungeonData.seed;
+// Trap placement uses its own deterministic stream; adding hazards never changes room or monster seeds.
+gameState.hazardPlan = dungeonHazards.createPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x57414c4c) >>> 0
+});
+// Reuse the exact deterministic monster spawn plan when reserving pit cells.
+gameState.monsterSpawnPlan = monsterSpawning.createSpawnPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    startRoom: gameState.startRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
+});
+// Cache upper-wall runs before hazard planning. Movement collision and pit
+// placement now consume the same geometry-aware segment list.
+const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
+const upperWallSegments = dungeonWalls.getUpperWallSegments(
+    gameState.grid,
+    TILE_SIZE,
+    {
+        maxDepth: TOP_WALL_DEPTH_LIMIT,
+        dividerDepth: WALL_DIVIDER_DEPTH,
+        rooms: gameState.rooms,
+        gothicHeightMultiplier: 2.5,
+        halfBrickDepth: TOP_WALL_DEPTH_LIMIT /
+            (globalThis.DungeonTextures.wallPattern.courses * 2)
+    }
+);
+gameState.pitPlan = dungeonHazards.createPitPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    startRoom: gameState.startRoom,
+    portal: dungeonData.portal,
+    portalRoom: dungeonData.portalRoom,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
+    wallDartPlan: gameState.hazardPlan,
+    monsterSpawns: gameState.monsterSpawnPlan,
+    upperWallSegments
+});
+gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
+// Enemies route around fatal pits even while their stone plates are closed.
+// The player's grid and the permanent floor geometry remain unchanged.
+gameState.monsterGrid = gameState.grid.map(row => row.slice());
+for (const key of gameState.pitTileKeys) {
+    const [tileX, tileY] = key.split(':').map(Number);
+    if (Number.isInteger(tileX) && Number.isInteger(tileY) &&
+        gameState.monsterGrid[tileY]?.[tileX] === 1) {
+        gameState.monsterGrid[tileY][tileX] = 0;
     }
 }
-assert.ok(variedWallNormalPixels > 100,
-    'uneven wall stones must change the normal map and local light response');
-assert.equal(textures.cornerPattern.textureWidth, 21);
-assert.equal(textures.cornerPattern.textureHeight, 21);
-assert.equal(textures.wallPattern.bricksPerTile, 3);
-assert.equal(textures.wallPattern.courses, 8);
-assert.equal(textures.dividerPattern.bricksPerTile, 3);
-assert.equal(textures.dividerPattern.tilesPerTexture, 8);
-assert.equal(textures.dividerPattern.courses, 1);
-assert.equal(textures.dividerPattern.textureWidth, 1024);
-assert.equal(textures.dividerPattern.textureHeight, 21);
-assert.equal(textures.dividerPattern.targetScreenRatio, 2);
-const dividerTexture = textures.createWallDividerPixels(31);
-const dividerTextureMiddleY = Math.floor(dividerTexture.height / 2);
-for (let tileIndex = 1; tileIndex < textures.dividerPattern.tilesPerTexture; tileIndex++) {
-    const jointX = Math.round(
-        dividerTexture.width * tileIndex / textures.dividerPattern.tilesPerTexture
-    );
-    const jointOffset = (dividerTextureMiddleY * dividerTexture.width + jointX) * 4;
-    assert.deepEqual(
-        Array.from(dividerTexture.data.slice(jointOffset, jointOffset + 3)),
-        [38, 40, 44],
-        'each contour tile boundary must be a complete mortar joint, not a cut brick'
-    );
+console.info('[Black Knight] Falling-floor plan:', {
+    eligibleRooms: gameState.pitPlan.eligibleRoomCount,
+    pits: gameState.pitPlan.traps.length
+});
+console.info('[Black Knight] Wall-dart plan:', {
+    eligibleZones: gameState.hazardPlan.eligibleZoneCount,
+    trappedZones: gameState.hazardPlan.selectedZoneCount,
+    density: Number(gameState.hazardPlan.actualDensity.toFixed(3)),
+    launchers: gameState.hazardPlan.traps.length
+});
+
+// Spawn exactly at the center of the safe starting room.
+if (gameState.startRoom) {
+    const sr = gameState.startRoom;
+    gameState.player.x = (sr.cx + 0.5) * TILE_SIZE - gameState.player.width / 2;
+    gameState.player.y = (sr.cy + 0.5) * TILE_SIZE - gameState.player.height / 2;
 }
-assert.ok(Math.abs(WORLD_SCALE.PLAYER_MOVE_SPEED / WORLD_SCALE.CHARACTER_WORLD_SIZE - 4.6875) < 1e-12);
-const music = require('../music-player.js');
-assert.equal(typeof music.createMusicPlayer, 'function');
-const knightAudio = require('../audio-manager.js');
-assert.equal(typeof knightAudio.createAudioManager, 'function');
-const gameSfx = require('../sfx-manager.js');
-assert.equal(typeof gameSfx.createSoundEffectsManager, 'function');
-assert.ok(gameSfx.soundNames.includes('itemPickup'));
 
-assert.doesNotMatch(html, /<link rel="preload"[^>]*music\/0\.mp3/,
-    'the JS audio player owns preload; avoid the redundant unsupported browser hint');
-assert.match(html, /id="loading-screen" class="loading-screen"/);
-assert.match(html, /id="loading-title" class="loading-title">Загрузка игры/);
-assert.match(html, /window\.BlackKnightLoadingScreen = Object\.freeze/);
-assert.match(html, /id="intro-screen" class="intro-screen hidden"/);
-assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
-assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
-assert.match(html, /<canvas id="gameCanvas"/);
-assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-01/);
-assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
-assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
-assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-06/);
-assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
-assert.doesNotMatch(html, /menu-renderer\.js/);
-assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
-assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
-assert.match(css, /center center \/ cover no-repeat/);
-assert.match(html, /dungeon-decoration\.js\?v=room-south-glow-only-01/);
-assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
-assert.match(html, /music-player\.js\?v=pause-resume-01/);
-assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
-assert.match(html, /sfx-manager\.js\?v=procedural-sfx-\d+/);
-assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
-assert.match(main, /playerDeath: 'смерть\.mp3'/);
-assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
-    'the knight intro recording must play when a new game starts');
-assert.match(main, /knightAudio\.playRandomKill\(\)/);
-assert.match(main, /gameSfx\.play\('swordSwing'\)/);
-assert.match(main, /gameSfx\.play\('swordImpact'\)/);
-assert.match(main, /gameSfx\.play\('skeletonHit'\)/);
-assert.match(main, /gameSfx\.play\('skeletonDeath'\)/);
-assert.match(main, /gameSfx\.play\('playerHurt'\)/);
-assert.match(main, /gameSfx\.play\('footstep'\)/);
-assert.match(main, /gameSfx\.play\('menuOpen'\)/);
-assert.match(main, /gameSfx\.play\('menuHover'\)/);
-assert.match(main, /gameSfx\.play\('menuConfirm'\)/);
-assert.match(main, /gameSfx\.play\('menuBack'\)/);
-assert.match(main, /blackknight:item-pickup/);
-assert.match(main, /knightAudio\.play\(damage\.killed \? 'playerDeath' : 'playerDamage'\)/);
-
-const atlasManifest = JSON.parse(fs.readFileSync(
-    path.join(root, 'assets/Black_knight_in_black_st-Idle.json'), 'utf8'
-));
-const atlasPng = fs.readFileSync(path.join(root, 'assets', atlasManifest.spritesheet.path));
-assert.equal(atlasPng.readUInt32BE(16), atlasManifest.spritesheet.sheet_size.width);
-assert.equal(atlasPng.readUInt32BE(20), atlasManifest.spritesheet.sheet_size.height);
-assert.equal(atlasPng[25], 6, 'PixelLab PNG must retain its alpha channel');
-assert.equal(atlasManifest.spritesheet.columns * atlasManifest.spritesheet.cell_size.width, atlasManifest.spritesheet.sheet_size.width);
-assert.equal(atlasManifest.spritesheet.rows.length * atlasManifest.spritesheet.cell_size.height, atlasManifest.spritesheet.sheet_size.height);
-assert.equal(atlasManifest.character.directions, 8);
-const rotationRow = atlasManifest.spritesheet.rows.find(row => row.type === 'rotations');
-assert.equal(rotationRow?.frame_count, 8);
-for (const direction of ['south', 'east', 'north', 'west']) {
-    const idleRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Idle' && row.direction === direction);
-    const runRow = atlasManifest.spritesheet.rows.find(row => row.type === 'animation' && row.animation === 'Running' && row.direction === direction);
-    const attackRow = atlasManifest.spritesheet.rows.find(row =>
-        row.type === 'animation' && row.direction === direction &&
-        /wind up|attack|sword|swing/.test(String(row.animation).toLowerCase())
-    );
-    const deathRow = atlasManifest.spritesheet.rows.find(row =>
-        row.type === 'animation' && row.direction === direction &&
-        /collapse|death|dead|defeat/.test(String(row.animation).toLowerCase())
-    );
-    assert.equal(idleRow?.frame_count, 8, 'Idle must have 8 frames for ' + direction);
-    assert.equal(runRow?.frame_count, 8, 'Run must have 8 frames for ' + direction);
-    assert.equal(attackRow?.frame_count, 9, 'Attack x4 must have 9 frames for ' + direction);
-    assert.equal(deathRow?.frame_count, 9, 'Death x4 must have 9 frames for ' + direction);
-}
-assert.match(main, /loadPixelLabPlayerAtlas/);
-assert.match(main, /byDirection/);
-assert.match(main, /p\.currentAnimation = p\.isAttacking[\s\S]*?'attack'[\s\S]*?'run'[\s\S]*?'idle'/);
-assert.doesNotMatch(main, /if \(!p\.isAttacking && !p\.isShielding\)/);
-assert.match(main, /if \(!p\.isDead && !p\.isShielding && attackMovementAllowed\)[\s\S]*?dungeonCollision\.moveWithWallSlide/);
-assert.match(main, /playerAnimation\.canMoveDuringAttack\(p\.currentFrame, attackFrameCount\)/);
-assert.match(main, /playerAnimation\.canChainAttack\(player\.currentFrame, attackFrameCount\)/);
-assert.match(main, /player\.queuedAttack = true/);
-assert.match(main, /if \(p\.queuedAttack\)[\s\S]*?p\.currentFrame = 0/);
-assert.match(main, /attack: \{ frames: \[\], byDirection: \{\}, length: 5, speed: 58 \}/);
-assert.match(main, /atlasBuilder\.buildAnimations\(manifest/);
-assert.match(html, /player-animation\.js\?v=attack-combo-02/);
-assert.match(main, /p\.direction = horizontalDominant/);
-assert.match(main, /const spriteWidth = atlas\.cellWidth \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /const spriteHeight = atlas\.cellHeight \* PIXEL_ART_SCALE \/ CAMERA_ZOOM/);
-assert.match(main, /atlas\.artworkWidth !== PLAYER_ARTWORK_SIZE/);
-assert.match(main, /atlas\.artworkHeight !== PLAYER_ARTWORK_SIZE/);
-assert.match(main, /atlas\.artworkHeight \* PIXEL_ART_SCALE \/ \(2 \* CAMERA_ZOOM\)/);
-assert.doesNotMatch(main, /const visualWidth = gameState\.player\.width|const visualHeight = 52|spriteScale = visualWidth/);
-assert.match(main, /const directionalFrames = anim\?\.byDirection\?\.\[animationDirection\]/);
-assert.match(main, /const frameCount = frameList\?\.length \|\| 0/);
-assert.match(main, /if \(anim && frameCount > 0\)/);
-assert.match(main, /Never leave movement locked if an animation clip is missing/);
-assert.match(main, /e\.code === 'Space' && !e\.repeat && !player\.isShielding/);
-assert.match(main, /up: \['KeyW', 'ArrowUp', 'w', 'ц'\]/);
-assert.match(main, /down: \['KeyS', 'ArrowDown', 's', 'ы'\]/);
-assert.match(main, /left: \['KeyA', 'ArrowLeft', 'a', 'ф'\]/);
-assert.match(main, /right: \['KeyD', 'ArrowRight', 'd', 'в'\]/);
-assert.match(main, /function isMovementKeyPressed\(direction\)/);
-assert.match(main, /gameState\.keys\[e\.code\] = true/);
-assert.match(main, /gameState\.keys\[e\.code\] = false/);
-assert.match(main, /e\.key\.toLowerCase\(\)/);
-assert.match(main, /isMovementKeyPressed\('up'\)/);
-assert.match(main, /isMovementKeyPressed\('down'\)/);
-assert.match(main, /isMovementKeyPressed\('left'\)/);
-assert.match(main, /isMovementKeyPressed\('right'\)/);
-
-assert.match(html, /input-controls\.js\?v=mobile-platform-controls-02/);
-assert.match(html, /id="mobile-controls"/);
-assert.match(html, /id="movement-touch-zone"/);
-assert.match(html, /id="attack-touch-zone"/);
-assert.match(html, /id="movement-joystick"/);
-assert.match(html, /id="mobile-attack-button"/);
-assert.match(html, /id="stick-position-x"/);
-assert.match(html, /id="stick-position-y"/);
-assert.match(html, /id="stick-size"/);
-assert.match(html, /id="stick-opacity"/);
-assert.match(html, /manifest\.webmanifest/);
-const webAppManifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
-assert.equal(webAppManifest.orientation, "any", "the installed web app must allow portrait and landscape");
-assert.match(main, /BlackKnightInputControls/);
-assert.match(main, /inputControls\.requestImmersiveMode\(\)/);
-assert.match(main, /inputControls\.setGameplayActive\(true\)/);
-assert.match(main, /inputControls\.update\(dt\)/);
-assert.match(main, /inputControls\.consumeAttackPress\(\)/);
-assert.match(main, /p\.vx = inputMovement\.x/);
-assert.match(main, /p\.vy = inputMovement\.y/);
-assert.match(css, /\.movement-joystick/);
-assert.match(css, /\.mobile-attack-button/);
-assert.ok(css.includes('.mobile-touch-zone {') && css.includes('pointer-events: auto'),
-    'the floating touch zones must receive pointer input');
-assert.ok(css.includes('opacity: var(--control-opacity, 0.68)'),
-    'mobile controls must share the semi-transparent opacity setting');
-
-const skeletonManifest = JSON.parse(fs.readFileSync(
-    path.join(root, 'assets/monsters/ashen-warden.json'), 'utf8'
-));
-assert.equal(skeletonManifest.spritesheet.path, 'ashen-warden.png');
-const skeletonPng = fs.readFileSync(
-    path.join(root, 'assets/monsters', skeletonManifest.spritesheet.path)
+// Mobile devices use a lower initial pixel budget. Pixel-art textures are
+// intentionally crisp, so MSAA costs more than it contributes on small screens.
+const mobileRenderProfileEnabled = inputControls.isMobileDevice;
+let mobileRenderPixelRatioMax = Math.min(
+    window.devicePixelRatio || 1,
+    mobileRenderProfileEnabled ? MOBILE_RENDER_PROFILE.MAX_PIXEL_RATIO : 1.75
 );
-assert.equal(skeletonPng.readUInt32BE(16), 792);
-assert.equal(skeletonPng.readUInt32BE(20), 1144);
-const skeletonAnimations = monsterAnimation.createAnimationSet(skeletonManifest);
-assert.equal(skeletonAnimations.animations.run.length, 8);
-assert.equal(skeletonAnimations.animations.attack.length, 9);
-assert.equal(skeletonAnimations.animations.death.length, 9);
+let mobileRenderPixelRatioMin = Math.min(
+    mobileRenderPixelRatioMax,
+    MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
+);
+let activeRenderPixelRatio = mobileRenderPixelRatioMax;
 
-const menu = fs.readFileSync(path.join(root, 'menu-renderer.js'), 'utf8');
-assert.match(menu, /shadowMaterial/);
-assert.match(main, /function createDeathFlow/);
-assert.match(main, /for \(let index = 0; index < raw\.length; index\+\+\)/,
-    'same-seed restart must validate decimal digits without rejecting valid seed values');
-assert.match(main, /resolveDungeonSeed\(window\.location\.search/);
-assert.match(main, /beginPlayerDeathSequence\(timestamp\)/);
-assert.match(main, /deathFlow\.update\(timestamp\)/);
-assert.match(main, /createSameSeedRestartUrl\([\s\S]*?gameState\.dungeonSeed/);
-assert.match(main, /autoStartFromDeathRestart/);
-assert.match(main, /autoStartFromNextLevel = launchParams\.get\('nextLevel'\) === '1'/);
-assert.match(main, /autoStartOnLaunch = autoStartFromDeathRestart \|\| autoStartFromNextLevel/);
-assert.match(main, /url\.searchParams\.set\('nextLevel', '1'\)/);
-assert.match(main, /createNextLevelUrl\([\s\S]*?gameState\.dungeonSeed/);
-assert.match(main, /debugLevelStatus\.textContent = 'УРОВЕНЬ: '/);
-assert.match(html, /id="debug-level-status"/);
-assert.match(menu, /const deathBloodMaterial = new THREE\.ShaderMaterial/);
-assert.match(menu, /blackknight:death-screen/);
-assert.ok(menu.includes('menuArtwork.visible = false'));
-assert.ok(menu.includes('menuArtwork.visible = true'));
-assert.ok(menu.includes('death-overlay-ready'));
-assert.ok(css.includes('#menu-screen.death-transition:not(.death-overlay-ready) #menu-canvas'));
-assert.ok(css.includes('#menu-screen.death-transition #main-menu-options'));
-assert.match(menu, /float front = 1\.045 - uProgress \* 1\.105/,
-    'death blood wipe must start at the top edge and travel downward');
-assert.match(menu, /float coverage = smoothstep\(front - 0\.035, front \+ 0\.035, uv\.y\)/,
-    'death blood coverage must expand from the top toward the bottom');
-assert.match(menu, /uProgress/);
-assert.match(html, /id="death-title-wrap"/);
-assert.match(html, /id="death-menu-options"/);
-assert.match(html, /id="death-restart-btn"/);
-assert.match(html, /id="death-main-menu-btn"/);
-assert.match(css, /\.death-menu-options/);
-const pixelRatioDeclarationIndex = menu.indexOf('let activePixelRatio =');
-const pixelRatioUseIndex = menu.indexOf('renderer.setPixelRatio(activePixelRatio)');
-assert.ok(pixelRatioDeclarationIndex >= 0 && pixelRatioDeclarationIndex < pixelRatioUseIndex,
-    'menu renderer must initialize activePixelRatio before passing it to WebGLRenderer');
-assert.match(menu, /const bloodShader\s*=/,
-    'the animated blood shader must remain enabled for WebGL menu lettering');
-assert.match(css, /#main-menu-options\.menu-actions\s*\{[^}]*overflow:\s*visible/s,
-    'the main menu must not display a scroll container or scrollbar');
-assert.match(css, /\.settings-screen::-webkit-scrollbar\s*\{[^}]*display:\s*none/s,
-    'settings may scroll without a visible browser scrollbar');
-assert.match(html, /id="mobile-stick-settings"[^>]*hidden/,
-    'mobile stick settings must start hidden until the device is classified');
-assert.match(main, /mobileStickSettings\.hidden = !inputControls\.isMobileDevice/,
-    'only mobile devices may expose stick settings');
-assert.match(menu, /shadow\.position\.set\(centerX \+ 2\.5, centerY - 3, 6\.82\)/);
-assert.match(css, /#intro-screen/);
-assert.match(css, /\.intro-prompt/);
-assert.match(css, /\.loading-screen/);
-assert.match(css, /\.loading-progress-fill[\s\S]*?transform: scaleX\(0\)/);
-assert.match(css, /\.menu-actions[\s\S]*?top:\s*50%/);
-assert.match(css, /font-size:\s*clamp\(35px,\s*3\.965vw,\s*52px\)/);
+function readGameViewportSize() {
+    const bounds = canvas.getBoundingClientRect?.();
+    const width = bounds?.width > 0 ? bounds.width :
+        (canvas.clientWidth || window.innerWidth || 1);
+    const height = bounds?.height > 0 ? bounds.height :
+        (canvas.clientHeight || window.innerHeight || 1);
+    return { width: Math.max(1, width), height: Math.max(1, height) };
+}
 
-assert.match(main, /function pauseGame\(\)/);
-assert.match(main, /if \(debugVisible\) \{\s*debugVisible = false;\s*debugPanel\.classList\.add\('hidden'\);\s*updateCombatDebug\(\);\s*\}/);
-assert.match(main, /function resumeGame\(\)/);
-assert.match(main, /e\.code === 'Escape' && gameState\.running/);
-assert.match(main, /if \(gameState\.running && !gamePaused\)/);
-assert.match(main, /gameMusicPlayer\.pause\(\)/);
-assert.match(main, /gameMusicPlayer\.resume\(\)/);
-assert.match(main, /inputControls\.setGameplayActive\(false\)/);
-assert.match(main, /function applyMusicVolume\(/);
-assert.match(main, /function applySoundVolume\(/);
-assert.match(main, /function applyGameResolutionMode\(/);
-assert.match(html, /id="pause-button"/);
-assert.match(html, /id="resume-btn"/);
-assert.match(html, /id="music-volume"/);
-assert.match(html, /id="sound-volume"/);
-assert.match(html, /id="resolution-mode"/);
-assert.match(menu, /mesh\.userData\.shadowMesh\.visible = !!visible/);
-assert.match(menu, /const fullyInsidePanel = !panelRect \|\|/);
-assert.match(menu, /fullyInsidePanel && !button\.closest\('\.hidden'\)/);
-assert.match(menu, /menuScreen\.getBoundingClientRect\(\)/);
-assert.match(menu, /new ResizeObserver\(scheduleResize\)/);
-assert.match(menu, /let rendererSizeInitialized = false/);
-assert.match(menu, /if \(!sizeChanged && !pixelRatioChanged && rendererSizeInitialized\) return false/);
-assert.match(menu, /renderer\.setSize\(width, height, false\);\s*rendererSizeInitialized = true/);
-assert.match(css, /#menu-canvas\s*\{[^}]*z-index:\s*2/s);
-assert.match(css, /\.pause-button\s*\{/);
+const initialGameViewport = readGameViewportSize();
+let gameViewportWidth = initialGameViewport.width;
+let gameViewportHeight = initialGameViewport.height;
+
+updateLoadingScreen(25, 'Создаём графический контекст');
+await yieldToLoadingScreen();
+const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !mobileRenderProfileEnabled,
+    alpha: false,
+    powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(activeRenderPixelRatio);
+renderer.setSize(gameViewportWidth, gameViewportHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// Browser page zoom and moving the window between displays can change DPR
+// without reloading the game. Keep the WebGL drawing buffer synchronized.
+let trackedDevicePixelRatio = window.devicePixelRatio || 1;
+function syncRenderPixelRatioToDevice() {
+    const nextDevicePixelRatio = window.devicePixelRatio || 1;
+    if (Math.abs(nextDevicePixelRatio - trackedDevicePixelRatio) < 0.01) {
+        return false;
+    }
+
+    trackedDevicePixelRatio = nextDevicePixelRatio;
+    mobileRenderPixelRatioMax = Math.min(
+        nextDevicePixelRatio,
+        mobileRenderProfileEnabled ? MOBILE_RENDER_PROFILE.MAX_PIXEL_RATIO : 1.75
+    );
+    mobileRenderPixelRatioMin = Math.min(
+        mobileRenderPixelRatioMax,
+        MOBILE_RENDER_PROFILE.MIN_PIXEL_RATIO
+    );
+
+    // On a real DPR change, start from the device's supported quality ceiling.
+    // Mobile's existing frame-time governor may lower it again when necessary.
+    activeRenderPixelRatio = mobileRenderPixelRatioMax;
+    renderer.setPixelRatio(activeRenderPixelRatio);
+    return true;
+}
+
+if (GRAPHICS_DIAGNOSTICS_ENABLED) {
+    const gl = renderer.getContext();
+    let debugRendererInfo = null;
+    try {
+        debugRendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    } catch (error) {
+        // Browser privacy policies may block optional renderer details.
+    }
+    const safeGlParameter = parameter => {
+        try { return gl.getParameter(parameter); } catch (error) { return null; }
+    };
+    console.info('[Black Knight Perf] WebGL device', {
+        webglVersion: safeGlParameter(gl.VERSION),
+        shadingLanguageVersion: safeGlParameter(gl.SHADING_LANGUAGE_VERSION),
+        renderer: debugRendererInfo
+            ? safeGlParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL)
+            : safeGlParameter(gl.RENDERER),
+        vendor: debugRendererInfo
+            ? safeGlParameter(debugRendererInfo.UNMASKED_VENDOR_WEBGL)
+            : safeGlParameter(gl.VENDOR),
+        webgl2: Boolean(renderer.capabilities.isWebGL2),
+        contextAttributes: gl.getContextAttributes?.() ?? null,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        renderPixelRatio: activeRenderPixelRatio,
+        drawingBuffer: [canvas.width, canvas.height],
+        maxTextureSize: safeGlParameter(gl.MAX_TEXTURE_SIZE),
+        gpuTimerSupported: Boolean(gl.getExtension('EXT_disjoint_timer_query_webgl2')),
+        mobileProfile: mobileRenderProfileEnabled
+    });
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x08090c);
+// One dedicated root keeps the Moon and future sky objects together for F3 preview mode.
+const skyLayer = new THREE.Group();
+skyLayer.name = 'Black Knight — sky layer';
+scene.add(skyLayer);
+const skyPreviewTargetX = (gameState.startRoom.cx + 0.5) * TILE_SIZE;
+const skyPreviewTargetZ = (gameState.startRoom.cy + 0.5) * TILE_SIZE;
+// Walls and floor use unlit materials: their texture must stay readable
+// and must not acquire fake wall-shaped shadows from moving light sources.
+const camera = new THREE.OrthographicCamera(
+    -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM),
+    gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM),
+    -gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM),
+    0.1,
+    5000
+);
+const skyMoonSystem = globalThis.BlackKnightMoon;
+if (!skyMoonSystem?.create) {
+    console.warn('[Black Knight] Moon background module is unavailable; continuing without the Moon.');
+}
+const skyMoon = skyMoonSystem?.create
+    ? skyMoonSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        startRoom: gameState.startRoom,
+        tileSize: TILE_SIZE,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, getWorldPosition() { return null; }, dispose() {} };
+const skyCloudsSystem = globalThis.BlackKnightClouds;
+if (!skyCloudsSystem?.create) console.warn('[Black Knight] Cloud layer module is unavailable; continuing without clouds.');
+const skyClouds = skyCloudsSystem?.create
+    ? skyCloudsSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid, tileSize: TILE_SIZE,
+        cameraHeight: CAMERA_HEIGHT, cameraDepth: CAMERA_DEPTH,
+        initialTarget: { x: skyPreviewTargetX, z: skyPreviewTargetZ }
+    })
+    : { ready: Promise.resolve(false), update() {}, setVisible() { return false; }, dispose() {} };
+const skyCloudsMoonPosition = new THREE.Vector3();
+const skyStarsSystem = globalThis.BlackKnightStars;
+if (!skyStarsSystem?.create) {
+    console.warn('[Black Knight] Starfield module is unavailable; continuing without the stars.');
+}
+const skyStars = skyStarsSystem?.create
+    ? skyStarsSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { ready: Promise.resolve(false), update() {}, setAnimationTime() {}, dispose() {} };
+const skyStructuresSystem = globalThis.BlackKnightSkyStructures;
+if (!skyStructuresSystem?.create) {
+    console.warn('[Black Knight] Sky structures module is unavailable; continuing without binary stars, clusters and constellations.');
+}
+const skyStructures = skyStructuresSystem?.create
+    ? skyStructuresSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, setAnimationTime() {}, dispose() {} };
+const skyPhenomenaSystem = globalThis.BlackKnightSkyPhenomena;
+if (!skyPhenomenaSystem?.create) {
+    console.warn('[Black Knight] Transient sky event module is unavailable; continuing without comet and meteor events.');
+}
+const skyPhenomena = skyPhenomenaSystem?.create
+    ? skyPhenomenaSystem.create(THREE, skyLayer, camera, {
+        grid: gameState.grid,
+        tileSize: TILE_SIZE,
+        seed: gameState.dungeonSeed,
+        cameraHeight: CAMERA_HEIGHT,
+        cameraDepth: CAMERA_DEPTH,
+        initialTarget: {
+            x: skyPreviewTargetX,
+            z: skyPreviewTargetZ
+        }
+    })
+    : { update() {}, setAnimationTime() {}, dispose() {} };
+const bloodReflectionSystem = bloodReflection.create(THREE, renderer, scene, camera, {
+    resolutionScale: 0.5,
+    maxWidth: 1024,
+    maxHeight: 768,
+    updateIntervalMs: mobileRenderProfileEnabled
+        ? MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS
+        : 0
+});
+// The level remains behind the loader until the real PixelLab atlas is ready.
+
+async function createDungeonTexturesAsync(THREE, seed) {
+    const textures = globalThis.DungeonTextures;
+    const createOnMainThread = () => textures.createDungeonTextures(
+        THREE,
+        seed,
+        (progress, label) => updateLoadingScreen(34 + Math.round(progress * 0.14), label)
+    );
+
+    if (typeof Worker !== 'function') {
+        updateLoadingScreen(34, 'Подготавливаем графику');
+        await yieldToLoadingScreen();
+        return createOnMainThread();
+    }
+
+    return new Promise((resolve, reject) => {
+        let worker;
+        try {
+            worker = new Worker(new URL(
+                './dungeon-texture-worker.js?v=texture-worker-01',
+                import.meta.url
+            ));
+        } catch (error) {
+            console.warn('Texture worker unavailable; using the main thread.', error);
+            updateLoadingScreen(34, 'Подготавливаем графику');
+            window.requestAnimationFrame(() => {
+                try { resolve(createOnMainThread()); } catch (failure) { reject(failure); }
+            });
+            return;
+        }
+
+        let settled = false;
+        const terminate = () => {
+            worker.terminate();
+        };
+        worker.addEventListener('message', event => {
+            const message = event.data;
+            if (!message || settled) return;
+            if (message.type === 'progress') {
+                updateLoadingScreen(
+                    34 + Math.round(Number(message.progress || 0) * 0.14),
+                    message.label || 'Генерируем материалы подземелья'
+                );
+                return;
+            }
+            if (message.type === 'error') {
+                settled = true;
+                terminate();
+                reject(new Error(message.message || 'Background texture generation failed.'));
+                return;
+            }
+            if (message.type === 'complete') {
+                settled = true;
+                terminate();
+                try {
+                    resolve(textures.createDungeonTexturesFromPixels(THREE, message.pixels));
+                } catch (error) {
+                    reject(error);
+                }
+            }
+        });
+        worker.addEventListener('error', event => {
+            if (settled) return;
+            settled = true;
+            terminate();
+            console.warn('Texture worker failed; retrying generation on the main thread.', event);
+            updateLoadingScreen(34, 'Завершаем подготовку графики');
+            window.requestAnimationFrame(() => {
+                try { resolve(createOnMainThread()); } catch (error) { reject(error); }
+            });
+        });
+        worker.postMessage({ type: 'generate', seed });
+    });
+}
+
+// Horizontal and vertical divider runs were cached before hazard planning.
+updateLoadingScreen(34, 'Генерируем материалы подземелья',
+    'Расчёт карт выполняется в отдельном потоке — экран остаётся отзывчивым');
+await yieldToLoadingScreen();
+const dungeonTextures = await createDungeonTexturesAsync(THREE, gameState.dungeonSeed);
+updateLoadingScreen(50, 'Собираем геометрию уровня');
+const FLOOR_NORMAL_DEFAULT_ENABLED =
+    new URLSearchParams(window.location.search).get('floorNormal') !== '0';
+let floorNormalMappingEnabled = FLOOR_NORMAL_DEFAULT_ENABLED;
+const floorNormalMappingEnabledUniform = {
+    value: floorNormalMappingEnabled ? 1 : 0
+};
+const SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED =
+    new URLSearchParams(window.location.search).get('surfaceMaps') !== '0';
+let surfaceMaterialMapsEnabled = SURFACE_MATERIAL_MAPS_DEFAULT_ENABLED;
+const surfaceMaterialMapsEnabledUniform = {
+    value: surfaceMaterialMapsEnabled ? 1 : 0
+};
+const surfaceWetnessSeedUniform = {
+    value: (gameState.dungeonSeed >>> 0) % 100000
+};
+let waterReflectionsEnabled = true;
+const waterReflectionTimeUniform = { value: 0 };
+const waterReflectionEnabledUniform = { value: 1 };
+// Optional shader-only sources for the extra light streaks on wet floor.
+const waterVirtualLightsEnabledUniform = { value: 1 };
+const waterVirtualLightStrengthUniform = { value: 0.05 };
+const waterVirtualLightRangeUniform = { value: 1000 };
+const waterVirtualLightHeightScaleUniform = { value: 1 };
+const waterObjectReflectionStrengthUniform = { value: 1.5 };
+const waterObjectReflectionBlurUniform = { value: 1.5 };
+const waterReflectionDistortionUniform = { value: 0.35 };
+const waterCeilingStrengthUniform = { value: 0.25 };
+const waterCeilingBrightnessUniform = { value: 1 };
+const waterCeilingBlurUniform = { value: 0 };
+const bloodReflectionSettings = Object.freeze({
+    strength: { value: 0.9 },
+    sceneTint: { value: 0.98 },
+    sceneBlur: { value: 0 },
+    ceilingMix: { value: 0.58 },
+    ceilingBrightness: { value: 1 },
+    ceilingRipple: { value: 1 },
+    ceilingBlur: { value: 1 }
+});
+const unifiedWaterReflectionEnabledUniform = { value: 1 };
+const unifiedWaterReflectionWorldRepeatUniform = {
+    value: new THREE.Vector2(
+        TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE,
+        TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE
+    )
+};
+const unifiedWaterReflectionCameraGridPositionUniform = { value: new THREE.Vector2() };
+function loadCeilingReflectionTexture(url) {
+    let resolveReady;
+    let rejectReady;
+    const ready = new Promise((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+    });
+    const texture = new THREE.TextureLoader().load(
+        url,
+        loadedTexture => resolveReady(loadedTexture),
+        undefined,
+        error => rejectReady(error instanceof Error ? error : new Error('Ceiling texture failed: ' + url))
+    );
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    return { texture, ready };
+}
+const ROOM_CEILING_TEXTURE_ASPECT = 1456 / 720;
+const roomCeilingAsset = loadCeilingReflectionTexture('assets/room.jpg?v=ceiling-textures-01');
+const corridorCeilingAsset = loadCeilingReflectionTexture('assets/corridor.jpg?v=ceiling-textures-01');
+const unifiedRoomCeilingTexture = roomCeilingAsset.texture;
+const unifiedCorridorCeilingTexture = corridorCeilingAsset.texture;
+const ceilingTexturesLoad = Promise.all([
+    roomCeilingAsset.ready,
+    corridorCeilingAsset.ready
+]);
+ceilingTexturesLoad.catch(() => {});
+const unifiedWaterReflectionCeilingGridSizeUniform = { value: new THREE.Vector2(GRID_WIDTH, GRID_HEIGHT) };
+const unifiedWaterReflectionCeilingTileSizeUniform = { value: TILE_SIZE };
+const unifiedWaterReflectionRoomTextureAspectUniform = { value: ROOM_CEILING_TEXTURE_ASPECT };
+const unifiedWaterReflectionParallaxUniform = {
+    // The virtual ceiling stays fixed relative to its room texture.
+    value: 0
+};
+const WATER_REFLECTION_SOURCE_LAYOUT = Object.freeze([
+    Object.freeze({ x: -220, y: 440, z: -300, intensity: 0.92 }),
+    Object.freeze({ x: 190, y: 500, z: -360, intensity: 0.88 }),
+    Object.freeze({ x: -300, y: 390, z: -180, intensity: 0.82 }),
+    Object.freeze({ x: 280, y: 460, z: -240, intensity: 0.90 })
+]);
+const waterReflectionSourceVectors = WATER_REFLECTION_SOURCE_LAYOUT.map(
+    () => new THREE.Vector4()
+);
+const unifiedWaterReflectionLayoutData = ceilingReflectionLayout.buildLayoutMap(
+    gameState.grid, gameState.rooms, gameState.connections, GRID_WIDTH, GRID_HEIGHT
+);
+const unifiedWaterReflectionLayoutMapTexture = new THREE.DataTexture(
+    unifiedWaterReflectionLayoutData, GRID_WIDTH, GRID_HEIGHT, THREE.RGBAFormat, THREE.FloatType
+);
+unifiedWaterReflectionLayoutMapTexture.magFilter = THREE.NearestFilter;
+unifiedWaterReflectionLayoutMapTexture.minFilter = THREE.NearestFilter;
+unifiedWaterReflectionLayoutMapTexture.wrapS = THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionLayoutMapTexture.wrapT = THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionLayoutMapTexture.generateMipmaps = false;
+unifiedWaterReflectionLayoutMapTexture.flipY = false;
+unifiedWaterReflectionLayoutMapTexture.colorSpace = THREE.NoColorSpace;
+unifiedWaterReflectionLayoutMapTexture.needsUpdate = true;
+const unifiedWaterReflectionTransitionMaskData = ceilingReflectionLayout.buildTransitionMask(gameState.grid,unifiedWaterReflectionLayoutData,GRID_WIDTH,GRID_HEIGHT);
+const unifiedWaterReflectionTransitionMaskTexture = new THREE.DataTexture(unifiedWaterReflectionTransitionMaskData,GRID_WIDTH,GRID_HEIGHT,THREE.RGBAFormat,THREE.UnsignedByteType);
+unifiedWaterReflectionTransitionMaskTexture.magFilter=THREE.NearestFilter;
+unifiedWaterReflectionTransitionMaskTexture.minFilter=THREE.NearestFilter;
+unifiedWaterReflectionTransitionMaskTexture.wrapS=THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionTransitionMaskTexture.wrapT=THREE.ClampToEdgeWrapping;
+unifiedWaterReflectionTransitionMaskTexture.generateMipmaps=false;
+unifiedWaterReflectionTransitionMaskTexture.flipY=false;
+unifiedWaterReflectionTransitionMaskTexture.colorSpace=THREE.NoColorSpace;
+unifiedWaterReflectionTransitionMaskTexture.needsUpdate=true;
+const waterReflectionFloorMaskData = new Uint8Array(GRID_WIDTH * GRID_HEIGHT * 4);
+for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
+    for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
+        const pixel = (tileY * GRID_WIDTH + tileX) * 4;
+        const coverage = gameState.grid[tileY]?.[tileX] === 1 ? 255 : 0;
+        waterReflectionFloorMaskData[pixel] = coverage;
+        waterReflectionFloorMaskData[pixel + 1] = coverage;
+        waterReflectionFloorMaskData[pixel + 2] = coverage;
+        waterReflectionFloorMaskData[pixel + 3] = 255;
+    }
+}
+const waterReflectionFloorMaskTexture = new THREE.DataTexture(
+    waterReflectionFloorMaskData,
+    GRID_WIDTH,
+    GRID_HEIGHT,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType
+);
+waterReflectionFloorMaskTexture.magFilter = THREE.NearestFilter;
+waterReflectionFloorMaskTexture.minFilter = THREE.NearestFilter;
+waterReflectionFloorMaskTexture.wrapS = THREE.ClampToEdgeWrapping;
+waterReflectionFloorMaskTexture.wrapT = THREE.ClampToEdgeWrapping;
+waterReflectionFloorMaskTexture.generateMipmaps = false;
+waterReflectionFloorMaskTexture.flipY = false;
+waterReflectionFloorMaskTexture.colorSpace = THREE.NoColorSpace;
+waterReflectionFloorMaskTexture.needsUpdate = true;
+let floorMesh = null;
+let floorMaterials = null;
+const pitFloorInstanceIds = new Map();
+const pitFloorTransform = new THREE.Object3D();
+const reliefSurfaceMeshes = [];
+let floorModeNoticeTimer = null;
+
+function setPitFloorTileVisible(tileX, tileY, visible) {
+    const instanceId = pitFloorInstanceIds.get(tileX + ':' + tileY);
+    if (!floorMesh || !Number.isInteger(instanceId)) return false;
+    if (visible) {
+        pitFloorTransform.position.set((tileX + 0.5) * TILE_SIZE, 0, (tileY + 0.5) * TILE_SIZE);
+        pitFloorTransform.scale.set(1, 1, 1);
+    } else {
+        pitFloorTransform.position.set(0, -TILE_SIZE, 0);
+        pitFloorTransform.scale.set(0, 0, 0);
+    }
+    pitFloorTransform.rotation.set(0, 0, 0);
+    pitFloorTransform.updateMatrix();
+    floorMesh.setMatrixAt(instanceId, pitFloorTransform.matrix);
+    floorMesh.instanceMatrix.needsUpdate = true;
+    const pixel = (tileY * GRID_WIDTH + tileX) * 4;
+    const coverage = visible ? 255 : 0;
+    waterReflectionFloorMaskData[pixel] = coverage;
+    waterReflectionFloorMaskData[pixel + 1] = coverage;
+    waterReflectionFloorMaskData[pixel + 2] = coverage;
+    waterReflectionFloorMaskTexture.needsUpdate = true;
+    return true;
+}
+const FLOOR_NORMAL_MAX_LIGHTS = 16;
+const floorNormalLightVectors = Array.from(
+    { length: FLOOR_NORMAL_MAX_LIGHTS },
+    () => new THREE.Vector4()
+);
+const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
+const floorNormalLightCount = { value: 0 };
+const FLOOR_MOON_MAX_LIGHTS = 8;
+const floorMoonLightVectors = Array.from(
+    { length: FLOOR_MOON_MAX_LIGHTS },
+    () => new THREE.Vector4()
+);
+const floorMoonLightColors = Array.from(
+    { length: FLOOR_MOON_MAX_LIGHTS },
+    () => new THREE.Vector3(0.52, 0.67, 0.94)
+);
+const floorMoonLightCount = { value: 0 };
+const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
+const WALL_DIVIDER_LIFT = 0.1;
+const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
+const WALL_CONTOUR_RENDER_ORDER = 8;
+const gothicWindowCutouts = [];
+// Corner caps occupy half a divider-width at each end. Start the contour
+// at their inner faces and fit an integer number of tile patterns between them.
+function createDividerRunUvMapping(run) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const length = Math.max(0, run.length - WALL_DIVIDER_DEPTH);
+    const tilesPerTexture = globalThis.DungeonTextures.dividerPattern.tilesPerTexture;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + WALL_DIVIDER_DEPTH / 2,
+            run.boundary - WALL_DIVIDER_DEPTH / 2
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_DIVIDER_DEPTH
+        )
+    };
+}
+
+function createUpperWallEdgeUvMapping(run, bandStartZ, tileOffset = 0) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const tilesPerTexture = globalThis.DungeonTextures.wallEdgePattern.tilesPerTexture;
+    const length = run.length;
+    return {
+        length,
+        offset: new THREE.Vector2(
+            run.startTile * TILE_SIZE + tileOffset,
+            bandStartZ
+        ),
+        repeat: new THREE.Vector2(
+            length * tilesPerTexture / tileCount,
+            WALL_EDGE_BAND_WIDTH
+        )
+    };
+}
+
+// A shallow five-point crown makes the joint stones catch light as a real
+// raised course; the generated normal map adds independent stone-level relief.
+const UPPER_WALL_EDGE_CROWN_HEIGHT = 0.08;
+
+function createRaisedUpperWallEdgeGeometry(length) {
+    const geometry = new THREE.PlaneGeometry(length, WALL_EDGE_BAND_WIDTH, 1, 4);
+    geometry.rotateX(-Math.PI / 2);
+    const positions = geometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index++) {
+        const across = Math.min(
+            1,
+            Math.abs(positions.getZ(index)) / (WALL_EDGE_BAND_WIDTH / 2)
+        );
+        positions.setY(index, UPPER_WALL_EDGE_CROWN_HEIGHT * (1 - across * across));
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+// Upper-wall segments were precomputed before pit placement from this same depth limit.
+if (!dungeonTextures.divider || !dungeonTextures.corner || !dungeonTextures.wall ||
+    !dungeonTextures.wallEdge || !dungeonTextures.wallEdgeNormal ||
+    !dungeonTextures.wallEdgeRoughness ||
+    !globalThis.DungeonTextures.wallEdgePattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.wallEdgePattern?.tilesPerTexture ||
+    !globalThis.DungeonTextures.dividerPattern?.bricksPerTile ||
+    !globalThis.DungeonTextures.dividerPattern?.tilesPerTexture ||
+    !globalThis.DungeonTextures.cornerPattern?.textureWidth ||
+    !globalThis.DungeonTextures.wallPattern?.courses) {
+    throw new Error('Dungeon wall textures or character-based wall dimensions are unavailable.');
+}
+// The mount sits on the upper masonry face one half-course above its midpoint.
+// Side-wall fixtures stay centered on the narrow divider itself.
+const TORCH_NORTH_WALL_INSET = Math.max(
+    WALL_DIVIDER_DEPTH / 2,
+    TOP_WALL_DEPTH_LIMIT / 2 -
+        TOP_WALL_DEPTH_LIMIT / (globalThis.DungeonTextures.wallPattern.courses * 2)
+);
+const ROOM_TORCH_NORTH_WALL_INSET = TORCH_NORTH_WALL_INSET + 4;
+// Lower-wall sources sit directly on the bottom contour; they have no visible sprite.
+// Declare the art scale before calculating the billboard's world-space inset.
+const TORCH_ART_SCALE = 0.5;
+// Side sprites are centered billboards. Place their visible rear edge at
+// the divider face, with exactly one screen pixel overlapping the masonry.
+const TORCH_SIDE_CONTENT_WIDTH_PX = 30;
+const TORCH_SIDE_WALL_OVERLAP_PX = 1;
+const TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD =
+    TORCH_SIDE_CONTENT_WIDTH_PX * PIXEL_ART_SCALE *
+    TORCH_ART_SCALE / (2 * CAMERA_ZOOM);
+const TORCH_SIDE_WALL_OVERLAP_WORLD = TORCH_SIDE_WALL_OVERLAP_PX / CAMERA_ZOOM;
+const TORCH_SIDE_WALL_INSET =
+    WALL_DIVIDER_DEPTH / 2 +
+    TORCH_SIDE_SPRITE_HALF_WIDTH_WORLD -
+    TORCH_SIDE_WALL_OVERLAP_WORLD;
+const PLAYER_SPRITE_RENDER_ORDER = 10;
+const TORCH_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.5;
+const SIDE_WALL_TORCH_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1;
+const characterDepthEntries = [];
+const characterDepthProjection = new THREE.Vector3();
+
+function registerCharacterDepthEntry(sprite, floorAnchor) {
+    if (!sprite || !floorAnchor) {
+        throw new TypeError('Character depth sorting requires a sprite and its floor anchor.');
+    }
+    if (characterDepthEntries.some(entry => entry.sprite === sprite)) return;
+    characterDepthEntries.push({
+        sprite,
+        floorAnchor,
+        tieBreak: characterDepthEntries.length
+    });
+}
+
+function unregisterCharacterDepthEntry(sprite) {
+    const index = characterDepthEntries.findIndex(entry => entry.sprite === sprite);
+    if (index >= 0) characterDepthEntries.splice(index, 1);
+}
+
+function updateCharacterDepthOrder() {
+    camera.updateMatrixWorld(true);
+    for (const entry of characterDepthEntries) {
+        characterDepthProjection.copy(entry.floorAnchor).project(camera);
+        entry.sprite.renderOrder = characterRenderOrder.fromProjectedY(
+            characterDepthProjection.y,
+            PLAYER_SPRITE_RENDER_ORDER,
+            entry.tieBreak
+        );
+    }
+}
+if (!globalThis.DungeonLighting?.create) {
+    throw new Error('Dungeon lighting module is unavailable.');
+}
+const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, {
+    darknessRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1,
+    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1,
+    floorGrid: gameState.grid,
+    tileSize: TILE_SIZE,
+    windowCutouts: gothicWindowCutouts,
+    wallThickness: WALL_DIVIDER_DEPTH,
+    maskUpdateIntervalMs: mobileRenderProfileEnabled
+        ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
+        : 0
+});
+
+function createInstances(geometry, material, entries, name) {
+    if (!entries.length) return null;
+    const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
+    mesh.name = name;
+    const dummy = new THREE.Object3D();
+    entries.forEach((entry, index) => {
+        dummy.position.set(entry.x, entry.y, entry.z);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+        if (entry.color) mesh.setColorAt(index, entry.color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+}
 
 
-console.log('PASS: upper contour wall face, exact foot contact, visible floor, remaining flat dividers and soundtrack.');
+function createDungeonReliefMaterialPair(
+    legacyMaterial, normalMap, roughnessMap, orientation = 'horizontal',
+    lightingSurface = 'floor', uvLayout = 'floor', uvMapping = null, options = {}
+) {
+    const reliefMaterial = legacyMaterial.clone();
+    const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
+    const previousProgramCacheKey = reliefMaterial.customProgramCacheKey;
+    reliefMaterial.onBeforeCompile = function (shader, renderer) {
+        if (typeof previousOnBeforeCompile === 'function') {
+            previousOnBeforeCompile.call(this, shader, renderer);
+        }
 
+        shader.uniforms.uReliefNormalMap = { value: normalMap };
+        shader.uniforms.uReliefNormalMappingEnabled = floorNormalMappingEnabledUniform;
+        shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
+        shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
+        shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
+        shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
+        shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
+        shader.uniforms.uReliefLightCount = floorNormalLightCount;
+        shader.uniforms.uReliefMoonLights = { value: floorMoonLightVectors };
+        shader.uniforms.uReliefMoonLightColors = { value: floorMoonLightColors };
+        shader.uniforms.uReliefMoonLightCount = floorMoonLightCount;
+        shader.uniforms.uReliefSurfaceOrientation = {
+            value: orientation === 'vertical' ? 1 : 0
+        };
+        shader.uniforms.uReliefWallLighting = {
+            value: lightingSurface === 'wall' ? 1 : 0
+        };
+        const uvLayouts = { floor: 0, wall: 1, divider: 2, corner: 3 };
+        const uvRepeats = {
+            floor: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE),
+            wall: new THREE.Vector2(TILE_SIZE * 16, TILE_SIZE * 4),
+            divider: new THREE.Vector2(
+                TILE_SIZE * globalThis.DungeonTextures.dividerPattern.tilesPerTexture,
+                WALL_DIVIDER_DEPTH
+            ),
+            corner: new THREE.Vector2(1, 1)
+        };
+        shader.uniforms.uReliefWorldUvLayout = {
+            value: uvLayouts[uvLayout] ?? uvLayouts.floor
+        };
+        shader.uniforms.uReliefWorldUvOffset = {
+            value: uvMapping?.offset || new THREE.Vector2()
+        };
+        shader.uniforms.uReliefWorldUvRepeat = {
+            value: uvMapping?.repeat || uvRepeats[uvLayout] || uvRepeats.floor
+        };
+        if (options.gothicWindowCutouts === true) {
+            shader.uniforms.uGothicWindowMask = { value: dungeonLighting.dungeonMaskTexture };
+        }
 
-const torchProfiles = [
-    torchAnimation.createMotionProfile('test:'+0,6,80),
-    torchAnimation.createMotionProfile('test:'+1,6,80),
-    torchAnimation.createMotionProfile('test:'+2,6,80),
-    torchAnimation.createMotionProfile('test:'+3,6,80),
-    torchAnimation.createMotionProfile('test:'+4,6,80),
-    torchAnimation.createMotionProfile('test:'+5,6,80),
-    torchAnimation.createMotionProfile('test:'+6,6,80),
-    torchAnimation.createMotionProfile('test:'+7,6,80),
-    torchAnimation.createMotionProfile('test:'+8,6,80),
-    torchAnimation.createMotionProfile('test:'+9,6,80),
-    torchAnimation.createMotionProfile('test:'+10,6,80),
-    torchAnimation.createMotionProfile('test:'+11,6,80),
-    torchAnimation.createMotionProfile('test:'+12,6,80),
-    torchAnimation.createMotionProfile('test:'+13,6,80),
-    torchAnimation.createMotionProfile('test:'+14,6,80),
-    torchAnimation.createMotionProfile('test:'+15,6,80),
-    torchAnimation.createMotionProfile('test:'+16,6,80),
-    torchAnimation.createMotionProfile('test:'+17,6,80),
-    torchAnimation.createMotionProfile('test:'+18,6,80),
-    torchAnimation.createMotionProfile('test:'+19,6,80),
-    torchAnimation.createMotionProfile('test:'+20,6,80),
-    torchAnimation.createMotionProfile('test:'+21,6,80),
-    torchAnimation.createMotionProfile('test:'+22,6,80),
-    torchAnimation.createMotionProfile('test:'+23,6,80),
-    torchAnimation.createMotionProfile('test:'+24,6,80),
-    torchAnimation.createMotionProfile('test:'+25,6,80),
-    torchAnimation.createMotionProfile('test:'+26,6,80),
-    torchAnimation.createMotionProfile('test:'+27,6,80),
-    torchAnimation.createMotionProfile('test:'+28,6,80),
-    torchAnimation.createMotionProfile('test:'+29,6,80),
-    torchAnimation.createMotionProfile('test:'+30,6,80),
-    torchAnimation.createMotionProfile('test:'+31,6,80),
-    torchAnimation.createMotionProfile('test:'+32,6,80),
-    torchAnimation.createMotionProfile('test:'+33,6,80),
-    torchAnimation.createMotionProfile('test:'+34,6,80),
-    torchAnimation.createMotionProfile('test:'+35,6,80),
-    torchAnimation.createMotionProfile('test:'+36,6,80),
-    torchAnimation.createMotionProfile('test:'+37,6,80),
-    torchAnimation.createMotionProfile('test:'+38,6,80),
-    torchAnimation.createMotionProfile('test:'+39,6,80),
-    torchAnimation.createMotionProfile('test:'+40,6,80),
-    torchAnimation.createMotionProfile('test:'+41,6,80),
-    torchAnimation.createMotionProfile('test:'+42,6,80),
-    torchAnimation.createMotionProfile('test:'+43,6,80),
-    torchAnimation.createMotionProfile('test:'+44,6,80),
-    torchAnimation.createMotionProfile('test:'+45,6,80),
-    torchAnimation.createMotionProfile('test:'+46,6,80),
-    torchAnimation.createMotionProfile('test:'+47,6,80),
-    torchAnimation.createMotionProfile('test:'+48,6,80),
-    torchAnimation.createMotionProfile('test:'+49,6,80),
-    torchAnimation.createMotionProfile('test:'+50,6,80),
-    torchAnimation.createMotionProfile('test:'+51,6,80),
-    torchAnimation.createMotionProfile('test:'+52,6,80),
-    torchAnimation.createMotionProfile('test:'+53,6,80),
-    torchAnimation.createMotionProfile('test:'+54,6,80),
-    torchAnimation.createMotionProfile('test:'+55,6,80),
-    torchAnimation.createMotionProfile('test:'+56,6,80),
-    torchAnimation.createMotionProfile('test:'+57,6,80),
-    torchAnimation.createMotionProfile('test:'+58,6,80),
-    torchAnimation.createMotionProfile('test:'+59,6,80),
-    torchAnimation.createMotionProfile('test:'+60,6,80),
-    torchAnimation.createMotionProfile('test:'+61,6,80),
-    torchAnimation.createMotionProfile('test:'+62,6,80),
-    torchAnimation.createMotionProfile('test:'+63,6,80),
-    torchAnimation.createMotionProfile('test:'+64,6,80),
-    torchAnimation.createMotionProfile('test:'+65,6,80),
-    torchAnimation.createMotionProfile('test:'+66,6,80),
-    torchAnimation.createMotionProfile('test:'+67,6,80),
-    torchAnimation.createMotionProfile('test:'+68,6,80),
-    torchAnimation.createMotionProfile('test:'+69,6,80),
-    torchAnimation.createMotionProfile('test:'+70,6,80),
-    torchAnimation.createMotionProfile('test:'+71,6,80),
-    torchAnimation.createMotionProfile('test:'+72,6,80),
-    torchAnimation.createMotionProfile('test:'+73,6,80),
-    torchAnimation.createMotionProfile('test:'+74,6,80),
-    torchAnimation.createMotionProfile('test:'+75,6,80),
-    torchAnimation.createMotionProfile('test:'+76,6,80),
-    torchAnimation.createMotionProfile('test:'+77,6,80),
-    torchAnimation.createMotionProfile('test:'+78,6,80),
-    torchAnimation.createMotionProfile('test:'+79,6,80)
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform float uReliefSurfaceOrientation;\nuniform vec2 uReliefWorldUvOffset;\nuniform vec2 uReliefWorldUvRepeat;'
+            )
+            .replace(
+                '#include <project_vertex>',
+                [
+                    '#include <project_vertex>',
+                    'vec4 reliefWorldPosition = vec4(transformed, 1.0);',
+                    '#ifdef USE_INSTANCING',
+                    '    reliefWorldPosition = instanceMatrix * reliefWorldPosition;',
+                    '#endif',
+                    'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
+                    'vReliefWorldPosition = reliefWorldPosition.xyz;',
+                    '#ifdef USE_MAP',
+                    'if (uReliefWorldUvLayout < 2.5) {',
+                    '    vec2 masonryWorldAxes = vec2(reliefWorldPosition.x, reliefWorldPosition.z);',
+                    '    if (uReliefWorldUvLayout > 1.5) masonryWorldAxes = mix(masonryWorldAxes, masonryWorldAxes.yx, uReliefSurfaceOrientation);',
+                    '    vMapUv = (masonryWorldAxes - uReliefWorldUvOffset) / uReliefWorldUvRepeat;',
+                    '}',
+                    '#endif'
+                ].join('\n')
+            );
+
+        if (options.gothicWindowCutouts === true) {
+            shader.vertexShader = shader.vertexShader
+                .replace(
+                    '#include <common>',
+                    '#include <common>\nvarying vec2 vGothicWindowScreenUv;'
+                )
+                .replace(
+                    '#include <project_vertex>',
+                    '#include <project_vertex>\nvGothicWindowScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;'
+                );
+        }
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                [
+                    '#include <common>',
+                    'uniform sampler2D uReliefNormalMap;',
+                    'uniform float uReliefNormalMappingEnabled;',
+                    'uniform sampler2D uReliefRoughnessMap;',
+                    'uniform float uReliefWetnessSeed;',
+                    'uniform float uSurfaceMaterialMapsEnabled;',
+                    'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform int uReliefLightCount;',
+                    'uniform vec4 uReliefMoonLights[' + FLOOR_MOON_MAX_LIGHTS + '];',
+                    'uniform vec3 uReliefMoonLightColors[' + FLOOR_MOON_MAX_LIGHTS + '];',
+                    'uniform int uReliefMoonLightCount;',
+                    'uniform float uReliefSurfaceOrientation;',
+                    'uniform float uReliefWallLighting;',
+                    'varying vec3 vReliefWorldPosition;',
+                    ...(options.gothicWindowCutouts === true ? [
+                        'uniform sampler2D uGothicWindowMask;',
+                        'varying vec2 vGothicWindowScreenUv;'
+                    ] : []),
+                    'float reliefWetHash(vec2 cell) {',
+                    '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uReliefWetnessSeed * 0.017) * 43758.5453);',
+                    '}',
+                    'float reliefWetNoise(vec2 point) {',
+                    '    vec2 cell = floor(point);',
+                    '    vec2 fraction = fract(point);',
+                    '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
+                    '    float top = mix(reliefWetHash(cell), reliefWetHash(cell + vec2(1.0, 0.0)), fraction.x);',
+                    '    float bottom = mix(reliefWetHash(cell + vec2(0.0, 1.0)), reliefWetHash(cell + vec2(1.0, 1.0)), fraction.x);',
+                    '    return mix(top, bottom, fraction.y);',
+                    '}',
+                    'vec2 reliefWetRotate(vec2 point, float angle) {',
+                    '    float cosine = cos(angle);',
+                    '    float sine = sin(angle);',
+                    '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
+                    '}',
+                    'float reliefWorldWetness(vec2 worldXZ) {',
+                    '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
+                    '    vec2 warpPointA = reliefWetRotate(point, 0.47);',
+                    '    vec2 warpPointB = reliefWetRotate(point, -0.71);',
+                    '    float warpX = reliefWetNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
+                    '    float warpY = reliefWetNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
+                    '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
+                    '    vec2 broadPoint = reliefWetRotate(warped, -0.31);',
+                    '    vec2 mediumPoint = reliefWetRotate(warped, 0.83);',
+                    '    vec2 finePoint = reliefWetRotate(warped, -1.13);',
+                    '    vec2 detailPoint = reliefWetRotate(warped, 1.37);',
+                    '    float broad = reliefWetNoise(broadPoint * 0.62 + vec2(uReliefWetnessSeed * 0.0007, -uReliefWetnessSeed * 0.0003));',
+                    '    float medium = reliefWetNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
+                    '    float fine = reliefWetNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
+                    '    float detail = reliefWetNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
+                    '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
+                    '    return smoothstep(0.52, 0.65, field);',
+                    '}'
+                ].join('\n')
+            )
+            .replace(
+                '#include <map_fragment>',
+                options.gothicWindowCutouts === true
+                    ? 'if (texture2D(uGothicWindowMask, vGothicWindowScreenUv).r < 0.5) discard;\n#include <map_fragment>'
+                    : '#include <map_fragment>'
+            )
+            .replace(
+                '#include <color_fragment>',
+                [
+                    '#include <color_fragment>',
+                    'vec3 reliefTangentNormalSample = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'vec3 reliefTangentNormal = normalize(mix(vec3(0.0, 0.0, 1.0), reliefTangentNormalSample, clamp(uReliefNormalMappingEnabled, 0.0, 1.0)));',
+                    'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
+                    'vec3 reliefVerticalNormal = vec3(-reliefTangentNormal.y, reliefTangentNormal.z, -reliefTangentNormal.x);',
+                    'vec3 reliefMappedWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
+                    'vec3 reliefWallBaseNormal = normalize(vec3(0.0, 0.84, -0.54));',
+                    'vec3 reliefWallFacingNormal = normalize(vec3(reliefTangentNormal.x, reliefTangentNormal.y * 0.54 + reliefTangentNormal.z * 0.84, reliefTangentNormal.y * 0.84 - reliefTangentNormal.z * 0.54));',
+                    'vec3 reliefWorldNormal = normalize(mix(reliefMappedWorldNormal, reliefWallFacingNormal, uReliefWallLighting));',
+                    'vec3 reliefBaseWorldNormal = normalize(mix(vec3(0.0, 1.0, 0.0), reliefWallBaseNormal, uReliefWallLighting));',
+                    'vec3 reliefAmbientLightDirection = normalize(vec3(-0.42, 0.78, 0.46));',
+                    'float reliefAmbientBase = max(dot(reliefBaseWorldNormal, reliefAmbientLightDirection), 0.0);',
+                    'float reliefAmbientSurface = max(dot(reliefWorldNormal, reliefAmbientLightDirection), 0.0);',
+                    'float reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18);',
+                    'float floorReliefDelta = 0.0;',
+                    'float floorLightWeight = 0.0;',
+                    'float floorPositiveRelief = 0.0;',
+                    'float floorPositiveReliefFlicker = 0.0;',
+                    'float surfaceMaterialMapBlend = clamp(uSurfaceMaterialMapsEnabled, 0.0, 1.0);',
+                    'float surfaceRoughness = mix(0.94, texture2D(uReliefRoughnessMap, vMapUv).r, surfaceMaterialMapBlend);',
+                    'float stoneSurfaceMask = 1.0 - smoothstep(0.88, 0.96, surfaceRoughness);',
+                    'float surfaceWetness = reliefWorldWetness(vReliefWorldPosition.xz) * stoneSurfaceMask * surfaceMaterialMapBlend;',
+                    'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
+                    'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
+                    'float floorMaterialSpecular = 0.0;',
+                    'float floorWallWetBounce = 0.0;',
+                    'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
+                    '    if (floorLightIndex >= uReliefLightCount) break;',
+                    '    vec4 floorLight = uReliefLights[floorLightIndex];',
+                    '    vec3 toFloorLight = floorLight.xyz - vReliefWorldPosition;',
+                    '    float floorDistance = length(toFloorLight.xz);',
+                    '    if (floorLight.w <= 0.0 || floorDistance >= floorLight.w) continue;',
+                    '    vec3 floorLightDirection = normalize(toFloorLight);',
+                    '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
+                    '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
+                    '    float wallFacingResponse = max(dot(reliefWallBaseNormal, floorLightDirection), 0.0);',
+                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
+                    '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
+                    '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
+                    '    float positiveReliefWeight = max(lightReliefDelta, 0.0) * floorAttenuation;',
+                    '    floorReliefDelta += lightReliefDelta * floorAttenuation;',
+                    '    floorLightWeight += floorAttenuation;',
+                    '    floorPositiveRelief += positiveReliefWeight;',
+                    '    floorPositiveReliefFlicker += positiveReliefWeight * (uReliefLightFlickers[floorLightIndex] - 1.0);',
+                    '    vec3 reliefHalfDirection = normalize(floorLightDirection + reliefViewDirection);',
+                    '    float reliefHalfCosine = max(dot(reliefWorldNormal, reliefHalfDirection), 0.0);',
+                    '    float polishedSurface = max(surfaceWetness, (1.0 - surfaceRoughness) * 0.6);',
+                    '    float specularExponent = mix(28.0, 5.0, clamp(polishedSurface, 0.0, 1.0));',
+                    '    float torchSpecular = pow(reliefHalfCosine, specularExponent);',
+                    '    float wetSpecular = torchSpecular * surfaceWetness * 0.36;',
+                    '    float dryPolishSpecular = torchSpecular * (1.0 - surfaceRoughness) * (1.0 - surfaceWetness) * 0.025;',
+                    '    float wallHalfCosine = max(dot(reliefWorldNormal, reliefHalfDirection), 0.0);',
+                    '    float wallWetExponent = mix(10.0, 3.0, clamp(surfaceWetness, 0.0, 1.0));',
+                    '    float wallWetSpecular = pow(wallHalfCosine, wallWetExponent) * surfaceWetness * 0.72;',
+                    '    float wallSpecular = (torchSpecular * 0.06 + wallWetSpecular) * (1.0 - surfaceRoughness * 0.25);',
+                    '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
+                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '}',
+                    'if (floorLightWeight > 0.0001) {',
+                    '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
+                    '    float reliefResponse = clamp(normalizedRelief * 1.65, -0.34, 0.34);',
+                    '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
+                    '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
+                    '    if (floorPositiveRelief > 0.0001) {',
+                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 0.9, 0.0, 0.275);',
+                    '        float torchPulse = clamp((floorPositiveReliefFlicker / floorPositiveRelief) * 4.0, -0.18, 0.18);',
+                    '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
+                    '    }',
+                    '    if (floorMaterialSpecular > 0.0001) {',
+                    '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
+                    '    }',
+                    '}',
+                    'if (uReliefWallLighting > 0.5 && floorWallWetBounce > 0.0001) {',
+                    '    float wallWetReflection = clamp(floorWallWetBounce * 0.12, 0.0, 0.10);',
+                    '    diffuseColor.rgb += vec3(1.0, 0.82, 0.66) * wallWetReflection;',
+                    '}',
+                    'float moonWindowEnergy = 0.0;',
+                    'vec3 moonWindowTint = vec3(0.0);',
+                    'for (int moonLightIndex = 0; moonLightIndex < ' + FLOOR_MOON_MAX_LIGHTS + '; moonLightIndex++) {',
+                    '    if (moonLightIndex >= uReliefMoonLightCount) break;',
+                    '    vec4 moonLight = uReliefMoonLights[moonLightIndex];',
+                    '    vec3 toMoonLight = moonLight.xyz - vReliefWorldPosition;',
+                    '    float moonDistance = length(toMoonLight.xz);',
+                    '    if (moonLight.w <= 0.0 || moonDistance >= moonLight.w) continue;',
+                    '    vec3 moonDirection = normalize(toMoonLight);',
+                    '    float moonAttenuation = 1.0 - smoothstep(moonLight.w * 0.12, moonLight.w, moonDistance);',
+                    '    float moonFloorFacing = max(dot(reliefWorldNormal, moonDirection), 0.0);',
+                    '    float moonWallFacing = max(dot(reliefWallBaseNormal, moonDirection), 0.0);',
+                    '    float moonSurfaceFacing = mix(moonFloorFacing, moonWallFacing, uReliefWallLighting);',
+                    '    float moonEnergy = moonAttenuation * (0.16 + moonSurfaceFacing * 0.84);',
+                    '    moonWindowEnergy += moonEnergy;',
+                    '    moonWindowTint += uReliefMoonLightColors[moonLightIndex] * moonEnergy;',
+                    '}',
+                    'if (moonWindowEnergy > 0.0001) {',
+                    '    vec3 moonTint = moonWindowTint / max(moonWindowEnergy, 0.0001);',
+                    '    float moonDiffuse = clamp(moonWindowEnergy * 0.022, 0.0, 0.035);',
+                    '    diffuseColor.rgb += moonTint * moonDiffuse;',
+                    '}',
+                    // A low-cost fixed soft key keeps carved relief visible on dry stone too.',
+                    // Wet specular remains an extra layer; this response never depends on moisture or torch range.
+                    'diffuseColor.rgb *= 1.0 + reliefAmbientResponse;',
+                    // Damp stone remains visible as a slightly darker patch even',
+                    // when the torch/view angle does not produce a specular glint.
+                    'if (surfaceWetness > 0.015) {',
+                    '    diffuseColor.rgb *= 1.0 - surfaceWetness * 0.09;',
+                    '}'
+                ].join('\n')
+            );
+    };
+    reliefMaterial.customProgramCacheKey = function () {
+        const previousKey = typeof previousProgramCacheKey === 'function'
+            ? previousProgramCacheKey.call(this)
+            : '';
+        return previousKey + '|black-knight-surface-relief-v19-grid-aligned-contour-bricks' +
+            (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '');
+    };
+    reliefMaterial.userData.blackKnightSurfaceRelief = true;
+    reliefMaterial.userData.surfaceOrientation = orientation;
+    return { legacy: legacyMaterial, normalMapped: reliefMaterial };
+}
+
+function createDungeonFloorMaterials() {
+    const legacyMaterial = new THREE.MeshBasicMaterial({
+        map: dungeonTextures.floor,
+        color: 0xffffff,
+        // Albedo and relief maps use continuous world-space UVs across tile instances.
+        vertexColors: false
+    });
+    return createDungeonReliefMaterialPair(
+        legacyMaterial,
+        dungeonTextures.floorNormal,
+        dungeonTextures.floorRoughness,
+        'horizontal',
+        'floor',
+        'floor',
+        null,
+        { gothicWindowCutouts: true }
+    );
+}
+
+function registerDungeonReliefMesh(mesh, materials) {
+    if (!mesh || !materials?.legacy || !materials?.normalMapped) return;
+    mesh.userData.reliefMaterials = materials;
+    // Keep the world-UV material installed in both modes; the shared uniform
+    // switches only normal mapping and never changes albedo or roughness UVs.
+    mesh.material = materials.normalMapped;
+    reliefSurfaceMeshes.push(mesh);
+}
+
+let gothicArchMaterials = null;
+const gothicWallTorchAnchors = [];
+const gothicMoonlightSources = [];
+
+function getGothicArchMaterials() {
+    if (gothicArchMaterials) return gothicArchMaterials;
+    const createPair = color => createDungeonReliefMaterialPair(
+        new THREE.MeshBasicMaterial({
+            map: dungeonTextures.wall,
+            color,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -2
+        }),
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'horizontal',
+        'wall',
+        'wall'
+    );
+    gothicArchMaterials = {
+        outer: createPair(0x9ba1a5),
+        inner: createPair(0x737d85)
+    };
+    return gothicArchMaterials;
+}
+
+// The Bézier shoulder eases into the vertical jamb with a matching tangent,
+// while the crown remains a crisp lancet point. Sixty-four curve segments keep
+// the rounded-to-point transition from looking polygonal.
+function createGothicWindowShape(centerX, halfWidth, topY, springY, bottomY) {
+    const shape = new THREE.Shape();
+    const rise = Math.max(1, topY - springY);
+    shape.moveTo(centerX, topY);
+    shape.bezierCurveTo(
+        centerX - halfWidth * 0.12, topY - rise * 0.08,
+        centerX - halfWidth, springY + rise * 0.12,
+        centerX - halfWidth, springY
+    );
+    shape.lineTo(centerX - halfWidth, bottomY);
+    shape.lineTo(centerX + halfWidth, bottomY);
+    shape.lineTo(centerX + halfWidth, springY);
+    shape.bezierCurveTo(
+        centerX + halfWidth, springY + rise * 0.12,
+        centerX + halfWidth * 0.12, topY - rise * 0.08,
+        centerX, topY
+    );
+    shape.closePath();
+    return shape;
+}
+
+// Hole paths use the opposite winding from the outer wall shape.
+function createGothicWindowHolePath(centerX, halfWidth, topY, springY, bottomY) {
+    const path = new THREE.Path();
+    const rise = Math.max(1, topY - springY);
+    path.moveTo(centerX, topY);
+    path.bezierCurveTo(
+        centerX + halfWidth * 0.12, topY - rise * 0.08,
+        centerX + halfWidth, springY + rise * 0.12,
+        centerX + halfWidth, springY
+    );
+    path.lineTo(centerX + halfWidth, bottomY);
+    path.lineTo(centerX - halfWidth, bottomY);
+    path.lineTo(centerX - halfWidth, springY);
+    path.bezierCurveTo(
+        centerX - halfWidth, springY + rise * 0.12,
+        centerX - halfWidth * 0.12, topY - rise * 0.08,
+        centerX, topY
+    );
+    path.closePath();
+    return path;
+}
+
+function getGothicWindowLayout(run, wallDepth) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const archCount = Math.min(4, Math.max(2, Math.round(tileCount / 3.1)));
+    const bayWidth = run.length / archCount;
+    const runCenterX = (run.startTile + run.endTile) * TILE_SIZE / 2;
+    const topInset = Math.max(WALL_EDGE_BAND_WIDTH * 1.8, wallDepth * 0.065);
+    const springInset = Math.min(wallDepth * 0.48, topInset + wallDepth * 0.285);
+    const bottomInset = Math.max(
+        springInset + WALL_EDGE_BAND_WIDTH * 2.2,
+        wallDepth - WALL_EDGE_BAND_WIDTH * 2.6
+    );
+    const windows = [];
+
+    for (let index = 0; index < archCount; index++) {
+        const centerX = run.startTile * TILE_SIZE + (index + 0.5) * bayWidth;
+        windows.push({
+            index,
+            centerX,
+            centerOffsetX: centerX - runCenterX,
+            halfWidth: bayWidth * 0.31,
+            topInset,
+            springInset,
+            bottomInset,
+            centerDepth: (springInset + bottomInset) * 0.5
+        });
+    }
+    return { archCount, bayWidth, runCenterX, windows };
+}
+
+function createGothicWallFaceGeometry(width, depth, windows) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, -depth / 2);
+    shape.lineTo(width / 2, -depth / 2);
+    shape.lineTo(width / 2, depth / 2);
+    shape.lineTo(-width / 2, depth / 2);
+    shape.closePath();
+
+    for (const window of windows) {
+        shape.holes.push(createGothicWindowHolePath(
+            window.centerOffsetX,
+            window.halfWidth,
+            depth / 2 - window.topInset,
+            depth / 2 - window.springInset,
+            depth / 2 - window.bottomInset
+        ));
+    }
+
+    const geometry = new THREE.ShapeGeometry(shape, 64);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad) {
+    const outerHalfWidth = window.halfWidth + outerPad;
+    const outerTop = wallDepth / 2 - Math.max(0, window.topInset - outerPad * 0.5);
+    const outerSpring = wallDepth / 2 - Math.max(0, window.springInset - outerPad * 0.62);
+    const outerBottom = wallDepth / 2 - Math.min(wallDepth, window.bottomInset + outerPad);
+    const innerHalfWidth = Math.max(4, window.halfWidth - innerPad);
+    const innerTop = wallDepth / 2 - Math.min(wallDepth, window.topInset + innerPad * 0.2);
+    const innerSpring = wallDepth / 2 - Math.min(wallDepth, window.springInset + innerPad * 0.12);
+    const innerBottom = wallDepth / 2 - Math.max(0, window.bottomInset - innerPad);
+
+    const shape = createGothicWindowShape(
+        window.centerOffsetX,
+        outerHalfWidth,
+        outerTop,
+        outerSpring,
+        outerBottom
+    );
+    shape.holes.push(createGothicWindowHolePath(
+        window.centerOffsetX,
+        innerHalfWidth,
+        innerTop,
+        innerSpring,
+        innerBottom
+    ));
+    const geometry = new THREE.ShapeGeometry(shape, 64);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function addGothicArchWallDetails(run, wallDepth, layout) {
+    const materials = getGothicArchMaterials();
+    const band = Math.max(7, WALL_EDGE_BAND_WIDTH * 0.82);
+
+    for (const window of layout.windows) {
+        // Reuse the same Bézier outline as the wall aperture for every
+        // floor, water and lighting cutout. No rectangular approximation.
+        const cutoutShape = createGothicWindowShape(
+            window.centerOffsetX,
+            window.halfWidth,
+            wallDepth / 2 - window.topInset,
+            wallDepth / 2 - window.springInset,
+            wallDepth / 2 - window.bottomInset
+        );
+        const cutout = {
+            centerX: window.centerX,
+            halfWidth: window.halfWidth,
+            topZ: run.boundary + window.topInset,
+            springZ: run.boundary + window.springInset,
+            bottomZ: run.boundary + window.bottomInset,
+            points: cutoutShape.getPoints(64).map(point => ({
+                x: layout.runCenterX + point.x,
+                z: run.boundary + wallDepth / 2 - point.y
+            }))
+        };
+        gothicWindowCutouts.push(cutout);
+
+        const outerBand = new THREE.Mesh(
+            createGothicArchBandGeometry(window, wallDepth, band * 1.7, band * 0.62),
+            materials.outer.normalMapped
+        );
+        outerBand.name = 'Gothic outer carved lancet frame';
+        outerBand.position.set(
+            layout.runCenterX,
+            WALL_DIVIDER_LIFT + 0.145,
+            run.boundary + wallDepth / 2
+        );
+        outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.4;
+        outerBand.userData.gothicWallDetail = true;
+        registerDungeonReliefMesh(outerBand, materials.outer);
+        scene.add(outerBand);
+
+        const innerBand = new THREE.Mesh(
+            createGothicArchBandGeometry(window, wallDepth, band * 0.72, band * 0.10),
+            materials.inner.normalMapped
+        );
+        innerBand.name = 'Gothic inner smoothly rounded arch reveal';
+        innerBand.position.set(
+            layout.runCenterX,
+            WALL_DIVIDER_LIFT + 0.17,
+            run.boundary + wallDepth / 2
+        );
+        innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.45;
+        innerBand.userData.gothicWallDetail = true;
+        registerDungeonReliefMesh(innerBand, materials.inner);
+        scene.add(innerBand);
+
+        gothicMoonlightSources.push({
+            key: 'gothic-moonlight:' + run.line + ':' + run.startTile + ':' + window.index,
+            moonlight: true,
+            glowPosition: new THREE.Vector3(
+                window.centerX,
+                WALL_DIVIDER_LIFT + 0.24,
+                run.boundary + window.bottomInset - TILE_SIZE * 0.24
+            ),
+            glowSizeWorld: 238,
+            glowColor: new THREE.Color(0x91b5e8),
+            lightColor: new THREE.Vector3(0.52, 0.67, 0.94),
+            lightStrength: 0.58,
+            shadowStrength: 0.24,
+            steady: true
+        });
+    }
+
+    // One fixed room-sconce per inter-window pier; no random scatter on this wall.
+    for (let index = 0; index < layout.windows.length - 1; index++) {
+        const leftWindow = layout.windows[index];
+        const rightWindow = layout.windows[index + 1];
+        const x = (leftWindow.centerX + rightWindow.centerX) * 0.5;
+        const tileX = Math.floor(x / TILE_SIZE);
+        const room = gameState.rooms.find(candidate =>
+            candidate.y === run.line &&
+            tileX >= candidate.x && tileX < candidate.x + candidate.w
+        );
+        gothicWallTorchAnchors.push({
+            key: 'gothic-pier:' + run.line + ':' + tileX,
+            kind: 'room',
+            roomId: room?.id ?? -1,
+            tileX,
+            x,
+            z: run.boundary + wallDepth * 0.57,
+            direction: 'south_front',
+            wallSide: 'north',
+            primary: index === 0
+        });
+    }
+}
+
+async function buildDungeonScene() {
+    gothicWindowCutouts.length = 0;
+    gothicWallTorchAnchors.length = 0;
+    gothicMoonlightSources.length = 0;
+    const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [
+        segment.line + ':' + segment.startTile + ':' + segment.endTile,
+        segment
+    ]));
+    const floorEntries = [];
+    pitFloorInstanceIds.clear();
+    for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
+        for (let tileX = 0; tileX < GRID_WIDTH; tileX++) {
+            if (gameState.grid[tileY][tileX] !== 1) continue;
+            const px = tileX * TILE_SIZE;
+            const pz = tileY * TILE_SIZE;
+            const instanceId = floorEntries.length;
+            floorEntries.push({
+                x: px + TILE_SIZE / 2,
+                y: 0,
+                z: pz + TILE_SIZE / 2
+            });
+            if (gameState.pitTileKeys.has(tileX + ':' + tileY)) {
+                pitFloorInstanceIds.set(tileX + ':' + tileY, instanceId);
+            }
+        }
+        if (tileY % 9 === 8 || tileY === GRID_HEIGHT - 1) {
+            updateLoadingScreen(50 + Math.round((tileY + 1) / GRID_HEIGHT * 6),
+                'Собираем геометрию уровня');
+            await yieldToLoadingScreen();
+        }
+    }
+
+    const floorGeometry = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE);
+    floorGeometry.rotateX(-Math.PI / 2);
+    floorMaterials = createDungeonFloorMaterials();
+    floorMesh = createInstances(
+        floorGeometry,
+        floorMaterials.normalMapped,
+        floorEntries,
+        'Walkable floor tiles'
+    );
+    if (floorMesh) {
+        floorMesh.userData.normalMappingEnabled = floorNormalMappingEnabled;
+        floorMesh.userData.legacyFloorMaterialAvailable = true;
+    }
+
+    // Upper contours receive a vertical masonry face. Its base is exactly
+    // on the grid boundary; the player may bring the feet anchor to that line.
+    // The billboard is intentionally rendered over the wall face.
+    const cornerPoints = new Map();
+    const registerCorner = (x, z) => cornerPoints.set(x + ':' + z, { x, z });
+
+    let processedWallRuns = 0;
+    const yieldAfterWallRun = async () => {
+        processedWallRuns++;
+        if (processedWallRuns % 8 !== 0) return;
+        updateLoadingScreen(58, 'Собираем стены и контуры уровня');
+        await yieldToLoadingScreen();
+    };
+
+    for (const run of wallRuns) {
+        const horizontal = run.orientation === 'horizontal';
+        const centerX = horizontal
+            ? (run.startTile + run.endTile) * TILE_SIZE / 2
+            : run.boundary;
+        const centerZ = horizontal
+            ? run.boundary
+            : (run.startTile + run.endTile) * TILE_SIZE / 2;
+
+        if (run.side === 'top') {
+            const upperWallSegment = upperWallSegmentsByRun.get(
+                run.line + ':' + run.startTile + ':' + run.endTile
+            );
+            // The upper face and its visible contour use the same joined span.
+            const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
+            // Keep the face entirely over continuous floor. Narrow corridors
+            // naturally receive a shorter face instead of a hidden overhang.
+            let continuousRows = GRID_HEIGHT - run.line;
+            for (let tileX = run.startTile; tileX < run.endTile; tileX++) {
+                let rows = 0;
+                for (let tileY = run.line; tileY < GRID_HEIGHT &&
+                    gameState.grid[tileY]?.[tileX] === 1; tileY++) {
+                    rows++;
+                }
+                continuousRows = Math.min(continuousRows, rows);
+            }
+            const wallDepth = upperWallSegment?.wallDepth ?? Math.min(
+                TOP_WALL_DEPTH_LIMIT,
+                continuousRows * TILE_SIZE
+            );
+            if (wallDepth > 0) {
+                const texture = dungeonTextures.wall.clone();
+                texture.wrapS = THREE.RepeatWrapping;
+                // World-space UVs keep stone courses continuous across adjacent wall runs.
+                texture.needsUpdate = true;
+
+                // Lay the masonry face onto the floor so it extends down
+                // from the upper contour into the playable room.
+                const gothicLayout = upperWallSegment?.style === 'gothic-arch'
+                    ? getGothicWindowLayout(run, wallDepth)
+                    : null;
+                const geometry = gothicLayout
+                    ? createGothicWallFaceGeometry(joinedWallLength, wallDepth, gothicLayout.windows)
+                    : new THREE.PlaneGeometry(joinedWallLength, wallDepth);
+                if (!gothicLayout) geometry.rotateX(-Math.PI / 2);
+                const wallBaseMaterial = new THREE.MeshBasicMaterial({
+                    map: texture,
+                    color: 0xffffff,
+                    side: THREE.DoubleSide
+                });
+                const wallMaterials = createDungeonReliefMaterialPair(
+                    wallBaseMaterial,
+                    dungeonTextures.wallNormal,
+                    dungeonTextures.wallRoughness,
+                    'horizontal',
+                    'wall',
+                    'wall'
+                );
+                const wall = new THREE.Mesh(
+                    geometry,
+                    floorNormalMappingEnabled ? wallMaterials.normalMapped : wallMaterials.legacy
+                );
+                wall.name = 'Upper contour wall face ' + run.startTile + '-' + run.endTile;
+                wall.renderOrder = 0;
+                wall.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary + wallDepth / 2);
+                // Stop with the heels half a masonry course below the
+                // visible end of the floor face, not standing on its edge.
+                const halfBrickDepth = TOP_WALL_DEPTH_LIMIT /
+                    (globalThis.DungeonTextures.wallPattern.courses * 2);
+                const wallFaceEnd = run.boundary + wallDepth;
+                const footContactLine = wallFaceEnd + halfBrickDepth;
+                wall.userData.wallRun = {
+                    side: run.side,
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    wallStart: run.boundary,
+                    wallDepth,
+                    wallFaceEnd,
+                    halfBrickDepth,
+                    joinOverlap: WALL_DIVIDER_DEPTH / 2,
+                    footContactLine: upperWallSegment?.footContactLine ?? footContactLine,
+                    style: upperWallSegment?.style ?? 'standard'
+                };
+                registerDungeonReliefMesh(wall, wallMaterials);
+                scene.add(wall);
+                if (gothicLayout) {
+                    addGothicArchWallDetails(run, wallDepth, gothicLayout);
+                }
+            }
+
+            // A dedicated one-course strip ends at the inner faces of the
+            // corner caps; its UVs contain only complete tile-aligned bricks.
+            const contourUvMapping = createDividerRunUvMapping(run);
+            const contourTexture = dungeonTextures.divider.clone();
+            contourTexture.wrapS = THREE.RepeatWrapping;
+            contourTexture.needsUpdate = true;
+
+            const contourGeometry = new THREE.PlaneGeometry(
+                contourUvMapping.length,
+                WALL_DIVIDER_DEPTH
+            );
+            contourGeometry.rotateX(-Math.PI / 2);
+            const contourBaseMaterial = new THREE.MeshBasicMaterial({
+                map: contourTexture,
+                color: 0xffffff,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -2
+            });
+            const contourMaterials = createDungeonReliefMaterialPair(
+                contourBaseMaterial,
+                dungeonTextures.dividerNormal,
+                dungeonTextures.dividerRoughness,
+                'horizontal',
+                'floor',
+                'divider',
+                contourUvMapping
+            );
+            const contour = new THREE.Mesh(
+                contourGeometry,
+                floorNormalMappingEnabled ? contourMaterials.normalMapped : contourMaterials.legacy
+            );
+            contour.name = 'Top contour horizontal brick divider ' +
+                run.startTile + '-' + run.endTile;
+            contour.renderOrder = WALL_CONTOUR_RENDER_ORDER;
+            contour.position.set(centerX, WALL_DIVIDER_LIFT, run.boundary);
+            contour.userData.wallRun = {
+                side: 'top-contour',
+                startTile: run.startTile,
+                endTile: run.endTile,
+                length: contourUvMapping.length
+            };
+            registerDungeonReliefMesh(contour, contourMaterials);
+            scene.add(contour);
+
+            const addUpperWallEdgeRow = (side, bandStartZ, tileOffset = 0) => {
+                const edgeUvMapping = createUpperWallEdgeUvMapping(
+                    run, bandStartZ, tileOffset
+                );
+                const edgeTexture = dungeonTextures.wallEdge.clone();
+                edgeTexture.wrapS = THREE.RepeatWrapping;
+                edgeTexture.wrapT = THREE.ClampToEdgeWrapping;
+                edgeTexture.needsUpdate = true;
+                const edgeGeometry = createRaisedUpperWallEdgeGeometry(
+                    edgeUvMapping.length
+                );
+                const edgeBaseMaterial = new THREE.MeshBasicMaterial({
+                    map: edgeTexture,
+                    color: 0xffffff,
+                    side: THREE.DoubleSide,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -2
+                });
+                const edgeMaterials = createDungeonReliefMaterialPair(
+                    edgeBaseMaterial,
+                    dungeonTextures.wallEdgeNormal,
+                    dungeonTextures.wallEdgeRoughness,
+                    'horizontal',
+                    'wall',
+                    'divider',
+                    edgeUvMapping
+                );
+                const edgeRow = new THREE.Mesh(
+                    edgeGeometry,
+                    edgeMaterials.normalMapped
+                );
+                edgeRow.name = 'Upper wall ' + side + ' joint stone row ' +
+                    run.startTile + '-' + run.endTile;
+                edgeRow.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.05;
+                edgeRow.position.set(
+                    centerX,
+                    WALL_DIVIDER_LIFT,
+                    bandStartZ + WALL_EDGE_BAND_WIDTH / 2
+                );
+                edgeRow.userData.wallRun = {
+                    side: 'top-' + side + '-joint',
+                    startTile: run.startTile,
+                    endTile: run.endTile,
+                    bandWidth: WALL_EDGE_BAND_WIDTH
+                };
+                registerDungeonReliefMesh(edgeRow, edgeMaterials);
+                scene.add(edgeRow);
+            };
+
+            if (wallDepth >= WALL_EDGE_BAND_WIDTH * 2) {
+                const contourSideBandStart =
+                    run.boundary + WALL_DIVIDER_DEPTH / 2;
+                const floorSideBandStart =
+                    run.boundary + wallDepth - WALL_EDGE_BAND_WIDTH;
+                addUpperWallEdgeRow('contour', contourSideBandStart);
+                // Shift by one complete tile segment so the floor-side course
+                // gets a different sequence while keeping every end joint whole.
+                addUpperWallEdgeRow(
+                    'floor',
+                    floorSideBandStart,
+                    run.length / Math.max(1, run.endTile - run.startTile)
+                );
+            }
+
+            // The side dividers join the upper face at its visible top corners.
+            registerCorner(run.startTile * TILE_SIZE, run.boundary);
+            registerCorner(run.endTile * TILE_SIZE, run.boundary);
+            await yieldAfterWallRun();
+            continue;
+        }
+        const texture = dungeonTextures.divider.clone();
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.needsUpdate = true;
+
+        const dividerUvMapping = createDividerRunUvMapping(run);
+        const geometry = new THREE.PlaneGeometry(
+            dividerUvMapping.length,
+            WALL_DIVIDER_DEPTH
+        );
+        geometry.rotateX(-Math.PI / 2);
+        if (!horizontal) geometry.rotateY(Math.PI / 2);
+
+        const dividerBaseMaterial = new THREE.MeshBasicMaterial({
+            map: texture,
+            color: 0xffffff,
+            // Keep the contour deterministically in front of the upper face at joins.
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -2
+        });
+        const dividerMaterials = createDungeonReliefMaterialPair(
+            dividerBaseMaterial,
+            dungeonTextures.dividerNormal,
+            dungeonTextures.dividerRoughness,
+            horizontal ? 'horizontal' : 'vertical',
+            'floor',
+            'divider',
+            dividerUvMapping
+        );
+        const wall = new THREE.Mesh(
+            geometry,
+            floorNormalMappingEnabled ? dividerMaterials.normalMapped : dividerMaterials.legacy
+        );
+        wall.name = 'Flat ' + run.side + ' brick divider ' +
+            run.startTile + '-' + run.endTile;
+        wall.renderOrder = WALL_CONTOUR_RENDER_ORDER;
+        wall.position.set(centerX, WALL_DIVIDER_LIFT, centerZ);
+
+        if (horizontal) {
+            registerCorner(run.startTile * TILE_SIZE, run.boundary);
+            registerCorner(run.endTile * TILE_SIZE, run.boundary);
+        } else {
+            registerCorner(run.boundary, run.startTile * TILE_SIZE);
+            registerCorner(run.boundary, run.endTile * TILE_SIZE);
+        }
+        wall.userData.wallRun = {
+            side: run.side,
+            startTile: run.startTile,
+            endTile: run.endTile
+        };
+        registerDungeonReliefMesh(wall, dividerMaterials);
+        scene.add(wall);
+        await yieldAfterWallRun();
+    }
+    const cornerGeometry = new THREE.PlaneGeometry(
+        WALL_DIVIDER_DEPTH,
+        WALL_DIVIDER_DEPTH
+    );
+    cornerGeometry.rotateX(-Math.PI / 2);
+    const cornerBaseMaterial = new THREE.MeshBasicMaterial({
+        map: dungeonTextures.corner,
+        color: 0xffffff,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
+    });
+    const cornerMaterials = createDungeonReliefMaterialPair(
+        cornerBaseMaterial,
+        dungeonTextures.cornerNormal,
+        dungeonTextures.cornerRoughness,
+        'horizontal',
+        'floor',
+        'corner'
+    );
+    let processedCorners = 0;
+    for (const point of cornerPoints.values()) {
+        const corner = new THREE.Mesh(
+            cornerGeometry,
+            floorNormalMappingEnabled ? cornerMaterials.normalMapped : cornerMaterials.legacy
+        );
+        corner.name = 'Flat brick corner joint';
+        corner.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1;
+        corner.position.set(point.x, WALL_CORNER_LIFT, point.z);
+        corner.userData.wallCorner = true;
+        registerDungeonReliefMesh(corner, cornerMaterials);
+        scene.add(corner);
+        processedCorners++;
+        if (processedCorners % 64 === 0) {
+            updateLoadingScreen(62, 'Завершаем геометрию подземелья');
+            await yieldToLoadingScreen();
+        }
+    }
+}
+await buildDungeonScene();
+const wallDartRuntime = dungeonHazards.createRuntime(
+    THREE,
+    scene,
+    gameState.hazardPlan,
+    {
+        tileSize: TILE_SIZE,
+        getTargetHitbox: target => combatSystem.getBodyHitbox(target),
+        onEvent: event => {
+            const gain = dungeonHazards.getWallDartAudibilityGain(
+                event.trap,
+                gameState.player,
+                gameState.rooms,
+                gameState.connections,
+                TILE_SIZE
+            );
+            if (gain <= 0) return;
+            gameSfx.play(
+                event.type === 'warning' ? 'trapWarning' : 'dartLaunch',
+                { gain }
+            );
+        }
+    }
+);
+const fallingFloorRuntime = dungeonHazards.createPitRuntime(
+    THREE,
+    scene,
+    gameState.pitPlan,
+    {
+        tileSize: TILE_SIZE,
+        floorMaterial: floorMaterials.normalMapped,
+        setFloorTileVisible: setPitFloorTileVisible,
+        onEvent: event => {
+            if (event.type === 'approach' || event.type === 'rattle' || event.type === 'warning') {
+                gameSfx.play('pitWarning', { gain: 1.45 });
+            } else if (event.type === 'collapse') {
+                gameSfx.play('pitCollapse');
+            }
+        }
+    }
+);
+updateLoadingScreen(66, 'Загружаем настоящие спрайты персонажей');
+
+function configureSpriteTexture(texture) {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.needsUpdate = true;
+}
+
+// No temporary character art is loaded. The billboard stays hidden until the
+// validated PixelLab atlas has been decoded and attached.
+let playerTexture = null;
+
+const playerMaterial = new THREE.MeshBasicMaterial({
+    map: null,
+    transparent: true,
+    alphaTest: 0.06,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    depthTest: false
+});
+const playerSprite = new THREE.Mesh(
+    new THREE.PlaneGeometry(
+        PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM,
+        PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / CAMERA_ZOOM
+    ),
+    playerMaterial
+);
+playerSprite.name = '3D knight billboard';
+playerSprite.visible = false;
+playerSprite.userData.baseY = PLAYER_ARTWORK_SIZE * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+playerSprite.userData.directionalAtlas = true;
+// The camera looks down at the dungeon, so a world-upright plane would be
+// vertically foreshortened. Keep the hero upright in screen space instead.
+const spriteWorldUp = new THREE.Vector3(0, 1, 0);
+const spriteScreenUp = new THREE.Vector3();
+const spriteScreenRight = new THREE.Vector3(1, 0, 0);
+const spriteFloorAnchor = new THREE.Vector3();
+const spriteLocalNormal = new THREE.Vector3(0, 0, 1);
+const attackSpriteRotationQuaternion = new THREE.Quaternion();
+playerSprite.userData.shadowAnchor = spriteFloorAnchor;
+// All billboards share screen-space foot sorting: the lower character draws last.
+playerSprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+scene.add(playerSprite);
+registerCharacterDepthEntry(playerSprite, spriteFloorAnchor);
+bloodReflectionSystem.registerObject(playerSprite, {
+    mode: 'billboard',
+    kind: 'character',
+    anchor: spriteFloorAnchor
+});
+// Every character billboard can join the shared per-light silhouette shadow pass.
+dungeonLighting.registerCharacter(playerSprite);
+
+const skeletonSpawnPlan = gameState.monsterSpawnPlan;
+// Each occupied room has a deterministic 20% chance to replace one skeleton
+// with a ghost. Its own AI/stat profile never mutates the Ashen Warden preset.
+const ghostReplacementSpawns = ghostAI.selectReplacementSpawns(
+    skeletonSpawnPlan,
+    (gameState.dungeonSeed ^ 0x47484f53) >>> 0
+);
+const ghostSpawnKeys = new Set(ghostReplacementSpawns.map(spawn =>
+    spawn.roomId + ':' + spawn.tileX + ':' + spawn.tileY
+));
+
+for (const spawn of skeletonSpawnPlan) {
+    const isGhost = ghostSpawnKeys.has(spawn.roomId + ':' + spawn.tileX + ':' + spawn.tileY);
+    const ghostSeed = (
+        gameState.dungeonSeed ^
+        Math.imul((spawn.tileX + 1) >>> 0, 0x9e3779b1) ^
+        Math.imul((spawn.tileY + 1) >>> 0, 0x85ebca6b)
+    ) >>> 0;
+    const monster = isGhost
+        ? ghostAI.createGhost(spawn.x, spawn.y, {
+            tileSize: TILE_SIZE,
+            playerMoveSpeed: gameState.player.moveSpeed,
+            seed: ghostSeed
+        })
+        : monsterAI.createMonster(
+            'ashenWarden', spawn.x, spawn.y,
+            { tileSize: TILE_SIZE, playerMoveSpeed: gameState.player.moveSpeed }
+        );
+    monster.spawnRoomId = spawn.roomId;
+    monster.spawnTileX = spawn.tileX;
+    monster.spawnTileY = spawn.tileY;
+
+    const initialMonsterDx =
+        gameState.player.x + gameState.player.width / 2 -
+        (monster.x + monster.width / 2);
+    const initialMonsterDy =
+        gameState.player.y + gameState.player.height / 2 -
+        (monster.y + monster.height / 2);
+    monster.direction = Math.abs(initialMonsterDx) > Math.abs(initialMonsterDy)
+        ? (initialMonsterDx >= 0 ? 'east' : 'west')
+        : (initialMonsterDy >= 0 ? 'south' : 'north');
+    if (isGhost) {
+        const angle = Math.atan2(initialMonsterDy, initialMonsterDx);
+        const idleDirectionsByAngle = [
+            'east', 'south-east', 'south', 'south-west',
+            'west', 'north-west', 'north', 'north-east'
+        ];
+        const idleIndex = (Math.round(angle / (Math.PI / 4)) + 8) % 8;
+        monster.idleDirection = idleDirectionsByAngle[idleIndex];
+        monster.aimAxis = Math.abs(initialMonsterDy) >= Math.abs(initialMonsterDx) * 0.72
+            ? 'vertical' : 'horizontal';
+        monster.aimSign = monster.aimAxis === 'vertical'
+            ? (initialMonsterDy >= 0 ? 1 : -1)
+            : (initialMonsterDx >= 0 ? 1 : -1);
+    } else {
+        monster.homeDirection = monster.direction;
+        monster.idleScanIndex = ['south', 'west', 'north', 'east'].indexOf(monster.homeDirection);
+    }
+    gameState.monsters.push(monster);
+}
+console.info('[Black Knight] Flying ghost replacements:', {
+    rooms: ghostReplacementSpawns.length,
+    chancePerRoom: 0.2
+});
+
+// The debug panel continues to represent the skeleton, even if a ghost occupies
+// the first spawn slot in a particular dungeon seed.
+const ashenWarden = gameState.monsters.find(monster =>
+    monster.presetId === 'ashenWarden'
+) || null;
+
+let ashenWardenAnimationSet = null;
+let monsterAtlasTexture = null;
+let ghostAnimationSet = null;
+let ghostAtlasTexture = null;
+let ghostArrowTexture = null;
+let ghostBoltGeometry = null;
+let ghostBoltMaterial = null;
+let ghostParticleGeometry = null;
+const ghostBolts = [];
+const ghostDissolveParticles = [];
+
+function createMonsterVisual(monster) {
+    // Materials are independent for hit flashes; the atlas texture is shared.
+    // Each geometry owns UVs, so skeletons never overwrite one another's frame.
+    const material = new THREE.MeshBasicMaterial({
+        map: null,
+        transparent: true,
+        alphaTest: 0.04,
+        depthWrite: false,
+        depthTest: false,
+        side: THREE.DoubleSide
+    });
+    const sprite = new THREE.Mesh(
+        new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE),
+        material
+    );
+    sprite.name = (monster.presetId === ghostAI.PRESET.id
+        ? 'Floating Ghost Crossbow PixelLab billboard '
+        : 'Ashen Warden PixelLab billboard ') + monster.id;
+    sprite.visible = false;
+    sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+    sprite.userData.baseY = TILE_SIZE / 2;
+    const floorAnchor = new THREE.Vector3();
+    sprite.userData.shadowAnchor = floorAnchor;
+
+    const visual = {
+        sprite,
+        material,
+        floorAnchor,
+        baseUvs: Float32Array.from(sprite.geometry.getAttribute('uv').array),
+        uvFrameKey: ''
+    };
+    monster.visual = visual;
+
+    scene.add(sprite);
+    registerCharacterDepthEntry(sprite, floorAnchor);
+    bloodReflectionSystem.registerObject(sprite, {
+        mode: 'billboard',
+        kind: 'character',
+        anchor: floorAnchor
+    });
+    dungeonLighting.registerCharacter(sprite);
+    return visual;
+}
+
+for (const monster of gameState.monsters) createMonsterVisual(monster);
+
+function updateMonsterSpriteFrameUV(visual, frame, image) {
+    const uv = visual.sprite.geometry.getAttribute('uv');
+    const baseUvs = visual.baseUvs;
+    if (!uv || !baseUvs || baseUvs.length !== uv.array.length) return;
+
+    const minU = frame.x / image.width;
+    const maxU = (frame.x + frame.w) / image.width;
+    const minV = 1 - (frame.y + frame.h) / image.height;
+    const maxV = 1 - frame.y / image.height;
+    for (let index = 0; index < uv.count; index++) {
+        const baseU = baseUvs[index * 2];
+        const baseV = baseUvs[index * 2 + 1];
+        uv.setXY(index,
+            minU + baseU * (maxU - minU),
+            minV + baseV * (maxV - minV));
+    }
+    uv.needsUpdate = true;
+}
+
+function updateMonsterSprite(monster, dt = 0) {
+    const visual = monster.visual;
+    if (!visual) return;
+    const { sprite, material, floorAnchor } = visual;
+    const isGhost = monster.presetId === ghostAI.PRESET.id;
+    const activeAtlas = isGhost ? ghostAtlasTexture : monsterAtlasTexture;
+    const activeAnimationSet = isGhost ? ghostAnimationSet : ashenWardenAnimationSet;
+    if (!activeAtlas || !activeAnimationSet || monster.dissolved) {
+        sprite.visible = false;
+        return;
+    }
+    sprite.quaternion.copy(camera.quaternion);
+    floorAnchor.set(
+        monster.x + monster.width / 2,
+        0,
+        monster.y + monster.height
+    );
+    const hoverOffset = isGhost ? ghostAI.getHoverOffset(monster) : 0;
+    sprite.position.copy(floorAnchor)
+        .addScaledVector(spriteScreenUp, sprite.userData.baseY + hoverOffset);
+
+    const frame = isGhost
+        ? ghostAI.getFrame(monster, activeAnimationSet)
+        : monsterAnimation.advance(monster, ashenWardenAnimationSet, dt);
+    const image = material.map?.image;
+    if (frame && image?.width && image?.height) {
+        const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
+        if (visual.uvFrameKey !== frameKey) {
+            updateMonsterSpriteFrameUV(visual, frame, image);
+            visual.uvFrameKey = frameKey;
+        }
+        sprite.userData.shadowFrame = frame;
+        sprite.scale.x = 1;
+    } else {
+        sprite.userData.shadowFrame = null;
+        sprite.scale.x = monster.direction === 'west' ? -1 : 1;
+    }
+
+    if (isGhost) {
+        const opacity = ghostAI.getVisualOpacity(monster);
+        material.opacity = opacity;
+        material.color.setHex(monster.hitFlashMs > 0 ? 0xd9fbff : 0xffffff);
+        sprite.visible = opacity > 0.01;
+    } else {
+        material.opacity = 1;
+        material.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
+        sprite.visible = true;
+    }
+}
+
+async function loadAshenWardenAtlas() {
+    try {
+        const manifestUrl = new URL(
+            './assets/monsters/ashen-warden.json?v=ashen-warden-atlas-01',
+            window.location.href
+        );
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) {
+            throw new Error('Ashen Warden atlas manifest request failed: ' + response.status);
+        }
+
+        const manifest = await response.json();
+        const animationSet = monsterAnimation.createAnimationSet(manifest);
+        const sheet = manifest.spritesheet;
+        const imageUrl = new URL(sheet.path, manifestUrl);
+        imageUrl.searchParams.set('v', 'ashen-warden-atlas-01');
+        const atlasTexture = await new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
+        });
+
+        if (atlasTexture.image.width !== sheet.sheet_size.width ||
+            atlasTexture.image.height !== sheet.sheet_size.height) {
+            atlasTexture.dispose();
+            throw new Error('Ashen Warden PNG dimensions do not match its manifest.');
+        }
+
+        configureSpriteTexture(atlasTexture);
+        monsterAtlasTexture = atlasTexture;
+        ashenWardenAnimationSet = animationSet;
+        const spriteWidth = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+
+        for (const monster of gameState.monsters) {
+            if (monster.presetId !== 'ashenWarden') continue;
+            const visual = monster.visual;
+            if (!visual) continue;
+            const previousGeometry = visual.sprite.geometry;
+            visual.sprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+            visual.baseUvs = Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+            visual.sprite.userData.baseY =
+                animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+            visual.material.map = monsterAtlasTexture;
+            visual.material.needsUpdate = true;
+            visual.uvFrameKey = '';
+            monster.visualAnimationKey = '';
+            monster.currentFrame = 0;
+            monster.animTime = 0;
+            updateMonsterSprite(monster, 0);
+            previousGeometry.dispose();
+        }
+
+        console.info('Loaded Ashen Warden PixelLab atlas:', {
+            monsters: gameState.monsters.filter(monster => monster.presetId === 'ashenWarden').length,
+            idleRotations: 4,
+            runFrames: animationSet.animations.run.length,
+            attackFrames: animationSet.animations.attack.length,
+            deathFrames: animationSet.animations.death.length,
+            cellWidth: animationSet.cellWidth,
+            cellHeight: animationSet.cellHeight
+        });
+    } catch (error) {
+        console.error('Could not load required Ashen Warden PixelLab atlas.', error);
+        throw error;
+    }
+}
+
+const ashenWardenAtlasLoad = loadAshenWardenAtlas();
+for (const monster of gameState.monsters) updateMonsterSprite(monster, 0);
+
+async function loadFloatingGhostAtlas() {
+    try {
+        const manifestUrl = new URL(
+            './assets/monsters/floating-ghost-grim-reap-Idle.json?v=ghost-ranged-ai-01',
+            window.location.href
+        );
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) {
+            throw new Error('Floating Ghost atlas manifest request failed: ' + response.status);
+        }
+        const manifest = await response.json();
+        if (!manifest.projectile?.path) {
+            throw new Error('Floating Ghost manifest has no extracted projectile sprite.');
+        }
+        const animationSet = ghostAI.createAnimationSet(manifest);
+        const sheet = manifest.spritesheet;
+        const atlasUrl = new URL(sheet.path, manifestUrl);
+        atlasUrl.searchParams.set('v', 'ghost-ranged-ai-01');
+        const projectileUrl = new URL(manifest.projectile.path, manifestUrl);
+        projectileUrl.searchParams.set('v', 'ghost-bolt-01');
+        const loadTexture = url => new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(url.href, resolve, undefined, reject);
+        });
+        const [atlasTexture, arrowTexture] = await Promise.all([
+            loadTexture(atlasUrl),
+            loadTexture(projectileUrl)
+        ]);
+        if (atlasTexture.image.width !== sheet.sheet_size.width ||
+            atlasTexture.image.height !== sheet.sheet_size.height) {
+            atlasTexture.dispose();
+            arrowTexture.dispose();
+            throw new Error('Floating Ghost atlas dimensions do not match its manifest.');
+        }
+        if (arrowTexture.image.width !== manifest.projectile.cell_size.width ||
+            arrowTexture.image.height !== manifest.projectile.cell_size.height) {
+            atlasTexture.dispose();
+            arrowTexture.dispose();
+            throw new Error('Floating Ghost bolt dimensions do not match its manifest.');
+        }
+
+        configureSpriteTexture(atlasTexture);
+        configureSpriteTexture(arrowTexture);
+        ghostAtlasTexture = atlasTexture;
+        ghostArrowTexture = arrowTexture;
+        ghostAnimationSet = animationSet;
+        const spriteWidth = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        for (const monster of gameState.monsters) {
+            if (monster.presetId !== ghostAI.PRESET.id) continue;
+            const visual = monster.visual;
+            if (!visual) continue;
+            const previousGeometry = visual.sprite.geometry;
+            visual.sprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+            visual.baseUvs = Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+            visual.sprite.userData.baseY =
+                animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+            visual.material.map = ghostAtlasTexture;
+            visual.material.needsUpdate = true;
+            visual.uvFrameKey = '';
+            monster.currentFrame = 0;
+            monster.animTime = 0;
+            updateMonsterSprite(monster, 0);
+            previousGeometry.dispose();
+        }
+
+        const boltWidth = TILE_SIZE * 0.36;
+        const boltHeight = boltWidth * manifest.projectile.cell_size.height /
+            manifest.projectile.cell_size.width;
+        ghostBoltGeometry = new THREE.PlaneGeometry(boltWidth, boltHeight);
+        ghostBoltMaterial = new THREE.MeshBasicMaterial({
+            map: ghostArrowTexture,
+            transparent: true,
+            alphaTest: 0.04,
+            depthWrite: false,
+            depthTest: false,
+            side: THREE.DoubleSide,
+            toneMapped: false
+        });
+        ghostParticleGeometry = new THREE.PlaneGeometry(4.8, 4.8);
+        console.info('Loaded Floating Ghost Crossbow atlas:', {
+            ghosts: gameState.monsters.filter(monster => monster.presetId === ghostAI.PRESET.id).length,
+            idleRotations: 8,
+            shootingDirections: 4,
+            shootingFrames: animationSet.shoot.length,
+            boltSize: [manifest.projectile.cell_size.width, manifest.projectile.cell_size.height]
+        });
+    } catch (error) {
+        console.error('Could not load required Floating Ghost atlas and bolt sprite.', error);
+        throw error;
+    }
+}
+
+const floatingGhostAtlasLoad = loadFloatingGhostAtlas();
+
+function spawnGhostBolt(ghost) {
+    if (!ghostBoltGeometry || !ghostBoltMaterial || !ghostArrowTexture) return false;
+    const direction = {
+        north: { x: 0, y: -1, angle: Math.PI / 2 },
+        south: { x: 0, y: 1, angle: -Math.PI / 2 },
+        east: { x: 1, y: 0, angle: 0 },
+        west: { x: -1, y: 0, angle: Math.PI }
+    }[ghost.direction] || { x: 0, y: 1, angle: -Math.PI / 2 };
+    const centerX = ghost.x + ghost.width / 2;
+    const centerY = ghost.y + ghost.height / 2;
+    const offset = ghost.width * 0.48;
+    const x = centerX + direction.x * offset;
+    const y = centerY + direction.y * offset;
+    const floorAnchor = new THREE.Vector3(x, 0, y);
+    const sprite = new THREE.Mesh(ghostBoltGeometry, ghostBoltMaterial);
+    sprite.name = 'Floating Ghost fired crossbow bolt';
+    sprite.quaternion.copy(camera.quaternion);
+    sprite.rotateZ(direction.angle);
+    sprite.position.copy(floorAnchor)
+        .addScaledVector(spriteScreenUp, ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.20);
+    sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+    scene.add(sprite);
+    registerCharacterDepthEntry(sprite, floorAnchor);
+    ghostBolts.push({
+        sprite,
+        floorAnchor,
+        owner: ghost,
+        x,
+        y,
+        previousX: x,
+        previousY: y,
+        dx: direction.x,
+        dy: direction.y,
+        angle: direction.angle,
+        height: ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.20,
+        distance: 0,
+        radius: TILE_SIZE * 0.055,
+        alive: true
+    });
+    gameSfx.play('ghostCrossbow');
+    return true;
+}
+
+function ghostBoltCrossesWall(bolt, nextX, nextY) {
+    const travel = Math.hypot(nextX - bolt.x, nextY - bolt.y);
+    const samples = Math.max(1, Math.ceil(travel / (TILE_SIZE * 0.12)));
+    for (let sample = 1; sample <= samples; sample++) {
+        const amount = sample / samples;
+        const x = bolt.x + (nextX - bolt.x) * amount;
+        const y = bolt.y + (nextY - bolt.y) * amount;
+        const tileX = Math.floor(x / TILE_SIZE);
+        const tileY = Math.floor(y / TILE_SIZE);
+        if (gameState.monsterGrid[tileY]?.[tileX] !== 1) return true;
+    }
+    return false;
+}
+
+function segmentIntersectsAabb(startX, startY, endX, endY, bounds, padding = 0) {
+    const minX = bounds.x - padding;
+    const maxX = bounds.x + bounds.width + padding;
+    const minY = bounds.y - padding;
+    const maxY = bounds.y + bounds.height + padding;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    let tMin = 0;
+    let tMax = 1;
+    const clip = (origin, delta, minimum, maximum) => {
+        if (Math.abs(delta) < 0.000001) return origin >= minimum && origin <= maximum;
+        let first = (minimum - origin) / delta;
+        let last = (maximum - origin) / delta;
+        if (first > last) [first, last] = [last, first];
+        tMin = Math.max(tMin, first);
+        tMax = Math.min(tMax, last);
+        return tMin <= tMax;
+    };
+    return clip(startX, dx, minX, maxX) && clip(startY, dy, minY, maxY);
+}
+
+function removeGhostBolt(index) {
+    const bolt = ghostBolts[index];
+    if (!bolt) return;
+    scene.remove(bolt.sprite);
+    unregisterCharacterDepthEntry(bolt.sprite);
+    ghostBolts.splice(index, 1);
+}
+
+function updateGhostBolts(dt, timestamp) {
+    const p = gameState.player;
+    for (let index = ghostBolts.length - 1; index >= 0; index--) {
+        const bolt = ghostBolts[index];
+        const step = ghostAI.PRESET.projectileSpeed * dt / 1000;
+        const nextX = bolt.x + bolt.dx * step;
+        const nextY = bolt.y + bolt.dy * step;
+        const hitbox = combatSystem.getBodyHitbox(p);
+        const hitPlayer = !p.isDead && segmentIntersectsAabb(
+            bolt.x, bolt.y, nextX, nextY, hitbox, bolt.radius
+        );
+        const hitWall = ghostBoltCrossesWall(bolt, nextX, nextY);
+
+        if (hitPlayer && !hitWall) {
+            const damage = combatSystem.applyDamage(p, ghostAI.PRESET.projectileDamage);
+            if (damage.applied) {
+                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                if (!damage.killed) gameSfx.play('playerHurt');
+                else beginPlayerDeathSequence(timestamp);
+                spawnBloodBurst(p, bolt.owner);
+                gameSfx.play('ghostHit');
+            }
+            removeGhostBolt(index);
+            continue;
+        }
+        if (hitWall || bolt.distance + step >= ghostAI.PRESET.projectileRangeTiles * TILE_SIZE) {
+            removeGhostBolt(index);
+            continue;
+        }
+
+        bolt.previousX = bolt.x;
+        bolt.previousY = bolt.y;
+        bolt.x = nextX;
+        bolt.y = nextY;
+        bolt.distance += step;
+        bolt.floorAnchor.set(bolt.x, 0, bolt.y);
+        bolt.sprite.quaternion.copy(camera.quaternion);
+        bolt.sprite.rotateZ(bolt.angle);
+        bolt.sprite.position.copy(bolt.floorAnchor)
+            .addScaledVector(spriteScreenUp, bolt.height);
+    }
+}
+
+function spawnGhostDissolveParticles(ghost) {
+    if (!ghostParticleGeometry) return;
+    const palette = [0x9af5ff, 0x54c7ed, 0xd5fbff, 0x78b8e8, 0x357fb6];
+    const centerX = ghost.x + ghost.width / 2;
+    const centerY = ghost.y + ghost.height / 2;
+    const baseHeight = ghostAI.getHoverOffset(ghost) + TILE_SIZE * 0.14;
+    for (let index = 0; index < 16; index++) {
+        const material = new THREE.MeshBasicMaterial({
+            color: palette[index % palette.length],
+            transparent: true,
+            opacity: 0.96,
+            depthWrite: false,
+            depthTest: false,
+            toneMapped: false
+        });
+        const sprite = new THREE.Mesh(ghostParticleGeometry, material);
+        sprite.name = 'Floating Ghost dissolve wisp';
+        sprite.quaternion.copy(camera.quaternion);
+        const x = centerX + (Math.random() - 0.5) * ghost.width * 0.65;
+        const y = centerY + (Math.random() - 0.5) * ghost.height * 0.65;
+        const floorAnchor = new THREE.Vector3(x, 0, y);
+        const baseScale = 0.65 + Math.random() * 0.75;
+        sprite.scale.setScalar(baseScale);
+        sprite.position.set(x, baseHeight, y);
+        sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
+        scene.add(sprite);
+        registerCharacterDepthEntry(sprite, floorAnchor);
+        ghostDissolveParticles.push({
+            sprite,
+            material,
+            floorAnchor,
+            x,
+            y,
+            height: baseHeight,
+            vx: (Math.random() - 0.5) * 54,
+            vy: 18 + Math.random() * 34,
+            vz: (Math.random() - 0.5) * 54,
+            ageMs: 0,
+            durationMs: 560 + Math.random() * 300,
+            baseScale
+        });
+    }
+}
+
+function updateGhostDissolveParticles(dt) {
+    for (let index = ghostDissolveParticles.length - 1; index >= 0; index--) {
+        const particle = ghostDissolveParticles[index];
+        particle.ageMs += dt;
+        const progress = Math.min(1, particle.ageMs / particle.durationMs);
+        if (progress >= 1) {
+            scene.remove(particle.sprite);
+            unregisterCharacterDepthEntry(particle.sprite);
+            particle.material.dispose();
+            ghostDissolveParticles.splice(index, 1);
+            continue;
+        }
+        const seconds = dt / 1000;
+        particle.x += particle.vx * seconds;
+        particle.y += particle.vz * seconds;
+        particle.height += particle.vy * seconds;
+        particle.vx *= Math.exp(-seconds * 1.25);
+        particle.vz *= Math.exp(-seconds * 1.25);
+        particle.vy *= Math.exp(-seconds * 1.4);
+        particle.floorAnchor.set(particle.x, 0, particle.y);
+        particle.sprite.quaternion.copy(camera.quaternion);
+        particle.sprite.rotateZ(progress * 1.4);
+        particle.sprite.position.set(particle.x, particle.height, particle.y);
+        particle.material.opacity = Math.pow(1 - progress, 1.35);
+        particle.sprite.scale.setScalar(particle.baseScale * (0.72 + progress * 0.6));
+    }
+}
+
+const BLOOD_DROP_RENDER_ORDER = PLAYER_SPRITE_RENDER_ORDER + 1.25;
+// Ground blood stains stay behind every character, regardless of screen depth.
+// Keep blood after the base illumination mask, but behind torch sprites and characters.
+const BLOOD_PUDDLE_RENDER_ORDER = WALL_CONTOUR_RENDER_ORDER + 1.2;
+const bloodDropGeometry = new THREE.SphereGeometry(1, 10, 8);
+{
+    const vertices = bloodDropGeometry.getAttribute('position');
+    for (let index = 0; index < vertices.count; index++) {
+        const y = vertices.getY(index);
+        const taper = 1 - Math.max(0, y) * 0.48;
+        vertices.setX(index, vertices.getX(index) * taper);
+        vertices.setZ(index, vertices.getZ(index) * taper);
+    }
+    vertices.needsUpdate = true;
+    bloodDropGeometry.computeVertexNormals();
+}
+const bloodDropMaterials = [
+    new THREE.MeshBasicMaterial({
+        color: 0x8b101b, toneMapped: false, depthTest: false, depthWrite: false
+    }),
+    new THREE.MeshBasicMaterial({
+        color: 0x64101a, toneMapped: false, depthTest: false, depthWrite: false
+    }),
+    new THREE.MeshBasicMaterial({
+        color: 0xa21c2a, toneMapped: false, depthTest: false, depthWrite: false
+    })
 ];
-assert.ok(new Set(torchProfiles.map(profile => profile.initialFrame)).size >= 5,
-    'torch sprites must start on different atlas frames before gameplay');
-assert.ok(new Set(torchProfiles.map(profile => profile.frameDurationMs)).size > 70,
-    'torch sprites must have individual animation speeds');
-assert.ok(new Set(torchProfiles.map(profile => profile.flickerSpeedA)).size > 70,
-    'torch glows must have individual flicker speeds');
-assert.ok(new Set(torchProfiles.map(profile => profile.flickerPhaseA)).size > 70,
-    'torch glows must have individual starting phases');
+const bloodDropAxis = new THREE.Vector3(0, 1, 0);
+const bloodDropDirection = new THREE.Vector3();
+const bloodDrops = [];
+const bloodStains = [];
+const pendingBloodBlobs = [];
+let bloodBlobFlushRemainingMs = 0;
+
+const BLOOD_PERF_ENABLED =
+    new URLSearchParams(window.location.search).get('bloodPerf') === '1' ||
+    new URLSearchParams(window.location.search).get('perf') === '1';
+const BLOOD_NO_REFLECTION_ENABLED =
+    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodNoReflection') === '1';
+let bloodDropsVisible = true;
+let bloodStainsVisible = true;
+const BLOOD_TEST_ENABLED =
+    BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
+const BLOOD_TEST_SKIP_RENDER = BLOOD_TEST_ENABLED &&
+    new URLSearchParams(window.location.search).get('bloodTestRender') !== '1';
+let bloodTestSession = null;
+let bloodMergePerfPending = null;
+let bloodDeathPerfPending = [];
+let bloodPerfCurrentFrameTimestamp = 0;
+let bloodPerfPreviousFrameTimestamp = 0;
+let bloodPerfCurrentFrameIntervalMs = 0;
+let bloodPerfLastFrameUpdateCpuMs = 0;
+let bloodPerfLastFrameLightingCpuMs = 0;
+let bloodPerfLastFrameBloodEffectsCpuMs = 0;
+const bloodPerfFrameIntervals = [];
+let bloodPerfLastSummaryAt = 0;
+let bloodPerfLastFrameBloodEffectsBreakdown = null;
+let bloodPerfLastFrameReflectionCpuMs = 0;
+let bloodPerfLastFrameRenderCpuMs = 0;
+let bloodPerfLastFrameRenderGpuMs = null;
+let bloodPerfLastFrameRenderGpuAgeFrames = null;
+let bloodPerfLastLongFrameLogAt = -Infinity;
+
+// Measure asynchronous GPU execution time for the main scene render. CPU time
+// around renderer.render() alone does not include queued GPU work.
+const bloodGpuTimer = (() => {
+    if (!BLOOD_PERF_ENABLED) return null;
+    const gl = renderer.getContext();
+    const extension = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!extension || typeof gl.createQuery !== 'function') {
+        console.info('[BloodPerf] GPU timer', { supported: false });
+        return Object.freeze({
+            supported: false,
+            begin: () => null,
+            end: () => {},
+            poll: () => null,
+            pendingCount: () => 0
+        });
+    }
+
+    const pending = [];
+    let activeQuery = null;
+    let latest = null;
+    console.info('[BloodPerf] GPU timer', { supported: true });
+
+    function begin() {
+        if (activeQuery || pending.length >= 8) return null;
+        const query = gl.createQuery();
+        if (!query) return null;
+        try {
+            gl.beginQuery(extension.TIME_ELAPSED_EXT, query);
+            activeQuery = query;
+            return query;
+        } catch (error) {
+            gl.deleteQuery(query);
+            return null;
+        }
+    }
+
+    function end(query) {
+        if (!query || activeQuery !== query) return;
+        try {
+            gl.endQuery(extension.TIME_ELAPSED_EXT);
+            pending.push(query);
+        } catch (error) {
+            gl.deleteQuery(query);
+        } finally {
+            activeQuery = null;
+        }
+    }
+
+    function poll() {
+        if (latest) latest.ageFrames++;
+        while (pending.length) {
+            const query = pending[0];
+            let available = false;
+            try {
+                available = gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE);
+            } catch (error) {
+                pending.shift();
+                gl.deleteQuery(query);
+                continue;
+            }
+            if (!available) break;
+            pending.shift();
+            try {
+                const disjoint = gl.getParameter(extension.GPU_DISJOINT_EXT);
+                if (!disjoint) {
+                    const nanoseconds = gl.getQueryParameter(query, gl.QUERY_RESULT);
+                    if (Number.isFinite(nanoseconds) && nanoseconds >= 0) {
+                        latest = { gpuMs: nanoseconds / 1e6, ageFrames: 0 };
+                    }
+                }
+            } finally {
+                gl.deleteQuery(query);
+            }
+        }
+        if (!latest) return null;
+        return { ...latest };
+    }
+
+    return Object.freeze({
+        supported: true,
+        begin,
+        end,
+        poll,
+        pendingCount: () => pending.length
+    });
+})();
+const MAX_BLOOD_DROPS = 56;
+const MAX_BLOOD_STAINS = 2048;
+const BLOOD_STAIN_LIFETIME_MS = 90000;
+const BLOOD_DEATH_STAIN_LIFETIME_MS = 135000;
+
+function removeBloodDropAt(index) {
+    const [entry] = bloodDrops.splice(index, 1);
+    if (entry) scene.remove(entry.group);
+}
+
+
+const BLOOD_PUDDLE_CIRCLE_SEGMENTS = 24;
+const BLOOD_PUDDLE_VERTICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS + 1;
+const BLOOD_PUDDLE_INDICES_PER_CIRCLE = BLOOD_PUDDLE_CIRCLE_SEGMENTS * 3;
+const BLOOD_PUDDLE_HEIGHT = 0.172;
+// Wall stains sit just above the raised upper-wall joint stones so the trim
+// cannot depth-occlude the blood painted onto the wall face.
+const BLOOD_WALL_STAIN_HEIGHT =
+    WALL_DIVIDER_LIFT + UPPER_WALL_EDGE_CROWN_HEIGHT + 0.06;
+
+const bloodPuddlePositions = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 3
+);
+const bloodPuddleUvs = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE * 2
+);
+const bloodPuddleOpacity = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
+const bloodPuddleReflectionMask = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
+const bloodPuddleGlossMask = new Float32Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_VERTICES_PER_CIRCLE
+);
+const bloodPuddleIndices = new Uint16Array(
+    MAX_BLOOD_STAINS * BLOOD_PUDDLE_INDICES_PER_CIRCLE
+);
+
+for (let slot = 0; slot < MAX_BLOOD_STAINS; slot++) {
+    const vertexBase = slot * BLOOD_PUDDLE_VERTICES_PER_CIRCLE;
+    const indexBase = slot * BLOOD_PUDDLE_INDICES_PER_CIRCLE;
+    for (let segment = 0; segment < BLOOD_PUDDLE_CIRCLE_SEGMENTS; segment++) {
+        const offset = indexBase + segment * 3;
+        const center = vertexBase;
+        const current = vertexBase + 1 + segment;
+        const next = vertexBase + 1 + (segment + 1) % BLOOD_PUDDLE_CIRCLE_SEGMENTS;
+        bloodPuddleIndices[offset] = center;
+        bloodPuddleIndices[offset + 1] = next;
+        bloodPuddleIndices[offset + 2] = current;
+    }
+}
+
+const bloodPuddleGeometry = new THREE.BufferGeometry();
+let bloodPuddleBuffersDirty = false;
+const bloodPuddlePositionAttribute = new THREE.BufferAttribute(
+    bloodPuddlePositions, 3
+).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleUvAttribute = new THREE.BufferAttribute(bloodPuddleUvs, 2);
+const bloodPuddleOpacityAttribute = new THREE.BufferAttribute(
+    bloodPuddleOpacity, 1
+).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleReflectionAttribute = new THREE.BufferAttribute(
+    bloodPuddleReflectionMask, 1
+).setUsage(THREE.DynamicDrawUsage);
+const bloodPuddleGlossAttribute = new THREE.BufferAttribute(
+    bloodPuddleGlossMask, 1
+).setUsage(THREE.DynamicDrawUsage);
+bloodPuddleGeometry.setAttribute('position', bloodPuddlePositionAttribute);
+bloodPuddleGeometry.setAttribute('uv', bloodPuddleUvAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleOpacity', bloodPuddleOpacityAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleReflection', bloodPuddleReflectionAttribute);
+bloodPuddleGeometry.setAttribute('bloodPuddleGloss', bloodPuddleGlossAttribute);
+bloodPuddleGeometry.setIndex(new THREE.BufferAttribute(bloodPuddleIndices, 1));
+bloodPuddleGeometry.setDrawRange(0, 0);
+
+const bloodPuddleWhiteTexture = new THREE.DataTexture(
+    new Uint8Array([255, 255, 255, 255]),
+    1, 1, THREE.RGBAFormat
+);
+bloodPuddleWhiteTexture.colorSpace = THREE.SRGBColorSpace;
+bloodPuddleWhiteTexture.magFilter = THREE.NearestFilter;
+bloodPuddleWhiteTexture.minFilter = THREE.NearestFilter;
+bloodPuddleWhiteTexture.generateMipmaps = false;
+bloodPuddleWhiteTexture.needsUpdate = true;
+
+const bloodPuddleMaterial = new THREE.MeshBasicMaterial({
+    map: bloodPuddleWhiteTexture,
+    color: 0x760817,
+    transparent: true,
+    opacity: 1,
+    depthTest: true,
+    depthWrite: false,
+    // Upper-wall blood shares a batch with floor stains. Bias the transparent
+    // pass toward the camera so the two raised masonry trims cannot depth-occlude
+    // the wall drips; depth testing remains enabled for actual scene geometry.
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
+    side: THREE.DoubleSide,
+    toneMapped: false
+});
+bloodReflectionSystem.applyTo(bloodPuddleMaterial, {
+    maskAttribute: 'bloodPuddleReflection',
+    sharedSurfaceReflection: {
+        texture: dungeonTextures.floor,
+        roomTexture: unifiedRoomCeilingTexture,
+        corridorTexture: unifiedCorridorCeilingTexture,
+        layoutMap: unifiedWaterReflectionLayoutMapTexture,
+        transitionMask: unifiedWaterReflectionTransitionMaskTexture,
+        gridSizeUniform: unifiedWaterReflectionCeilingGridSizeUniform,
+        tileSizeUniform: unifiedWaterReflectionCeilingTileSizeUniform,
+        roomTextureAspectUniform: unifiedWaterReflectionRoomTextureAspectUniform,
+        enabledUniform: unifiedWaterReflectionEnabledUniform,
+        timeUniform: waterReflectionTimeUniform,
+        worldRepeatUniform: unifiedWaterReflectionWorldRepeatUniform,
+        cameraGridPositionUniform: unifiedWaterReflectionCameraGridPositionUniform,
+        parallaxUniform: unifiedWaterReflectionParallaxUniform,
+        settings: bloodReflectionSettings
+    }
+});
+const bloodPuddleReflectionCompile = bloodPuddleMaterial.onBeforeCompile;
+bloodPuddleMaterial.onBeforeCompile = function (shader, activeRenderer) {
+    bloodPuddleReflectionCompile.call(this, shader, activeRenderer);
+    shader.vertexShader = shader.vertexShader.replace(
+        '#include <common>',
+        [
+            '#include <common>',
+            'attribute float bloodPuddleOpacity;',
+            'attribute float bloodPuddleGloss;',
+            'varying float vBloodPuddleOpacity;',
+            'varying float vBloodPuddleGloss;',
+            'varying vec2 vBloodPuddleUv;'
+        ].join('\n')
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        [
+            '#include <uv_vertex>',
+            'vBloodPuddleOpacity = bloodPuddleOpacity;',
+            'vBloodPuddleGloss = bloodPuddleGloss;',
+            'vBloodPuddleUv = uv;'
+        ].join('\n')
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        [
+            '#include <common>',
+            'varying float vBloodPuddleOpacity;',
+            'varying float vBloodPuddleGloss;',
+            'varying vec2 vBloodPuddleUv;'
+        ].join('\n')
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        [
+            'vec2 bloodGlossPoint = (vBloodPuddleUv - vec2(0.30, 0.29)) * vec2(1.25, 1.7);',
+            'float bloodGlossSpot = exp(-dot(bloodGlossPoint, bloodGlossPoint) * 22.0);',
+            'float bloodGlossSoftLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 24.0, 2.0))',
+            '    * smoothstep(0.08, 0.22, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.68, 0.86, vBloodPuddleUv.x));',
+            'float bloodGlossSharpLine = exp(-pow((vBloodPuddleUv.y - (0.17 + vBloodPuddleUv.x * 0.32)) * 68.0, 2.0))',
+            '    * smoothstep(0.12, 0.25, vBloodPuddleUv.x)',
+            '    * (1.0 - smoothstep(0.64, 0.82, vBloodPuddleUv.x));',
+            'float bloodGlossStrength = clamp((bloodGlossSpot * 0.34 + bloodGlossSoftLine * 0.48 + bloodGlossSharpLine * 0.72) * vBloodPuddleGloss, 0.0, 0.94);',
+            'vec3 bloodGlossColor = mix(vec3(1.0, 0.58, 0.61), vec3(1.0, 0.91, 0.88), clamp(bloodGlossSharpLine * 0.85 + bloodGlossSpot * 0.35, 0.0, 1.0));',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, bloodGlossColor, bloodGlossStrength);',
+            'diffuseColor.a *= vBloodPuddleOpacity;',
+            '#include <opaque_fragment>'
+        ].join('\n')
+    );
+};
+const bloodPuddleReflectionCacheKey = bloodPuddleMaterial.customProgramCacheKey;
+bloodPuddleMaterial.customProgramCacheKey = function () {
+    return bloodPuddleReflectionCacheKey.call(this) + '|blood-puddle-oval-drip-gloss-v3';
+};
+bloodPuddleMaterial.needsUpdate = true;
+
+const bloodPuddleMesh = new THREE.Mesh(bloodPuddleGeometry, bloodPuddleMaterial);
+bloodPuddleMesh.name = 'Blood puddle oval and wall-drip batch';
+bloodPuddleMesh.position.set(0, 0, 0);
+bloodPuddleMesh.renderOrder = BLOOD_PUDDLE_RENDER_ORDER;
+bloodPuddleMesh.frustumCulled = false;
+bloodPuddleMesh.visible = bloodStainsVisible;
+scene.add(bloodPuddleMesh);
+
+function findUpperWallBloodSurface(x, z) {
+    return upperWallSegments.find(segment =>
+        x >= segment.startX && x <= segment.endX &&
+        z >= segment.wallStart - WALL_DIVIDER_DEPTH / 2 &&
+        z <= segment.wallFaceEnd + WALL_DIVIDER_DEPTH / 2
+    ) || null;
+}
+
+function writeBloodPuddleCircle(stain) {
+    const vertexBase = stain.slot * BLOOD_PUDDLE_VERTICES_PER_CIRCLE;
+    const positionOffset = vertexBase * 3;
+    const uvOffset = vertexBase * 2;
+    const scale = stain.currentScale ?? 0.04;
+    const isWall = stain.kind === 'wall';
+    // Wall drips always follow the vertical wall-down axis. Death splashes
+    // may carry random floor-oval rotations, which must never tilt a wall run.
+    const rotation = isWall ? 0 : (stain.angle ?? 0);
+    const cosRotation = Math.cos(rotation);
+    const sinRotation = Math.sin(rotation);
+    const opacity = stain.currentOpacity ?? stain.baseOpacity;
+    const stainHeight = isWall ? BLOOD_WALL_STAIN_HEIGHT : BLOOD_PUDDLE_HEIGHT;
+    const isFootprint = stain.kind === 'footprint';
+    const flowProgress = isWall
+        ? Math.min(1, stain.ageMs / stain.flowMs)
+        : 0;
+    if (stain.lastWrittenScale === scale &&
+        stain.lastWrittenOpacity === opacity &&
+        stain.lastWrittenFlowProgress === flowProgress) {
+        return;
+    }
+
+    let centerZ = stain.z;
+    let radiusX;
+    let radiusZ;
+    if (isWall) {
+        // The top edge is anchored at the impact point. The stain grows only
+        // toward positive Z (down the visible upper-wall face), never upward.
+        radiusX = stain.radius * 0.62 * scale;
+        radiusZ = stain.radius * 0.62 * scale + stain.flowDistance * flowProgress;
+        centerZ = stain.z + radiusZ;
+    } else {
+        radiusX = stain.radius * stain.widthRatio * scale;
+        radiusZ = stain.radius * stain.depthRatio * scale;
+    }
+
+    bloodPuddlePositions[positionOffset] = stain.x;
+    bloodPuddlePositions[positionOffset + 1] = stainHeight;
+    bloodPuddlePositions[positionOffset + 2] = centerZ;
+    bloodPuddleUvs[uvOffset] = 0.5;
+    bloodPuddleUvs[uvOffset + 1] = 0.5;
+    bloodPuddleOpacity[vertexBase] = opacity;
+    bloodPuddleReflectionMask[vertexBase] = stain.reflectionMask;
+    bloodPuddleGlossMask[vertexBase] = stain.glossMask;
+
+    for (let segment = 0; segment < BLOOD_PUDDLE_CIRCLE_SEGMENTS; segment++) {
+        const angle = segment / BLOOD_PUDDLE_CIRCLE_SEGMENTS * Math.PI * 2;
+        const cosAngle = Math.cos(angle);
+        const sinAngle = Math.sin(angle);
+        const edgeNoise = 1 +
+            Math.sin(angle * 3 + stain.edgeSeed) * (isWall ? 0.09 : 0.065) +
+            Math.sin(angle * 5 - stain.edgeSeed * 1.7) * 0.035;
+        const wallTaper = isWall && sinAngle > 0
+            ? 1 - sinAngle * 0.32
+            : 1;
+        const localX = cosAngle * radiusX * edgeNoise * wallTaper;
+        const localZ = sinAngle * radiusZ * edgeNoise;
+        const vertex = vertexBase + 1 + segment;
+        const p = vertex * 3;
+        const uv = vertex * 2;
+        const worldX = localX * cosRotation - localZ * sinRotation;
+        const worldZ = localX * sinRotation + localZ * cosRotation;
+
+        bloodPuddlePositions[p] = stain.x + worldX;
+        bloodPuddlePositions[p + 1] = stainHeight;
+        bloodPuddlePositions[p + 2] = isWall
+            ? Math.max(stain.z, centerZ + worldZ)
+            : centerZ + worldZ;
+        bloodPuddleUvs[uv] = 0.5 + cosAngle * 0.5;
+        bloodPuddleUvs[uv + 1] = 0.5 + sinAngle * 0.5;
+        bloodPuddleOpacity[vertex] = opacity;
+        bloodPuddleReflectionMask[vertex] = stain.reflectionMask;
+        bloodPuddleGlossMask[vertex] = stain.glossMask;
+    }
+    stain.currentCenterZ = centerZ;
+    stain.currentRadiusX = radiusX;
+    stain.currentRadiusZ = radiusZ;
+    stain.lastWrittenScale = scale;
+    stain.lastWrittenOpacity = opacity;
+    stain.lastWrittenFlowProgress = flowProgress;
+    bloodPuddleBuffersDirty = true;
+}
+
+function syncBloodPuddleBuffers(uvChanged = false) {
+    bloodPuddleGeometry.setDrawRange(
+        0, bloodStains.length * BLOOD_PUDDLE_INDICES_PER_CIRCLE
+    );
+    if (!bloodPuddleBuffersDirty && !uvChanged) return;
+    bloodPuddlePositionAttribute.needsUpdate = true;
+    if (uvChanged) bloodPuddleUvAttribute.needsUpdate = true;
+    bloodPuddleOpacityAttribute.needsUpdate = true;
+    bloodPuddleReflectionAttribute.needsUpdate = true;
+    bloodPuddleGlossAttribute.needsUpdate = true;
+    bloodPuddleBuffersDirty = false;
+}
+
+function removeBloodStainAt(index) {
+    if (index < 0 || index >= bloodStains.length) return;
+    const removed = bloodStains[index];
+    const lastIndex = bloodStains.length - 1;
+    if (index !== lastIndex) {
+        const moved = bloodStains[lastIndex];
+        moved.slot = removed.slot;
+        moved.lastWrittenScale = undefined;
+        bloodStains[index] = moved;
+        writeBloodPuddleCircle(moved);
+    }
+    bloodStains.pop();
+    syncBloodPuddleBuffers();
+}
+
+function createBloodPuddles(circles, options = {}) {
+    const totalStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    const perfProfile = BLOOD_PERF_ENABLED && options.perfProfile &&
+        typeof options.perfProfile === 'object' ? options.perfProfile : null;
+    const bufferWriteStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+
+    for (const circle of circles) {
+        const x = Number(circle?.x);
+        const z = Number(circle?.z);
+        const radius = Number(circle?.radius);
+        if (![x, z, radius].every(Number.isFinite) || radius <= 0) continue;
+
+        while (bloodStains.length >= MAX_BLOOD_STAINS) removeBloodStainAt(0);
+        const surface = findUpperWallBloodSurface(x, z);
+        const kind = circle.kind || options.kind || (surface ? 'wall' : 'floor');
+        const isFloorPuddle = kind === 'floor';
+        const isFootprint = kind === 'footprint';
+        const opacity = isFootprint
+            ? Math.max(0.06, Math.min(0.92, options.opacity ?? 0.78))
+            : Math.max(0.95, options.opacity ?? 0.96);
+        const stain = {
+            slot: bloodStains.length,
+            kind,
+            x,
+            z,
+            radius,
+            angle: Number.isFinite(circle.angle)
+                ? circle.angle
+                : (kind === 'wall' ? 0 : Math.random() * Math.PI * 2),
+            widthRatio: Number.isFinite(circle.widthRatio)
+                ? circle.widthRatio
+                : (isFootprint ? 0.42 : 1.22),
+            depthRatio: Number.isFinite(circle.depthRatio)
+                ? circle.depthRatio
+                : (isFootprint ? 0.96 : 0.86),
+            ageMs: 0,
+            growMs: options.growMs ?? (kind === 'wall' ? 580 : 135),
+            lifeMs: options.lifeMs ?? (isFootprint ? 2600 : BLOOD_STAIN_LIFETIME_MS),
+            fadeStartMs: options.fadeStartMs ?? (isFootprint ? 850 : 58000),
+            baseOpacity: opacity,
+            currentOpacity: opacity,
+            currentScale: 0.04,
+            edgeSeed: Math.random() * Math.PI * 2,
+            reflectionMask: isFloorPuddle ? 1 : 0,
+            glossMask: isFloorPuddle ? 1 : 0,
+            flowMs: options.flowMs ?? 1900,
+            flowDistance: surface
+                ? Math.min(
+                    TILE_SIZE * 0.66,
+                    Math.max(0, (surface.wallFaceEnd - z) * 0.5 - radius * 0.62)
+                )
+                : 0
+        };
+        bloodStains.push(stain);
+        writeBloodPuddleCircle(stain);
+    }
+
+    syncBloodPuddleBuffers(true);
+    const bufferWriteMs = BLOOD_PERF_ENABLED ? performance.now() - bufferWriteStart : 0;
+    const totalPuddleMs = BLOOD_PERF_ENABLED ? performance.now() - totalStart : 0;
+    if (perfProfile) {
+        perfProfile.createdCircleCount = circles.length;
+        perfProfile.createdBlobCount = circles.length;
+        perfProfile.circleBufferWriteMs = bufferWriteMs;
+        perfProfile.totalPuddleMs = totalPuddleMs;
+        perfProfile.sharedGeometryCreatedOnce = true;
+        perfProfile.sharedMaterialCreatedOnce = true;
+        perfProfile.canvasTextureBuildMs = 0;
+        perfProfile.mergeSearchMs = 0;
+        perfProfile.reflectionMaterialApplyMs = 0;
+    }
+
+    if (BLOOD_TEST_ENABLED && bloodTestSession) {
+        const elapsedMs = performance.now() - bloodTestSession.startedAt;
+        bloodTestSession.puddleBuilds.push({
+            elapsedMs,
+            simulationElapsedMs: bloodTestSession.simulatedElapsedMs,
+            circleCount: circles.length,
+            blobCount: circles.length,
+            stainsAfter: bloodStains.length,
+            bufferWriteMs,
+            totalPuddleMs
+        });
+        bloodTestSession.lastPuddleBuildElapsedMs = elapsedMs;
+        bloodTestSession.lastPuddleBuildSimulationMs = bloodTestSession.simulatedElapsedMs;
+    }
+}
+
+function createDeathBloodMark(monster, perfProfile = null) {
+    const deathMarkStart = perfProfile ? performance.now() : 0;
+    const circleBuildStart = perfProfile ? performance.now() : 0;
+    const centerX = monster.x + monster.width / 2;
+    const centerZ = monster.y + monster.height * 0.68;
+    const mainRadius = 17 + Math.random() * 7;
+    const circles = [{
+        x: centerX,
+        z: centerZ,
+        radius: mainRadius,
+        widthRatio: 1.24,
+        depthRatio: 0.88
+    }];
+
+    // A wide center pool and four irregular side splashes retain the large death stain.
+    for (let index = 0; index < 4; index++) {
+        const angle = index / 4 * Math.PI * 2 + Math.random() * 0.5;
+        const distance = mainRadius * (0.55 + Math.random() * 0.48);
+        circles.push({
+            x: centerX + Math.cos(angle) * distance,
+            z: centerZ + Math.sin(angle) * distance,
+            radius: 4.5 + Math.random() * 5.5,
+            widthRatio: 1.28,
+            depthRatio: 0.84,
+            angle
+        });
+    }
+
+    if (perfProfile) {
+        perfProfile.createdCircleCount = circles.length;
+        perfProfile.createdBlobCount = circles.length;
+        perfProfile.circleLayoutBuildMs = performance.now() - circleBuildStart;
+    }
+    createBloodPuddles(circles, {
+        lifeMs: BLOOD_DEATH_STAIN_LIFETIME_MS,
+        fadeStartMs: 93000,
+        growMs: 170,
+        opacity: 0.96,
+        perfProfile
+    });
+    if (perfProfile) {
+        perfProfile.deathMarkTotalMs = performance.now() - deathMarkStart;
+    }
+}
+
+const BLOOD_FOOTSTEP_INTERVAL_MS = 133;
+const BLOOD_FOOTSTEP_TRAIL_STEPS = 6;
+const bloodFootstepState = {
+    elapsedMs: 0,
+    nextSide: -1,
+    wasOnPuddle: false,
+    stepsRemaining: 0,
+    opacity: 0.82
+};
+
+function isPointInsideFloorBloodPuddle(x, z) {
+    for (const stain of bloodStains) {
+        if (stain.kind !== 'floor' || stain.currentOpacity <= 0.05) continue;
+        const dx = x - stain.x;
+        const dz = z - stain.z;
+        const cos = Math.cos(stain.angle);
+        const sin = Math.sin(stain.angle);
+        const localX = dx * cos + dz * sin;
+        const localZ = -dx * sin + dz * cos;
+        const scale = Math.max(0.12, stain.currentScale);
+        const radiusX = Math.max(1, stain.radius * stain.widthRatio * scale);
+        const radiusZ = Math.max(1, stain.radius * stain.depthRatio * scale);
+        if ((localX / radiusX) ** 2 + (localZ / radiusZ) ** 2 <= 1.18) return true;
+    }
+    return false;
+}
+
+const PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS = 342;
+const playerFootstepAudioState = { elapsedMs: PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS * 0.35 };
+
+function updatePlayerFootstepAudio(player, dt) {
+    const moving = !player.isDead && !player.isShielding && !player.isAttacking &&
+        (player.vx !== 0 || player.vy !== 0);
+    if (!moving) {
+        playerFootstepAudioState.elapsedMs = PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS * 0.35;
+        return;
+    }
+    playerFootstepAudioState.elapsedMs += Math.min(dt, 100);
+    if (playerFootstepAudioState.elapsedMs >= PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS) {
+        playerFootstepAudioState.elapsedMs %= PLAYER_FOOTSTEP_AUDIO_INTERVAL_MS;
+        gameSfx.play('footstep');
+    }
+}
+
+function updateBloodFootsteps(player, dt) {
+    const moving = !player.isDead && !player.isShielding &&
+        (player.vx !== 0 || player.vy !== 0);
+    if (!moving) {
+        bloodFootstepState.elapsedMs = 0;
+        bloodFootstepState.wasOnPuddle = false;
+        bloodFootstepState.stepsRemaining = 0;
+        bloodFootstepState.opacity = 0.82;
+        return;
+    }
+
+    const anchorX = player.x + player.width / 2;
+    const anchorZ = player.y + player.height;
+    const contactZ = player.y + player.height * 0.72;
+    const onPuddle =
+        isPointInsideFloorBloodPuddle(anchorX, contactZ) ||
+        isPointInsideFloorBloodPuddle(player.x + player.width * 0.28, contactZ) ||
+        isPointInsideFloorBloodPuddle(player.x + player.width * 0.72, contactZ) ||
+        isPointInsideFloorBloodPuddle(anchorX, anchorZ);
+    if (onPuddle && !bloodFootstepState.wasOnPuddle) {
+        bloodFootstepState.stepsRemaining = BLOOD_FOOTSTEP_TRAIL_STEPS;
+        bloodFootstepState.opacity = 0.82;
+    }
+    bloodFootstepState.wasOnPuddle = onPuddle;
+
+    bloodFootstepState.elapsedMs += dt;
+    let steps = 0;
+    while (bloodFootstepState.elapsedMs >= BLOOD_FOOTSTEP_INTERVAL_MS &&
+        steps < 3) {
+        bloodFootstepState.elapsedMs -= BLOOD_FOOTSTEP_INTERVAL_MS;
+        steps++;
+        if (bloodFootstepState.stepsRemaining <= 0) continue;
+
+        const side = bloodFootstepState.nextSide;
+        bloodFootstepState.nextSide *= -1;
+        const sideX = -player.vy * side;
+        const sideZ = player.vx * side;
+        const sideOffset = PLAYER_WORLD_SIZE * 0.12;
+        const lead = PLAYER_WORLD_SIZE * 0.045;
+        const stepX = anchorX - player.vx * lead + sideX * sideOffset;
+        const stepZ = anchorZ - player.vy * lead + sideZ * sideOffset;
+        const angle = Math.atan2(-player.vx, player.vy);
+
+        createBloodPuddles([{
+            x: stepX,
+            z: stepZ,
+            radius: PLAYER_WORLD_SIZE * 0.115,
+            angle,
+            kind: 'footprint',
+            widthRatio: 0.42,
+            depthRatio: 0.96
+        }], {
+            kind: 'footprint',
+            opacity: bloodFootstepState.opacity,
+            growMs: 80,
+            lifeMs: 120000,
+            fadeStartMs: 60000
+        });
+
+        bloodFootstepState.stepsRemaining--;
+        bloodFootstepState.opacity *= 0.72;
+    }
+}
+function spawnBloodBurst(target, source, options = {}, perfProfile = null) {
+    const particleStart = perfProfile ? performance.now() : 0;
+    const particles = impactEffects.createBurst(target, source, options, Math.random, perfProfile);
+    if (perfProfile) {
+        perfProfile.particleGenerationMs = performance.now() - particleStart;
+        perfProfile.particleCount = particles.length;
+    }
+    const objectStart = perfProfile ? performance.now() : 0;
+    for (const particle of particles) {
+        while (bloodDrops.length >= MAX_BLOOD_DROPS) removeBloodDropAt(0);
+
+        const group = new THREE.Group();
+        group.visible = bloodDropsVisible;
+        const materialIndex = Math.floor(Math.random() * bloodDropMaterials.length);
+        const body = new THREE.Mesh(bloodDropGeometry, bloodDropMaterials[materialIndex]);
+        body.renderOrder = BLOOD_DROP_RENDER_ORDER;
+        body.frustumCulled = false;
+        group.add(body);
+
+        group.position.set(particle.position.x, particle.position.y, particle.position.z);
+        scene.add(group);
+        bloodDrops.push({ group, body, particle });
+    }
+    if (perfProfile) {
+        perfProfile.dropObjectCreationMs = performance.now() - objectStart;
+        perfProfile.createdDropCount = particles.length;
+        perfProfile.totalBurstMs = performance.now() - particleStart;
+    }
+}
+
+function updateBloodEffects(dt) {
+    const profileBloodStages = BLOOD_PERF_ENABLED ? {
+        dropLoopMs: 0,
+        blobShapeCreationMs: 0,
+        batchHandlingMs: 0,
+        puddleCreationMs: 0,
+        stainAnimationMs: 0
+    } : null;
+    const dropLoopStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    const landedBloodCircles = [];
+    for (let index = bloodDrops.length - 1; index >= 0; index--) {
+        const entry = bloodDrops[index];
+        const particle = entry.particle;
+        const state = impactEffects.updateParticle(particle, dt);
+
+        entry.group.position.set(particle.position.x, particle.position.y, particle.position.z);
+        bloodDropDirection.set(particle.velocity.x, particle.velocity.y, particle.velocity.z);
+        const speed = bloodDropDirection.length();
+        if (speed > 0.001) {
+            bloodDropDirection.multiplyScalar(1 / speed);
+            entry.group.quaternion.setFromUnitVectors(bloodDropAxis, bloodDropDirection);
+        }
+
+        const stretch = 1.25 + Math.min(speed / 74, 1.25);
+        const pulse = 0.9 + Math.sin(particle.ageMs * 0.026) * 0.08;
+        entry.body.scale.set(
+            particle.radius * 0.78 * pulse,
+            particle.radius * stretch,
+            particle.radius * 0.74 * (1.05 - pulse * 0.08)
+        );
+
+        if (state === 'impact') {
+            if (BLOOD_TEST_ENABLED && bloodTestSession) {
+                const impactElapsedMs = performance.now() - bloodTestSession.startedAt;
+                bloodTestSession.impactCount++;
+                if (bloodTestSession.firstImpactElapsedMs === null) {
+                    bloodTestSession.firstImpactElapsedMs = impactElapsedMs;
+                    bloodTestSession.firstImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
+                }
+                bloodTestSession.lastImpactElapsedMs = impactElapsedMs;
+                bloodTestSession.lastImpactSimulationMs = bloodTestSession.simulatedElapsedMs;
+            }
+            landedBloodCircles.push({
+                x: particle.position.x,
+                z: particle.position.z,
+                radius: particle.radius * (1.65 + Math.random() * 0.7)
+            });
+            removeBloodDropAt(index);
+        } else if (state === 'expired') {
+            if (BLOOD_TEST_ENABLED && bloodTestSession) bloodTestSession.expiredCount++;
+            removeBloodDropAt(index);
+        }
+    }
+
+    if (profileBloodStages) {
+        profileBloodStages.dropLoopMs = performance.now() - dropLoopStart;
+    }
+
+    // All landed drops are appended to the same shared circle buffer.
+    const batchHandlingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    if (landedBloodCircles.length) {
+        const batchStartedAt = BLOOD_PERF_ENABLED ? performance.now() : 0;
+        createBloodPuddles(landedBloodCircles, { growMs: 125, opacity: 0.96 });
+        if (profileBloodStages) {
+            profileBloodStages.puddleCreationMs += performance.now() - batchStartedAt;
+        }
+        if (BLOOD_TEST_ENABLED && bloodTestSession) {
+            bloodTestSession.flushes.push({
+                elapsedMs: performance.now() - bloodTestSession.startedAt,
+                circleCount: landedBloodCircles.length,
+                createPuddleMs: performance.now() - batchStartedAt,
+                stainsAfter: bloodStains.length
+            });
+        }
+    }
+    pendingBloodBlobs.length = 0;
+    bloodBlobFlushRemainingMs = 0;
+    if (profileBloodStages) {
+        profileBloodStages.batchHandlingMs = performance.now() - batchHandlingStart -
+            profileBloodStages.puddleCreationMs;
+    }
+
+    const stainAnimationStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    for (let index = bloodStains.length - 1; index >= 0; index--) {
+        const stain = bloodStains[index];
+        stain.ageMs += dt;
+        const growth = Math.min(1, stain.ageMs / stain.growMs);
+        const ease = 1 - Math.pow(1 - growth, 3);
+        stain.currentScale = 0.04 + 0.96 * ease;
+
+        const fadeProgress = stain.ageMs <= stain.fadeStartMs
+            ? 0
+            : Math.min(1, (stain.ageMs - stain.fadeStartMs) /
+                Math.max(1, stain.lifeMs - stain.fadeStartMs));
+        stain.currentOpacity = stain.baseOpacity * (1 - fadeProgress);
+        writeBloodPuddleCircle(stain);
+        if (stain.ageMs >= stain.lifeMs) removeBloodStainAt(index);
+    }
+    syncBloodPuddleBuffers();
+    if (profileBloodStages) {
+        profileBloodStages.stainAnimationMs = performance.now() - stainAnimationStart;
+        bloodPerfLastFrameBloodEffectsBreakdown = profileBloodStages;
+    }
+}
+function updateHitFlashTimer(entity, dt) {
+    if (entity && entity.hitFlashMs > 0) {
+        entity.hitFlashMs = Math.max(0, entity.hitFlashMs - dt);
+    }
+}
+
+function updatePlayerSprite() {
+    if (!playerTexture?.image?.width) {
+        playerSprite.visible = false;
+        return;
+    }
+    const player = gameState.player;
+    const experimentalAttackPose = diagonalAttackExperimentEnabled &&
+        player.currentAnimation === 'attack';
+    const frameDirection = experimentalAttackPose
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
+    const spriteRotation = experimentalAttackPose
+        ? (player.attackSpriteRotation || 0)
+        : 0;
+    const fallProgress = Math.max(0, Math.min(1, Number(player.pitFallProgress) || 0));
+    const fallLean = player.isFalling
+        ? Math.sin(fallProgress * Math.PI) * 0.16 + fallProgress * 0.10
+        : 0;
+    playerMaterial.color.setHex(player.hitFlashMs > 0 ? 0xff3438 : 0xffffff);
+    // Character billboards normally ignore depth so walls cannot cut through
+    // their atlas. During a pit fall, restore depth testing so the shaft and
+    // floor opening physically occlude the descending knight.
+    playerMaterial.depthTest = Boolean(player.isFalling || player.pitFallHidden);
+    const sinkFade = player.isFalling
+        ? Math.max(0, Math.min(1, (fallProgress - 0.72) / 0.28))
+        : 0;
+    const easedSinkFade = sinkFade * sinkFade * (3 - 2 * sinkFade);
+    playerMaterial.opacity = player.pitFallHidden ? 0 : 1 - easedSinkFade;
+    playerSprite.quaternion.copy(camera.quaternion);
+    if (Math.abs(spriteRotation + fallLean) > 0.0001) {
+        attackSpriteRotationQuaternion.setFromAxisAngle(
+            spriteLocalNormal, spriteRotation + fallLean
+        );
+        playerSprite.quaternion.multiply(attackSpriteRotationQuaternion);
+    }
+    spriteScreenUp.copy(spriteWorldUp).applyQuaternion(camera.quaternion).normalize();
+    spriteScreenRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+    spriteFloorAnchor.set(
+        player.x + player.width / 2,
+        0,
+        player.y + player.height
+    );
+    // Rotate around the visible feet anchor, not around the atlas-cell centre.
+    const baseY = playerSprite.userData.baseY;
+    playerSprite.position.copy(spriteFloorAnchor)
+        .addScaledVector(spriteScreenUp, baseY * Math.cos(spriteRotation))
+        .addScaledVector(spriteScreenRight, -baseY * Math.sin(spriteRotation));
+    // Keep the final depth offset after the hero has passed below the floor,
+    // until the death transition takes over; never snap the sprite back upward.
+    const fallDrop = Number(player.pitFallDepth) || 0;
+    const fallScale = 1 - fallProgress * 0.14;
+    playerSprite.position.y -= fallDrop;
+    playerSprite.scale.set(
+        (playerSprite.userData.directionalAtlas ? 1 : player.facing) * fallScale,
+        fallScale,
+        1
+    );
+
+    const animation = player.animations[player.currentAnimation];
+    const directionalFrames = animation?.byDirection?.[frameDirection];
+    const frames = directionalFrames?.length ? directionalFrames : animation?.frames;
+    const frame = frames?.length ? frames[player.currentFrame % frames.length] : null;
+    // Do not leave a standing shadow on the floor while the hero descends.
+    playerSprite.userData.shadowFrame =
+        player.isFalling || player.pitFallHidden ? null : (frame || null);
+    const image = playerTexture.image;
+
+    if (frame && image && image.width && image.height) {
+        playerTexture.repeat.set(frame.w / image.width, frame.h / image.height);
+        playerTexture.offset.set(frame.x / image.width, 1 - (frame.y + frame.h) / image.height);
+        playerTexture.updateMatrix();
+    }
+    playerSprite.visible = Boolean(
+        frame && image?.width && image?.height && !player.pitFallHidden
+    );
+}
+
+const debugPanel = document.getElementById('debug-panel');
+const debugLevelStatus = document.getElementById('debug-level-status');
+const debugSkyOnly = document.getElementById('debug-sky-only');
+const cosmicLayerVisibility = Object.create(null);
+const cosmicLayerControls = [
+    {
+        key: 'moon', label: 'Луна',
+        element: document.getElementById('debug-sky-moon'),
+        apply: visible => skyMoon.setVisible?.(visible)
+    },
+    {
+        key: 'milkyWay', label: 'Млечный Путь · туманность',
+        element: document.getElementById('debug-sky-milky-way'),
+        apply: visible => skyStars.setLayerVisible?.('milkyWay', visible)
+    },
+    {
+        key: 'clouds', label: 'Облака',
+        element: document.getElementById('debug-sky-clouds'),
+        defaultVisible: false,
+        apply: visible => skyClouds.setVisible?.(visible)
+    },
+    {
+        key: 'near', label: 'Звёзды · ближний слой (720)',
+        element: document.getElementById('debug-sky-stars-near'),
+        apply: visible => skyStars.setLayerVisible?.('near', visible)
+    },
+    {
+        key: 'middle', label: 'Звёзды · средний слой (2 880)',
+        element: document.getElementById('debug-sky-stars-middle'),
+        apply: visible => skyStars.setLayerVisible?.('middle', visible)
+    },
+    {
+        key: 'far', label: 'Звёзды · дальний слой (9 000)',
+        element: document.getElementById('debug-sky-stars-far'),
+        apply: visible => skyStars.setLayerVisible?.('far', visible)
+    },
+    {
+        key: 'binaries', label: 'Двойные системы (36)',
+        element: document.getElementById('debug-sky-binaries'),
+        apply: visible => skyStructures.setLayerVisible?.('binaries', visible)
+    },
+    {
+        key: 'clusters', label: 'Звёздные скопления (71)',
+        element: document.getElementById('debug-sky-clusters'),
+        apply: visible => skyStructures.setLayerVisible?.('clusters', visible)
+    },
+    {
+        key: 'constellations', label: 'Реальные созвездия (10)',
+        element: document.getElementById('debug-sky-constellations'),
+        apply: visible => skyStructures.setLayerVisible?.('constellations', visible)
+    },
+    {
+        key: 'meteors', label: 'Метеоры (3 траектории)',
+        element: document.getElementById('debug-sky-meteors'),
+        apply: visible => skyPhenomena.setLayerVisible?.('meteors', visible)
+    },
+    {
+        key: 'bolides', label: 'Болиды',
+        element: document.getElementById('debug-sky-bolides'),
+        apply: visible => skyPhenomena.setLayerVisible?.('bolides', visible)
+    }
+];
+for (const control of cosmicLayerControls) {
+    cosmicLayerVisibility[control.key] = control.defaultVisible !== false;
+}
+
+function updateCosmicLayerControls() {
+    for (const control of cosmicLayerControls) {
+        if (!control.element) continue;
+        const visible = cosmicLayerVisibility[control.key] !== false;
+        control.element.textContent = control.label + ': ' + (visible ? 'ВКЛ' : 'ВЫКЛ');
+        control.element.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    }
+}
+
+function setCosmicLayerVisibility(key, enabled) {
+    const control = cosmicLayerControls.find(item => item.key === key);
+    if (!control) return false;
+    const visible = Boolean(enabled);
+    cosmicLayerVisibility[key] = visible;
+    control.apply(visible);
+    updateCosmicLayerControls();
+    return true;
+}
+const debugPlayerStatus = document.getElementById('debug-player-status');
+const debugMonsterStatus = document.getElementById('debug-monster-status');
+const debugPlayerVulnerability = document.getElementById('debug-player-vulnerability');
+const debugMonsterVulnerability = document.getElementById('debug-monster-vulnerability');
+const debugBloodDrops = document.getElementById('debug-blood-drops');
+const debugBloodStains = document.getElementById('debug-blood-stains');
+const debugFloorNormal = document.getElementById('debug-floor-normal');
+const debugSurfaceMaps = document.getElementById('debug-surface-maps');
+const debugWaterReflections = document.getElementById('debug-water-reflections');
+const debugUnifiedWaterReflections = document.getElementById('debug-unified-water-reflections');
+const debugWaterVirtualLights = document.getElementById('debug-water-virtual-lights');
+const debugWaterVirtualLightSettings = document.getElementById('debug-water-virtual-settings');
+const debugFloorTraps = document.getElementById('debug-floor-traps');
+let floorTrapsDebugVisible = false;
+let debugVisible = false;
+let skyOnlyMode = false;
+const skyOnlySceneVisibility = new Map();
+
+function updateSkyOnlyControl() {
+    if (!debugSkyOnly) return;
+    debugSkyOnly.textContent = skyOnlyMode
+        ? 'Вернуть подземелье'
+        : 'Показать только небо';
+    debugSkyOnly.setAttribute('aria-pressed', skyOnlyMode ? 'true' : 'false');
+}
+
+function setSkyOnlyMode(enabled) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === skyOnlyMode) return true;
+    if (!skyLayer || skyLayer.parent !== scene) return false;
+
+    if (nextEnabled) {
+        skyOnlySceneVisibility.clear();
+        for (const child of scene.children) {
+            skyOnlySceneVisibility.set(child, child.visible);
+            child.visible = child === skyLayer;
+        }
+        skyOnlyMode = true;
+        gameState.keys = {};
+        gameState.player.vx = 0;
+        gameState.player.vy = 0;
+        inputControls.setGameplayActive(false);
+        hud.classList.add('hidden');
+        pauseButton.classList.add('hidden');
+    } else {
+        skyOnlyMode = false;
+        for (const [child, wasVisible] of skyOnlySceneVisibility) {
+            if (child.parent === scene) child.visible = wasVisible;
+        }
+        skyOnlySceneVisibility.clear();
+        if (gameState.running && !gamePaused) {
+            inputControls.setGameplayActive(true);
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+        }
+    }
+
+    updateCamera(0);
+    updateSkyOnlyControl();
+    return true;
+}
+
+function createDebugRectangle(color, opacity) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    const line = new THREE.LineLoop(geometry, new THREE.LineBasicMaterial({
+        color, transparent: true, opacity, depthTest: false, depthWrite: false
+    }));
+    line.renderOrder = PLAYER_SPRITE_RENDER_ORDER + 5;
+    line.frustumCulled = false;
+    line.visible = false;
+    scene.add(line);
+    return line;
+}
+
+const debugRectangles = {
+    playerMovement: createDebugRectangle(0xf2c14e, 0.55),
+    playerBody: createDebugRectangle(0x56d6a0, 0.95),
+    playerAttack: createDebugRectangle(0x59c8ff, 0.42),
+    monsterBody: createDebugRectangle(0xff6677, 0.95),
+    monsterAttack: createDebugRectangle(0xffa64d, 0.42)
+};
+
+function updateDebugRectangle(line, rect, opacity) {
+    if (!debugVisible || !rect || rect.width <= 0 || rect.height <= 0) {
+        line.visible = false;
+        return;
+    }
+    const positions = line.geometry.attributes.position.array;
+    if (rect.oriented) {
+        const shape = rect.oriented;
+        const rightX = -shape.forwardY;
+        const rightY = shape.forwardX;
+        const corners = [
+            [-1, -1], [1, -1], [1, 1], [-1, 1]
+        ].map(([along, across]) => ({
+            x: shape.centerX +
+                shape.forwardX * shape.halfLength * along +
+                rightX * shape.halfWidth * across,
+            y: shape.centerY +
+                shape.forwardY * shape.halfLength * along +
+                rightY * shape.halfWidth * across
+        }));
+        positions.set(corners.flatMap(point => [point.x, 0.35, point.y]));
+    } else {
+        const x0 = rect.x, x1 = rect.x + rect.width;
+        const z0 = rect.y, z1 = rect.y + rect.height;
+        positions.set([x0, 0.35, z0, x1, 0.35, z0, x1, 0.35, z1, x0, 0.35, z1]);
+    }
+    line.geometry.attributes.position.needsUpdate = true;
+    line.material.opacity = opacity;
+    line.visible = true;
+}
+
+function updateFloorNormalControls() {
+    const enabled = floorNormalMappingEnabled;
+    if (debugFloorNormal) {
+        debugFloorNormal.textContent = 'Рельеф поверхностей: ' + (enabled ? 'ВКЛ' : 'ВЫКЛ');
+        debugFloorNormal.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+}
+
+function updateSurfaceMaterialControls() {
+    const enabled = surfaceMaterialMapsEnabled;
+    if (debugSurfaceMaps) {
+        debugSurfaceMaps.textContent = 'Влажность / шероховатость: ' +
+            (enabled ? 'ВКЛ' : 'ВЫКЛ');
+        debugSurfaceMaps.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+}
+
+function updateWaterReflectionControls() {
+    if (!debugWaterReflections) return;
+    debugWaterReflections.textContent = 'Отражения света в воде: ' +
+        (waterReflectionsEnabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugWaterReflections.setAttribute(
+        'aria-pressed', waterReflectionsEnabled ? 'true' : 'false'
+    );
+}
+
+function updateUnifiedWaterReflectionControls() {
+    if (!debugUnifiedWaterReflections) return;
+    const enabled = unifiedWaterReflectionEnabledUniform.value > 0.5;
+    debugUnifiedWaterReflections.textContent = 'Отражение потолка: ' +
+        (enabled ? 'ВКЛ' : 'ВЫКЛ');
+    debugUnifiedWaterReflections.setAttribute(
+        'aria-pressed', enabled ? 'true' : 'false'
+    );
+}
+
+function updateWaterVirtualLightControls() {
+    if (!debugWaterVirtualLights) return;
+    const enabled = waterVirtualLightsEnabledUniform.value > 0.5;
+    debugWaterVirtualLights.checked = enabled;
+    if (debugWaterVirtualLightSettings) debugWaterVirtualLightSettings.hidden = !enabled;
+}
+
+function bindDebugRange(inputId, outputId, applyValue, decimalPlaces = 2) {
+    const input = document.getElementById(inputId);
+    const output = document.getElementById(outputId);
+    if (!input || !output || typeof applyValue !== 'function') return;
+    const update = () => {
+        const value = Number(input.value);
+        if (!Number.isFinite(value)) return;
+        applyValue(value);
+        output.textContent = decimalPlaces === 0
+            ? String(Math.round(value))
+            : Number(value.toFixed(decimalPlaces)).toString();
+    };
+    input.addEventListener('input', update);
+    update();
+}
+
+function showSurfaceModeNotice(message) {
+    const notice = document.getElementById('floor-mode-indicator');
+    if (!notice) return;
+    notice.textContent = message;
+    notice.classList.remove('hidden');
+    if (floorModeNoticeTimer !== null) window.clearTimeout(floorModeNoticeTimer);
+    floorModeNoticeTimer = window.setTimeout(() => {
+        notice.classList.add('hidden');
+        floorModeNoticeTimer = null;
+    }, 1400);
+}
+
+function showFloorModeNotice() {
+    showSurfaceModeNotice(floorNormalMappingEnabled
+        ? 'РЕЛЬЕФ СТЕН И ПОЛА · ВКЛ'
+        : 'СТАРЫЕ ПОВЕРХНОСТИ · РЕЛЬЕФ ВЫКЛ');
+}
+
+function showSurfaceMaterialNotice() {
+    showSurfaceModeNotice(surfaceMaterialMapsEnabled
+        ? 'ROUGHNESS / WETNESS · ВКЛ'
+        : 'ROUGHNESS / WETNESS · ВЫКЛ');
+}
+
+function setWaterReflectionsEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === waterReflectionsEnabled) return;
+    waterReflectionsEnabled = nextEnabled;
+    waterReflectionEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateWaterReflectionControls();
+    if (showNotice) {
+        showSurfaceModeNotice(nextEnabled
+            ? 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВКЛ'
+            : 'ОТРАЖЕНИЯ СВЕТА В ВОДЕ · ВЫКЛ');
+    }
+}
+
+function setUnifiedWaterReflectionsEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === (unifiedWaterReflectionEnabledUniform.value > 0.5)) return;
+    unifiedWaterReflectionEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateUnifiedWaterReflectionControls();
+    if (showNotice) {
+        showSurfaceModeNotice(nextEnabled
+            ? 'ЕДИНАЯ СИСТЕМА ОТРАЖЕНИЙ · ТЕСТ ВКЛ'
+            : 'ЕДИНАЯ СИСТЕМА ОТРАЖЕНИЙ · ВЫКЛ');
+    }
+}
+
+function setFloorNormalMappingEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (!floorMesh || !floorMaterials || nextEnabled === floorNormalMappingEnabled) return;
+    floorNormalMappingEnabled = nextEnabled;
+    floorNormalMappingEnabledUniform.value = nextEnabled ? 1 : 0;
+    floorMesh.userData.normalMappingEnabled = nextEnabled;
+    for (const mesh of reliefSurfaceMeshes) {
+        mesh.userData.normalMappingEnabled = nextEnabled;
+    }
+    updateFloorNormalControls();
+    refreshDebugPanel();
+    if (showNotice) showFloorModeNotice();
+}
+
+function setSurfaceMaterialMapsEnabled(enabled, showNotice = true) {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === surfaceMaterialMapsEnabled) return;
+    surfaceMaterialMapsEnabled = nextEnabled;
+    surfaceMaterialMapsEnabledUniform.value = nextEnabled ? 1 : 0;
+    updateSurfaceMaterialControls();
+    if (showNotice) showSurfaceMaterialNotice();
+}
+
+function refreshDebugPanel() {
+    if (!debugVisible) return;
+    if (debugLevelStatus) {
+        debugLevelStatus.textContent = 'УРОВЕНЬ: ' + resolveLevelNumber(window.location.search);
+    }
+    const player = gameState.player;
+    const monster = ashenWarden;
+    debugPlayerStatus.textContent =
+        'Игрок · HP ' + player.hp + '/' + player.maxHp +
+        ' · потеря HP: ' + (player.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
+        ' · ' + (player.canReceiveDamage ? 'уязвим' : 'неуязвим') +
+        ' · ' + player.currentAnimation + ' #' + player.currentFrame;
+    debugPlayerVulnerability.textContent =
+        'Игрок теряет HP: ' + (player.debugNoHpLoss ? 'НЕТ' : 'ДА');
+    debugBloodDrops.textContent = 'Капли крови: ' + (bloodDropsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+    debugBloodStains.textContent = 'Пятна крови: ' + (bloodStainsVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+    if (debugFloorTraps) {
+        debugFloorTraps.textContent = 'Ловушки пола: ' + (floorTrapsDebugVisible ? 'ПОКАЗАНЫ' : 'СКРЫТЫ');
+        debugFloorTraps.setAttribute('aria-pressed', floorTrapsDebugVisible ? 'true' : 'false');
+    }
+    updateFloorNormalControls();
+    updateSurfaceMaterialControls();
+    updateSkyOnlyControl();
+    updateCosmicLayerControls();
+    updateWaterReflectionControls();
+    updateUnifiedWaterReflectionControls();
+    updateWaterVirtualLightControls();
+    if (!monster) {
+        debugMonsterStatus.textContent = 'Скелеты не созданы';
+        debugMonsterVulnerability.textContent = 'Нет монстров';
+        debugMonsterVulnerability.disabled = true;
+        return;
+    }
+    debugMonsterVulnerability.disabled = false;
+    debugMonsterStatus.textContent =
+        'Скелет #1 · HP ' + monster.hp + '/' + monster.maxHp +
+        ' · потеря HP: ' + (monster.debugNoHpLoss ? 'ОТКЛ.' : 'ВКЛ.') +
+        ' · ' + (monster.canReceiveDamage ? 'уязвим' : 'неуязвим') +
+        ' · AI: ' + monster.state +
+        (monster.attackPhase ? ' / ' + monster.attackPhase : '');
+    debugMonsterVulnerability.textContent =
+        'Скелет #1 теряет HP: ' + (monster.debugNoHpLoss ? 'НЕТ' : 'ДА');
+}
+
+function updateCombatDebug() {
+    if (!debugVisible) {
+        Object.values(debugRectangles).forEach(line => { line.visible = false; });
+        return;
+    }
+    const player = gameState.player;
+    const monster = ashenWarden;
+    if (!monster) {
+        debugRectangles.monsterBody.visible = false;
+        debugRectangles.monsterAttack.visible = false;
+        refreshDebugPanel();
+        return;
+    }
+    const playerAttackFrameDirection = diagonalAttackExperimentEnabled
+        ? (player.attackFrameDirection || player.direction)
+        : player.direction;
+    const playerAttackDirection = diagonalAttackExperimentEnabled
+        ? (player.attackDirection || player.direction)
+        : player.direction;
+    const playerFrames =
+        player.animations.attack.byDirection?.[playerAttackFrameDirection]?.length ||
+        player.animations.attack.length ||
+        player.animations.attack.frames?.length || 0;
+    const playerAttackIsActive = player.isAttacking &&
+        combatSystem.isAttackFrameActive(player.currentFrame, playerFrames);
+    updateDebugRectangle(debugRectangles.playerMovement,
+        combatSystem.getMovementHitbox(player), 0.52);
+    updateDebugRectangle(debugRectangles.playerBody,
+        combatSystem.getBodyHitbox(player), player.canReceiveDamage ? 0.95 : 0.3);
+    updateDebugRectangle(debugRectangles.playerAttack,
+        combatSystem.createDirectionalAttackHitbox(
+            player, playerAttackDirection, player.hitboxes.attack
+        ),
+        playerAttackIsActive ? 0.95 : 0.25);
+    updateDebugRectangle(debugRectangles.monsterBody,
+        combatSystem.getBodyHitbox(monster), monster.canReceiveDamage ? 0.95 : 0.3);
+    updateDebugRectangle(debugRectangles.monsterAttack,
+        combatSystem.createDirectionalAttackHitbox(monster, monster.direction, monster.hitboxes.attack),
+        monster.attackPhase === 'active' ? 0.95 : 0.25);
+    refreshDebugPanel();
+}
+
+if (debugSkyOnly) {
+    debugSkyOnly.addEventListener('click', () => {
+        setSkyOnlyMode(!skyOnlyMode);
+        refreshDebugPanel();
+    });
+}
+for (const control of cosmicLayerControls) {
+    control.element?.addEventListener('click', () => {
+        setCosmicLayerVisibility(
+            control.key,
+            cosmicLayerVisibility[control.key] === false
+        );
+    });
+}
+debugPlayerVulnerability.addEventListener('click', () => {
+    gameState.player.debugNoHpLoss = !gameState.player.debugNoHpLoss;
+    refreshDebugPanel();
+});
+debugMonsterVulnerability.addEventListener('click', () => {
+    if (!ashenWarden) return;
+    ashenWarden.debugNoHpLoss = !ashenWarden.debugNoHpLoss;
+    refreshDebugPanel();
+});
+debugBloodDrops.addEventListener('click', () => {
+    bloodDropsVisible = !bloodDropsVisible;
+    for (const entry of bloodDrops) entry.group.visible = bloodDropsVisible;
+    refreshDebugPanel();
+});
+debugBloodStains.addEventListener('click', () => {
+    bloodStainsVisible = !bloodStainsVisible;
+    bloodPuddleMesh.visible = bloodStainsVisible;
+    refreshDebugPanel();
+});
+if (debugFloorTraps) {
+    debugFloorTraps.addEventListener('click', () => {
+        floorTrapsDebugVisible = !floorTrapsDebugVisible;
+        fallingFloorRuntime.setDebugVisible(floorTrapsDebugVisible);
+        refreshDebugPanel();
+    });
+}
+debugFloorNormal.addEventListener('click', () => {
+    setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
+});
+if (debugSurfaceMaps) {
+    debugSurfaceMaps.addEventListener('click', () => {
+        setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
+    });
+}
+if (debugWaterReflections) {
+    debugWaterReflections.addEventListener('click', () => {
+        setWaterReflectionsEnabled(!waterReflectionsEnabled);
+    });
+}
+if (debugUnifiedWaterReflections) {
+    debugUnifiedWaterReflections.addEventListener('click', () => {
+        setUnifiedWaterReflectionsEnabled(
+            unifiedWaterReflectionEnabledUniform.value < 0.5
+        );
+    });
+}
+if (debugWaterVirtualLights) {
+    debugWaterVirtualLights.addEventListener('change', () => {
+        waterVirtualLightsEnabledUniform.value = debugWaterVirtualLights.checked ? 1 : 0;
+        updateWaterVirtualLightControls();
+    });
+}
+bindDebugRange('debug-water-light-strength', 'debug-value-water-light-strength',
+    value => { waterVirtualLightStrengthUniform.value = value; });
+bindDebugRange('debug-water-light-range', 'debug-value-water-light-range',
+    value => { waterVirtualLightRangeUniform.value = value; }, 0);
+bindDebugRange('debug-water-light-height', 'debug-value-water-light-height',
+    value => { waterVirtualLightHeightScaleUniform.value = value; });
+bindDebugRange('debug-water-object-strength', 'debug-value-water-object-strength',
+    value => { waterObjectReflectionStrengthUniform.value = value; });
+bindDebugRange('debug-water-object-blur', 'debug-value-water-object-blur',
+    value => { waterObjectReflectionBlurUniform.value = value; });
+bindDebugRange('debug-water-ripple', 'debug-value-water-ripple',
+    value => { waterReflectionDistortionUniform.value = value; });
+bindDebugRange('debug-water-ceiling-strength', 'debug-value-water-ceiling-strength',
+    value => { waterCeilingStrengthUniform.value = value; });
+bindDebugRange('debug-water-ceiling-brightness', 'debug-value-water-ceiling-brightness',
+    value => { waterCeilingBrightnessUniform.value = value; });
+bindDebugRange('debug-water-ceiling-blur', 'debug-value-water-ceiling-blur',
+    value => { waterCeilingBlurUniform.value = value; });
+bindDebugRange('debug-water-ceiling-parallax', 'debug-value-water-ceiling-parallax',
+    value => { unifiedWaterReflectionParallaxUniform.value = value; });
+bindDebugRange('debug-blood-strength', 'debug-value-blood-strength',
+    value => { bloodReflectionSettings.strength.value = value; });
+bindDebugRange('debug-blood-scene-tint', 'debug-value-blood-scene-tint',
+    value => { bloodReflectionSettings.sceneTint.value = value; });
+bindDebugRange('debug-blood-scene-blur', 'debug-value-blood-scene-blur',
+    value => { bloodReflectionSettings.sceneBlur.value = value; });
+bindDebugRange('debug-blood-ceiling-mix', 'debug-value-blood-ceiling-mix',
+    value => { bloodReflectionSettings.ceilingMix.value = value; });
+bindDebugRange('debug-blood-ceiling-brightness', 'debug-value-blood-ceiling-brightness',
+    value => { bloodReflectionSettings.ceilingBrightness.value = value; });
+bindDebugRange('debug-blood-ripple', 'debug-value-blood-ripple',
+    value => { bloodReflectionSettings.ceilingRipple.value = value; });
+bindDebugRange('debug-blood-ceiling-blur', 'debug-value-blood-ceiling-blur',
+    value => { bloodReflectionSettings.ceilingBlur.value = value; });
+bindDebugRange('debug-blood-capture-scale', 'debug-value-blood-capture-scale',
+    value => { bloodReflectionSystem.setResolutionScale(value); });
+const bloodReflectionUpdateIntervalInput = document.getElementById('debug-blood-update-interval');
+if (mobileRenderProfileEnabled && bloodReflectionUpdateIntervalInput) {
+    bloodReflectionUpdateIntervalInput.value =
+        String(MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS);
+}
+bindDebugRange('debug-blood-update-interval', 'debug-value-blood-update-interval',
+    value => { bloodReflectionSystem.setUpdateIntervalMs(value); }, 0);
+updateWaterVirtualLightControls();
+updateFloorNormalControls();
+updateSurfaceMaterialControls();
+updateWaterReflectionControls();
+updateUnifiedWaterReflectionControls();
+
+const torchFixtures = [];
+let torchAnimationClock = 0;
+// Draw after the darkness cutout pass (9.0) so the reflected flame is not
+// buried under the 85% global darkness overlay. Keep it before torch glow (9.1).
+// Four virtual ceiling emitters. They exist only as shader vectors:
+// no THREE.Light objects are created and no dungeon surfaces are illuminated.
+const WATER_REFLECTION_RENDER_ORDER = 9.05;
+const WATER_REFLECTION_PLANE_HEIGHT = 0.045;
+const waterReflectionCameraCenter = new THREE.Vector2();
+
+function updateWaterReflectionSources() {
+    waterReflectionTimeUniform.value = torchAnimationClock * 0.001;
+    waterReflectionCameraCenter.set(gameState.camera.x, gameState.camera.y);
+    unifiedWaterReflectionCameraGridPositionUniform.value.set(gameState.camera.x/TILE_SIZE,gameState.camera.y/TILE_SIZE);
+    for (let index = 0; index < WATER_REFLECTION_SOURCE_LAYOUT.length; index++) {
+        const source = WATER_REFLECTION_SOURCE_LAYOUT[index];
+        waterReflectionSourceVectors[index].set(
+            gameState.camera.x + source.x,
+            source.y,
+            gameState.camera.y + source.z,
+            source.intensity
+        );
+    }
+}
+
+function createWaterReflectionOverlay() {
+    const geometry = new THREE.PlaneGeometry(
+        GRID_WIDTH * TILE_SIZE,
+        GRID_HEIGHT * TILE_SIZE
+    );
+    geometry.rotateX(-Math.PI / 2);
+
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        uniforms: {
+            uWaterFloorMask: { value: waterReflectionFloorMaskTexture },
+            uWaterFloorRoughness: { value: dungeonTextures.floorRoughness },
+            uWaterFloorWorldRepeat: { value: new THREE.Vector2(TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE, TILE_SIZE * 8 * FLOOR_MATERIAL_SCALE) },
+            uWaterWetnessSeed: surfaceWetnessSeedUniform,
+            uWaterSurfaceMapsEnabled: surfaceMaterialMapsEnabledUniform,
+            uWaterReflectionEnabled: waterReflectionEnabledUniform,
+            uWaterReflectionTime: waterReflectionTimeUniform,
+            uWaterReflectionSources: { value: waterReflectionSourceVectors },
+            uWaterVirtualLightsEnabled: waterVirtualLightsEnabledUniform,
+            uWaterVirtualLightStrength: waterVirtualLightStrengthUniform,
+            uWaterVirtualLightRange: waterVirtualLightRangeUniform,
+            uWaterVirtualLightHeightScale: waterVirtualLightHeightScaleUniform,
+            uWaterObjectReflectionStrength: waterObjectReflectionStrengthUniform,
+            uWaterObjectReflectionBlur: waterObjectReflectionBlurUniform,
+            uWaterReflectionDistortion: waterReflectionDistortionUniform,
+            uWaterCeilingStrength: waterCeilingStrengthUniform,
+            uWaterCeilingBrightness: waterCeilingBrightnessUniform,
+            uWaterCeilingBlur: waterCeilingBlurUniform,
+            uWaterObjectReflectionMap: { value: bloodReflectionSystem.texture },
+            uWaterObjectReflectionMatrix: { value: bloodReflectionSystem.textureMatrix },
+            uWaterUnifiedSurfaceMap: { value: dungeonTextures.floor },
+            uWaterUnifiedRoomCeilingMap: { value: unifiedRoomCeilingTexture },
+            uWaterUnifiedCorridorCeilingMap: { value: unifiedCorridorCeilingTexture },
+            uWaterUnifiedLayoutMap:{value:unifiedWaterReflectionLayoutMapTexture},
+            uWaterUnifiedTransitionMask:{value:unifiedWaterReflectionTransitionMaskTexture},
+            uWaterUnifiedCeilingGridSize:unifiedWaterReflectionCeilingGridSizeUniform,
+            uWaterUnifiedCeilingTileSize:unifiedWaterReflectionCeilingTileSizeUniform,
+            uWaterUnifiedRoomTextureAspect:unifiedWaterReflectionRoomTextureAspectUniform,
+            uWaterUnifiedSurfaceEnabled:unifiedWaterReflectionEnabledUniform,
+            uWaterUnifiedSurfaceWorldRepeat:unifiedWaterReflectionWorldRepeatUniform,
+            uWaterUnifiedCameraGridPosition:unifiedWaterReflectionCameraGridPositionUniform,
+            uWaterUnifiedParallax:unifiedWaterReflectionParallaxUniform,
+            uWaterWindowMask: { value: dungeonLighting.dungeonMaskTexture }
+        },
+        vertexShader: [
+            'uniform mat4 uWaterObjectReflectionMatrix;',
+            'varying vec3 vWaterWorldPosition;',
+            'varying vec2 vWaterWindowScreenUv;',
+            'varying vec4 vWaterObjectReflectionCoord;',
+            'void main() {',
+            '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
+            '    vWaterWorldPosition = worldPosition.xyz;',
+            '    vWaterObjectReflectionCoord = uWaterObjectReflectionMatrix * worldPosition;',
+            '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
+            '    vec4 windowFloorClip = projectionMatrix * viewMatrix * vec4(worldPosition.x, 0.0, worldPosition.z, 1.0);',
+            '    vWaterWindowScreenUv = windowFloorClip.xy / windowFloorClip.w * 0.5 + 0.5;',
+            '}'
+        ].join('\n'),
+        fragmentShader: [
+            'uniform sampler2D uWaterFloorMask;',
+            'uniform sampler2D uWaterFloorRoughness;',
+            'uniform sampler2D uWaterWindowMask;',
+            'uniform vec2 uWaterFloorWorldRepeat;',
+            'uniform sampler2D uWaterObjectReflectionMap;',
+            'uniform sampler2D uWaterUnifiedSurfaceMap;',
+            'uniform sampler2D uWaterUnifiedRoomCeilingMap;',
+            'uniform sampler2D uWaterUnifiedCorridorCeilingMap;',
+            'uniform sampler2D uWaterUnifiedLayoutMap;',
+            'uniform sampler2D uWaterUnifiedTransitionMask;',
+            'uniform vec2 uWaterUnifiedCeilingGridSize;',
+            'uniform float uWaterUnifiedCeilingTileSize;',
+            'uniform float uWaterUnifiedRoomTextureAspect;',
+            'uniform float uWaterUnifiedSurfaceEnabled;',
+            'uniform vec2 uWaterUnifiedSurfaceWorldRepeat;',
+            'uniform vec2 uWaterUnifiedCameraGridPosition;',
+            'uniform float uWaterUnifiedParallax;',
+            'uniform float uWaterWetnessSeed;',
+            'varying vec4 vWaterObjectReflectionCoord;',
+            'uniform float uWaterSurfaceMapsEnabled;',
+            'uniform float uWaterReflectionEnabled;',
+            'uniform float uWaterReflectionTime;',
+            'uniform vec4 uWaterReflectionSources[4];',
+            'uniform float uWaterVirtualLightsEnabled;',
+            'uniform float uWaterVirtualLightStrength;',
+            'uniform float uWaterVirtualLightRange;',
+            'uniform float uWaterVirtualLightHeightScale;',
+            'uniform float uWaterObjectReflectionStrength;',
+            'uniform float uWaterObjectReflectionBlur;',
+            'uniform float uWaterReflectionDistortion;',
+            'uniform float uWaterCeilingStrength;',
+            'uniform float uWaterCeilingBrightness;',
+            'uniform float uWaterCeilingBlur;',
+            'varying vec3 vWaterWorldPosition;',
+            'varying vec2 vWaterWindowScreenUv;',
+            'uniform sampler2D uWaterWindowMask;',
+            'float waterReflectionHash(vec2 cell) {',
+            '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
+            '}',
+            'float waterReflectionNoise(vec2 point) {',
+            '    vec2 cell = floor(point);',
+            '    vec2 fraction = fract(point);',
+            '    fraction = fraction * fraction * (3.0 - 2.0 * fraction);',
+            '    float top = mix(waterReflectionHash(cell), waterReflectionHash(cell + vec2(1.0, 0.0)), fraction.x);',
+            '    float bottom = mix(waterReflectionHash(cell + vec2(0.0, 1.0)), waterReflectionHash(cell + vec2(1.0, 1.0)), fraction.x);',
+            '    return mix(top, bottom, fraction.y);',
+            '}',
+            'vec2 waterReflectionRotate(vec2 point, float angle) {',
+            '    float cosine = cos(angle);',
+            '    float sine = sin(angle);',
+            '    return vec2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine);',
+            '}',
+            'float waterReflectionWetness(vec2 worldXZ) {',
+            '    vec2 point = vec2(worldXZ.x * 0.009 + worldXZ.y * 0.0021, -worldXZ.x * 0.0048 + worldXZ.y * 0.0085);',
+            '    vec2 warpPointA = waterReflectionRotate(point, 0.47);',
+            '    vec2 warpPointB = waterReflectionRotate(point, -0.71);',
+            '    float warpX = waterReflectionNoise(warpPointA * 0.43 + vec2(11.7, 4.1));',
+            '    float warpY = waterReflectionNoise(warpPointB * 0.49 + vec2(-7.3, 19.2));',
+            '    vec2 warped = point + (vec2(warpX, warpY) - 0.5) * 1.45;',
+            '    vec2 broadPoint = waterReflectionRotate(warped, -0.31);',
+            '    vec2 mediumPoint = waterReflectionRotate(warped, 0.83);',
+            '    vec2 finePoint = waterReflectionRotate(warped, -1.13);',
+            '    vec2 detailPoint = waterReflectionRotate(warped, 1.37);',
+            '    float broad = waterReflectionNoise(broadPoint * 0.62 + vec2(uWaterWetnessSeed * 0.0007, -uWaterWetnessSeed * 0.0003));',
+            '    float medium = waterReflectionNoise(mediumPoint * 1.47 + vec2(17.1, -6.3));',
+            '    float fine = waterReflectionNoise(finePoint * 3.35 + vec2(-3.7, 22.4));',
+            '    float detail = waterReflectionNoise(detailPoint * 6.1 + vec2(3.2, -13.8));',
+            '    float field = broad * 0.32 + medium * 0.38 + fine * 0.23 + (detail - 0.5) * 0.07;',
+            '    return smoothstep(0.52, 0.65, field);',
+            '}',
+            "vec3 blurUnifiedCeilingTexture(sampler2D t,vec2 uv){vec2 s=clamp(uv,vec2(.001),vec2(.999)),o=vec2(.0021,.0016)*uWaterCeilingBlur;vec3 c=texture2D(t,s).rgb*.52;c+=texture2D(t,s+vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s-vec2(o.x,0.)).rgb*.12;c+=texture2D(t,s+vec2(0.,o.y)).rgb*.12;c+=texture2D(t,s-vec2(0.,o.y)).rgb*.12;return c;}",
+            "float ceilingTransitionFade(vec2 p){vec2 gp=p/max(uWaterUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/uWaterUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 e=texture2D(uWaterUnifiedTransitionMask,mu);vec2 l=fract(gp);float d=1.;if(e.r>.5)d=min(d,l.x);if(e.g>.5)d=min(d,1.-l.x);if(e.b>.5)d=min(d,l.y);if(e.a>.5)d=min(d,1.-l.y);return smoothstep(0.,.16,d);}",
+            "vec3 sampleUnifiedCeiling(vec2 p,vec2 rg){vec2 gp=p/max(uWaterUnifiedCeilingTileSize,1.),cell=floor(gp),mu=clamp((cell+vec2(.5))/uWaterUnifiedCeilingGridSize,vec2(.001),vec2(.999));vec4 i=texture2D(uWaterUnifiedLayoutMap,mu);float sh=1.-uWaterUnifiedParallax;",
+            "if(i.a>0.){vec2 sz=max(i.ba,vec2(1.)),l=gp-i.rg;float ar=sz.x/sz.y;vec2 cam=clamp((uWaterUnifiedCameraGridPosition-(i.rg+sz*.5))/sz,vec2(-.5),vec2(.5));vec2 uv,co,ri;",
+            "if(ar>1.15){uv=vec2(l.x/sz.x,l.y/sz.y);co=cam*sh;ri=rg/sz;}else if(ar<.85){uv=vec2(l.y/sz.y,1.-l.x/sz.x);co=vec2(cam.y,-cam.x)*sh;ri=vec2(rg.y/sz.y,-rg.x/sz.x);}else{uv=vec2(.5+(l.x-sz.x*.5)/sz.y/max(uWaterUnifiedRoomTextureAspect,.001),l.y/sz.y);co=vec2(cam.x*ar/max(uWaterUnifiedRoomTextureAspect,.001),cam.y)*sh;ri=vec2(rg.x/sz.y/max(uWaterUnifiedRoomTextureAspect,.001),rg.y/sz.y);}return blurUnifiedCeilingTexture(uWaterUnifiedRoomCeilingMap,uv-co+ri);}",
+            "if(i.a<0.){float run=max(i.b,1.);vec2 uv,co,ri;if(i.a> -1.5){uv=vec2((gp.x-i.r)/run,(gp.y-i.g)/3.);co=vec2(clamp((uWaterUnifiedCameraGridPosition.x-(i.r+run*.5))/run,-.5,.5),clamp((uWaterUnifiedCameraGridPosition.y-(i.g+1.5))/3.,-.5,.5))*sh;ri=vec2(rg.x/run,rg.y/3.);}else{uv=vec2((gp.y-i.r)/run,(gp.x-i.g)/3.);co=vec2(clamp((uWaterUnifiedCameraGridPosition.y-(i.r+run*.5))/run,-.5,.5),clamp((uWaterUnifiedCameraGridPosition.x-(i.g+1.5))/3.,-.5,.5))*sh;ri=vec2(rg.y/run,rg.x/3.);}return blurUnifiedCeilingTexture(uWaterUnifiedCorridorCeilingMap,uv-co+ri);}",
+            "return blurUnifiedCeilingTexture(uWaterUnifiedSurfaceMap,fract(p/max(uWaterUnifiedSurfaceWorldRepeat,vec2(1.)))+rg);}",
+            'void main() {',
+            '    if (uWaterReflectionEnabled < 0.5 || uWaterSurfaceMapsEnabled < 0.5) discard;',
+            '    vec2 worldXZ = vWaterWorldPosition.xz;',
+            '    if (texture2D(uWaterWindowMask, vWaterWindowScreenUv).r < 0.5) discard;',
+            '    vec2 tile = floor(worldXZ / 64.0);',
+            '    float insideFloor = step(0.0, worldXZ.x) * step(worldXZ.x, 6143.999) * step(0.0, worldXZ.y) * step(worldXZ.y, 3455.999);',
+            '    vec2 floorGridUv = (tile + vec2(0.5)) / vec2(96.0, 54.0);',
+            '    float floorCoverage = texture2D(uWaterFloorMask, floorGridUv).r * insideFloor;',
+            '    if (floorCoverage < 0.5) discard;',
+            '    vec2 roughnessUv = fract(worldXZ / uWaterFloorWorldRepeat);',
+            '    float floorRoughness = texture2D(uWaterFloorRoughness, roughnessUv).r;',
+            '    float stoneMask = 1.0 - smoothstep(0.88, 0.96, floorRoughness);',
+            '    float wetness = waterReflectionWetness(worldXZ) * stoneMask * floorCoverage;',
+            '    if (wetness < 0.025) discard;',
+            '    vec3 viewDirection = normalize(cameraPosition - vWaterWorldPosition);',
+            '    vec2 waterEffectWorldXZ = worldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
+            '    float surfaceWarpA = waterReflectionNoise(waterEffectWorldXZ * 0.018 + vec2(uWaterReflectionTime * 0.09, 13.7));',
+            '    float surfaceWarpB = waterReflectionNoise(waterEffectWorldXZ * 0.024 + vec2(-8.3, uWaterReflectionTime * 0.075));',
+            '    vec2 unevenWorldXZ = worldXZ + (vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(12.0, 9.0);',
+            '    vec2 unevenEffectWorldXZ = unevenWorldXZ * ' + FLOOR_MATERIAL_EFFECT_SCALE + ';',
+            '    float reflectedEnergy = 0.0;',
+            '    if (uWaterVirtualLightsEnabled > 0.5) {',
+            '    for (int sourceIndex = 0; sourceIndex < 4; sourceIndex++) {',
+            '        vec4 source = uWaterReflectionSources[sourceIndex];',
+            '        if (source.w <= 0.0) continue;',
+            '        vec3 deformedSurfacePosition = vec3(unevenWorldXZ.x, vWaterWorldPosition.y, unevenWorldXZ.y);',
+            '        vec3 virtualSourcePosition = vec3(source.x, source.y * uWaterVirtualLightHeightScale, source.z);',
+            '        vec3 toSource = virtualSourcePosition - deformedSurfacePosition;',
+            '        float sourceDistance = length(toSource);',
+            '        vec3 sourceDirection = normalize(toSource);',
+            '        vec3 reflectedDirection = reflect(-sourceDirection, vec3(0.0, 1.0, 0.0));',
+            '        float alignment = max(dot(reflectedDirection, viewDirection), 0.0);',
+            '        float broadReflection = pow(alignment, 8.0) * 0.14;',
+            '        float brightCore = pow(alignment, 24.0) * 0.28;',
+            '        float sourceFalloff = 1.0 - smoothstep(uWaterVirtualLightRange * 0.394, uWaterVirtualLightRange, sourceDistance);',
+            '        float rippleWaveA = 0.5 + 0.5 * sin(unevenEffectWorldXZ.x * 0.065 + uWaterReflectionTime * 1.35 + source.x * 0.002);',
+            '        float rippleWaveB = 0.5 + 0.5 * sin(unevenEffectWorldXZ.y * 0.092 - uWaterReflectionTime * 1.1 + source.z * 0.002);',
+            '        float brokenReflection = 0.72 + (rippleWaveA * rippleWaveB) * 0.28;',
+            '        reflectedEnergy += (broadReflection + brightCore) * source.w * sourceFalloff * brokenReflection;',
+            '    }',
+            '    }',
+            '    float waterLightStrength = clamp(reflectedEnergy * wetness * 0.232 * uWaterVirtualLightStrength, 0.0, 0.12);',
+            '    vec2 reflectedUv = vWaterObjectReflectionCoord.xy / max(vWaterObjectReflectionCoord.w, 0.0001);',
+            '    float reflectedInside = step(0.001, reflectedUv.x) * step(0.001, reflectedUv.y) * step(reflectedUv.x, 0.999) * step(reflectedUv.y, 0.999);',
+            '    float rippleNoise = waterReflectionNoise(unevenEffectWorldXZ * 0.035 + vec2(uWaterReflectionTime * 0.17, -uWaterReflectionTime * 0.11));',
+            '    vec2 reflectionWarp = ((vec2(surfaceWarpA, surfaceWarpB) - 0.5) * vec2(0.010, 0.007) + vec2(sin(unevenEffectWorldXZ.y * 0.055 + uWaterReflectionTime), cos(unevenEffectWorldXZ.x * 0.049 - uWaterReflectionTime * 0.8)) * 0.0028 + (rippleNoise - 0.5) * vec2(0.0032, 0.0024)) * uWaterReflectionDistortion;',
+            '    vec2 softOffset = vec2(0.0021, 0.0016) * uWaterObjectReflectionBlur;',
+            '    vec2 sampleUv = clamp(reflectedUv + reflectionWarp, vec2(0.001), vec2(0.999));',
+            '    vec4 reflectedCenter = texture2D(uWaterObjectReflectionMap, sampleUv) * 0.64;',
+            '    vec4 reflectedBlur = reflectedCenter;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(softOffset.x, 0.0)) * 0.09;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(softOffset.x, 0.0)) * 0.09;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv + vec2(0.0, softOffset.y)) * 0.09;',
+            '    reflectedBlur += texture2D(uWaterObjectReflectionMap, sampleUv - vec2(0.0, softOffset.y)) * 0.09;',
+            '    float objectReflectionStrength = reflectedBlur.a * reflectedInside * wetness * uWaterObjectReflectionStrength;',
+            '    vec3 objectReflectionColor = reflectedBlur.rgb * vec3(0.98, 0.94, 0.96);',
+            '    float unifiedSurfaceReflectionStrength = 0.0;',
+            '    vec3 unifiedSurfaceReflectionColor = vec3(0.0);',
+            "if(uWaterUnifiedSurfaceEnabled>.5){",
+            "vec2 r=vec2(sin(worldXZ.y*.055+uWaterReflectionTime),cos(worldXZ.x*.049-uWaterReflectionTime*.8))*.0028;",
+            "vec2 rg=r*120./max(uWaterUnifiedCeilingTileSize,1.);",
+            "vec3 sharedSurfaceBlur = sampleUnifiedCeiling(worldXZ,rg);",
+            "float fade=ceilingTransitionFade(worldXZ);",
+            "unifiedSurfaceReflectionStrength=wetness*uWaterCeilingStrength*fade;",
+            "unifiedSurfaceReflectionColor = max(sharedSurfaceBlur - vec3(0.016, 0.018, 0.021), vec3(0.0)) * vec3(uWaterCeilingBrightness);",
+            "}",
+            // Compose the ceiling as the background, then put reflected objects
+            // and characters over it using their own alpha. The floor stays visible
+            // through both layers, but the ceiling no longer shines through sprites.
+            '    float objectLayerAlpha = clamp(objectReflectionStrength, 0.0, 1.0);',
+            '    float ceilingLayerAlpha = clamp(unifiedSurfaceReflectionStrength, 0.0, 1.0);',
+            '    float reflectionLayerAlpha = objectLayerAlpha + ceilingLayerAlpha * (1.0 - objectLayerAlpha);',
+            '    vec3 reflectionLayerPremultiplied = objectReflectionColor * objectLayerAlpha + unifiedSurfaceReflectionColor * ceilingLayerAlpha * (1.0 - objectLayerAlpha);',
+            '    float lightLayerAlpha = clamp(waterLightStrength, 0.0, 0.12);',
+            '    float compositedAlpha = reflectionLayerAlpha + lightLayerAlpha * (1.0 - reflectionLayerAlpha);',
+            '    float combinedStrength = clamp(compositedAlpha, 0.0, 0.40);',
+            '    if (combinedStrength < 0.003) discard;',
+            '    vec3 combinedPremultiplied = reflectionLayerPremultiplied + vec3(0.48, 0.56, 0.66) * lightLayerAlpha * (1.0 - reflectionLayerAlpha);',
+            '    vec3 combinedColor = combinedPremultiplied / max(compositedAlpha, 0.001);',
+            '    gl_FragColor = vec4(combinedColor, combinedStrength);',
+            '    #include <colorspace_fragment>',
+            '}'
+        ].join('\n')
+    });
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'Virtual ceiling-light reflections on wet floor';
+    mesh.position.set(
+        GRID_WIDTH * TILE_SIZE / 2,
+        WATER_REFLECTION_PLANE_HEIGHT,
+        GRID_HEIGHT * TILE_SIZE / 2
+    );
+    mesh.renderOrder = WATER_REFLECTION_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.userData.excludeFromBloodReflection = true;
+    mesh.userData.virtualReflectionSourceCount = WATER_REFLECTION_SOURCE_LAYOUT.length;
+    scene.add(mesh);
+    return { mesh, geometry, material };
+}
+
+const waterReflectionOverlay = createWaterReflectionOverlay();
+updateWaterReflectionSources();
+
+// Every torch receives its independent animation profile before gameplay starts.
+// Reflection starts at the exposed lower edge of its upper-wall face, not at
+// the mount point buried inside the wall mesh, so the floor can actually show it.
+function getTorchReflectionAnchor(anchor) {
+    const wallSegment = upperWallSegments.find(segment =>
+        anchor.x >= segment.startX && anchor.x <= segment.endX &&
+        anchor.z >= segment.wallStart - WALL_DIVIDER_DEPTH &&
+        anchor.z <= segment.wallFaceEnd + WALL_DIVIDER_DEPTH
+    );
+    return new THREE.Vector3(
+        anchor.x,
+        WATER_REFLECTION_PLANE_HEIGHT,
+        wallSegment ? wallSegment.footContactLine : anchor.z
+    );
+}
+
+function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, frameDurationMs) {
+    const geometry = new THREE.PlaneGeometry(
+        asset.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
+        asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE
+    );
+
+    for (const anchor of anchors) {
+        const glowOnly = anchor.glowOnly === true;
+        const directionRow = rows.indexOf(anchor.direction);
+        if (!glowOnly && directionRow < 0) continue;
+
+        const motionProfile = torchAnimation.createMotionProfile(
+            anchor.key,
+            frameCount,
+            frameDurationMs
+        );
+        let map = null;
+        let mesh = null;
+        const fixtureAnchor = new THREE.Vector3(
+            anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z
+        );
+        const torchReflectionAnchor = getTorchReflectionAnchor(anchor);
+
+        // Lower room edges are invisible light emitters. They deliberately
+        // create no atlas, material or billboard, only a glow source.
+        if (!glowOnly) {
+            map = atlasTexture.clone();
+            configureSpriteTexture(map);
+            map.repeat.set(1 / frameCount, 1 / rows.length);
+            map.offset.set(
+                motionProfile.initialFrame / frameCount,
+                1 - (directionRow + 1) / rows.length
+            );
+            map.updateMatrix();
+            map.needsUpdate = true;
+
+            const material = new THREE.MeshBasicMaterial({
+                map,
+                transparent: true,
+                alphaTest: 0.05,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                depthTest: false,
+                toneMapped: false
+            });
+            mesh = new THREE.Mesh(geometry, material);
+            mesh.name = (anchor.kind === 'room' ? 'Room sconce ' : 'Corridor wall torch ') + anchor.key;
+            const isSideWallTorch = anchor.kind === 'corridor' &&
+                (anchor.wallSide === 'left' || anchor.wallSide === 'right');
+            mesh.renderOrder = isSideWallTorch
+                ? SIDE_WALL_TORCH_RENDER_ORDER
+                : TORCH_RENDER_ORDER;
+            mesh.frustumCulled = false;
+            mesh.position.set(anchor.x, WALL_DIVIDER_LIFT + 0.03, anchor.z);
+            mesh.userData.wallTorch = {
+                key: anchor.key,
+                kind: anchor.kind,
+                direction: anchor.direction,
+                wallSide: anchor.wallSide
+            };
+            mesh.userData.shadowAnchor = fixtureAnchor;
+            scene.add(mesh);
+            bloodReflectionSystem.registerObject(mesh, {
+                mode: 'billboard',
+                kind: 'torch',
+                anchor: torchReflectionAnchor
+            });
+        }
+
+        const fixture = {
+            mesh,
+            map,
+            glowOnly,
+            wallSide: anchor.wallSide,
+            anchor: fixtureAnchor,
+            reflectionAnchor: torchReflectionAnchor,
+            glowPosition: new THREE.Vector3(),
+            glowSizeWorld: anchor.kind === 'room'
+                ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
+                : globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD,
+            height: glowOnly
+                ? 0
+                : asset.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM * TORCH_ART_SCALE,
+            frameCount,
+            frameDurationMs: motionProfile.frameDurationMs,
+            phaseMs: motionProfile.phaseMs,
+            flickerPhaseA: motionProfile.flickerPhaseA,
+            flickerPhaseB: motionProfile.flickerPhaseB,
+            flickerSpeedA: motionProfile.flickerSpeedA,
+            flickerSpeedB: motionProfile.flickerSpeedB,
+            currentFrame: motionProfile.initialFrame
+        };
+        torchFixtures.push(fixture);
+    }
+
+    geometry.computeBoundingSphere();
+}
+
+async function loadDungeonTorchFixtures() {
+    try {
+        const manifestUrl = new URL('./assets/torches/manifest.json?v=wall-torches-03', window.location.href);
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) throw new Error('Torch atlas manifest request failed: ' + response.status);
+
+        const manifest = await response.json();
+        const frameCount = manifest.frameCount;
+        const frameDurationMs = manifest.frameDurationMs;
+        const rows = manifest.rows;
+        if (manifest.version !== 1 || manifest.loop !== true ||
+            !Number.isInteger(frameCount) || frameCount < 1 ||
+            !Number.isFinite(frameDurationMs) || frameDurationMs <= 0 ||
+            !Array.isArray(rows) ||
+            rows.join('|') !== 'south_front|east_right_side|west_left_side') {
+            throw new Error('Torch atlas manifest has an unsupported animation or direction layout.');
+        }
+
+        const roomAsset = manifest.assets?.room_sconce;
+        const corridorAsset = manifest.assets?.corridor_wall_torch;
+        for (const asset of [roomAsset, corridorAsset]) {
+            if (!asset?.path || !Number.isInteger(asset.width) ||
+                !Number.isInteger(asset.height) || !Number.isInteger(asset.cellWidth) ||
+                !Number.isInteger(asset.cellHeight) ||
+                asset.width !== asset.cellWidth * frameCount ||
+                asset.height !== asset.cellHeight * rows.length ||
+                !Array.isArray(asset.directions) ||
+                asset.directions.join('|') !== rows.join('|')) {
+                throw new Error('Torch atlas dimensions do not match the manifest cell layout.');
+            }
+        }
+
+        const loadAtlas = async asset => {
+            const imageUrl = new URL(asset.path, manifestUrl);
+            imageUrl.searchParams.set('v', 'wall-torches-03');
+            const texture = await new Promise((resolve, reject) => {
+                new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
+            });
+            if (texture.image.width !== asset.width || texture.image.height !== asset.height) {
+                texture.dispose();
+                throw new Error('Torch atlas PNG dimensions do not match the manifest: ' + asset.path);
+            }
+            configureSpriteTexture(texture);
+            return texture;
+        };
+
+        const [roomTexture, corridorTexture] = await Promise.all([
+            loadAtlas(roomAsset),
+            loadAtlas(corridorAsset)
+        ]);
+
+        const topmostRoomY = Math.min(...gameState.rooms.map(room => room.y));
+        const gothicRoomIds = new Set(gameState.rooms
+            .filter(room => room.y === topmostRoomY)
+            .map(room => room.id));
+        const northRoomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE,
+            ROOM_TORCH_NORTH_WALL_INSET
+        ).filter(anchor => !gothicRoomIds.has(anchor.roomId));
+        const southRoomAnchors = dungeonDecoration.getSouthWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE
+        );
+        const roomAnchors = [
+            ...northRoomAnchors,
+            ...gothicWallTorchAnchors,
+            ...southRoomAnchors
+        ];
+        const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
+            gameState.grid,
+            gameState.rooms,
+            TILE_SIZE,
+            {
+                northFaceDepth: TORCH_NORTH_WALL_INSET,
+                sideFaceInset: TORCH_SIDE_WALL_INSET,
+                spacingTiles: 5,
+                minRunTiles: 5
+            }
+        );
+
+        createTorchFixtures(
+            roomAnchors, roomTexture, roomAsset, rows, frameCount, frameDurationMs
+        );
+        createTorchFixtures(
+            corridorAnchors, corridorTexture, corridorAsset, rows, frameCount, frameDurationMs
+        );
+        dungeonLighting.setSources([...torchFixtures, ...gothicMoonlightSources]);
+
+        console.info('Loaded procedural wall torches:', {
+            roomSconces: roomAnchors.length,
+            northRoomSconces: northRoomAnchors.length,
+            southRoomSconces: southRoomAnchors.length,
+            corridorTorches: corridorAnchors.length,
+            frameCount,
+            frameDurationMs,
+            roomNorthWallInset: ROOM_TORCH_NORTH_WALL_INSET,
+            corridorNorthWallInset: TORCH_NORTH_WALL_INSET,
+            sideWallOverlapPx: TORCH_SIDE_WALL_OVERLAP_PX
+        });
+    } catch (error) {
+        console.error('Could not load required wall torch atlases.', error);
+        throw error;
+    }
+}
+
+
+function updateFloorNormalLights() {
+    // Keep torch specular and wet bounce active in both normal-map modes.
+    const centerX = gameState.camera.x;
+    const centerZ = gameState.camera.y;
+    const viewHalfWidth = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    const viewHalfDepth = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const reach = Math.hypot(viewHalfWidth, viewHalfDepth) +
+        globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD;
+    const reachWithRadius = Math.sqrt(reach * reach);
+    const candidates = [];
+
+    for (const fixture of torchFixtures) {
+        const position = fixture.glowPosition;
+        const radius = Number(fixture.glowSizeWorld) || 0;
+        if (!position || radius <= 0 ||
+            !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+            !Number.isFinite(position.z)) continue;
+
+        const dx = position.x - centerX;
+        const dz = position.z - centerZ;
+        const distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared > (reachWithRadius + radius) ** 2) continue;
+        candidates.push({ position, radius, fixture, player: false, distanceSquared });
+    }
+
+    candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
+    const count = Math.min(candidates.length, FLOOR_NORMAL_MAX_LIGHTS);
+    for (let index = 0; index < FLOOR_NORMAL_MAX_LIGHTS; index++) {
+        if (index >= count) {
+            floorNormalLightVectors[index].set(0, 0, 0, 0);
+            floorNormalLightFlickers[index] = 0;
+            continue;
+        }
+
+        const candidate = candidates[index];
+        const position = candidate.position;
+        floorNormalLightVectors[index].set(
+            position.x, position.y, position.z, candidate.radius
+        );
+        const fixture = candidate.fixture;
+        floorNormalLightFlickers[index] = 1 +
+            Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
+            Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
+    }
+    floorNormalLightCount.value = count;
+}
+
+function updateGothicMoonlightMaterialLights() {
+    const centerX = gameState.camera.x;
+    const centerZ = gameState.camera.y;
+    const viewHalfWidth = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    const viewHalfDepth = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const viewReach = Math.hypot(viewHalfWidth, viewHalfDepth) + 260;
+    const candidates = [];
+
+    for (const source of gothicMoonlightSources) {
+        const position = source.glowPosition;
+        if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) continue;
+        const dx = position.x - centerX;
+        const dz = position.z - centerZ;
+        const distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared > (viewReach + source.glowSizeWorld) ** 2) continue;
+        candidates.push({ source, distanceSquared });
+    }
+    candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
+
+    const count = Math.min(candidates.length, FLOOR_MOON_MAX_LIGHTS);
+    for (let index = 0; index < FLOOR_MOON_MAX_LIGHTS; index++) {
+        if (index >= count) {
+            floorMoonLightVectors[index].set(0, 0, 0, 0);
+            floorMoonLightColors[index].set(0.52, 0.67, 0.94);
+            continue;
+        }
+        const source = candidates[index].source;
+        floorMoonLightVectors[index].set(
+            source.glowPosition.x,
+            source.glowPosition.y,
+            source.glowPosition.z,
+            source.glowSizeWorld
+        );
+        floorMoonLightColors[index].copy(source.lightColor);
+    }
+    floorMoonLightCount.value = count;
+}
+
+function updateTorchFixtures(dt) {
+    if (!torchFixtures.length) return;
+    torchAnimationClock += dt;
+
+    for (const fixture of torchFixtures) {
+        if (fixture.glowOnly) {
+            // Exact lower contour coordinates: no sprite-height offset.
+            fixture.glowPosition.copy(fixture.anchor);
+            continue;
+        }
+
+        fixture.mesh.quaternion.copy(camera.quaternion);
+        fixture.mesh.position.copy(fixture.anchor)
+            .addScaledVector(spriteScreenUp, fixture.height / 2);
+        // The glow centre sits slightly above the fixture pivot, at the flame.
+        fixture.glowPosition.copy(fixture.mesh.position)
+            .addScaledVector(spriteScreenUp, fixture.height * 0.2);
+
+        const frame = Math.floor(
+            (torchAnimationClock + fixture.phaseMs) / fixture.frameDurationMs
+        ) % fixture.frameCount;
+        if (frame !== fixture.currentFrame) {
+            fixture.currentFrame = frame;
+            fixture.map.offset.x = frame / fixture.frameCount;
+            fixture.map.updateMatrix();
+        }
+    }
+}
+
+const dungeonTorchFixturesLoad = loadDungeonTorchFixtures();
+
+async function loadPixelLabPlayerAtlas() {
+    try {
+        const manifestUrl = new URL(
+            './assets/Black_knight_in_black_st-Idle.json',
+            window.location.href
+        );
+        manifestUrl.searchParams.set('v', 'player-atlas-metadata-02');
+        const response = await fetch(manifestUrl.href);
+        if (!response.ok) throw new Error('Atlas manifest request failed: ' + response.status);
+
+        const manifest = await response.json();
+        const atlasBuilder = globalThis.BlackKnightPlayerAtlas;
+        if (!atlasBuilder?.buildAnimations) {
+            throw new Error('PixelLab player atlas metadata parser was not loaded.');
+        }
+
+        // Use the four complete cardinal clips in this export. Diagonal x8 rows
+        // are intentionally ignored until the complete eight-direction set exists.
+        const atlas = atlasBuilder.buildAnimations(manifest, {
+            idle: 180,
+            run: 70,
+            attack: 58,
+            death: 115
+        });
+        const animations = atlas.animations;
+
+        const imageUrl = new URL(atlas.imagePath, manifestUrl);
+        imageUrl.searchParams.set('v', 'player-atlas-image-02');
+        const atlasTexture = await new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(imageUrl.href, resolve, undefined, reject);
+        });
+
+        if (atlasTexture.image.width !== atlas.sheetWidth ||
+            atlasTexture.image.height !== atlas.sheetHeight) {
+            atlasTexture.dispose();
+            throw new Error('PixelLab PNG dimensions do not match the JSON manifest.');
+        }
+
+        if (atlas.artworkWidth !== PLAYER_ARTWORK_SIZE ||
+            atlas.artworkHeight !== PLAYER_ARTWORK_SIZE) {
+            atlasTexture.dispose();
+            throw new Error('PixelLab character artwork must be 64x64 for the configured 2x pixel scale.');
+        }
+
+        configureSpriteTexture(atlasTexture);
+        const previousTexture = playerTexture;
+        playerTexture = atlasTexture;
+        playerMaterial.map = atlasTexture;
+        playerMaterial.needsUpdate = true;
+        gameState.player.animations = animations;
+
+        // The export uses padded 92px cells around a 64px character. Keep the
+        // visible feet aligned to the existing world anchor and preserve scale.
+        const spriteWidth = atlas.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const spriteHeight = atlas.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+        const previousGeometry = playerSprite.geometry;
+        playerSprite.geometry = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+        playerSprite.userData.baseY =
+            atlas.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+        playerSprite.userData.directionalAtlas = true;
+        previousGeometry.dispose();
+
+        const activeAnimation = animations[gameState.player.currentAnimation] || animations.idle;
+        const activeFrames = activeAnimation.byDirection?.[gameState.player.direction] ||
+            activeAnimation.frames;
+        if (gameState.player.currentFrame >= activeFrames.length) {
+            gameState.player.currentFrame = Math.max(0, activeFrames.length - 1);
+        }
+        gameState.player.animTime = 0;
+        updatePlayerSprite();
+
+        if (previousTexture && previousTexture !== atlasTexture) previousTexture.dispose();
+
+        console.info('Loaded PixelLab Black Knight atlas:', {
+            directions: atlas.directions,
+            idleFrames: animations.idle.length,
+            runFrames: animations.run.length,
+            attackFrames: animations.attack.length,
+            deathFrames: animations.death.length,
+            cellWidth: atlas.cellWidth,
+            cellHeight: atlas.cellHeight
+        });
+    } catch (error) {
+        console.error('Could not load required PixelLab player atlas.', error);
+        throw error;
+    }
+}
+const playerAtlasLoad = loadPixelLabPlayerAtlas();
+
+const portalGroup=new THREE.Group();
+if(gameState.portal) {
+    const base=new THREE.Mesh(
+        new THREE.CylinderGeometry(
+            WORLD_SCALE.PORTAL_BASE_TOP_RADIUS,
+            WORLD_SCALE.PORTAL_BASE_BOTTOM_RADIUS,
+            WORLD_SCALE.PORTAL_BASE_HEIGHT,
+            32
+        ),
+        new THREE.MeshBasicMaterial({ color: 0x241334 })
+    );
+    base.position.y = WORLD_SCALE.PORTAL_BASE_Y;
+    portalGroup.add(base);
+    const ring=new THREE.Mesh(
+        new THREE.TorusGeometry(
+            WORLD_SCALE.PORTAL_RING_RADIUS,
+            WORLD_SCALE.PORTAL_RING_TUBE,
+            10,
+            48
+        ),
+        new THREE.MeshBasicMaterial({ color: 0xb66bff })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = WORLD_SCALE.PORTAL_RING_Y;
+    portalGroup.add(ring);
+    portalGroup.position.set(gameState.portal.x,0,gameState.portal.y);
+    scene.add(portalGroup);
+}
+
+function updateCamera(animationDeltaMs = 0) {
+    const p=gameState.player;
+    const worldWidth=GRID_WIDTH*TILE_SIZE, worldDepth=GRID_HEIGHT*TILE_SIZE;
+    const viewWidth=gameViewportWidth/ACTIVE_CAMERA_ZOOM;
+    const viewDepth=gameViewportHeight/(ACTIVE_CAMERA_ZOOM*CAMERA_COS_PITCH);
+    const tx = skyOnlyMode
+        ? skyPreviewTargetX
+        : Math.max(viewWidth / 2, Math.min(worldWidth - viewWidth / 2, p.x + p.width / 2));
+    const tz = skyOnlyMode
+        ? skyPreviewTargetZ
+        : Math.max(viewDepth / 2, Math.min(worldDepth - viewDepth / 2, p.y + p.height / 2));
+    gameState.camera.x=tx; gameState.camera.y=tz;
+    camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
+    camera.lookAt(tx,0,tz);
+    skyMoon.update(tx,tz,animationDeltaMs,skyOnlyMode);
+    camera.updateMatrixWorld();
+    const moonCloudLightPosition = skyMoon.getWorldPosition?.(skyCloudsMoonPosition) || null;
+    skyClouds.update(tx,tz,animationDeltaMs,moonCloudLightPosition);
+    skyStars.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
+    skyStructures.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
+    skyPhenomena.update(tx,tz,animationDeltaMs,renderer.getPixelRatio());
+}
+let webglContextLost = false;
+
+function resizeGame(forceRefresh = false) {
+    if (webglContextLost) return false;
+
+    const dprChanged = syncRenderPixelRatioToDevice();
+    const viewport = readGameViewportSize();
+    const sizeChanged = Math.abs(viewport.width - gameViewportWidth) > 0.5 ||
+        Math.abs(viewport.height - gameViewportHeight) > 0.5;
+    if (!sizeChanged && !dprChanged && !forceRefresh) return false;
+
+    gameViewportWidth = viewport.width;
+    gameViewportHeight = viewport.height;
+    // setSize expects CSS/logical pixels and applies the active pixel ratio itself.
+    // Passing drawing-buffer pixels to setViewport would multiply DPR twice on F11.
+    renderer.resetState?.();
+    renderer.setRenderTarget(null);
+    renderer.setSize(gameViewportWidth, gameViewportHeight, false);
+    // Three.js setViewport/setScissor use logical CSS pixels and apply DPR internally.
+    // Reassert both after fullscreen transitions to avoid stale drawing-buffer bounds.
+    renderer.setViewport(0, 0, gameViewportWidth, gameViewportHeight);
+    renderer.setScissor(0, 0, gameViewportWidth, gameViewportHeight);
+    renderer.setScissorTest(false);
+    camera.left = -gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.right = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.top = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.bottom = -gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM);
+    camera.updateProjectionMatrix();
+    updateCamera(0);
+    dungeonLighting.invalidateViewport();
+    bloodReflectionSystem.invalidate();
+    // Rebuild the torch, dungeon-coverage and character-shadow masks immediately.
+    dungeonLighting.update(torchAnimationClock);
+    gameState.lastTime = performance.now();
+    return true;
+}
+
+let viewportResizeScheduled = false;
+let viewportRefreshRequested = false;
+
+const VIEWPORT_SETTLE_MIN_MS = 350;
+const VIEWPORT_SETTLE_MIN_FRAMES = 18;
+const VIEWPORT_SETTLE_STABLE_FRAMES = 6;
+const VIEWPORT_SETTLE_MAX_FRAMES = 120;
+
+function scheduleViewportResize(forceRefresh = false) {
+    viewportRefreshRequested = viewportRefreshRequested || forceRefresh === true;
+    if (viewportResizeScheduled) return;
+    viewportResizeScheduled = true;
+
+    // F11 can notify the page before Chrome has finished resizing its viewport.
+    // Require both a sustained stable size and a short settling window; a second
+    // F11 press must never be needed to finish synchronizing the renderer.
+    const settleStartedAt = performance.now();
+    let previousWidth = 0;
+    let previousHeight = 0;
+    let stableFrameCount = 0;
+    let checkedFrameCount = 0;
+
+    const settleViewport = () => {
+        const viewport = readGameViewportSize();
+        const isStable = Math.abs(viewport.width - previousWidth) <= 0.5 &&
+            Math.abs(viewport.height - previousHeight) <= 0.5;
+
+        stableFrameCount = isStable ? stableFrameCount + 1 : 0;
+        previousWidth = viewport.width;
+        previousHeight = viewport.height;
+        checkedFrameCount++;
+
+        const enoughTimeElapsed =
+            performance.now() - settleStartedAt >= VIEWPORT_SETTLE_MIN_MS;
+        const viewportSettled =
+            checkedFrameCount >= VIEWPORT_SETTLE_MIN_FRAMES &&
+            stableFrameCount >= VIEWPORT_SETTLE_STABLE_FRAMES &&
+            enoughTimeElapsed;
+
+        if (!viewportSettled && checkedFrameCount < VIEWPORT_SETTLE_MAX_FRAMES) {
+            window.requestAnimationFrame(settleViewport);
+            return;
+        }
+
+        viewportResizeScheduled = false;
+        const forceRefreshNow = viewportRefreshRequested;
+        viewportRefreshRequested = false;
+        resizeGame(forceRefreshNow);
+
+        // Catch a late browser-chrome/fullscreen layout commit that lands just
+        // after the settling window. ResizeObserver will handle any later change.
+        window.requestAnimationFrame(() => {
+            const finalViewport = readGameViewportSize();
+            if (Math.abs(finalViewport.width - gameViewportWidth) > 0.5 ||
+                Math.abs(finalViewport.height - gameViewportHeight) > 0.5) {
+                scheduleViewportResize(true);
+            }
+        });
+    };
+
+    window.requestAnimationFrame(settleViewport);
+}
+
+function handleBrowserFullscreenKey(event) {
+    if (event.code !== 'F11' || event.repeat) return;
+    scheduleViewportResize(true);
+}
+window.addEventListener('keydown', handleBrowserFullscreenKey, true);
+window.addEventListener('keyup', handleBrowserFullscreenKey, true);
+
+window.addEventListener('resize', () => scheduleViewportResize(true), { passive: true });
+window.addEventListener('orientationchange', () => scheduleViewportResize(true), { passive: true });
+document.addEventListener('fullscreenchange', () => scheduleViewportResize(true), { passive: true });
+document.addEventListener('webkitfullscreenchange', () => scheduleViewportResize(true), { passive: true });
+window.screen?.orientation?.addEventListener?.('change', () => scheduleViewportResize(true), { passive: true });
+window.visualViewport?.addEventListener('resize', () => scheduleViewportResize(true), { passive: true });
+window.visualViewport?.addEventListener('scroll', () => scheduleViewportResize(true), { passive: true });
+
+const gameContainer = canvas.parentElement;
+if (typeof ResizeObserver === 'function' && gameContainer) {
+    const gameViewportObserver = new ResizeObserver(() => scheduleViewportResize(true));
+    gameViewportObserver.observe(gameContainer);
+    gameViewportObserver.observe(canvas);
+}
+
+function refreshGraphicsAfterPageResume() {
+    if (document.hidden || webglContextLost) return;
+    // Do not simulate a large time jump after the browser has suspended RAF.
+    gameState.lastTime = performance.now();
+    scheduleViewportResize(true);
+}
+
+window.addEventListener('pageshow', refreshGraphicsAfterPageResume, { passive: true });
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshGraphicsAfterPageResume();
+});
+
+canvas.addEventListener('webglcontextlost', event => {
+    // Three.js can restore its renderer only when the browser is allowed to
+    // restore this context. Keep the game loop alive but pause GPU work.
+    event.preventDefault();
+    webglContextLost = true;
+    console.warn('[Black Knight] WebGL context lost; waiting for browser recovery.');
+}, false);
+
+canvas.addEventListener('webglcontextrestored', () => {
+    webglContextLost = false;
+    gameState.lastTime = performance.now();
+    // Rebuild size-dependent masks and the offscreen reflection capture even
+    // when the CSS viewport itself did not change.
+    scheduleViewportResize(true);
+    console.info('[Black Knight] WebGL context restored; refreshing render resources.');
+}, false);
+
+function watchDevicePixelRatio() {
+    if (typeof window.matchMedia !== 'function') return;
+    const resolutionQuery = window.matchMedia(
+        `(resolution: ${window.devicePixelRatio || 1}dppx)`
+    );
+    const handleResolutionChange = () => {
+        resolutionQuery.removeEventListener?.('change', handleResolutionChange);
+        resolutionQuery.removeListener?.(handleResolutionChange);
+        scheduleViewportResize();
+        watchDevicePixelRatio();
+    };
+    if (typeof resolutionQuery.addEventListener === 'function') {
+        resolutionQuery.addEventListener('change', handleResolutionChange, { once: true });
+    } else {
+        resolutionQuery.addListener?.(handleResolutionChange);
+    }
+}
+
+watchDevicePixelRatio();
+resizeGame();
+// Re-check after the first browser layout pass; mobile viewport units can settle
+// after the module has already initialized the renderer.
+scheduleViewportResize(true);
+// Select ceiling texture from each puddle's own room/corridor tile.
+updateWaterReflectionSources();
+updatePlayerSprite();
+updateCharacterDepthOrder();
+
+// Input Handlers
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && gameState.running) {
+        e.preventDefault();
+        if (!e.repeat) {
+            if (gamePaused) {
+                if (!settingsScreen.classList.contains('hidden')) {
+                    gameSfx.play('menuBack');
+                    settingsScreen.classList.add('hidden');
+                    mainMenuOptions.classList.remove('hidden');
+                } else {
+                    resumeGame();
+                }
+            } else {
+                pauseGame();
+            }
+        }
+        return;
+    }
+    if (gamePaused) return;
+    if (e.code === 'KeyM') {
+        e.preventDefault();
+        if (!e.repeat) setSurfaceMaterialMapsEnabled(!surfaceMaterialMapsEnabled);
+        return;
+    }
+    if (e.code === 'KeyN') {
+        e.preventDefault();
+        if (!e.repeat) setFloorNormalMappingEnabled(!floorNormalMappingEnabled);
+        return;
+    }
+    if (e.code === 'F3') {
+        e.preventDefault();
+        if (!e.repeat) {
+            debugVisible = !debugVisible;
+            debugPanel.classList.toggle('hidden', !debugVisible);
+            updatePlayerSprite();
+            updateCombatDebug();
+            refreshDebugPanel();
+        }
+        return;
+    }
+    gameState.keys[e.code] = true;
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    if (key) gameState.keys[key] = true;
+    const player = gameState.player;
+    if (e.code === 'Space' && !e.repeat && !player.isShielding) {
+        requestPlayerAttack(player);
+    }
+    if (e.code === 'KeyE' && !gameState.player.isAttacking) {
+        gameState.player.isShielding = true;
+        gameState.player.currentAnimation = 'shield';
+        gameState.player.currentFrame = 0;
+        gameState.player.animTime = 0;
+    }
+});
+window.addEventListener('keyup', (e) => {
+    gameState.keys[e.code] = false;
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    if (key) gameState.keys[key] = false;
+    if (e.code === 'KeyE') {
+        gameState.player.isShielding = false;
+        gameState.player.currentAnimation = 'idle';
+    }
+});
+
+function saveGameSettings() {
+    try {
+        window.localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify({
+            musicVolume,
+            soundVolume,
+            resolutionMode: selectedGameResolutionMode
+        }));
+    } catch (_) {
+        // Storage can be unavailable in private or restricted browser contexts.
+    }
+}
+
+function applyMusicVolume(value, persist = true) {
+    musicVolume = clampSettingVolume(value, musicVolume);
+    menuMusicPlayer.setVolume(musicVolume);
+    gameMusicPlayer.setVolume(musicVolume);
+    if (musicVolumeInput) musicVolumeInput.value = String(Math.round(musicVolume * 100));
+    if (musicVolumeOutput) musicVolumeOutput.textContent = Math.round(musicVolume * 100) + '%';
+    if (persist) saveGameSettings();
+}
+
+function applySoundVolume(value, persist = true) {
+    soundVolume = clampSettingVolume(value, soundVolume);
+    gameSfx.setVolume(soundVolume);
+    knightAudio.setVolume(Math.min(1, soundVolume * (0.96 / 0.58)));
+    if (soundVolumeInput) soundVolumeInput.value = String(Math.round(soundVolume * 100));
+    if (soundVolumeOutput) soundVolumeOutput.textContent = Math.round(soundVolume * 100) + '%';
+    if (persist) saveGameSettings();
+}
+
+function applyGameResolutionMode(mode, persist = true) {
+    selectedGameResolutionMode = mode === 'x1' ? 'x1' : 'x2';
+    ACTIVE_CAMERA_ZOOM = inputControls.isMobileDevice
+        ? MOBILE_CAMERA_ZOOM
+        : (selectedGameResolutionMode === 'x1' ? MOBILE_CAMERA_ZOOM : CAMERA_ZOOM);
+    gameState.camera.zoom = ACTIVE_CAMERA_ZOOM;
+    if (resolutionModeInput) resolutionModeInput.value = selectedGameResolutionMode;
+    if (resolutionModeOutput) {
+        resolutionModeOutput.textContent = selectedGameResolutionMode === 'x1' ? '×1' : '×2';
+    }
+    resizeGame(true);
+    if (persist) saveGameSettings();
+}
+
+function initializeGameSettingsControls() {
+    applyMusicVolume(musicVolume, false);
+    applySoundVolume(soundVolume, false);
+    if (resolutionSettingRow) resolutionSettingRow.hidden = inputControls.isMobileDevice;
+    if (mobileStickSettings) mobileStickSettings.hidden = !inputControls.isMobileDevice;
+    if (resolutionModeInput) resolutionModeInput.value = selectedGameResolutionMode;
+    if (resolutionModeOutput) {
+        resolutionModeOutput.textContent = selectedGameResolutionMode === 'x1' ? '×1' : '×2';
+    }
+}
+
+function showMainMenuOptions() {
+    settingsScreen.classList.add('hidden');
+    mainMenuOptions.classList.remove('hidden');
+}
+
+const PLAYER_PIT_FALL_DURATION_MS = 920;
+
+function beginPlayerPitFall(timestamp, trapHit = null) {
+    const p = gameState.player;
+    if (!p || p.isDead || p.isFalling) return false;
+    p.isDead = true;
+    p.isFalling = true;
+    p.canReceiveDamage = false;
+    p.pitFallElapsedMs = 0;
+    p.pitFallProgress = 0;
+    p.pitFallDepth = 0;
+    p.pitFallHidden = false;
+    p.pitFallStartX = p.x;
+    p.pitFallStartY = p.y;
+    p.pitFallTargetX = Number.isInteger(trapHit?.tileX)
+        ? trapHit.tileX * TILE_SIZE + (TILE_SIZE - p.width) / 2
+        : p.x;
+    p.pitFallTargetY = Number.isInteger(trapHit?.tileY)
+        ? trapHit.tileY * TILE_SIZE + (TILE_SIZE - p.height) / 2
+        : p.y;
+    p.currentAnimation = 'death';
+    p.currentFrame = 0;
+    p.animTime = 0;
+    p.vx = 0;
+    p.vy = 0;
+    p.isAttacking = false;
+    p.queuedAttack = false;
+    p.isShielding = false;
+    gameState.keys = {};
+    inputControls.setGameplayActive(false);
+    pauseButton.classList.add('hidden');
+    gameSfx.play('pitFall');
+    return true;
+}
+
+function updatePlayerPitFall(p, dt, timestamp) {
+    if (!p?.isFalling) return false;
+    p.pitFallElapsedMs = Math.min(
+        PLAYER_PIT_FALL_DURATION_MS,
+        (Number(p.pitFallElapsedMs) || 0) + Math.max(0, dt)
+    );
+    const progress = p.pitFallElapsedMs / PLAYER_PIT_FALL_DURATION_MS;
+    const easedCentering = progress * progress * (3 - 2 * progress);
+    p.pitFallProgress = progress;
+    p.x = p.pitFallStartX + (p.pitFallTargetX - p.pitFallStartX) * easedCentering;
+    p.y = p.pitFallStartY + (p.pitFallTargetY - p.pitFallStartY) * easedCentering;
+    // Accelerating gravity-like descent in world Y; the sprite is depth-tested
+    // against the shaft and fades only during the final part of the fall.
+    p.pitFallDepth = TILE_SIZE * 3.8 * progress * progress;
+    const fallAnimation = p.animations?.death;
+    const fallFrames = fallAnimation?.byDirection?.[p.direction]?.length ||
+        fallAnimation?.frames?.length || 0;
+    if (fallAnimation && fallFrames > 1) {
+        p.animTime += dt;
+        while (p.animTime >= fallAnimation.speed && p.currentFrame < fallFrames - 1) {
+            p.animTime -= fallAnimation.speed;
+            p.currentFrame++;
+        }
+    }
+    if (progress >= 1) {
+        p.pitFallHidden = true;
+        p.isFalling = false;
+        p.hp = 0;
+        p.currentAnimation = 'death';
+        p.currentFrame = 0;
+        p.animTime = 0;
+        knightAudio.play('playerDeath');
+        beginPlayerDeathSequence(timestamp);
+    }
+    return true;
+}
+
+function beginPlayerDeathSequence(timestamp) {
+    if (deathFlow.getState() !== 'idle' || !deathFlow.begin(timestamp)) return false;
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    gameState.player.isAttacking = false;
+    gameState.player.queuedAttack = false;
+    gameState.player.isShielding = false;
+    inputControls.setGameplayActive(false);
+    pauseButton.classList.add('hidden');
+    return true;
+}
+
+function showPlayerDeathScreen() {
+    if (skyOnlyMode) setSkyOnlyMode(false);
+    gamePaused = true;
+    gameState.running = false;
+    gameState.keys = {};
+    inputControls.setGameplayActive(false);
+    gameSfx.stopAll();
+    gameMusicPlayer.pause();
+    hud.classList.add('hidden');
+    pauseButton.classList.add('hidden');
+    debugPanel.classList.add('hidden');
+    debugVisible = false;
+    mainMenuOptions.classList.add('hidden');
+    settingsScreen.classList.add('hidden');
+    deathTitleWrap.classList.add('hidden');
+    deathMenuOptions.classList.add('hidden');
+    menuScreen.classList.add('death-transition');
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    ensureMenuRenderer().then(() => {
+        if (menuScreen.classList.contains('death-transition')) {
+            menuScreen.dispatchEvent(new Event('blackknight:death-screen'));
+        }
+    });
+    menuMusicPlayer.start();
+}
+
+function revealPlayerDeathMenu() {
+    deathTitleWrap.classList.remove('hidden');
+    deathMenuOptions.classList.remove('hidden');
+}
+
+function returnToMainMenuFromDeath() {
+    deathFlow.reset();
+    gamePaused = false;
+    mainMenuRequiresFreshRun = true;
+    menuScreen.classList.remove('death-transition');
+    menuScreen.dispatchEvent(new Event('blackknight:death-screen-reset'));
+    deathTitleWrap.classList.add('hidden');
+    deathMenuOptions.classList.add('hidden');
+    settingsScreen.classList.add('hidden');
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    settingsBtn.classList.remove('hidden');
+    mainMenuOptions.classList.remove('hidden');
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    menuMusicPlayer.start();
+}
+
+function pauseGame() {
+    if (!gameState.running || gamePaused) return false;
+    if (skyOnlyMode) setSkyOnlyMode(false);
+    gamePaused = true;
+    if (debugVisible) {
+        debugVisible = false;
+        debugPanel.classList.add('hidden');
+        updateCombatDebug();
+    }
+    gameState.lastTime = performance.now();
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    inputControls.setGameplayActive(false);
+    gameSfx.stopAll();
+    knightAudio.stop();
+    gameMusicPlayer.pause();
+
+    hud.classList.add('hidden');
+    pauseButton.classList.add('hidden');
+    resumeBtn.classList.remove('hidden');
+    startBtn.classList.add('hidden');
+    showMainMenuOptions();
+    menuScreen.classList.remove('hidden');
+    menuScreen.inert = false;
+    menuScreen.setAttribute('aria-hidden', 'false');
+    menuMusicPlayer.start();
+    gameSfx.play('menuOpen');
+    return true;
+}
+
+function resumeGame() {
+    if (!gameState.running || !gamePaused) return false;
+    gamePaused = false;
+    gameState.lastTime = performance.now();
+    gameState.keys = {};
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    menuScreen.classList.add('hidden');
+    menuScreen.inert = true;
+    menuScreen.setAttribute('aria-hidden', 'true');
+    hud.classList.remove('hidden');
+    pauseButton.classList.remove('hidden');
+    inputControls.setGameplayActive(true);
+    menuMusicPlayer.stop();
+    if (!gameMusicPlayer.resume()) gameMusicPlayer.start();
+    gameSfx.play('menuConfirm');
+    return true;
+}
+
+initializeGameSettingsControls();
+musicVolumeInput?.addEventListener('input', () => applyMusicVolume(Number(musicVolumeInput.value) / 100));
+soundVolumeInput?.addEventListener('input', () => applySoundVolume(Number(soundVolumeInput.value) / 100));
+resolutionModeInput?.addEventListener('change', () => applyGameResolutionMode(resolutionModeInput.value));
+
+settingsBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
+    mainMenuOptions.classList.add('hidden');
+    settingsScreen.classList.remove('hidden');
+});
+
+backBtn.addEventListener('click', () => {
+    gameSfx.play('menuBack');
+    showMainMenuOptions();
+});
+
+resumeBtn.addEventListener('click', resumeGame);
+pauseButton.addEventListener('click', pauseGame);
+
+deathRestartBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
+    window.location.replace(createSameSeedRestartUrl(
+        window.location.href,
+        gameState.dungeonSeed,
+        resolveLevelNumber(window.location.search)
+    ));
+});
+
+deathMainMenuBtn.addEventListener('click', () => {
+    gameSfx.play('menuBack');
+    returnToMainMenuFromDeath();
+});
+
+startBtn.addEventListener('click', () => {
+    gameSfx.play('menuConfirm');
+    if (mainMenuRequiresFreshRun) {
+        window.location.replace(createSameSeedRestartUrl(
+            window.location.href,
+            makeFreshDungeonSeed(),
+            1
+        ));
+        return;
+    }
+    inputControls.requestImmersiveMode();
+    gamePaused = false;
+    resumeBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    menuScreen.classList.add('hidden');
+    menuScreen.inert = true;
+    menuScreen.setAttribute('aria-hidden', 'true');
+    hud.classList.remove('hidden');
+    pauseButton.classList.remove('hidden');
+    gameState.running = true;
+    gameState.lastTime = performance.now();
+    inputControls.setGameplayActive(true);
+    startGameMusic();
+    knightAudio.play('dungeonIntro');
+});
+
+// Update logic
+function update(timestamp) {
+    if (!gameState.running || gamePaused) return;
+
+    let dt = timestamp - gameState.lastTime;
+    gameState.lastTime = timestamp;
+    dt = Math.min(dt, 100);
+
+    // The browser benchmark isolates the real blood simulation from unrelated
+    // AI, lighting and WebGL work so virtual-GPU scheduling cannot distort it.
+    if (skyOnlyMode) {
+        // Freeze gameplay and keep only the sky animation/camera alive for visual inspection.
+        updateCamera(dt);
+        return;
+    }
+
+    if (BLOOD_TEST_SKIP_RENDER) {
+        if (bloodTestSession) bloodTestSession.simulatedElapsedMs += dt;
+        const bloodEffectsStart = performance.now();
+        updateBloodEffects(dt);
+        bloodPerfLastFrameBloodEffectsCpuMs = performance.now() - bloodEffectsStart;
+        return;
+    }
+
+    const p = gameState.player;
+    if (p.isFalling) {
+        updatePlayerPitFall(p, dt, timestamp);
+        updateCamera(dt);
+        updatePlayerSprite();
+        updateCharacterDepthOrder();
+        return;
+    }
+    const inputMovement = inputControls.update(dt);
+    if (inputControls.consumeAttackPress()) requestPlayerAttack(p, inputMovement);
+    updateHitFlashTimer(p, dt);
+    for (const monster of gameState.monsters) updateHitFlashTimer(monster, dt);
+
+    // The attack moves through its opening and recovery frames, with a
+    // short planted pause across the central impact frames.
+    const attackFrameCount =
+        p.animations.attack.byDirection?.[p.direction]?.length ||
+        p.animations.attack.length ||
+        p.animations.attack.frames?.length ||
+        0;
+    const attackMovementAllowed = !p.isAttacking ||
+        playerAnimation.canMoveDuringAttack(p.currentFrame, attackFrameCount);
+
+    if (!p.isDead && !p.isShielding && attackMovementAllowed) {
+        p.vx = inputMovement.x;
+        p.vy = inputMovement.y;
+        if (isMovementKeyPressed('up')) p.vy -= 1;
+        if (isMovementKeyPressed('down')) p.vy += 1;
+        if (isMovementKeyPressed('left')) p.vx -= 1;
+        if (isMovementKeyPressed('right')) p.vx += 1;
+
+        if (p.vx !== 0 || p.vy !== 0) {
+            const mag = Math.hypot(p.vx, p.vy);
+            p.vx /= mag;
+            p.vy /= mag;
+
+            const horizontalDominant = Math.abs(p.vx) > Math.abs(p.vy);
+            p.direction = horizontalDominant
+                ? (p.vx > 0 ? 'east' : 'west')
+                : (p.vy > 0 ? 'south' : 'north');
+            if (horizontalDominant) p.facing = p.vx > 0 ? 1 : -1;
+
+            const movement = dungeonCollision.moveWithWallSlide(
+                p,
+                {
+                    dx: p.vx * p.moveSpeed * dt / 1000,
+                    dy: p.vy * p.moveSpeed * dt / 1000
+                },
+                gameState.grid,
+                {
+                    tileSize: TILE_SIZE,
+                    epsilon: COLLISION_EPSILON,
+                    upperWallSegments
+                }
+            );
+            p.x = movement.x;
+            p.y = movement.y;
+        }
+        p.currentAnimation = p.isAttacking
+            ? 'attack'
+            : (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+    } else {
+        p.vx = 0;
+        p.vy = 0;
+        if (p.isDead) {
+            if (p.currentAnimation !== 'death') {
+                p.currentAnimation = 'death';
+                p.currentFrame = 0;
+                p.animTime = 0;
+            }
+            p.isAttacking = false;
+            p.queuedAttack = false;
+        } else {
+            p.currentAnimation = p.isShielding
+                ? 'shield'
+                : (p.isAttacking ? 'attack' : 'idle');
+        }
+    }
+
+    // Animation Update — new atlas clips are stored in byDirection, not frames.
+    const anim = p.animations[p.currentAnimation];
+    const animationDirection = diagonalAttackExperimentEnabled &&
+        p.currentAnimation === 'attack'
+        ? (p.attackFrameDirection || p.direction)
+        : p.direction;
+    const directionalFrames = anim?.byDirection?.[animationDirection];
+    const frameList = directionalFrames?.length ? directionalFrames : anim?.frames;
+    const frameCount = frameList?.length || 0;
+    if (anim && frameCount > 0) {
+        const completedDeathClip = p.isDead &&
+            p.currentAnimation === 'death' &&
+            p.currentFrame >= frameCount - 1;
+        if (!completedDeathClip) {
+            p.animTime += dt;
+            if (p.animTime >= anim.speed) {
+                p.currentFrame++;
+                if (p.currentFrame >= frameCount) {
+                    if (p.isDead && p.currentAnimation === 'death') {
+                        // Death is a one-shot animation; hold the final fallen pose.
+                        p.currentFrame = frameCount - 1;
+                        p.animTime = 0;
+                    } else {
+                        p.currentFrame = 0;
+                        if (p.isAttacking) {
+                            if (p.queuedAttack) {
+                                beginPlayerAttack(p);
+                            } else {
+                                p.isAttacking = false;
+                                p.currentAnimation = (p.vx !== 0 || p.vy !== 0) ? 'run' : 'idle';
+                                p.currentFrame = 0;
+                                p.animTime = 0;
+                            }
+                        }
+                    }
+                } else {
+                    p.animTime -= anim.speed;
+                }
+            }
+        }
+    } else if (p.isAttacking) {
+        // Never leave movement locked if an animation clip is missing.
+        p.isAttacking = false;
+        p.queuedAttack = false;
+        p.currentAnimation = 'idle';
+        p.currentFrame = 0;
+        p.animTime = 0;
+    }
+
+    // Mechanical wall darts update independently from the floor grid. Their swept collision
+    // catches fast projectiles even when they cross the player between rendered frames.
+    const wallDartHits = wallDartRuntime.update(dt, p);
+    for (const hit of wallDartHits) {
+        const damage = combatSystem.applyDamage(p, hit.damage);
+        if (!damage.applied) continue;
+        knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+        if (!damage.killed) gameSfx.play('playerHurt');
+        const wallDartBloodSource = {
+            x: hit.x - 4,
+            y: hit.z - 4,
+            width: 8,
+            height: 8
+        };
+        const wallDartBloodOptions = { count: 4, intensity: 0.92 };
+        spawnBloodBurst(p, wallDartBloodSource, wallDartBloodOptions);
+        if (damage.killed) beginPlayerDeathSequence(timestamp);
+    }
+
+    // A falling floor is lethal: the player must leave before the plate completes its collapse.
+    const fallingFloorHits = fallingFloorRuntime.update(dt, p);
+    if (fallingFloorHits.length && !p.isDead) {
+        beginPlayerPitFall(timestamp, fallingFloorHits[0]);
+    }
+
+    // Resolve hitboxes after advancing the visible animation frame.
+    const attackHitboxDirection = diagonalAttackExperimentEnabled
+        ? (p.attackDirection || p.direction)
+        : p.direction;
+    const attackAnimationDirection = diagonalAttackExperimentEnabled
+        ? (p.attackFrameDirection || p.direction)
+        : p.direction;
+    const playerAttackFrameCount =
+        p.animations.attack.byDirection?.[attackAnimationDirection]?.length ||
+        p.animations.attack.length ||
+        p.animations.attack.frames?.length || 0;
+    const playerAttackActive = p.isAttacking &&
+        combatSystem.isAttackFrameActive(p.currentFrame, playerAttackFrameCount);
+    const playerAttackHitbox = playerAttackActive
+        ? combatSystem.createDirectionalAttackHitbox(
+            p, attackHitboxDirection, p.hitboxes.attack
+        )
+        : null;
+
+    for (const monster of gameState.monsters) {
+        const isGhost = monster.presetId === ghostAI.PRESET.id;
+        const aiResult = isGhost
+            ? ghostAI.updateGhost(monster, p, dt, {
+                tileSize: TILE_SIZE,
+                grid: gameState.monsterGrid,
+                collision: dungeonCollision,
+                upperWallSegments,
+                epsilon: COLLISION_EPSILON
+            })
+            : monsterAI.updateMonster(monster, p, dt, {
+                tileSize: TILE_SIZE,
+                grid: gameState.monsterGrid,
+                collision: dungeonCollision,
+                upperWallSegments,
+                epsilon: COLLISION_EPSILON,
+                combat: combatSystem
+            });
+
+        if (isGhost && aiResult.fireProjectile) spawnGhostBolt(monster);
+        if (isGhost && aiResult.dissolved && !monster.dissolved) {
+            monster.dissolved = true;
+            if (monster.visual) monster.visual.sprite.visible = false;
+        }
+
+        if (playerAttackHitbox && !monster.isDead &&
+            (!isGhost || ghostAI.getVisualOpacity(monster) > 0.35) &&
+            !p.attackHitTargets.has(monster.id) &&
+            combatSystem.intersects(playerAttackHitbox, combatSystem.getBodyHitbox(monster))) {
+            const damage = combatSystem.applyDamage(monster, p.attackDamage);
+            if (damage.applied) {
+                gameSfx.play('swordImpact');
+                p.attackHitTargets.add(monster.id);
+                if (isGhost) {
+                    if (damage.killed) {
+                        ghostAI.beginDissolve(monster);
+                        gameSfx.play('ghostDissolve');
+                        spawnGhostDissolveParticles(monster);
+                    } else {
+                        ghostAI.interruptOnHit(monster, p);
+                        gameSfx.play('ghostHit');
+                    }
+                } else {
+                    gameSfx.play('skeletonHit');
+                    if (!damage.killed) monsterAI.applyHitStun(monster, p);
+                    const deathProfile = BLOOD_PERF_ENABLED && damage.killed ? {
+                        monsterId: monster.id ?? null,
+                        dropsBefore: bloodDrops.length,
+                        stainsBefore: bloodStains.length,
+                        hitBurst: {},
+                        deathBurst: {},
+                        puddle: {}
+                    } : null;
+                    const hitBurstStart = deathProfile ? performance.now() : 0;
+                    spawnBloodBurst(monster, p, {}, deathProfile?.hitBurst);
+                    if (deathProfile) {
+                        deathProfile.hitBurstMs = performance.now() - hitBurstStart;
+                    }
+                    if (damage.killed) {
+                        gameSfx.play('skeletonDeath');
+                        knightAudio.playRandomKill();
+                        const deathBurstStart = performance.now();
+                        spawnBloodBurst(monster, p, { count: 8, intensity: 1.28 }, deathProfile?.deathBurst);
+                        if (deathProfile) {
+                            deathProfile.deathBurstMs = performance.now() - deathBurstStart;
+                            deathProfile.puddle = {};
+                        }
+                        const deathMarkStart = performance.now();
+                        createDeathBloodMark(monster, deathProfile?.puddle ?? null);
+                        if (deathProfile) {
+                            deathProfile.deathMarkCallMs = performance.now() - deathMarkStart;
+                            deathProfile.dropsAfter = bloodDrops.length;
+                            deathProfile.stainsAfter = bloodStains.length;
+                            bloodDeathPerfPending.push(deathProfile);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
+            combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
+            const damage = combatSystem.applyDamage(p, monster.attackDamage);
+            if (damage.applied) {
+                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                if (!damage.killed) gameSfx.play('playerHurt');
+                spawnBloodBurst(p, monster);
+                if (damage.killed) beginPlayerDeathSequence(timestamp);
+            }
+            monster.attackHasHit = true;
+        }
+        updateMonsterSprite(monster, dt);
+    }
+    updateGhostBolts(dt, timestamp);
+    updateGhostDissolveParticles(dt);
+    updatePlayerFootstepAudio(gameState.player, dt);
+    updateBloodFootsteps(gameState.player, dt);
+    const bloodEffectsStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    updateBloodEffects(dt);
+    if (BLOOD_PERF_ENABLED) {
+        bloodPerfLastFrameBloodEffectsCpuMs = performance.now() - bloodEffectsStart;
+    }
+
+    // Center the player at 2x zoom without exposing space outside the map.
+    updateCamera(dt);
+    updatePlayerSprite();
+    updateCharacterDepthOrder();
+    updateTorchFixtures(dt);
+    updateWaterReflectionSources();
+    updateFloorNormalLights();
+    updateGothicMoonlightMaterialLights();
+    const lightingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+    dungeonLighting.update(torchAnimationClock);
+    if (BLOOD_PERF_ENABLED) {
+        bloodPerfLastFrameLightingCpuMs = performance.now() - lightingStart;
+    }
+    updateCombatDebug();
+    // Portal detection uses the player's center, not the top-left corner.
+    if (gameState.portal) {
+        const playerCenterX = p.x + p.width / 2;
+        const playerCenterY = p.y + p.height / 2;
+        const dist = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
+        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS && !levelTransitionStarted) {
+            levelTransitionStarted = true;
+            gameState.running = false;
+            gamePaused = true;
+            gameState.keys = {};
+            inputControls.setGameplayActive(false);
+            gameSfx.stopAll();
+            knightAudio.stop();
+            gameMusicPlayer.pause();
+            hud.classList.add('hidden');
+            pauseButton.classList.add('hidden');
+
+            loadingScreen?.show('level');
+            loadingScreen?.update(0, 'Подготавливаем следующий уровень');
+            const nextLevelUrl = createNextLevelUrl(
+                window.location.href,
+                resolveLevelNumber(window.location.search) + 1,
+                gameState.dungeonSeed
+            );
+            window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(() => window.location.replace(nextLevelUrl));
+            });
+        }
+    }
+
+    hpFill.style.width = ((p.hp / p.maxHp) * 100) + "%";
+    goldDisplay.innerText = gameState.gold;
+}
+
+
+function startBloodTestScenario(monsterCount) {
+    if (!BLOOD_TEST_ENABLED) throw new Error('Blood test mode is not enabled.');
+    if (!gameState.running) throw new Error('Start the test game before killing monsters.');
+    if (bloodTestSession) throw new Error('Only one blood test scenario is allowed per page.');
+    if (![1, 2].includes(monsterCount)) throw new Error('Scenario must contain one or two monsters.');
+    if (bloodDrops.length || bloodStains.length || pendingBloodBlobs.length) {
+        throw new Error('A fresh page is required for each blood test scenario.');
+    }
+
+    const targets = gameState.monsters.filter(monster => !monster.isDead).slice(0, monsterCount);
+    if (targets.length !== monsterCount) {
+        throw new Error('Not enough living monsters in the generated dungeon.');
+    }
+
+    const player = gameState.player;
+    const session = {
+        monsterCount,
+        expectedDropCount: monsterCount * 13,
+        startedAt: performance.now(),
+        dropsBefore: bloodDrops.length,
+        stainsBefore: bloodStains.length,
+        impactCount: 0,
+        expiredCount: 0,
+        firstImpactElapsedMs: null,
+        lastImpactElapsedMs: null,
+        firstImpactSimulationMs: null,
+        lastImpactSimulationMs: null,
+        lastPuddleBuildElapsedMs: 0,
+        lastPuddleBuildSimulationMs: 0,
+        simulatedElapsedMs: 0,
+        deathEvents: [],
+        puddleBuilds: [],
+        flushes: [],
+        frameIntervals: [],
+        worstFrames: [],
+        frameCount: 0,
+        framesOver25Ms: 0,
+        framesOver33Ms: 0,
+        framesOver50Ms: 0,
+        maxUpdateCpuMs: 0,
+        maxBloodEffectsCpuMs: 0,
+        maxReflectionCpuMs: 0,
+        maxMainRenderCpuMs: 0,
+        maxUnaccountedMs: 0,
+        maxDrops: 0,
+        maxStains: 0,
+        maxPendingBlobs: 0,
+        stableFrames: 0,
+        result: null
+    };
+    bloodTestSession = session;
+
+    const separation = TILE_SIZE * 0.72;
+    for (let index = 0; index < targets.length; index++) {
+        const monster = targets[index];
+        monster.x = player.x + TILE_SIZE * 1.05 +
+            (index - (targets.length - 1) / 2) * separation;
+        monster.y = player.y + TILE_SIZE * 0.9;
+        monster.vx = 0;
+        monster.vy = 0;
+        monster.attackPhase = null;
+        monster.attackHasHit = false;
+        monster.hitStunRemainingMs = 0;
+        monster.direction = 'south';
+        updateMonsterSprite(monster, 0);
+
+        const damage = combatSystem.applyDamage(monster, Math.max(1, monster.hp));
+        if (!damage.killed) throw new Error('Could not kill test monster: ' + monster.id);
+    }
+
+    updateCharacterDepthOrder();
+    const deathSetupStart = performance.now();
+    for (const monster of targets) {
+        const deathEvent = {
+            monsterId: monster.id,
+            hitBurst: {},
+            deathBurst: {},
+            puddle: {}
+        };
+        const hitBurstStart = performance.now();
+        spawnBloodBurst(monster, player, {}, deathEvent.hitBurst);
+        deathEvent.hitBurstCallMs = performance.now() - hitBurstStart;
+        const deathBurstStart = performance.now();
+        spawnBloodBurst(monster, player, { count: 8, intensity: 1.28 }, deathEvent.deathBurst);
+        deathEvent.deathBurstCallMs = performance.now() - deathBurstStart;
+        const deathMarkStart = performance.now();
+        createDeathBloodMark(monster, deathEvent.puddle);
+        deathEvent.deathMarkCallMs = performance.now() - deathMarkStart;
+        deathEvent.totalMs = deathEvent.hitBurstCallMs +
+            deathEvent.deathBurstCallMs + deathEvent.deathMarkCallMs;
+        session.deathEvents.push(deathEvent);
+    }
+    session.deathSetupMs = performance.now() - deathSetupStart;
+    session.dropsAfterSetup = bloodDrops.length;
+    session.stainsAfterSetup = bloodStains.length;
+
+    return {
+        monsterCount,
+        monsterIds: targets.map(monster => monster.id),
+        expectedDropCount: session.expectedDropCount,
+        dropsAfterSetup: session.dropsAfterSetup,
+        stainsAfterSetup: session.stainsAfterSetup,
+        deathSetupMs: session.deathSetupMs,
+        deathEvents: session.deathEvents
+    };
+}
+
+function recordBloodTestFrame(timestamp) {
+    const session = bloodTestSession;
+    if (!BLOOD_TEST_ENABLED || !session || session.result) return;
+
+    const elapsedMs = performance.now() - session.startedAt;
+    const frameIntervalMs = bloodPerfCurrentFrameIntervalMs;
+    const updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
+    const reflectionCpuMs = bloodPerfLastFrameReflectionCpuMs;
+    const mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
+    const measuredCpuMs = updateCpuMs + reflectionCpuMs + mainRenderCpuMs;
+    const unaccountedMs = Math.max(0, frameIntervalMs - measuredCpuMs);
+
+    session.frameCount++;
+    if (frameIntervalMs > 0) session.frameIntervals.push(frameIntervalMs);
+    if (frameIntervalMs >= 25) session.framesOver25Ms++;
+    if (frameIntervalMs >= 33) session.framesOver33Ms++;
+    if (frameIntervalMs >= 50) session.framesOver50Ms++;
+    session.maxUpdateCpuMs = Math.max(session.maxUpdateCpuMs, updateCpuMs);
+    session.maxBloodEffectsCpuMs = Math.max(
+        session.maxBloodEffectsCpuMs, bloodPerfLastFrameBloodEffectsCpuMs
+    );
+    session.maxReflectionCpuMs = Math.max(session.maxReflectionCpuMs, reflectionCpuMs);
+    session.maxMainRenderCpuMs = Math.max(session.maxMainRenderCpuMs, mainRenderCpuMs);
+    session.maxUnaccountedMs = Math.max(session.maxUnaccountedMs, unaccountedMs);
+    session.maxDrops = Math.max(session.maxDrops, bloodDrops.length);
+    session.maxStains = Math.max(session.maxStains, bloodStains.length);
+    session.maxPendingBlobs = Math.max(session.maxPendingBlobs, pendingBloodBlobs.length);
+
+    const frame = {
+        elapsedMs: Math.round(elapsedMs * 10) / 10,
+        frameIntervalMs: Math.round(frameIntervalMs * 10) / 10,
+        updateCpuMs: Math.round(updateCpuMs * 10) / 10,
+        bloodEffectsCpuMs: Math.round(bloodPerfLastFrameBloodEffectsCpuMs * 10) / 10,
+        reflectionCpuMs: Math.round(reflectionCpuMs * 10) / 10,
+        mainRenderCpuMs: Math.round(mainRenderCpuMs * 10) / 10,
+        unaccountedMs: Math.round(unaccountedMs * 10) / 10,
+        drops: bloodDrops.length,
+        stains: bloodStains.length,
+        pendingBlobs: pendingBloodBlobs.length,
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles
+    };
+    session.worstFrames.push(frame);
+    session.worstFrames.sort((a, b) => b.frameIntervalMs - a.frameIntervalMs);
+    if (session.worstFrames.length > 8) session.worstFrames.length = 8;
+
+    const fullySettled = bloodDrops.length === 0 &&
+        pendingBloodBlobs.length === 0 &&
+        bloodBlobFlushRemainingMs <= 0 &&
+        !bloodMergePerfPending;
+    session.stableFrames = fullySettled ? session.stableFrames + 1 : 0;
+
+    const growthFinishedAt = session.lastPuddleBuildSimulationMs + 180;
+    const timedOut = elapsedMs >= 8000;
+    if ((session.stableFrames >= 6 && session.simulatedElapsedMs >= growthFinishedAt) || timedOut) {
+        const sortedIntervals = session.frameIntervals.slice().sort((a, b) => a - b);
+        const p95Index = Math.max(0, Math.ceil(sortedIntervals.length * 0.95) - 1);
+        const round = value => Math.round(value * 10) / 10;
+        session.result = {
+            monsterCount: session.monsterCount,
+            expectedDropCount: session.expectedDropCount,
+            dropsCreated: session.dropsAfterSetup - session.dropsBefore,
+            impacts: session.impactCount,
+            expired: session.expiredCount,
+            firstImpactMs: session.firstImpactElapsedMs === null
+                ? null : round(session.firstImpactElapsedMs),
+            lastImpactMs: session.lastImpactElapsedMs === null
+                ? null : round(session.lastImpactElapsedMs),
+            firstImpactSimulationMs: session.firstImpactSimulationMs === null
+                ? null : round(session.firstImpactSimulationMs),
+            lastImpactSimulationMs: session.lastImpactSimulationMs === null
+                ? null : round(session.lastImpactSimulationMs),
+            lastPuddleBuildMs: round(session.lastPuddleBuildElapsedMs),
+            lastPuddleBuildSimulationMs: round(session.lastPuddleBuildSimulationMs),
+            settledMs: round(elapsedMs),
+            simulatedSettledMs: round(session.simulatedElapsedMs),
+            timedOut,
+            deathSetupMs: round(session.deathSetupMs),
+            deathEvents: session.deathEvents,
+            puddleBuilds: session.puddleBuilds,
+            flushes: session.flushes,
+            frames: session.frameCount,
+            p95FrameIntervalMs: sortedIntervals.length ? round(sortedIntervals[p95Index]) : 0,
+            maxFrameIntervalMs: sortedIntervals.length ? round(sortedIntervals[sortedIntervals.length - 1]) : 0,
+            framesOver25Ms: session.framesOver25Ms,
+            framesOver33Ms: session.framesOver33Ms,
+            framesOver50Ms: session.framesOver50Ms,
+            renderSkipped: BLOOD_TEST_SKIP_RENDER,
+            unrelatedGameUpdateSkipped: BLOOD_TEST_SKIP_RENDER,
+            maxUpdateCpuMs: round(session.maxUpdateCpuMs),
+            maxBloodEffectsCpuMs: round(session.maxBloodEffectsCpuMs),
+            maxReflectionCpuMs: round(session.maxReflectionCpuMs),
+            maxMainRenderCpuMs: round(session.maxMainRenderCpuMs),
+            maxUnaccountedMs: round(session.maxUnaccountedMs),
+            peakDrops: session.maxDrops,
+            peakStains: session.maxStains,
+            peakPendingBlobs: session.maxPendingBlobs,
+            finalStains: bloodStains.length,
+            finalDrops: bloodDrops.length,
+            finalPendingBlobs: pendingBloodBlobs.length,
+            finalFlushRemainingMs: round(bloodBlobFlushRemainingMs),
+            mergePendingAtEnd: Boolean(bloodMergePerfPending),
+            stableFramesAtEnd: session.stableFrames,
+            worstFrames: session.worstFrames
+        };
+        console.info('[BloodPerf] lifecycle result', session.result);
+    }
+}
+
+// Entire gameplay frame is rendered by Three.js WebGL.
+function draw(timestamp) {
+    if (!BLOOD_TEST_SKIP_RENDER) {
+        // Drive the sky shader clocks from the exact frame being rendered.
+        // This does not depend on camera movement or updateCamera() calls.
+        skyStars.setAnimationTime(timestamp);
+        skyStructures.setAnimationTime(timestamp);
+        skyPhenomena.setAnimationTime(timestamp);
+    }
+    const mergeEvent = BLOOD_PERF_ENABLED ? bloodMergePerfPending : null;
+    const deathEvents = BLOOD_PERF_ENABLED ? bloodDeathPerfPending : [];
+    if (BLOOD_TEST_SKIP_RENDER) {
+        bloodPerfLastFrameReflectionCpuMs = 0;
+        bloodPerfLastFrameRenderCpuMs = 0;
+    } else {
+    if (BLOOD_PERF_ENABLED) bloodPerfLastFrameReflectionCpuMs = 0;
+    const hasActiveBloodReflection = bloodStains.some(
+        stain => stain.reflectionMask > 0 && stain.currentOpacity > 0.05
+    ) && !BLOOD_NO_REFLECTION_ENABLED;
+    if (!skyOnlyMode && (waterReflectionsEnabled || hasActiveBloodReflection)) {
+        if (BLOOD_PERF_ENABLED) {
+            const reflectionStart = performance.now();
+            bloodReflectionSystem.render(timestamp);
+            bloodPerfLastFrameReflectionCpuMs = performance.now() - reflectionStart;
+            if (mergeEvent) {
+                mergeEvent.reflectionRenderCpuMs = bloodPerfLastFrameReflectionCpuMs;
+            }
+        } else {
+            bloodReflectionSystem.render(timestamp);
+        }
+    }
+
+    if (BLOOD_PERF_ENABLED) {
+        const renderStart = performance.now();
+        const gpuQuery = bloodGpuTimer?.begin() ?? null;
+        try {
+            renderer.render(scene,camera);
+        } finally {
+            bloodGpuTimer?.end(gpuQuery);
+        }
+        bloodPerfLastFrameRenderCpuMs = performance.now() - renderStart;
+        if (mergeEvent) {
+            mergeEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
+        }
+    } else {
+        renderer.render(scene,camera);
+    }
+
+    }
+    if (deathEvents.length > 0) {
+        for (const deathEvent of deathEvents) {
+            deathEvent.frameIntervalMs = bloodPerfCurrentFrameIntervalMs;
+            deathEvent.updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
+            deathEvent.reflectionRenderCpuMs = bloodPerfLastFrameReflectionCpuMs;
+            deathEvent.mainRenderCpuMs = bloodPerfLastFrameRenderCpuMs;
+            deathEvent.drawCalls = renderer.info.render.calls;
+            deathEvent.triangles = renderer.info.render.triangles;
+            deathEvent.shaderPrograms = renderer.info.programs?.length ?? 0;
+            deathEvent.geometries = renderer.info.memory.geometries;
+            deathEvent.textures = renderer.info.memory.textures;
+            console.info('[BloodPerf] monster death', deathEvent);
+        }
+        bloodDeathPerfPending = [];
+    }
+    if (BLOOD_TEST_ENABLED) recordBloodTestFrame(timestamp);
+}
+let mobilePerfWindowStartedAt = 0;
+let mobilePerfLastFrameAt = 0;
+let mobilePerfFrameCount = 0;
+let mobilePerfFrameTimeTotal = 0;
+let mobilePerfSlowFrameCount = 0;
+let mobilePerfStableWindows = 0;
+
+function updateMobileRenderProfile(timestamp) {
+    if (!mobileRenderProfileEnabled) return;
+    if (!gameState.running) {
+        mobilePerfWindowStartedAt = 0;
+        mobilePerfLastFrameAt = 0;
+        mobilePerfFrameCount = 0;
+        mobilePerfFrameTimeTotal = 0;
+        mobilePerfSlowFrameCount = 0;
+        mobilePerfStableWindows = 0;
+        return;
+    }
+
+    if (mobilePerfLastFrameAt > 0) {
+        const frameMs = timestamp - mobilePerfLastFrameAt;
+        // Ignore resume/background gaps so they do not force a false downgrade.
+        if (frameMs > 0 && frameMs <= 100) {
+            mobilePerfFrameCount++;
+            mobilePerfFrameTimeTotal += frameMs;
+            if (frameMs >= 25) mobilePerfSlowFrameCount++;
+        }
+    }
+    mobilePerfLastFrameAt = timestamp;
+    if (!mobilePerfWindowStartedAt) mobilePerfWindowStartedAt = timestamp;
+
+    if (timestamp - mobilePerfWindowStartedAt < MOBILE_RENDER_PROFILE.SAMPLE_WINDOW_MS ||
+        mobilePerfFrameCount < 30) {
+        return;
+    }
+
+    const averageFrameMs = mobilePerfFrameTimeTotal / mobilePerfFrameCount;
+    const slowFrameRatio = mobilePerfSlowFrameCount / mobilePerfFrameCount;
+    let nextPixelRatio = activeRenderPixelRatio;
+
+    if (averageFrameMs >= MOBILE_RENDER_PROFILE.DOWNGRADE_AVERAGE_FRAME_MS ||
+        slowFrameRatio >= 0.18) {
+        nextPixelRatio = Math.max(
+            mobileRenderPixelRatioMin,
+            activeRenderPixelRatio - MOBILE_RENDER_PROFILE.PIXEL_RATIO_STEP_DOWN
+        );
+        mobilePerfStableWindows = 0;
+    } else if (averageFrameMs <= MOBILE_RENDER_PROFILE.UPGRADE_AVERAGE_FRAME_MS &&
+        slowFrameRatio <= 0.05) {
+        mobilePerfStableWindows++;
+        if (mobilePerfStableWindows >= MOBILE_RENDER_PROFILE.UPGRADE_STABLE_WINDOWS) {
+            nextPixelRatio = Math.min(
+                mobileRenderPixelRatioMax,
+                activeRenderPixelRatio + MOBILE_RENDER_PROFILE.PIXEL_RATIO_STEP_UP
+            );
+            mobilePerfStableWindows = 0;
+        }
+    } else {
+        mobilePerfStableWindows = 0;
+    }
+
+    nextPixelRatio = Math.round(nextPixelRatio * 100) / 100;
+    if (Math.abs(nextPixelRatio - activeRenderPixelRatio) >= 0.01) {
+        activeRenderPixelRatio = nextPixelRatio;
+        renderer.setPixelRatio(activeRenderPixelRatio);
+        // Keep render targets and masks in sync with adaptive drawing-buffer changes.
+        resizeGame(true);
+    }
+
+    if (MOBILE_PERF_DEBUG) {
+        console.info('[MobilePerf] gameplay sample', {
+            averageFps: Math.round(1000 / averageFrameMs),
+            averageFrameMs: Number(averageFrameMs.toFixed(2)),
+            slowFramePercent: Math.round(slowFrameRatio * 100),
+            renderPixelRatio: activeRenderPixelRatio,
+            drawingBuffer: [canvas.width, canvas.height],
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            lightingMaskUpdateMs: MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS,
+            reflectionUpdateMs: MOBILE_RENDER_PROFILE.REFLECTION_UPDATE_MS,
+            updateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+            reflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
+            renderCpuMs: bloodPerfLastFrameRenderCpuMs,
+            gpuRenderMs: bloodPerfLastFrameRenderGpuMs
+        });
+    }
+
+    mobilePerfWindowStartedAt = timestamp;
+    mobilePerfFrameCount = 0;
+    mobilePerfFrameTimeTotal = 0;
+    mobilePerfSlowFrameCount = 0;
+}
+
+function gameLoop(timestamp) {
+    if (webglContextLost) {
+        requestAnimationFrame(gameLoop);
+        return;
+    }
+    if (!gamePaused) updateMobileRenderProfile(timestamp);
+    if (BLOOD_PERF_ENABLED) {
+        if (bloodMergePerfPending && bloodMergePerfPending.frameTimestamp !== timestamp) {
+            bloodMergePerfPending.nextFrameIntervalMs =
+                bloodPerfPreviousFrameTimestamp > 0
+                    ? timestamp - bloodPerfPreviousFrameTimestamp
+                    : 0;
+            console.info('[BloodPerf] stain merge', bloodMergePerfPending);
+            bloodMergePerfPending = null;
+        }
+
+        const frameIntervalMs = bloodPerfPreviousFrameTimestamp > 0
+            ? timestamp - bloodPerfPreviousFrameTimestamp
+            : 0;
+        bloodPerfCurrentFrameIntervalMs = frameIntervalMs;
+        if (gameState.running && !gamePaused && frameIntervalMs > 0) {
+            bloodPerfFrameIntervals.push(frameIntervalMs);
+            if (bloodPerfFrameIntervals.length > 600) bloodPerfFrameIntervals.shift();
+            if (timestamp - bloodPerfLastSummaryAt >= 5000) {
+                const samples = bloodPerfFrameIntervals.slice().sort((a, b) => a - b);
+                const averageFrameMs = samples.length
+                    ? samples.reduce((sum, value) => sum + value, 0) / samples.length
+                    : 0;
+                const p95Index = Math.max(0, Math.ceil(samples.length * 0.95) - 1);
+                console.info('[Black Knight Perf] 5s frame summary', {
+                    averageFps: averageFrameMs > 0
+                        ? Math.round(1000 / averageFrameMs * 10) / 10
+                        : 0,
+                    p95FrameMs: samples.length
+                        ? Math.round(samples[p95Index] * 10) / 10
+                        : 0,
+                    worstFrameMs: samples.length
+                        ? Math.round(samples[samples.length - 1] * 10) / 10
+                        : 0,
+                    samples: samples.length,
+                    updateCpuMs: Math.round(bloodPerfLastFrameUpdateCpuMs * 100) / 100,
+                    lightingCpuMs: Math.round(bloodPerfLastFrameLightingCpuMs * 100) / 100,
+                    reflectionCpuMs: Math.round(bloodPerfLastFrameReflectionCpuMs * 100) / 100,
+                    mainRenderCpuMs: Math.round(bloodPerfLastFrameRenderCpuMs * 100) / 100,
+                    mainRenderGpuMs: bloodPerfLastFrameRenderGpuMs,
+                    drawCalls: renderer.info.render.calls,
+                    triangles: renderer.info.render.triangles,
+                    shaderPrograms: renderer.info.programs?.length ?? 0
+                });
+                bloodPerfFrameIntervals.length = 0;
+                bloodPerfLastSummaryAt = timestamp;
+            }
+        }
+        const gpuMeasurement = bloodGpuTimer?.poll() ?? null;
+        if (gpuMeasurement) {
+            bloodPerfLastFrameRenderGpuMs = gpuMeasurement.gpuMs;
+            bloodPerfLastFrameRenderGpuAgeFrames = gpuMeasurement.ageFrames;
+        }
+        const diagnosticNow = performance.now();
+        if (gameState.running && !gamePaused && frameIntervalMs >= 25 &&
+            diagnosticNow - bloodPerfLastLongFrameLogAt >= 1000) {
+            console.warn('[BloodPerf] long frame', {
+                frameIntervalMs,
+                previousUpdateCpuMs: bloodPerfLastFrameUpdateCpuMs,
+                previousLightingCpuMs: bloodPerfLastFrameLightingCpuMs,
+                previousBloodEffectsCpuMs: bloodPerfLastFrameBloodEffectsCpuMs,
+                previousBloodEffectsStages: bloodPerfLastFrameBloodEffectsBreakdown,
+                previousReflectionCpuMs: bloodPerfLastFrameReflectionCpuMs,
+                previousMainRenderCpuMs: bloodPerfLastFrameRenderCpuMs,
+                previousMainRenderGpuMs: bloodPerfLastFrameRenderGpuMs,
+                mainRenderGpuSampleAgeFrames: bloodPerfLastFrameRenderGpuAgeFrames,
+                gpuTimerSupported: bloodGpuTimer?.supported ?? false,
+                gpuTimerPendingQueries: bloodGpuTimer?.pendingCount() ?? 0,
+                currentDrops: bloodDrops.length,
+                currentStains: bloodStains.length,
+                currentPendingBlobs: pendingBloodBlobs.length,
+                mergedEventPending: Boolean(bloodMergePerfPending),
+                drawCalls: renderer.info.render.calls,
+                triangles: renderer.info.render.triangles,
+                shaderPrograms: renderer.info.programs?.length ?? 0,
+                geometries: renderer.info.memory.geometries,
+                textures: renderer.info.memory.textures
+            });
+            bloodPerfLastLongFrameLogAt = diagnosticNow;
+        }
+        bloodPerfCurrentFrameTimestamp = timestamp;
+        bloodPerfPreviousFrameTimestamp = timestamp;
+    }
+
+    if (gameState.running && !gamePaused) {
+        const updateStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
+        update(timestamp);
+        if (BLOOD_PERF_ENABLED) {
+            bloodPerfLastFrameUpdateCpuMs = performance.now() - updateStart;
+            if (bloodMergePerfPending &&
+                bloodMergePerfPending.frameTimestamp === timestamp) {
+                bloodMergePerfPending.updateCpuMs = bloodPerfLastFrameUpdateCpuMs;
+            }
+        }
+        draw(timestamp);
+    }
+
+    const deathFlowStep = deathFlow.update(timestamp);
+    if (deathFlowStep.changed && deathFlowStep.state === 'filling') {
+        showPlayerDeathScreen();
+    } else if (deathFlowStep.changed && deathFlowStep.state === 'ready') {
+        revealPlayerDeathMenu();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+let bloodTestAssetsReady = false;
+let completedStartupAssetCount = 0;
+const reportStartupAssetReady = label => {
+    completedStartupAssetCount++;
+    updateLoadingScreen(
+        66 + Math.round(completedStartupAssetCount / 7 * 10),
+        'Загружено: ' + label
+    );
+};
+const requiredStartupAssets = Promise.all([
+    ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас скелета')),
+    floatingGhostAtlasLoad.then(() => reportStartupAssetReady('атлас призрака и спрайт болта')),
+    dungeonTorchFixturesLoad.then(() => reportStartupAssetReady('спрайты факелов')),
+    playerAtlasLoad.then(() => reportStartupAssetReady('атлас игрока')),
+    ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка')),
+    Promise.resolve(skyStars.ready).then(loaded => reportStartupAssetReady(
+        loaded ? 'туманность Млечного Пути' : 'пропуск необязательной туманности'
+    )),
+    Promise.resolve(skyClouds.ready).then(loaded => reportStartupAssetReady(
+        loaded ? 'карты облачности' : 'пропуск необязательного слоя облаков'
+    ))
+]);
+// Attach a rejection handler immediately; the same promise is awaited by the
+// startup coordinator below, which owns the visible error and retry state.
+requiredStartupAssets.catch(() => {});
+
+async function completeGameStartup() {
+    try {
+        updateLoadingScreen(76, 'Загружаем ресурсы уровня',
+            'Проверяем атласы скелета и призрака, факелы, потолочные текстуры, туманность и карты облаков');
+        await requiredStartupAssets;
+
+        updateLoadingScreen(86, 'Подготавливаем игровую сцену');
+        await yieldToLoadingScreen();
+        updateCamera();
+        updatePlayerSprite();
+        updateCharacterDepthOrder();
+        updateTorchFixtures(0);
+        updateWaterReflectionSources();
+        updateFloorNormalLights();
+        updateGothicMoonlightMaterialLights();
+        dungeonLighting.update(0);
+
+        updateLoadingScreen(91, 'Компилируем графику',
+            'Подготавливаем шейдеры и материалы до появления игрового экрана');
+        await yieldToLoadingScreen();
+        if (typeof renderer.compileAsync === 'function') {
+            await renderer.compileAsync(scene, camera);
+        } else {
+            renderer.compile(scene, camera);
+        }
+
+        updateLoadingScreen(96, 'Подготавливаем первый кадр');
+        await yieldToLoadingScreen();
+        bloodReflectionSystem.render(performance.now());
+        renderer.render(scene, camera);
+        await yieldToLoadingScreen();
+        bloodTestAssetsReady = true;
+
+        updateLoadingScreen(100, 'Уровень готов');
+        await yieldToLoadingScreen();
+
+        if (autoStartOnLaunch) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('restart');
+            cleanUrl.searchParams.delete('nextLevel');
+            window.history.replaceState(null, '', cleanUrl.toString());
+            introDismissed = true;
+            introScreen.classList.add('hidden');
+            menuScreen.classList.add('hidden');
+            menuScreen.classList.remove('death-transition');
+            menuScreen.inert = true;
+            menuScreen.setAttribute('aria-hidden', 'true');
+            deathTitleWrap.classList.add('hidden');
+            deathMenuOptions.classList.add('hidden');
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+            gamePaused = false;
+            gameState.running = true;
+            gameState.lastTime = performance.now();
+            inputControls.setGameplayActive(true);
+
+            // A navigation may lock audio autoplay; unlock on the first real gesture.
+            let restartAudioPending = true;
+            const unlockRestartAudio = () => {
+                if (!restartAudioPending) return;
+                restartAudioPending = false;
+                startGameMusic();
+            };
+            window.addEventListener('pointerdown', unlockRestartAudio, {
+                once: true, capture: true
+            });
+            window.addEventListener('keydown', unlockRestartAudio, {
+                once: true, capture: true
+            });
+        } else {
+            introScreen.classList.remove('hidden');
+        }
+        loadingScreen?.hide();
+    } catch (error) {
+        console.error('Game startup could not complete:', error);
+        loadingScreen?.fail(
+            'Не удалось загрузить обязательные ресурсы. Проверьте соединение и повторите загрузку.'
+        );
+    }
+}
+
+completeGameStartup();
+
+if (BLOOD_TEST_ENABLED) {
+    window.__BlackKnightBloodTest = Object.freeze({
+        isReady: () => bloodTestAssetsReady,
+        getAssetStatus: () => ({
+            playerAtlasLoaded: Boolean(playerTexture?.image?.width),
+            monsterAtlasLoaded: Boolean(monsterAtlasTexture),
+            torchFixtureCount: torchFixtures.length,
+            torchReflectionCount: bloodReflectionSystem.getRegisteredObjectCountsByKind().torch || 0,
+            waterReflectionSourceCount: waterReflectionSourceVectors.length,
+            reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
+            waterReflectionEnabled: waterReflectionsEnabled,
+            waterReflectionOverlayVisible: waterReflectionOverlay.mesh.visible,
+            monsterCount: gameState.monsters.length
+        }),
+        getWaterReflectionProbe: () => ({
+            enabled: waterReflectionsEnabled,
+            renderOrder: waterReflectionOverlay.mesh.renderOrder,
+            sourceCount: waterReflectionSourceVectors.length,
+            reflectedObjectCount: bloodReflectionSystem.getRegisteredObjectCount(),
+            reflectedObjectCountsByKind: bloodReflectionSystem.getRegisteredObjectCountsByKind(),
+            torchReflectionAnchors: torchFixtures.filter(fixture => !fixture.glowOnly)
+                .slice(0, 12).map(fixture => fixture.reflectionAnchor.toArray()),
+            objectCapture: bloodReflectionSystem.inspectCapture(),
+            cameraCenter: waterReflectionCameraCenter.toArray(),
+            sources: waterReflectionSourceVectors.map(source => source.toArray())
+        }),
+        inspectWaterReflectionCategory: kind =>
+            bloodReflectionSystem.inspectCategoryCapture(kind),
+        moveCameraForWaterReflectionTest: (deltaX, deltaZ) => {
+            gameState.player.x += Number(deltaX) || 0;
+            gameState.player.y += Number(deltaZ) || 0;
+            updateCamera();
+            updateWaterReflectionSources();
+            return true;
+        },
+        startGame: () => {
+            introScreen.classList.add('hidden');
+            menuScreen.classList.add('hidden');
+            menuScreen.inert = true;
+            menuScreen.setAttribute('aria-hidden', 'true');
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+            gamePaused = false;
+            gameState.running = true;
+            gameState.lastTime = performance.now();
+            inputControls.setGameplayActive(true);
+            return true;
+        },
+        startScenario: startBloodTestScenario,
+        getResult: () => bloodTestSession?.result ?? null
+    });
+}

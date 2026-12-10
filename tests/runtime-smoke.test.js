@@ -494,7 +494,7 @@ assert.match(main, /cutoutShape\.getPoints\(64\)/);
 assert.match(main, /gothicWindowCutouts\.push\(cutout\)/);
 assert.match(main, /uWaterWindowMask/);
 assert.match(main, /vWaterWindowScreenUv/);
-assert.match(main, /texture2D\(uGothicWindowMask, vWaterWindowScreenUv\)\.r < 0\.5/);
+assert.match(main, /texture2D\(uWaterWindowMask, vWaterWindowScreenUv\)\.r < 0\.5/);
 assert.match(lightingSource, /dungeonMaskTexture,/);
 assert.match(lightingSource, /cutout\.points\.length < 3/);
 assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
