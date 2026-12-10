@@ -1945,8 +1945,7 @@ const skeletonSpawnPlan = gameState.monsterSpawnPlan;
 // with a ghost. Its own AI/stat profile never mutates the Ashen Warden preset.
 const ghostReplacementSpawns = ghostAI.selectReplacementSpawns(
     skeletonSpawnPlan,
-    (gameState.dungeonSeed ^ 0x47484f53) >>> 0,
-    0.2
+    (gameState.dungeonSeed ^ 0x47484f53) >>> 0
 );
 const ghostSpawnKeys = new Set(ghostReplacementSpawns.map(spawn =>
     spawn.roomId + ':' + spawn.tileX + ':' + spawn.tileY

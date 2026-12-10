@@ -27,12 +27,12 @@ test('ghost atlas exposes eight idle rotations, four cardinal shots and an extra
 
 test('ghost runtime remains separate from skeleton AI and is connected to startup and combat', () => {
     assert.match(index, /ghost-ai\.js/);
-    assert.match(main, /ghostAI\.selectReplacementSpawns[\s\S]*?0\.2/);
+    assert.match(main, /ghostAI\.selectReplacementSpawns/);
+    assert.match(main, /ghostAI\.PRESET\.id[\s\S]*?ashenWarden/);
     assert.match(main, /ghostAI\.updateGhost/);
     assert.match(main, /spawnGhostBolt/);
     assert.match(main, /ghostAI\.beginDissolve/);
     assert.match(main, /floatingGhostAtlasLoad/);
-    assert.match(main, /ghostAI\.PRESET\.id[\s\S]*?ashenWarden/);
 });
 
 test('ghost has dedicated synthesized fire, hit and dissolve sounds', () => {

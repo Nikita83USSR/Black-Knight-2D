@@ -54,9 +54,17 @@
         };
     }
 
-    function selectReplacementSpawns(spawns, seed, chance = 0.2) {
+    function getRoomReplacementChance(monsterCount) {
+        const count = Math.max(0, Math.floor(Number(monsterCount) || 0));
+        if (count <= 0) return 0;
+        if (count === 1) return 0.20;
+        if (count === 2) return 0.30;
+        if (count === 3) return 0.50;
+        return 1;
+    }
+
+    function selectReplacementSpawns(spawns, seed) {
         if (!Array.isArray(spawns)) return [];
-        const probability = clamp(chance, 0, 1);
         const random = createRandom(seed);
         const rooms = new Map();
         for (const spawn of spawns) {
@@ -67,7 +75,8 @@
 
         const replacements = [];
         for (const roomSpawns of rooms.values()) {
-            if (!roomSpawns.length || random() >= probability) continue;
+            if (!roomSpawns.length ||
+                random() >= getRoomReplacementChance(roomSpawns.length)) continue;
             const selected = roomSpawns[Math.floor(random() * roomSpawns.length)];
             replacements.push({ ...selected, monsterType: PRESET.id });
         }
@@ -621,6 +630,7 @@
         CARDINAL_DIRECTIONS,
         IDLE_DIRECTIONS,
         createRandom,
+        getRoomReplacementChance,
         selectReplacementSpawns,
         createGhost,
         createAnimationSet,

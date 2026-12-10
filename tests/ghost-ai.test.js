@@ -55,20 +55,49 @@ test('ghost waits outside its independent detection radius until provoked', () =
     assert.ok(ghost.lastKnownTarget);
 });
 
-test('ghost replacement is deterministic, about 20 percent per room, and capped at one', () => {
+test('ghost replacement chance scales with the number of monsters in each room', () => {
+    assert.equal(ghostAI.getRoomReplacementChance(0), 0);
+    assert.equal(ghostAI.getRoomReplacementChance(1), 0.20);
+    assert.equal(ghostAI.getRoomReplacementChance(2), 0.30);
+    assert.equal(ghostAI.getRoomReplacementChance(3), 0.50);
+    assert.equal(ghostAI.getRoomReplacementChance(4), 1);
+    assert.equal(ghostAI.getRoomReplacementChance(8), 1);
+
     const spawns = [];
-    for (let roomId = 0; roomId < 250; roomId++) {
-        for (let index = 0; index < 3; index++) {
-            spawns.push({ roomId, roomSpawnIndex: index, tileX: roomId + index, tileY: 3 });
+    const roomCount = 1000;
+    const roomSizes = [1, 2, 3, 4, 5];
+    for (let index = 0; index < roomCount; index++) {
+        const roomSize = roomSizes[index % roomSizes.length];
+        for (let monsterIndex = 0; monsterIndex < roomSize; monsterIndex++) {
+            spawns.push({
+                roomId: index,
+                roomSpawnIndex: monsterIndex,
+                tileX: (index * 7 + monsterIndex) % 64,
+                tileY: 3
+            });
         }
     }
-    const first = ghostAI.selectReplacementSpawns(spawns, 0x47484f53, 0.2);
-    const second = ghostAI.selectReplacementSpawns(spawns, 0x47484f53, 0.2);
-    assert.deepEqual(first, second);
-    assert.ok(first.length >= 35 && first.length <= 65);
+    const first = ghostAI.selectReplacementSpawns(spawns, 0x47484f53);
+    const second = ghostAI.selectReplacementSpawns(spawns, 0x47484f53);
+    assert.deepEqual(first, second, 'the same dungeon seed must choose the same ghosts');
+
     const perRoom = new Map();
     for (const spawn of first) perRoom.set(spawn.roomId, (perRoom.get(spawn.roomId) || 0) + 1);
-    assert.ok(Array.from(perRoom.values()).every(count => count === 1));
+    assert.ok(Array.from(perRoom.values()).every(count => count === 1),
+        'at most one skeleton is replaced in each room');
+
+    const rates = new Map();
+    for (const size of roomSizes) {
+        const roomIds = Array.from({ length: roomCount / roomSizes.length }, (_, i) =>
+            i * roomSizes.length + roomSizes.indexOf(size));
+        const selected = roomIds.filter(roomId => perRoom.has(roomId)).length;
+        rates.set(size, selected / roomIds.length);
+    }
+    assert.ok(rates.get(1) > 0.15 && rates.get(1) < 0.25, 'one monster: approximately 20%');
+    assert.ok(rates.get(2) > 0.24 && rates.get(2) < 0.36, 'two monsters: approximately 30%');
+    assert.ok(rates.get(3) > 0.44 && rates.get(3) < 0.56, 'three monsters: approximately 50%');
+    assert.equal(rates.get(4), 1, 'four monsters: always one ghost');
+    assert.equal(rates.get(5), 1, 'five monsters: always one ghost');
 });
 
 test('ghost glides into a vertical lane and releases only one bolt in the shot', () => {
