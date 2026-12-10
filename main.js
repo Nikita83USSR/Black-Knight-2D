@@ -1104,11 +1104,17 @@ const floorNormalLightVectors = Array.from(
     () => new THREE.Vector4()
 );
 const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
-const floorNormalLightColors = Array.from(
-    { length: FLOOR_NORMAL_MAX_LIGHTS },
-    () => new THREE.Vector3(1, 0.82, 0.64)
-);
 const floorNormalLightCount = { value: 0 };
+const FLOOR_MOON_MAX_LIGHTS = 8;
+const floorMoonLightVectors = Array.from(
+    { length: FLOOR_MOON_MAX_LIGHTS },
+    () => new THREE.Vector4()
+);
+const floorMoonLightColors = Array.from(
+    { length: FLOOR_MOON_MAX_LIGHTS },
+    () => new THREE.Vector3(0.52, 0.67, 0.94)
+);
+const floorMoonLightCount = { value: 0 };
 const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
 const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
@@ -1291,8 +1297,10 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
-        shader.uniforms.uReliefLightColors = { value: floorNormalLightColors };
         shader.uniforms.uReliefLightCount = floorNormalLightCount;
+        shader.uniforms.uReliefMoonLights = { value: floorMoonLightVectors };
+        shader.uniforms.uReliefMoonLightColors = { value: floorMoonLightColors };
+        shader.uniforms.uReliefMoonLightCount = floorMoonLightCount;
         shader.uniforms.uReliefSurfaceOrientation = {
             value: orientation === 'vertical' ? 1 : 0
         };
@@ -1356,8 +1364,10 @@ function createDungeonReliefMaterialPair(
                     'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
-                    'uniform vec3 uReliefLightColors[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uReliefLightCount;',
+                    'uniform vec4 uReliefMoonLights[' + FLOOR_MOON_MAX_LIGHTS + '];',
+                    'uniform vec3 uReliefMoonLightColors[' + FLOOR_MOON_MAX_LIGHTS + '];',
+                    'uniform int uReliefMoonLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
@@ -1425,9 +1435,7 @@ function createDungeonReliefMaterialPair(
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
-                    'vec3 floorMaterialSpecularColor = vec3(0.0);',
                     'float floorWallWetBounce = 0.0;',
-                    'vec3 floorWallWetBounceColor = vec3(0.0);',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -1438,10 +1446,7 @@ function createDungeonReliefMaterialPair(
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
                     '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
                     '    float wallFacingResponse = max(dot(reliefWallBaseNormal, floorLightDirection), 0.0);',
-                    '    float lightFlicker = uReliefLightFlickers[floorLightIndex];',
-                    '    vec3 lightTint = uReliefLightColors[floorLightIndex];',
-                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * lightFlicker;',
-                    '    floorWallWetBounceColor += lightTint * wallFacingResponse * surfaceWetness * floorAttenuation * lightFlicker;',
+                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
                     '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
                     '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
@@ -1462,8 +1467,7 @@ function createDungeonReliefMaterialPair(
                     '    float wallWetSpecular = pow(wallHalfCosine, wallWetExponent) * surfaceWetness * 0.72;',
                     '    float wallSpecular = (torchSpecular * 0.06 + wallWetSpecular) * (1.0 - surfaceRoughness * 0.25);',
                     '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
-                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * lightFlicker;',
-                    '    floorMaterialSpecularColor += lightTint * surfaceSpecular * floorAttenuation * lightFlicker;',
+                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -1476,12 +1480,34 @@ function createDungeonReliefMaterialPair(
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
                     '    if (floorMaterialSpecular > 0.0001) {',
-                    '        diffuseColor.rgb += min(floorMaterialSpecularColor, vec3(0.24));',
+                    '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
                     '    }',
                     '}',
                     'if (uReliefWallLighting > 0.5 && floorWallWetBounce > 0.0001) {',
                     '    float wallWetReflection = clamp(floorWallWetBounce * 0.12, 0.0, 0.10);',
-                    '    diffuseColor.rgb += min(floorWallWetBounceColor * 0.12, vec3(0.10));',
+                    '    diffuseColor.rgb += vec3(1.0, 0.82, 0.66) * wallWetReflection;',
+                    '}',
+                    'float moonWindowEnergy = 0.0;',
+                    'vec3 moonWindowTint = vec3(0.0);',
+                    'for (int moonLightIndex = 0; moonLightIndex < ' + FLOOR_MOON_MAX_LIGHTS + '; moonLightIndex++) {',
+                    '    if (moonLightIndex >= uReliefMoonLightCount) break;',
+                    '    vec4 moonLight = uReliefMoonLights[moonLightIndex];',
+                    '    vec3 toMoonLight = moonLight.xyz - vReliefWorldPosition;',
+                    '    float moonDistance = length(toMoonLight.xz);',
+                    '    if (moonLight.w <= 0.0 || moonDistance >= moonLight.w) continue;',
+                    '    vec3 moonDirection = normalize(toMoonLight);',
+                    '    float moonAttenuation = 1.0 - smoothstep(moonLight.w * 0.12, moonLight.w, moonDistance);',
+                    '    float moonFloorFacing = max(dot(reliefWorldNormal, moonDirection), 0.0);',
+                    '    float moonWallFacing = max(dot(reliefWallBaseNormal, moonDirection), 0.0);',
+                    '    float moonSurfaceFacing = mix(moonFloorFacing, moonWallFacing, uReliefWallLighting);',
+                    '    float moonEnergy = moonAttenuation * (0.16 + moonSurfaceFacing * 0.84);',
+                    '    moonWindowEnergy += moonEnergy;',
+                    '    moonWindowTint += uReliefMoonLightColors[moonLightIndex] * moonEnergy;',
+                    '}',
+                    'if (moonWindowEnergy > 0.0001) {',
+                    '    vec3 moonTint = moonWindowTint / max(moonWindowEnergy, 0.0001);',
+                    '    float moonDiffuse = clamp(moonWindowEnergy * 0.022, 0.0, 0.035);',
+                    '    diffuseColor.rgb += moonTint * moonDiffuse;',
                     '}',
                     // A low-cost fixed soft key keeps carved relief visible on dry stone too.',
                     // Wet specular remains an extra layer; this response never depends on moisture or torch range.
@@ -1833,6 +1859,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
 
         gothicMoonlightSources.push({
             key: 'gothic-moonlight:' + run.line + ':' + run.startTile + ':' + window.index,
+            moonlight: true,
             glowPosition: new THREE.Vector3(
                 window.centerX,
                 WALL_DIVIDER_LIFT + 0.24,
@@ -4826,7 +4853,7 @@ function updateFloorNormalLights() {
     const reachWithRadius = Math.sqrt(reach * reach);
     const candidates = [];
 
-    for (const fixture of [...torchFixtures, ...gothicMoonlightSources]) {
+    for (const fixture of torchFixtures) {
         const position = fixture.glowPosition;
         const radius = Number(fixture.glowSizeWorld) || 0;
         if (!position || radius <= 0 ||
@@ -4846,7 +4873,6 @@ function updateFloorNormalLights() {
         if (index >= count) {
             floorNormalLightVectors[index].set(0, 0, 0, 0);
             floorNormalLightFlickers[index] = 0;
-            floorNormalLightColors[index].set(1, 0.82, 0.64);
             continue;
         }
 
@@ -4856,14 +4882,49 @@ function updateFloorNormalLights() {
             position.x, position.y, position.z, candidate.radius
         );
         const fixture = candidate.fixture;
-        floorNormalLightColors[index].copy(
-            fixture.lightColor || new THREE.Vector3(1, 0.82, 0.64)
-        );
         floorNormalLightFlickers[index] = fixture.steady ? 1 : 1 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
     }
     floorNormalLightCount.value = count;
+}
+
+function updateGothicMoonlightMaterialLights() {
+    const centerX = gameState.camera.x;
+    const centerZ = gameState.camera.y;
+    const viewHalfWidth = gameViewportWidth / (2 * ACTIVE_CAMERA_ZOOM);
+    const viewHalfDepth = gameViewportHeight / (2 * ACTIVE_CAMERA_ZOOM * CAMERA_COS_PITCH);
+    const viewReach = Math.hypot(viewHalfWidth, viewHalfDepth) + 260;
+    const candidates = [];
+
+    for (const source of gothicMoonlightSources) {
+        const position = source.glowPosition;
+        if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) continue;
+        const dx = position.x - centerX;
+        const dz = position.z - centerZ;
+        const distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared > (viewReach + source.glowSizeWorld) ** 2) continue;
+        candidates.push({ source, distanceSquared });
+    }
+    candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
+
+    const count = Math.min(candidates.length, FLOOR_MOON_MAX_LIGHTS);
+    for (let index = 0; index < FLOOR_MOON_MAX_LIGHTS; index++) {
+        if (index >= count) {
+            floorMoonLightVectors[index].set(0, 0, 0, 0);
+            floorMoonLightColors[index].set(0.52, 0.67, 0.94);
+            continue;
+        }
+        const source = candidates[index].source;
+        floorMoonLightVectors[index].set(
+            source.glowPosition.x,
+            source.glowPosition.y,
+            source.glowPosition.z,
+            source.glowSizeWorld
+        );
+        floorMoonLightColors[index].copy(source.lightColor);
+    }
+    floorMoonLightCount.value = count;
 }
 
 function updateTorchFixtures(dt) {
@@ -5895,6 +5956,7 @@ function update(timestamp) {
     updateTorchFixtures(dt);
     updateWaterReflectionSources();
     updateFloorNormalLights();
+    updateGothicMoonlightMaterialLights();
     const lightingStart = BLOOD_PERF_ENABLED ? performance.now() : 0;
     dungeonLighting.update(torchAnimationClock);
     if (BLOOD_PERF_ENABLED) {
@@ -6465,6 +6527,7 @@ async function completeGameStartup() {
         updateTorchFixtures(0);
         updateWaterReflectionSources();
         updateFloorNormalLights();
+        updateGothicMoonlightMaterialLights();
         dungeonLighting.update(0);
 
         updateLoadingScreen(91, 'Компилируем графику',
