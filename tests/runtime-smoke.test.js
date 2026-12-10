@@ -481,6 +481,9 @@ assert.match(main, /const WALL_DIVIDER_DEPTH = TILE_SIZE \/ 6/);
 assert.match(main, /const TOP_WALL_DEPTH_LIMIT =\s*PLAYER_WORLD_SIZE \* WORLD_SCALE\.UPPER_WALL_DEPTH_OVER_CHARACTER \/ CAMERA_COS_PITCH/);
 assert.match(main, /if \(run\.side === 'top'\)/);
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
+assert.match(main, /function addGothicArchWallDetails\(run, wallDepth\)/);
+assert.match(main, /addGothicArchWallDetails\(run, wallDepth\)/);
+assert.match(main, /style: upperWallSegment\?\.style \?\? 'standard'/);
 assert.match(main, /new THREE\.PlaneGeometry\(joinedWallLength, wallDepth\)/);
 assert.match(main, /Top contour horizontal brick divider/);
 assert.match(main, /function createUpperWallEdgeUvMapping\(run, bandStartZ, tileOffset = 0\)/);
@@ -526,6 +529,7 @@ assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDecla
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
+assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
 assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
 assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
 
