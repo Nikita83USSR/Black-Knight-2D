@@ -64,6 +64,8 @@ const GRID_HEIGHT = 54;
 const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonNiches = globalThis.DungeonNiches;
+if (!dungeonNiches?.createPlan) throw new Error('Dungeon niche decoration module was not loaded.');
 const dungeonBeams = globalThis.DungeonBeams;
 if (!dungeonBeams?.createPlan || !dungeonBeams?.createRuntime) {
     throw new Error('Dungeon beam decoration module was not loaded.');
@@ -1341,6 +1343,40 @@ for (const key of gameState.pitTileKeys) {
         gameState.monsterGrid[tileY][tileX] = 0;
     }
 }
+const nicheTopmostRoomY = Math.min(...gameState.rooms.map(room => room.y));
+const nicheGothicRoomIds = new Set(gameState.rooms
+    .filter(room => room.y === nicheTopmostRoomY)
+    .map(room => room.id));
+const nicheRoomTorchAnchors = dungeonDecoration.getNorthWallTorchAnchors(
+    gameState.grid,
+    gameState.rooms,
+    TILE_SIZE,
+    ROOM_TORCH_NORTH_WALL_INSET
+).filter(anchor => !nicheGothicRoomIds.has(anchor.roomId));
+const dungeonNichePlan = dungeonNiches.createPlan({
+    upperWallSegments,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x4e494348) >>> 0,
+    targetRatio: 0.2,
+    torchAnchors: [...nicheRoomTorchAnchors, ...finalCorridorTorchAnchors],
+    hazards: [
+        ...(gameState.hazardPlan?.traps || []),
+        ...(gameState.pitPlan?.traps || [])
+    ]
+});
+// Beam placements are intentionally not reservations: their existing render
+// layer remains above the niches and may cover them naturally.
+const nichesByWallRun = new Map();
+for (const niche of dungeonNichePlan.placements) {
+    const key = niche.line + ':' + niche.startTile + ':' + niche.endTile;
+    if (!nichesByWallRun.has(key)) nichesByWallRun.set(key, []);
+    nichesByWallRun.get(key).push(niche);
+}
+console.info('[Black Knight] Upper-wall niche plan:', {
+    suitableWalls: dungeonNichePlan.eligibleCount,
+    target: dungeonNichePlan.targetCount,
+    placed: dungeonNichePlan.placements.length
+});
 console.info('[Black Knight] Falling-floor plan:', {
     eligibleRooms: gameState.pitPlan.eligibleRoomCount,
     pits: gameState.pitPlan.traps.length
@@ -1793,6 +1829,148 @@ function createGothicWindowHolePath(centerX, halfWidth, topY, springY, bottomY) 
     return path;
 }
 
+function createNicheArchShape(
+    centerX, halfWidth, topY, springY, bottomY, apexOffsetX = 0
+) {
+    const shape = new THREE.Shape();
+    const left = centerX - halfWidth;
+    const right = centerX + halfWidth;
+    const peak = centerX + apexOffsetX;
+    const rise = Math.max(1, topY - springY);
+    shape.moveTo(peak, topY);
+    shape.bezierCurveTo(
+        peak - halfWidth * 0.42, topY - rise * 0.03,
+        left + halfWidth * 0.05, springY + rise * 0.48,
+        left, springY
+    );
+    shape.lineTo(left, bottomY);
+    shape.lineTo(right, bottomY);
+    shape.lineTo(right, springY);
+    shape.bezierCurveTo(
+        right - halfWidth * 0.05, springY + rise * 0.43,
+        peak + halfWidth * 0.42, topY + rise * 0.025,
+        peak, topY
+    );
+    shape.closePath();
+    return shape;
+}
+
+// Opposite winding from createNicheArchShape so ShapeGeometry cuts a real opening.
+function createNicheArchHolePath(
+    centerX, halfWidth, topY, springY, bottomY, apexOffsetX = 0
+) {
+    const path = new THREE.Path();
+    const left = centerX - halfWidth;
+    const right = centerX + halfWidth;
+    const peak = centerX + apexOffsetX;
+    const rise = Math.max(1, topY - springY);
+    path.moveTo(peak, topY);
+    path.bezierCurveTo(
+        peak + halfWidth * 0.42, topY + rise * 0.025,
+        right - halfWidth * 0.05, springY + rise * 0.43,
+        right, springY
+    );
+    path.lineTo(right, bottomY);
+    path.lineTo(left, bottomY);
+    path.lineTo(left, springY);
+    path.bezierCurveTo(
+        left + halfWidth * 0.05, springY + rise * 0.48,
+        peak - halfWidth * 0.42, topY - rise * 0.03,
+        peak, topY
+    );
+    path.closePath();
+    return path;
+}
+
+function createNicheWallFaceGeometry(width, depth, niches) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, -depth / 2);
+    shape.lineTo(width / 2, -depth / 2);
+    shape.lineTo(width / 2, depth / 2);
+    shape.lineTo(-width / 2, depth / 2);
+    shape.closePath();
+
+    for (const niche of niches) {
+        shape.holes.push(createNicheArchHolePath(
+            niche.centerOffsetX,
+            niche.outerHalfWidth,
+            niche.topY,
+            niche.springY,
+            niche.bottomY,
+            niche.apexOffsetX
+        ));
+    }
+
+    const geometry = new THREE.ShapeGeometry(shape, 32);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, wallMaterials) {
+    const frameShape = createNicheArchShape(
+        niche.centerOffsetX,
+        niche.outerHalfWidth,
+        niche.topY,
+        niche.springY,
+        niche.bottomY,
+        niche.apexOffsetX
+    );
+    frameShape.holes.push(createNicheArchHolePath(
+        niche.centerOffsetX,
+        niche.innerHalfWidth,
+        niche.innerTopY,
+        niche.innerSpringY,
+        niche.innerBottomY,
+        niche.innerApexOffsetX
+    ));
+    const frameGeometry = new THREE.ExtrudeGeometry(frameShape, {
+        depth: niche.recessDepth,
+        bevelEnabled: false,
+        curveSegments: 24,
+        steps: 1
+    });
+    frameGeometry.rotateX(-Math.PI / 2);
+    const frame = new THREE.Mesh(frameGeometry, wallMaterials.normalMapped);
+    frame.name = 'Procedural stone niche carved arch and reveal';
+    frame.position.set(centerX, WALL_DIVIDER_LIFT + 0.02, wallCenterZ);
+    frame.renderOrder = 0.2;
+    frame.userData.dungeonNiche = niche.id;
+    registerDungeonReliefMesh(frame, wallMaterials);
+    scene.add(frame);
+
+    const backingShape = createNicheArchShape(
+        niche.centerOffsetX,
+        niche.innerHalfWidth,
+        niche.innerTopY,
+        niche.innerSpringY,
+        niche.innerBottomY,
+        niche.innerApexOffsetX
+    );
+    const backingGeometry = new THREE.ShapeGeometry(backingShape, 24);
+    backingGeometry.rotateX(-Math.PI / 2);
+    const backingBaseMaterial = wallBaseMaterial.clone();
+    backingBaseMaterial.color.setHex(0x70777c);
+    const backingMaterials = createDungeonReliefMaterialPair(
+        backingBaseMaterial,
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'horizontal',
+        'wall',
+        'wall'
+    );
+    const backing = new THREE.Mesh(backingGeometry, backingMaterials.normalMapped);
+    backing.name = 'Dark recessed stone backing inside niche';
+    backing.position.set(
+        centerX,
+        WALL_DIVIDER_LIFT + 0.035,
+        wallCenterZ
+    );
+    backing.renderOrder = 0.15;
+    backing.userData.dungeonNiche = niche.id;
+    registerDungeonReliefMesh(backing, backingMaterials);
+    scene.add(backing);
+}
+
 function getGothicWindowLayout(run, wallDepth) {
     const tileCount = Math.max(1, run.endTile - run.startTile);
     const archCount = Math.min(4, Math.max(2, Math.round(tileCount / 3.1)));
@@ -2084,9 +2262,13 @@ async function buildDungeonScene() {
                 const gothicLayout = upperWallSegment?.style === 'gothic-arch'
                     ? getGothicWindowLayout(run, wallDepth)
                     : null;
+                const nicheKey = run.line + ':' + run.startTile + ':' + run.endTile;
+                const wallNiches = gothicLayout ? [] : (nichesByWallRun.get(nicheKey) || []);
                 const geometry = gothicLayout
                     ? createGothicWallFaceGeometry(joinedWallLength, wallDepth, gothicLayout.windows)
-                    : new THREE.PlaneGeometry(joinedWallLength, wallDepth);
+                    : wallNiches.length
+                        ? createNicheWallFaceGeometry(joinedWallLength, wallDepth, wallNiches)
+                        : new THREE.PlaneGeometry(joinedWallLength, wallDepth);
                 if (!gothicLayout) geometry.rotateX(-Math.PI / 2);
                 const wallBaseMaterial = new THREE.MeshBasicMaterial({
                     map: texture,
@@ -2124,6 +2306,11 @@ async function buildDungeonScene() {
                 };
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
+                for (const niche of wallNiches) {
+                    addUpperWallNicheMeshes(
+                        niche, centerX, wallCenterZ, wallBaseMaterial, wallMaterials
+                    );
+                }
                 if (gothicLayout) {
                     addGothicArchWallDetails(run, wallDepth, gothicLayout);
                 }
