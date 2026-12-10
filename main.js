@@ -597,6 +597,8 @@ const upperWallSegments = dungeonWalls.getUpperWallSegments(
     {
         maxDepth: TOP_WALL_DEPTH_LIMIT,
         dividerDepth: WALL_DIVIDER_DEPTH,
+        rooms: gameState.rooms,
+        gothicHeightMultiplier: 2.5,
         halfBrickDepth: TOP_WALL_DEPTH_LIMIT /
             (globalThis.DungeonTextures.wallPattern.courses * 2)
     }
@@ -1515,7 +1517,156 @@ function registerDungeonReliefMesh(mesh, materials) {
     reliefSurfaceMeshes.push(mesh);
 }
 
+let gothicArchMaterials = null;
+
+function getGothicArchMaterials() {
+    if (gothicArchMaterials) return gothicArchMaterials;
+    const createPair = color => createDungeonReliefMaterialPair(
+        new THREE.MeshBasicMaterial({
+            map: dungeonTextures.wall,
+            color,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -2
+        }),
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'horizontal',
+        'wall',
+        'wall'
+    );
+    gothicArchMaterials = {
+        outer: createPair(0x9ba1a5),
+        middle: createPair(0x6c747a),
+        recess: createPair(0x3d454c)
+    };
+    return gothicArchMaterials;
+}
+
+// The Gothic motif is a pointed lancet arch built from the same generated
+// masonry albedo/normal/roughness maps as the upper-wall face.
+function createGothicArchShapeGeometry(width, springHeight, apexHeight) {
+    const halfWidth = width / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfWidth, 0);
+    shape.lineTo(-halfWidth, -springHeight);
+    shape.quadraticCurveTo(-halfWidth * 0.18, -apexHeight, 0, -apexHeight);
+    shape.quadraticCurveTo(halfWidth * 0.18, -apexHeight, halfWidth, -springHeight);
+    shape.lineTo(halfWidth, 0);
+    shape.closePath();
+    const geometry = new THREE.ShapeGeometry(shape, 28);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function createGothicKeystoneGeometry(width, height) {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -height / 2);
+    shape.lineTo(width / 2, 0);
+    shape.lineTo(0, height / 2);
+    shape.lineTo(-width / 2, 0);
+    shape.closePath();
+    const geometry = new THREE.ShapeGeometry(shape, 1);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function addGothicArchWallDetails(run, wallDepth) {
+    const materials = getGothicArchMaterials();
+    const archCount = Math.min(4, Math.max(
+        1,
+        Math.round(run.length / (TILE_SIZE * 3.1))
+    ));
+    const bayWidth = run.length / archCount;
+    const band = Math.max(6, WALL_EDGE_BAND_WIDTH * 0.9);
+    const baseInset = WALL_EDGE_BAND_WIDTH * 1.35;
+
+    for (let index = 0; index < archCount; index++) {
+        const centerX = (run.startTile + (index + 0.5) *
+            (run.endTile - run.startTile) / archCount) * TILE_SIZE;
+        const emphasis = Math.max(
+            0,
+            1 - Math.abs(index - (archCount - 1) / 2)
+        );
+        const peakHeight = Math.min(
+            wallDepth - baseInset - band,
+            wallDepth * (0.79 + emphasis * 0.085)
+        );
+        const springHeight = peakHeight * 0.55;
+        const outerWidth = bayWidth * (0.73 + emphasis * 0.035);
+        const layers = [
+            {
+                width: outerWidth,
+                spring: springHeight,
+                peak: peakHeight,
+                inset: baseInset,
+                lift: 0.025,
+                materials: materials.outer,
+                name: 'outer pointed arch rib'
+            },
+            {
+                width: outerWidth - band * 1.8,
+                spring: springHeight - band * 0.82,
+                peak: peakHeight - band * 1.25,
+                inset: baseInset + band * 0.58,
+                lift: 0.05,
+                materials: materials.middle,
+                name: 'inner pointed arch rib'
+            },
+            {
+                width: outerWidth - band * 3.6,
+                spring: springHeight - band * 1.58,
+                peak: peakHeight - band * 2.35,
+                inset: baseInset + band * 1.16,
+                lift: 0.075,
+                materials: materials.recess,
+                name: 'deep recessed lancet panel'
+            }
+        ];
+
+        for (const layer of layers) {
+            if (layer.width <= band * 2 || layer.spring <= 0 || layer.peak <= layer.spring) continue;
+            const geometry = createGothicArchShapeGeometry(
+                layer.width,
+                layer.spring,
+                layer.peak
+            );
+            const mesh = new THREE.Mesh(geometry, layer.materials.normalMapped);
+            mesh.name = 'Gothic pointed arch ' + layer.name;
+            mesh.position.set(
+                centerX,
+                WALL_DIVIDER_LIFT + layer.lift,
+                run.boundary + layer.inset
+            );
+            mesh.renderOrder = 0.15 + layer.lift;
+            mesh.userData.gothicWallDetail = true;
+            registerDungeonReliefMesh(mesh, layer.materials);
+            scene.add(mesh);
+        }
+
+        const keystone = new THREE.Mesh(
+            createGothicKeystoneGeometry(band * 1.05, band * 1.55),
+            materials.outer.normalMapped
+        );
+        keystone.name = 'Gothic arch carved keystone';
+        keystone.position.set(
+            centerX,
+            WALL_DIVIDER_LIFT + 0.11,
+            run.boundary + baseInset + peakHeight - band * 0.42
+        );
+        keystone.renderOrder = 0.32;
+        keystone.userData.gothicWallDetail = true;
+        registerDungeonReliefMesh(keystone, materials.outer);
+        scene.add(keystone);
+    }
+}
+
 async function buildDungeonScene() {
+    const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [
+        segment.line + ':' + segment.startTile + ':' + segment.endTile,
+        segment
+    ]));
     const floorEntries = [];
     pitFloorInstanceIds.clear();
     for (let tileY = 0; tileY < GRID_HEIGHT; tileY++) {
@@ -1578,6 +1729,9 @@ async function buildDungeonScene() {
             : (run.startTile + run.endTile) * TILE_SIZE / 2;
 
         if (run.side === 'top') {
+            const upperWallSegment = upperWallSegmentsByRun.get(
+                run.line + ':' + run.startTile + ':' + run.endTile
+            );
             // The upper face and its visible contour use the same joined span.
             const joinedWallLength = run.length + WALL_DIVIDER_DEPTH;
             // Keep the face entirely over continuous floor. Narrow corridors
@@ -1591,7 +1745,7 @@ async function buildDungeonScene() {
                 }
                 continuousRows = Math.min(continuousRows, rows);
             }
-            const wallDepth = Math.min(
+            const wallDepth = upperWallSegment?.wallDepth ?? Math.min(
                 TOP_WALL_DEPTH_LIMIT,
                 continuousRows * TILE_SIZE
             );
@@ -1640,10 +1794,14 @@ async function buildDungeonScene() {
                     wallFaceEnd,
                     halfBrickDepth,
                     joinOverlap: WALL_DIVIDER_DEPTH / 2,
-                    footContactLine
+                    footContactLine: upperWallSegment?.footContactLine ?? footContactLine,
+                    style: upperWallSegment?.style ?? 'standard'
                 };
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
+                if (upperWallSegment?.style === 'gothic-arch') {
+                    addGothicArchWallDetails(run, wallDepth);
+                }
             }
 
             // A dedicated one-course strip ends at the inner faces of the
