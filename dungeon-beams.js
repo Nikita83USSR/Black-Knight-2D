@@ -6,11 +6,13 @@
     const WOODEN_STRUCTURE_RENDER_ORDER = 1000;
     const SPRITES = Object.freeze({
         // Top row: horizontal cross-beams for passages running vertically.
-        beam_simple: Object.freeze({ x: 16, y: 35, width: 228, height: 153 }),
-        beam_double: Object.freeze({ x: 281, y: 35, width: 328, height: 153 }),
-        beam_old: Object.freeze({ x: 650, y: 35, width: 278, height: 153 }),
-        beam_braced: Object.freeze({ x: 944, y: 34, width: 258, height: 154 }),
-        beam_reinforced: Object.freeze({ x: 1228, y: 33, width: 294, height: 156 }),
+        // Tight crops around the wooden pixels in the top atlas row; captions and
+        // unused transparent padding are excluded from the resulting aspect ratio.
+        beam_simple: Object.freeze({ x: 21, y: 47, width: 220, height: 47 }),
+        beam_double: Object.freeze({ x: 284, y: 46, width: 322, height: 138 }),
+        beam_old: Object.freeze({ x: 645, y: 46, width: 264, height: 139 }),
+        beam_braced: Object.freeze({ x: 945, y: 46, width: 260, height: 138 }),
+        beam_reinforced: Object.freeze({ x: 1225, y: 46, width: 295, height: 138 }),
         // Second row: vertical post used across the width of horizontal passages.
         // Tight crop around the wooden post only. The old atlas rectangle reached
         // into the caption directly beneath it, changing the sprite aspect ratio.
@@ -210,6 +212,7 @@
         const upperWallSegments = Array.isArray(options.upperWallSegments)
             ? options.upperWallSegments
             : [];
+        const wallRuns = Array.isArray(options.wallRuns) ? options.wallRuns : [];
         const requestedProjectionScale = Number(options.crossAxisProjectionScale);
         const crossAxisProjectionScale = Number.isFinite(requestedProjectionScale) &&
             requestedProjectionScale > 0
@@ -220,6 +223,11 @@
             requestedLowerWallInset >= 0
             ? requestedLowerWallInset
             : 0;
+        const requestedSideWallInset = Number(options.sideWallVisibleInset);
+        const sideWallVisibleInset = Number.isFinite(requestedSideWallInset) &&
+            requestedSideWallInset >= 0
+            ? requestedSideWallInset
+            : lowerWallVisibleInset;
         const placements = [];
         const decoratedSegments = [];
         const segmentLayouts = new Map();
@@ -302,18 +310,17 @@
                 const region = SPRITES[variantId];
                 let width;
                 let height;
+                let anchorX = point.x;
                 let anchorZ = point.z;
                 let centeredOnAnchor = false;
+                let crossSpanStartX = null;
+                let crossSpanEndX = null;
                 let crossSpanStartZ = null;
                 let crossSpanEndZ = null;
 
-                if (structureType === 'gate') {
-                    width = tileSize * config.gateWidthTiles;
-                    height = width * region.height / region.width;
-                } else if (run.axis === 'horizontal') {
-                    // The portrait sprite is a screen-facing cross-beam. Its visible
-                    // span starts at the upper wall's real foot-contact edge (not the
-                    // grid edge) and ends at the lower, non-walkable corridor boundary.
+                if (run.axis === 'horizontal') {
+                    // The portrait second-row post spans the entire visible width
+                    // from the far edge of the upper contour to the lower inner edge.
                     const upperWall = upperWallSegments.find(segment =>
                         segment?.side === 'top' &&
                         Number(segment.line) === run.fixed - 1 &&
@@ -321,28 +328,19 @@
                         point.tileX < Number(segment.endTile) &&
                         Number.isFinite(Number(segment.wallStart))
                     );
-                    // Span the FULL visible corridor: begin at the far/upper edge
-                    // of the upper wall's rendered contour, not wallFaceEnd (the
-                    // inner edge used by player movement and collision).
-                    // Both contour strips are centered on their grid lines, so
-                    // use the corridor-facing edge: +half-width at the top,
-                    // -half-width at the bottom.
-                    const upperBoundaryInset = lowerWallVisibleInset;
                     const lowerBoundaryZ =
                         (run.fixed + 2) * tileSize - lowerWallVisibleInset;
                     const fallbackUpperEdgeZ =
                         (run.fixed - 1 + config.fallbackVisibleUpperInsetTiles) * tileSize +
-                        upperBoundaryInset;
+                        lowerWallVisibleInset;
                     const visibleUpperEdgeZ = upperWall
-                        ? Number(upperWall.wallStart) + upperBoundaryInset
+                        ? Number(upperWall.wallStart) + lowerWallVisibleInset
                         : fallbackUpperEdgeZ;
                     crossSpanStartZ = visibleUpperEdgeZ;
                     crossSpanEndZ = lowerBoundaryZ;
 
                     let crossSpanWorld = crossSpanEndZ - crossSpanStartZ;
                     if (!Number.isFinite(crossSpanWorld) || crossSpanWorld <= 0) {
-                        // Keep a usable fallback if an unusual wall layout has no
-                        // positive collision-free interval.
                         crossSpanEndZ = lowerBoundaryZ;
                         crossSpanStartZ = lowerBoundaryZ - tileSize * 1.25;
                         crossSpanWorld = tileSize * 1.25;
@@ -352,9 +350,49 @@
                     width = height * region.width / region.height;
                     centeredOnAnchor = true;
                 } else {
-                    // Landscape atlas beams span the cross-width of a vertical passage.
-                    width = tileSize * config.beamSpanTiles;
+                    // Landscape top-row beams span exactly between both side-wall
+                    // contours. Side wall geometry is centered on its grid boundary.
+                    const leftWall = wallRuns.find(segment =>
+                        segment?.side === 'left' &&
+                        Number(segment.line) === run.fixed - 1 &&
+                        point.tileY >= Number(segment.startTile) &&
+                        point.tileY < Number(segment.endTile)
+                    );
+                    const rightWall = wallRuns.find(segment =>
+                        segment?.side === 'right' &&
+                        Number(segment.line) === run.fixed + 2 &&
+                        point.tileY >= Number(segment.startTile) &&
+                        point.tileY < Number(segment.endTile)
+                    );
+                    const leftBoundaryX = leftWall
+                        ? Number(leftWall.boundary)
+                        : (run.fixed - 1) * tileSize;
+                    const rightBoundaryX = rightWall
+                        ? Number(rightWall.boundary)
+                        : (run.fixed + 2) * tileSize;
+                    crossSpanStartX = leftBoundaryX + sideWallVisibleInset;
+                    crossSpanEndX = rightBoundaryX - sideWallVisibleInset;
+                    let crossSpanWorld = crossSpanEndX - crossSpanStartX;
+                    if (!Number.isFinite(crossSpanWorld) || crossSpanWorld <= 0) {
+                        crossSpanStartX = (run.fixed - 1) * tileSize + sideWallVisibleInset;
+                        crossSpanEndX = (run.fixed + 2) * tileSize - sideWallVisibleInset;
+                        crossSpanWorld = Math.max(tileSize, crossSpanEndX - crossSpanStartX);
+                    }
+                    anchorX = (crossSpanStartX + crossSpanEndX) / 2;
+                    width = crossSpanWorld;
                     height = width * region.height / region.width;
+                }
+
+                // Vertical gate frames are also fitted wall-to-wall. Horizontal
+                // gate orientation and dimensions remain unchanged.
+                if (structureType === 'gate') {
+                    if (run.axis === 'vertical') {
+                        width = crossSpanEndX - crossSpanStartX;
+                        height = width * region.height / region.width;
+                    } else {
+                        width = tileSize * config.gateWidthTiles;
+                        height = width * region.height / region.width;
+                    }
                 }
 
                 placements.push({
@@ -365,11 +403,13 @@
                     variantId,
                     tileX: point.tileX,
                     tileY: point.tileY,
-                    x: point.x,
+                    x: anchorX,
                     z: anchorZ,
                     width,
                     height,
                     centeredOnAnchor,
+                    crossSpanStartX,
+                    crossSpanEndX,
                     crossSpanStartZ,
                     crossSpanEndZ,
                     yaw: structureType === 'beam' && run.axis === 'horizontal'
@@ -403,10 +443,10 @@
                 }
             }
 
-            if (placedInRun === 0 && run.axis === 'horizontal') {
-                // Horizontal passages always get supports at both ends. Add one
-                // centered support for a medium run, or two quarter-point supports
-                // for a long run. Fractional indices keep every layout symmetric.
+            if (placedInRun === 0) {
+                // Both corridor orientations use the same symmetric 2/3/4 layout.
+                // First and last available positions are always occupied; additional
+                // supports divide the span into equal intervals.
                 const span = lastUsableIndex - firstUsableIndex;
                 const beamCount = Math.max(
                     config.minHorizontalSupports,
@@ -416,6 +456,10 @@
                     )
                 );
                 const placedIndices = [];
+                const variantId = run.axis === 'horizontal'
+                    ? 'support_vertical'
+                    : weightedChoice(random, verticalPassageBeamChoices);
+
                 for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
                     const preferredIndex = firstUsableIndex +
                         span * placementIndex / (beamCount - 1);
@@ -426,8 +470,7 @@
                     ) || isNearTorch(
                         point, run.axis, tileSize, torchAnchors, config.torchClearanceTiles
                     );
-                    // Keep the two end supports pinned to the corridor ends. Only
-                    // interior supports may move around a torch or a floor hazard.
+                    // End supports stay pinned; interior supports may move around torches.
                     if (blocked && placementIndex > 0 && placementIndex < beamCount - 1) {
                         const safeIndex = findNearestClearIndex(
                             Math.round(preferredIndex),
@@ -437,36 +480,6 @@
                         );
                         if (safeIndex >= 0) index = safeIndex;
                     }
-                    addPlacement(index, 'support_vertical', 'beam', 'support');
-                    placedIndices.push(index);
-                    placedInRun++;
-                }
-            } else if (placedInRun === 0) {
-                // Vertical passages retain the existing seeded spacing and variant selection.
-                const usableLength = lastUsableIndex - firstUsableIndex + 1;
-                const beamCount = Math.max(1, Math.min(
-                    config.maxBeamsPerRun,
-                    Math.ceil(usableLength / config.beamSpacingTiles)
-                ));
-                const targetSpacing = beamCount > 1
-                    ? Math.min(config.beamSpacingTiles, (usableLength - 1) / (beamCount - 1))
-                    : 0;
-                const center = (firstUsableIndex + lastUsableIndex) / 2;
-                const firstTarget = center - ((beamCount - 1) * targetSpacing) / 2;
-                const placedIndices = [];
-                const variantId = weightedChoice(random, verticalPassageBeamChoices);
-
-                for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
-                    const preferredIndex = Math.round(firstTarget + placementIndex * targetSpacing);
-                    let index = findNearestClearIndex(
-                        preferredIndex, placedIndices, config.minSpacingTiles
-                    );
-                    if (index < 0) {
-                        index = findNearestClearIndex(
-                            preferredIndex, placedIndices, config.minSpacingTiles, true
-                        );
-                    }
-                    if (index < 0) continue;
                     addPlacement(index, variantId, 'beam', 'support');
                     placedIndices.push(index);
                     placedInRun++;

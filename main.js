@@ -1292,8 +1292,10 @@ const dungeonBeamPlan = dungeonBeams.createPlan({
     torchAnchors: beamTorchAnchors,
     hazards: beamHazardReservations,
     upperWallSegments,
+    wallRuns,
     crossAxisProjectionScale: CAMERA_COS_PITCH,
-    lowerWallVisibleInset: WALL_DIVIDER_DEPTH / 2
+    lowerWallVisibleInset: WALL_DIVIDER_DEPTH / 2,
+    sideWallVisibleInset: WALL_DIVIDER_DEPTH / 2
 });
 const dungeonBeamRuntime = dungeonBeams.createRuntime(
     THREE,

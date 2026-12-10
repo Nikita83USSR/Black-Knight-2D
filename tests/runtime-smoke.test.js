@@ -448,6 +448,7 @@ assert.match(main, /getNorthWallTorchAnchors/);
 assert.match(main, /getSouthWallTorchAnchors/);
 assert.match(main, /getCorridorWallTorchAnchors/);
 assert.match(main, /dungeonBeams\.createPlan/);
+assert.match(main, /wallRuns,\s*crossAxisProjectionScale: CAMERA_COS_PITCH/);
 assert.doesNotMatch(main, /registerDepthEntry: registerCharacterDepthEntry/,
     'wooden structures must not enter the character depth-sort collection');
 assert.match(beamsSource, /const WOODEN_STRUCTURE_RENDER_ORDER = 1000/);

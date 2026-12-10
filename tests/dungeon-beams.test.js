@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { createPlan, createRuntime, SPRITES } = require('../dungeon-beams.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
+const dungeonWalls = require('../dungeon-walls.js');
 
 function makeGrid(width, height) {
     return Array.from({ length: height }, () => Array(width).fill(0));
@@ -40,19 +41,22 @@ function makeHorizontalPassage(corridorTiles = 14) {
     };
 }
 
-function makeVerticalPassage() {
-    const grid = makeGrid(18, 28);
+function makeVerticalPassage(corridorTiles = 14) {
+    const lowerRoomY = 7 + corridorTiles;
+    const grid = makeGrid(18, lowerRoomY + 7);
     const rooms = [
         { id: 3, x: 5, y: 2, w: 8, h: 5 },
-        { id: 4, x: 5, y: 21, w: 8, h: 5 }
+        { id: 4, x: 5, y: lowerRoomY, w: 8, h: 5 }
     ];
     rooms.forEach(room => carveRoom(grid, room));
-    for (let y = 7; y < 21; y++) {
+    for (let y = 7; y < lowerRoomY; y++) {
         for (let x = 7; x <= 9; x++) grid[y][x] = 1;
     }
     return {
         grid, rooms,
-        connections: [{ route: [{ x: 8, y: 4 }, { x: 8, y: 23 }] }]
+        connections: [{ route: [{ x: 8, y: 4 }, { x: 8, y: lowerRoomY + 2 }] }],
+        wallRuns: dungeonWalls.getRuns(grid, 64),
+        sideWallVisibleInset: 64 / 12
     };
 }
 
@@ -64,6 +68,16 @@ const horizontalPlan = createPlan({
     config: { structureMode: 'beam' }
 });
 assert.ok(horizontalPlan.placements.length > 0);
+assert.deepEqual(SPRITES.beam_simple,
+    { x: 21, y: 47, width: 220, height: 47 });
+assert.deepEqual(SPRITES.beam_double,
+    { x: 284, y: 46, width: 322, height: 138 });
+assert.deepEqual(SPRITES.beam_old,
+    { x: 645, y: 46, width: 264, height: 139 });
+assert.deepEqual(SPRITES.beam_braced,
+    { x: 945, y: 46, width: 260, height: 138 });
+assert.deepEqual(SPRITES.beam_reinforced,
+    { x: 1225, y: 46, width: 295, height: 138 });
 assert.ok(horizontalPlan.placements.every(item => item.axis === 'horizontal'));
 assert.ok(horizontalPlan.placements.every(item => item.yaw === 0),
     'the support sprite must not be yawed diagonally across the passage');
@@ -205,6 +219,14 @@ assert.ok(verticalPlan.placements.every(item => item.axis === 'vertical'));
 assert.ok(verticalPlan.placements.every(item => item.yaw === 0));
 assert.ok(verticalPlan.placements.every(item => item.variantId.startsWith('beam_')),
     'vertical passages must use horizontal cross-beams from the atlas top row');
+const expectedVerticalStartX = 7 * 64 + 64 / 12;
+const expectedVerticalEndX = 10 * 64 - 64 / 12;
+assert.ok(verticalPlan.placements.every(item =>
+    item.crossSpanStartX === expectedVerticalStartX &&
+    item.crossSpanEndX === expectedVerticalEndX &&
+    Math.abs(item.width - (expectedVerticalEndX - expectedVerticalStartX)) < 1e-8 &&
+    Math.abs(item.x - (expectedVerticalStartX + expectedVerticalEndX) / 2) < 1e-8
+), 'vertical passage beams must fit exactly between the visible inner edges of both side-wall contours');
 for (const item of verticalPlan.placements) {
     assert.equal(vertical.grid[item.tileY]?.[item.tileX], 1);
     assert.equal(vertical.rooms.some(room =>
@@ -212,6 +234,47 @@ for (const item of verticalPlan.placements) {
         item.tileY >= room.y && item.tileY < room.y + room.h
     ), false);
 }
+
+function assertSymmetricVerticalLayout(corridorTiles, expectedCount, label) {
+    const passage = makeVerticalPassage(corridorTiles);
+    const plan = createPlan({
+        ...passage,
+        tileSize: 64,
+        seed: 67890,
+        config: { structureMode: 'beam' }
+    });
+    const placements = plan.placements.slice().sort((a, b) => a.z - b.z);
+    assert.equal(placements.length, expectedCount, label + ': support count');
+    const startZ = 8.5 * 64;
+    const endZ = (corridorTiles + 5.5) * 64;
+    assert.equal(placements[0].z, startZ, label + ': first support at the beginning');
+    assert.equal(placements[placements.length - 1].z, endZ,
+        label + ': last support at the end');
+    const spacings = placements.slice(1).map((item, index) => item.z - placements[index].z);
+    assert.ok(spacings.every(value => Math.abs(value - spacings[0]) < 1e-8),
+        label + ': equal and symmetric intervals');
+    if (expectedCount === 3) {
+        assert.ok(Math.abs(placements[1].z - (startZ + endZ) / 2) < 1e-8,
+            label + ': third support at the center');
+    }
+    return plan;
+}
+assertSymmetricVerticalLayout(8, 2, 'short vertical corridor');
+assertSymmetricVerticalLayout(14, 3, 'medium vertical corridor');
+assertSymmetricVerticalLayout(20, 4, 'long vertical corridor');
+
+const verticalGatePlan = createPlan({
+    ...vertical,
+    tileSize: 64,
+    seed: 67890,
+    config: { structureMode: 'gate' }
+});
+assert.equal(verticalGatePlan.placements.length, 2,
+    'a vertical gate passage must receive exactly two frames');
+assert.deepEqual(verticalGatePlan.placements.map(item => item.role).sort(), ['entry', 'exit']);
+assert.ok(verticalGatePlan.placements.every(item =>
+    Math.abs(item.width - (expectedVerticalEndX - expectedVerticalStartX)) < 1e-8
+), 'vertical gates must also fit exactly across the visible corridor width');
 
 const repeatPlan = createPlan({
     ...vertical,
