@@ -2440,7 +2440,7 @@ function spawnGhostDissolveParticles(ghost) {
         const material = new THREE.MeshBasicMaterial({
             color: palette[index % palette.length],
             transparent: true,
-            opacity: 0.92,
+            opacity: 0.96,
             depthWrite: false,
             depthTest: false,
             toneMapped: false
