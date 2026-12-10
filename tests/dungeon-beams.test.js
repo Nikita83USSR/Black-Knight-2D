@@ -152,7 +152,9 @@ assert.ok(
     'gate frames must flank the corridor rather than repeat in its center'
 );
 
-const preferredBeamPoint = defaultHorizontalPlan.placements[0];
+const preferredBeamPoint = defaultHorizontalPlan.placements[
+    Math.floor(defaultHorizontalPlan.placements.length / 2)
+];
 const relocatedPlan = createPlan({
     ...horizontal,
     tileSize: 64,
