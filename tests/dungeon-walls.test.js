@@ -60,21 +60,23 @@ const upperSegments = getUpperWallSegments(archGrid, 10, {
     maxDepth: 20,
     dividerDepth: 4,
     halfBrickDepth: 2,
-    rooms
+    rooms,
+    gothicHeightMultiplier: 2.5
 });
 const gothicSegments = upperSegments.filter(segment => segment.style === 'gothic-arch');
 assert.equal(gothicSegments.length, 2,
-    'rooms without another room north of their exposed wall receive Gothic windows');
+    'only rooms tied for the globally northernmost room position receive Gothic windows');
 assert.ok(gothicSegments.every(segment => segment.wallDepth === 20),
-    'Gothic wall depth must remain the same as an ordinary upper wall');
-assert.ok(gothicSegments.every(segment => !('wallDepthMultiplier' in segment)),
-    'Gothic decoration must not expand the collision or movement footprint');
+    'the physical wall footprint stays at ordinary depth');
+assert.ok(gothicSegments.every(segment => segment.visualDepth === 50),
+    'the Gothic visual face is restored to 2.5 times ordinary height');
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );
 assert.equal(lowerRoomWall.style, 'standard',
-    'a room with another room north of it must keep an ordinary upper wall');
+    'every lower room retains the ordinary upper wall');
 assert.equal(lowerRoomWall.wallDepth, 20);
+assert.equal(lowerRoomWall.visualDepth, 20);
 assert.equal(gothicSegments[0].footContactLine, gothicSegments[0].wallFaceEnd + 2,
     'the walk-on stop line follows the ordinary upper-wall footprint');
 
@@ -104,4 +106,4 @@ const ordinaryMove = collision.moveWithWallSlide(
 assert.equal(gothicMove.y, ordinaryMove.y,
     'Gothic windows must not reduce movement space compared with an ordinary room wall');
 
-console.log('PASS: exposed wall runs, room-above Gothic selection, unchanged wall depth and walkable room area.');
+console.log('PASS: exposed wall runs, topmost-only Gothic arches, full visual height and unchanged movement footprint.');

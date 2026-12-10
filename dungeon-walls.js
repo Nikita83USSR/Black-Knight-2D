@@ -71,6 +71,15 @@
             !Number.isFinite(maxDepth) || maxDepth <= 0) return [];
 
         const rooms = Array.isArray(options.rooms) ? options.rooms : [];
+        const topmostRoomY = rooms.reduce((minimum, room) => {
+            const roomY = Number(room?.y);
+            return Number.isFinite(roomY) ? Math.min(minimum, roomY) : minimum;
+        }, Infinity);
+        const gothicHeightMultiplier = Math.max(
+            1,
+            Number(options.gothicHeightMultiplier) || 1
+        );
+
         return getRuns(grid, tileSize)
             .filter(run => run.side === 'top')
             .map(run => {
@@ -84,52 +93,30 @@
                     continuousRows = Math.min(continuousRows, rows);
                 }
 
-                // Find a sufficiently wide, genuinely exposed part of a room's
-                // north wall. A neighbouring corridor splits runs naturally.
-                const gothicRoomCandidate = rooms.find(room => {
-                    const roomY = Number(room?.y);
-                    const roomX = Number(room?.x);
-                    const roomWidth = Number(room?.w);
-                    if (!Number.isFinite(roomY) || !Number.isFinite(roomX) ||
-                        !Number.isFinite(roomWidth) || roomWidth <= 0 ||
-                        roomY !== run.line) {
-                        return false;
-                    }
-                    const exposedStart = Math.max(run.startTile, roomX);
-                    const exposedEnd = Math.min(run.endTile, roomX + roomWidth);
-                    const exposedTiles = Math.max(0, exposedEnd - exposedStart);
-                    const minimumExposedTiles = Math.max(3, Math.ceil(roomWidth * 0.35));
-                    return exposedTiles >= minimumExposedTiles;
-                });
-                const candidateRoomY = Number(gothicRoomCandidate?.y);
-                const candidateRoomStart = gothicRoomCandidate
-                    ? Math.max(run.startTile, Number(gothicRoomCandidate.x))
-                    : 0;
-                const candidateRoomEnd = gothicRoomCandidate
-                    ? Math.min(run.endTile, Number(gothicRoomCandidate.x) +
-                        Number(gothicRoomCandidate.w))
-                    : 0;
-                const hasRoomAbove = Boolean(gothicRoomCandidate) && rooms.some(room => {
-                    if (room === gothicRoomCandidate) return false;
-                    const roomY = Number(room?.y);
-                    const roomX = Number(room?.x);
-                    const roomWidth = Number(room?.w);
-                    const roomHeight = Number(room?.h);
-                    if (!Number.isFinite(roomY) || !Number.isFinite(roomX) ||
-                        !Number.isFinite(roomWidth) || !Number.isFinite(roomHeight) ||
-                        roomWidth <= 0 || roomHeight <= 0) {
-                        return false;
-                    }
-                    return roomY < candidateRoomY &&
-                        roomY + roomHeight <= candidateRoomY &&
-                        roomX < candidateRoomEnd &&
-                        roomX + roomWidth > candidateRoomStart;
-                });
-                // Do not place a window looking into another room's footprint.
-                const isGothicArch = Boolean(gothicRoomCandidate) && !hasRoomAbove;
-                // Gothic masonry uses the same footprint as an ordinary upper
-                // wall. Window dressing must never consume extra walkable floor.
+                // Only the rooms on the dungeon's northernmost room row receive
+                // Gothic arches. Tied rooms all qualify; lower rooms stay standard.
+                const isGothicArch = Number.isFinite(topmostRoomY) &&
+                    rooms.some(room => {
+                        const roomX = Number(room?.x);
+                        const roomY = Number(room?.y);
+                        const roomWidth = Number(room?.w);
+                        if (!Number.isFinite(roomX) || !Number.isFinite(roomY) ||
+                            !Number.isFinite(roomWidth) || roomWidth <= 0 ||
+                            roomY !== topmostRoomY || run.line !== roomY) {
+                            return false;
+                        }
+                        const exposedStart = Math.max(run.startTile, roomX);
+                        const exposedEnd = Math.min(run.endTile, roomX + roomWidth);
+                        const exposedTiles = Math.max(0, exposedEnd - exposedStart);
+                        const minimumExposedTiles = Math.max(3, Math.ceil(roomWidth * 0.35));
+                        return exposedTiles >= minimumExposedTiles;
+                    });
+                // Collision uses the ordinary wall footprint. The tall Gothic
+                // face is visual-only and never pushes the player's stop line.
                 const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
+                const visualDepth = isGothicArch
+                    ? maxDepth * gothicHeightMultiplier
+                    : wallDepth;
                 if (wallDepth <= 0) return null;
                 const joinedWallLength = run.length + dividerDepth;
                 const centerX = (run.startTile + run.endTile) * tileSize / 2;
@@ -144,6 +131,7 @@
                     endX: centerX + joinedWallLength / 2,
                     wallStart: run.boundary,
                     wallDepth,
+                    visualDepth,
                     style: isGothicArch ? 'gothic-arch' : 'standard',
                     wallFaceEnd,
                     halfBrickDepth,
