@@ -1,0 +1,77 @@
+{
+  "character": {
+    "id": "b25924bb-e9d6-48b5-bb36-fa288df53e40",
+    "name": "Floating Ghost Grim Reaper",
+    "prompt": "floating ghost grim reaper, solid opaque black tattered hooded cloak, glowing cyan eyes inside dark shadow hood, skeletal hands holding a detailed wooden and steel crossbow, floating wispy cloak tail instead of legs, crisp pixel art, solid colors",
+    "size": {
+      "width": 64,
+      "height": 64
+    },
+    "directions": 8,
+    "view": "high top-down"
+  },
+  "spritesheet": {
+    "path": "floating-ghost-grim-reap-Idle.webp",
+    "cell_size": {
+      "width": 88,
+      "height": 88
+    },
+    "sheet_size": {
+      "width": 792,
+      "height": 440
+    },
+    "columns": 9,
+    "pivot": "cell-center",
+    "rows": [
+      {
+        "row": 0,
+        "type": "rotations",
+        "frame_count": 8,
+        "directions": [
+          "south",
+          "south-east",
+          "east",
+          "north-east",
+          "north",
+          "north-west",
+          "west",
+          "south-west"
+        ]
+      },
+      {
+        "row": 1,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
+        "direction": "south"
+      },
+      {
+        "row": 2,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
+        "direction": "east"
+      },
+      {
+        "row": 3,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
+        "direction": "north"
+      },
+      {
+        "row": 4,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Aim crossbow straight east, pull trigger to shoot a bolt straight right.",
+        "animation_group_id": "d0e5a069-ac94-4c97-89ff-3ceeb4152fcc",
+        "direction": "west"
+      }
+    ]
+  },
+  "export_version": "1.0",
+  "export_date": "2026-12-10T01:14:14.971222+00:00"
+}
