@@ -169,10 +169,13 @@
                 uDungeonMask: { value: dungeonMaskTexture }
             },
             vertexShader: [
+                'attribute vec3 instanceColor;',
                 'varying vec2 vGlowUv;',
                 'varying vec2 vScreenUv;',
+                'varying vec3 vGlowTint;',
                 'void main() {',
                 '    vGlowUv = uv;',
+                '    vGlowTint = instanceColor;',
                 '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
                 '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
                 '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
@@ -183,6 +186,7 @@
                 'uniform sampler2D uDungeonMask;',
                 'varying vec2 vGlowUv;',
                 'varying vec2 vScreenUv;',
+                'varying vec3 vGlowTint;',
                 'void main() {',
                 '    vec2 pixelUv = (floor(vGlowUv * uPixelGrid) + 0.5) / uPixelGrid;',
                 '    vec2 centered = (pixelUv - 0.5) * 2.0;',
@@ -200,7 +204,7 @@
                 '    vec3 ember = vec3(1.0, 0.20, 0.035);',
                 '    vec3 gold = vec3(1.0, 0.66, 0.22);',
                 '    vec3 glowColor = mix(ember, gold, heat * 0.82);',
-                '    gl_FragColor = vec4(glowColor, intensity);',
+                '    gl_FragColor = vec4(glowColor * vGlowTint, intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\n')
@@ -295,6 +299,7 @@
         }
 
         function flickerFor(source, elapsedMs) {
+            if (source.steady === true) return 1;
             const fallbackPhase = (source.phaseMs || 0) * 0.001;
             const phaseA = Number.isFinite(source.flickerPhaseA)
                 ? source.flickerPhaseA
@@ -567,9 +572,13 @@
                         (1 - CONFIG.SHADOW_FULL_STRENGTH_RANGE)
                     ));
                     const fadeCurve = 1 - fadeProgress * fadeProgress * (3 - 2 * fadeProgress);
+                    const sourceShadowStrength = Number.isFinite(source.shadowStrength)
+                        ? Math.max(0, Math.min(1, source.shadowStrength))
+                        : 1;
                     const strength = Math.min(
                         CONFIG.SHADOW_MAX_STRENGTH,
-                        fadeCurve * flickerFor(source, elapsedMs) * CONFIG.SHADOW_MAX_STRENGTH
+                        fadeCurve * flickerFor(source, elapsedMs) *
+                            CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
                     );
                     if (strength < 0.012) continue;
 
@@ -628,7 +637,12 @@
                 const centerX = (projectedPosition.x * 0.5 + 0.5) * width;
                 const centerY = (0.5 - projectedPosition.y * 0.5) * height;
 
+                const lightStrength = Number.isFinite(source.lightStrength)
+                    ? Math.max(0, Math.min(1, source.lightStrength))
+                    : 1;
+                if (lightStrength <= 0) continue;
                 context.save();
+                context.globalAlpha = lightStrength;
                 context.translate(centerX, centerY);
                 context.scale(radiusX, radiusY);
                 const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -770,6 +784,13 @@
             glowMesh.frustumCulled = false;
             glowMesh.userData.excludeFromBloodReflection = true;
             glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            for (let index = 0; index < sources.length; index++) {
+                const tint = sources[index].glowColor instanceof THREE.Color
+                    ? sources[index].glowColor
+                    : new THREE.Color(sources[index].glowColor ?? 0xffffff);
+                glowMesh.setColorAt(index, tint);
+            }
+            if (glowMesh.instanceColor) glowMesh.instanceColor.needsUpdate = true;
             scene.add(glowMesh);
         }
 
