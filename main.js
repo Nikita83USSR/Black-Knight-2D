@@ -3007,9 +3007,9 @@ function updatePlayerSprite() {
     playerSprite.position.copy(spriteFloorAnchor)
         .addScaledVector(spriteScreenUp, baseY * Math.cos(spriteRotation))
         .addScaledVector(spriteScreenRight, -baseY * Math.sin(spriteRotation));
-    const fallDrop = player.isFalling
-        ? (Number(player.pitFallDepth) || 0)
-        : 0;
+    // Keep the final depth offset after the hero has passed below the floor,
+    // until the death transition takes over; never snap the sprite back upward.
+    const fallDrop = Number(player.pitFallDepth) || 0;
     const fallScale = 1 - fallProgress * 0.14;
     playerSprite.position.y -= fallDrop;
     playerSprite.scale.set(

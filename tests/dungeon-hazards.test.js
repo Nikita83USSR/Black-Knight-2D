@@ -465,7 +465,7 @@ assert.equal(earlyWarningRuntime.inspect()[0].timerMs, 0,
     'proximity alone must not start the collapse countdown');
 assert.ok(earlyWarningEvents.includes('approach'),
     'approaching the slab must emit the first audible cue');
-earlyWarningRuntime.update(900, halfCellAway);
+for (let frame = 0; frame < 9; frame++) earlyWarningRuntime.update(100, halfCellAway);
 assert.ok(earlyWarningEvents.includes('rattle'),
     'the rocking warning sound must repeat while the player remains nearby');
 const rockingPose = earlyWarningRuntime.inspect()[0];
