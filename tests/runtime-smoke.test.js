@@ -558,7 +558,11 @@ assert.ok(joinedLengthDeclaration >= 0 && joinedWallGeometry > joinedLengthDecla
     'the upper face may overlap corners, but the visible contour must stop at complete brick joints');
 assert.match(main, /wall\.position\.set\(centerX, WALL_DIVIDER_LIFT, run\.boundary \+ wallDepth \/ 2\)/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
-assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
+assert.match(main, /rooms: gameState\.rooms,\s*halfBrickDepth:/);
+assert.doesNotMatch(main, /gothicHeightMultiplier|wallDepthMultiplier/,
+    'Gothic wall styling must not expand the physical upper-wall footprint');
+assert.match(main, /upperWallSegments\.some\(segment =>[\s\S]*?segment\.style === 'gothic-arch'/,
+    'regular north-wall sconces must be excluded only for rooms that actually receive Gothic windows');
 assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
 assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
 
@@ -897,6 +901,50 @@ assert.equal(typeof walls.getUpperWallSegments, 'function');
 assert.match(wallsSource, /startX: centerX - joinedWallLength \/ 2/);
 assert.match(wallsSource, /footContactLine/);
 assert.match(wallsSource, /pitClearanceStartZ:[\s\S]*?pitClearanceEndZ:/);
+
+// Gothic facades are selected independently per room from exposed north-edge
+// runs. A corridor interruption splits the edge, and the facade stays at the
+// standard upper-wall depth instead of expanding into the room.
+const makeRoomGrid = (width, height, rooms) => {
+    const grid = Array.from({ length: height }, () => Array(width).fill(0));
+    for (const room of rooms) {
+        for (let y = room.y; y < room.y + room.h; y++) {
+            for (let x = room.x; x < room.x + room.w; x++) grid[y][x] = 1;
+        }
+    }
+    return grid;
+};
+const gothicTestRooms = [
+    { id: 1, x: 2, y: 2, w: 8, h: 7 },
+    { id: 2, x: 14, y: 11, w: 8, h: 7 },
+    { id: 3, x: 2, y: 20, w: 8, h: 6 }
+];
+const gothicTestGrid = makeRoomGrid(32, 28, gothicTestRooms);
+// A two-tile corridor reaches the north edge of room 3 and splits its wall.
+gothicTestGrid[19][4] = 1;
+gothicTestGrid[19][5] = 1;
+const gothicTestSegments = walls.getUpperWallSegments(gothicTestGrid, 10, {
+    maxDepth: 24,
+    dividerDepth: 2,
+    halfBrickDepth: 1,
+    rooms: gothicTestRooms
+});
+const gothicTestNorthWalls = gothicTestSegments.filter(segment => segment.style === 'gothic-arch');
+assert.equal(gothicTestNorthWalls.length, 3,
+    'each room with a sufficiently wide exposed north edge must receive Gothic windows');
+assert.deepEqual(gothicTestNorthWalls.map(segment => segment.line).sort((a, b) => a - b),
+    [2, 11, 20],
+    'Gothic wall selection must not be limited to the map-wide topmost room');
+assert.ok(gothicTestNorthWalls.every(segment => segment.wallDepth === 24),
+    'Gothic wall depth must stay equal to the ordinary upper-wall depth');
+const splitRoomNorthWalls = gothicTestSegments.filter(segment => segment.line === 20);
+assert.equal(splitRoomNorthWalls.length, 2,
+    'the corridor must split the room north edge into separate wall runs');
+assert.equal(splitRoomNorthWalls.filter(segment => segment.style === 'gothic-arch').length, 1,
+    'only the wide exposed part of the split room wall may receive Gothic windows');
+assert.ok(splitRoomNorthWalls.some(segment =>
+    segment.startTile === 2 && segment.endTile === 4 && segment.style === 'standard'
+), 'a narrow exposed fragment must remain a normal wall');
 const collision = require('../dungeon-collision.js');
 assert.equal(typeof collision.isBlockedPosition, 'function');
 assert.equal(typeof collision.moveWithWallSlide, 'function');
@@ -1033,7 +1081,7 @@ assert.doesNotMatch(html, /<span class="intro-brand">BLACK KNIGHT<\/span>/);
 assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
-assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-01/);
+assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-02/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);

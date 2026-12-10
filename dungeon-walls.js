@@ -71,15 +71,6 @@
             !Number.isFinite(maxDepth) || maxDepth <= 0) return [];
 
         const rooms = Array.isArray(options.rooms) ? options.rooms : [];
-        const topmostRoomY = rooms.reduce((minimum, room) => {
-            const roomY = Number(room?.y);
-            return Number.isFinite(roomY) ? Math.min(minimum, roomY) : minimum;
-        }, Infinity);
-        const gothicHeightMultiplier = Math.max(
-            1,
-            Number(options.gothicHeightMultiplier) || 1
-        );
-
         return getRuns(grid, tileSize)
             .filter(run => run.side === 'top')
             .map(run => {
@@ -93,18 +84,27 @@
                     continuousRows = Math.min(continuousRows, rows);
                 }
 
-                // Only the north-facing edge of the map's topmost rooms gets
-                // the monumental Gothic treatment. Tied rooms all qualify.
-                const isGothicArch = Number.isFinite(topmostRoomY) &&
-                    rooms.some(room => Number(room?.y) === topmostRoomY &&
-                        run.line === Number(room?.y) &&
-                        run.startTile < Number(room?.x) + Number(room?.w) &&
-                        run.endTile > Number(room?.x));
-                const wallDepthMultiplier = isGothicArch ? gothicHeightMultiplier : 1;
-                const wallDepth = Math.min(
-                    maxDepth * wallDepthMultiplier,
-                    continuousRows * tileSize
-                );
+                // A room qualifies when a meaningful part of its north edge is
+                // an actual exposed floor boundary. Runs interrupted by a
+                // corridor remain separate, so openings are never covered.
+                const isGothicArch = rooms.some(room => {
+                    const roomY = Number(room?.y);
+                    const roomX = Number(room?.x);
+                    const roomWidth = Number(room?.w);
+                    if (!Number.isFinite(roomY) || !Number.isFinite(roomX) ||
+                        !Number.isFinite(roomWidth) || roomWidth <= 0 ||
+                        roomY !== run.line) {
+                        return false;
+                    }
+                    const exposedStart = Math.max(run.startTile, roomX);
+                    const exposedEnd = Math.min(run.endTile, roomX + roomWidth);
+                    const exposedTiles = Math.max(0, exposedEnd - exposedStart);
+                    const minimumExposedTiles = Math.max(3, Math.ceil(roomWidth * 0.35));
+                    return exposedTiles >= minimumExposedTiles;
+                });
+                // Gothic masonry uses the same footprint as an ordinary upper
+                // wall. Window dressing must never consume extra walkable floor.
+                const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
                 if (wallDepth <= 0) return null;
                 const joinedWallLength = run.length + dividerDepth;
                 const centerX = (run.startTile + run.endTile) * tileSize / 2;
@@ -119,7 +119,6 @@
                     endX: centerX + joinedWallLength / 2,
                     wallStart: run.boundary,
                     wallDepth,
-                    wallDepthMultiplier,
                     style: isGothicArch ? 'gothic-arch' : 'standard',
                     wallFaceEnd,
                     halfBrickDepth,

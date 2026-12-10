@@ -598,7 +598,6 @@ const upperWallSegments = dungeonWalls.getUpperWallSegments(
         maxDepth: TOP_WALL_DEPTH_LIMIT,
         dividerDepth: WALL_DIVIDER_DEPTH,
         rooms: gameState.rooms,
-        gothicHeightMultiplier: 2.5,
         halfBrickDepth: TOP_WALL_DEPTH_LIMIT /
             (globalThis.DungeonTextures.wallPattern.courses * 2)
     }
@@ -4732,9 +4731,13 @@ async function loadDungeonTorchFixtures() {
             loadAtlas(corridorAsset)
         ]);
 
-        const topmostRoomY = Math.min(...gameState.rooms.map(room => room.y));
         const gothicRoomIds = new Set(gameState.rooms
-            .filter(room => room.y === topmostRoomY)
+            .filter(room => upperWallSegments.some(segment =>
+                segment.style === 'gothic-arch' &&
+                segment.line === room.y &&
+                segment.startTile < room.x + room.w &&
+                segment.endTile > room.x
+            ))
             .map(room => room.id));
         const northRoomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
             gameState.grid,
