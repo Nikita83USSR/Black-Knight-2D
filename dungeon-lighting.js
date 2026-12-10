@@ -993,6 +993,11 @@
                 glowMesh.geometry.dispose();
                 glowMesh = null;
             }
+            if (moonlightGlowMesh) {
+                scene.remove(moonlightGlowMesh);
+                moonlightGlowMesh.geometry.dispose();
+                moonlightGlowMesh = null;
+            }
             glowMaterial.dispose();
             moonlightGlowMaterial.dispose();
             sources = [];
