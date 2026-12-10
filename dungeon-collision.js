@@ -24,19 +24,50 @@
         return nearestLine;
     }
 
+    function isCoveredByUpperWallFace(
+        x, y, width, height, tileX, tileY, tileSize, segments, epsilon
+    ) {
+        if (!Array.isArray(segments)) return false;
+        const centerX = x + width / 2;
+        const cellLeft = tileX * tileSize;
+        const cellRight = cellLeft + tileSize;
+        const cellTop = tileY * tileSize;
+        const cellBottom = cellTop + tileSize;
+        const playerBottom = y + height;
+
+        return segments.some(segment => {
+            if (!segment || !Number.isFinite(segment.wallStart) ||
+                !Number.isFinite(segment.wallFaceEnd) ||
+                !Number.isFinite(segment.startX) || !Number.isFinite(segment.endX)) return false;
+            if (centerX < segment.startX - epsilon ||
+                centerX >= segment.endX - epsilon) return false;
+
+            const tileOverlapsWall = cellRight > segment.startX + epsilon &&
+                cellLeft < segment.endX - epsilon &&
+                cellBottom > segment.wallStart + epsilon &&
+                cellTop < segment.wallFaceEnd - epsilon;
+            const bodyOverlapsWall = y < segment.wallFaceEnd - epsilon &&
+                playerBottom > segment.wallStart + epsilon;
+            return tileOverlapsWall && bodyOverlapsWall;
+        });
+    }
+
     function findUpperWallSideEntryLimit(x, y, width, height, dx, segments, epsilon) {
         if (dx === 0 || !Array.isArray(segments)) return null;
         const centerX = x + width / 2;
         const nextCenterX = centerX + dx;
-        const feetY = y + height;
         let limit = null;
 
         for (const segment of segments) {
             if (!segment || !Number.isFinite(segment.wallStart) ||
                 !Number.isFinite(segment.footContactLine) ||
                 !Number.isFinite(segment.startX) || !Number.isFinite(segment.endX)) continue;
-            if (feetY < segment.wallStart - epsilon ||
-                feetY > segment.footContactLine + epsilon) continue;
+            const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
+                ? segment.wallFaceEnd
+                : segment.footContactLine;
+            const bodyOverlapsWall = y < wallFaceEnd - epsilon &&
+                y + height > segment.wallStart + epsilon;
+            if (!bodyOverlapsWall) continue;
 
             // A player may move along the room-side edge or retreat around an
             // end, but cannot enter the wall strip laterally from either side.
@@ -75,9 +106,17 @@
 
             for (let tileY = top; tileY <= bottom; tileY++) {
                 for (let tileX = left; tileX <= right; tileX++) {
-                    if (tileY < 0 || tileY >= grid.length ||
-                        tileX < 0 || tileX >= gridWidth) return true;
-                    if (!grid[tileY] || grid[tileY][tileX] !== 1) return true;
+                    const blocked = tileY < 0 || tileY >= grid.length ||
+                        tileX < 0 || tileX >= gridWidth ||
+                        !grid[tileY] || grid[tileY][tileX] !== 1;
+                    if (!blocked) continue;
+                    // Preserve the old visual overlap: the upper body may
+                    // enter grid cells covered by the rendered wall face.
+                    if (isCoveredByUpperWallFace(
+                        x, y, width, height, tileX, tileY, tileSize,
+                        settings.upperWallSegments, epsilon
+                    )) continue;
+                    return true;
                 }
             }
             return false;

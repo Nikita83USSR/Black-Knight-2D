@@ -914,6 +914,9 @@ const collisionSource = fs.readFileSync(path.join(root, 'dungeon-collision.js'),
 assert.match(collisionSource, /findUpperWallFootLine[\s\S]*?settings\.upperWallSegments/);
 assert.match(collisionSource, /findUpperWallSideEntryLimit[\s\S]*?settings\.upperWallSegments/);
 assert.match(collisionSource, /alreadyInsideWall/);
+assert.match(collisionSource, /isCoveredByUpperWallFace/);
+assert.match(collisionSource, /tileOverlapsWall/);
+assert.match(collisionSource, /bodyOverlapsWall/);
 const textures = require('../dungeon-textures.js');
 assert.equal(typeof textures.createWallPixels, 'function');
 assert.equal(typeof textures.createWallDividerPixels, 'function');

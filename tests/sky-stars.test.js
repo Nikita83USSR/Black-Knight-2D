@@ -10,7 +10,9 @@ const {
     createRandom,
     equatorialToGalactic,
     galacticToEquatorial,
-    sampleSkyDirection
+    sampleSkyDirection,
+    getMilkyWayNorthExtension,
+    createMilkyWayNebulaGeometry
 } = require('../sky-stars.js');
 
 function run() {
@@ -163,9 +165,35 @@ function run() {
         source.includes('texture.wrapT = THREE.ClampToEdgeWrapping') &&
         source.includes('ready: milkyWayReady'),
         'the custom Milky Way JPEG must load from the local assets folder and be dimmed by 70%');
-    assert.ok(milkyWayGeometryFactory.includes('new THREE.PlaneGeometry(width, height)') &&
+    assert.ok(milkyWayGeometryFactory.includes('new THREE.PlaneGeometry(width, height + extension)') &&
+        milkyWayGeometryFactory.includes('geometry.translate(0, 0, -extension / 2)') &&
         !milkyWayGeometryFactory.includes('equatorialToGalactic'),
-        'the rectangular Milky Way artwork must retain native planar UVs instead of being warped as a 360° panorama');
+        'the rectangular Milky Way artwork retains planar UVs and extends north without shifting its southern edge');
+    assert.equal(CONFIG.milkyWayNorthExtensionRatio, 0.16);
+    assert.equal(CONFIG.milkyWayNorthExtensionMinTiles, 4);
+    const northExtension = getMilkyWayNorthExtension(1200, 64);
+    assert.equal(northExtension, 256,
+        'the background must gain at least four tile widths of northern coverage');
+    assert.ok(getMilkyWayNorthExtension(2400, 64) > northExtension,
+        'larger viewports receive a proportionally larger northward extension');
+
+    class FakePlaneGeometry {
+        constructor(width, height) {
+            this.width = width;
+            this.height = height;
+            this.rotationX = 0;
+            this.translation = [0, 0, 0];
+        }
+        rotateX(value) { this.rotationX = value; return this; }
+        translate(x, y, z) { this.translation = [x, y, z]; return this; }
+    }
+    const extendedGeometry = createMilkyWayNebulaGeometry(
+        { PlaneGeometry: FakePlaneGeometry }, 800, 1200, 256
+    );
+    assert.equal(extendedGeometry.width, 800);
+    assert.equal(extendedGeometry.height, 1456);
+    assert.deepEqual(extendedGeometry.translation, [0, 0, -128],
+        'the sky texture extends upward while preserving the original southern edge');
     const milkyWayAssetPath = require('node:path').join(__dirname, '..', 'assets', 'milkyway.jpg');
     assert.ok(require('node:fs').statSync(milkyWayAssetPath).size > 0,
         'the custom Milky Way JPEG must exist in the repository');

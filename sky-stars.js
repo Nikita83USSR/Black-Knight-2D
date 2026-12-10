@@ -5,6 +5,8 @@
 (function attachBlackKnightStars(root) {
     const CONFIG = Object.freeze({
         coverageScale: 2.4,
+        milkyWayNorthExtensionRatio: 0.16,
+        milkyWayNorthExtensionMinTiles: 4,
         milkyWayDepth: -1440,
         milkyWayParallax: 0.015,
         // The Moon reaches approximately Y=-400 at its back edge. Every star layer is farther away.
@@ -370,11 +372,24 @@
     const MILKY_WAY_ASSET_LABEL =
         'Black Knight 2D — Milky Way JPEG texture (70% darker)';
 
-    function createMilkyWayNebulaGeometry(THREE, width, height) {
-        // The supplied image is a composed rectangular sky texture, not a 360°
-        // equirectangular atlas. Preserve its native UV layout to avoid sky-map warping.
-        const geometry = new THREE.PlaneGeometry(width, height);
+    function getMilkyWayNorthExtension(height, tileSize = 64) {
+        const safeHeight = Number.isFinite(height) ? Math.max(0, height) : 0;
+        const safeTileSize = Number.isFinite(tileSize) ? Math.max(1, tileSize) : 64;
+        return Math.max(
+            safeHeight * CONFIG.milkyWayNorthExtensionRatio,
+            safeTileSize * CONFIG.milkyWayNorthExtensionMinTiles
+        );
+    }
+
+    function createMilkyWayNebulaGeometry(THREE, width, height, northExtension = 0) {
+        // Keep the original southern edge fixed and extend the artwork only
+        // towards the north (negative world Z); preserve its rectangular UV layout.
+        const extension = Number.isFinite(northExtension)
+            ? Math.max(0, northExtension)
+            : 0;
+        const geometry = new THREE.PlaneGeometry(width, height + extension);
         geometry.rotateX(Math.PI / 2);
+        if (extension > 0) geometry.translate(0, 0, -extension / 2);
         return geometry;
     }
 
@@ -562,10 +577,15 @@
 
         const milkyWayGroup = new THREE.Group();
         milkyWayGroup.name = 'Black Knight — Milky Way JPEG background';
+        const milkyWayBaseHeight = halfViewDepth * CONFIG.coverageScale * 2;
+        const milkyWayNorthExtension = getMilkyWayNorthExtension(
+            milkyWayBaseHeight, tileSize
+        );
         const milkyWayGeometry = createMilkyWayNebulaGeometry(
             THREE,
             halfViewWidth * CONFIG.coverageScale * 2,
-            halfViewDepth * CONFIG.coverageScale * 2
+            milkyWayBaseHeight,
+            milkyWayNorthExtension
         );
         const milkyWayNebula = new THREE.Mesh(
             milkyWayGeometry,
@@ -730,7 +750,7 @@
         createRandom, chooseStarType, chooseStarAnimationBehavior, chooseApparentMagnitude,
         getMagnitudeBrightness, getStarColor, getStarPulse, getStarBehaviorPulse,
         equatorialToGalactic, galacticToEquatorial, sampleSkyDirection,
-        createMilkyWayNebulaGeometry, MILKY_WAY_TEXTURE_URL,
+        createMilkyWayNebulaGeometry, getMilkyWayNorthExtension, MILKY_WAY_TEXTURE_URL,
         MILKY_WAY_ASSET_LABEL, create
     });
     root.BlackKnightStars = api;

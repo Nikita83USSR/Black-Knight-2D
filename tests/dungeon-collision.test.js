@@ -25,6 +25,7 @@ const upperWallSegments = [{
     startX: TILE_SIZE * 2 - TILE_SIZE / 12,
     endX: TILE_SIZE * 5 + TILE_SIZE / 12,
     wallStart: TILE_SIZE,
+    wallFaceEnd: TILE_SIZE + wallDepth,
     footContactLine: wallLine
 }];
 const upperWallSettings = { ...settings, upperWallSegments };
@@ -121,6 +122,67 @@ const outsideRun = moveWithWallSlide(
 );
 assert.equal(outsideRun.y, startY - 5,
     'the collision ends with the visible wall run when the player centre leaves it');
+
+const gothicBoundary = TILE_SIZE * 2;
+const gothicWallDepth = wallDepth * 2.5;
+const gothicWallStart = gothicBoundary - gothicWallDepth;
+const gothicFootLine = gothicBoundary + halfBrickDepth;
+const gothicGrid = Array.from({ length: 8 }, (_, y) =>
+    Array.from({ length: 6 }, (_, x) =>
+        (y >= 2 && y <= 6 && x >= 1 && x <= 4 ? 1 : 0)
+    )
+);
+const gothicWall = {
+    startX: TILE_SIZE * 2,
+    endX: TILE_SIZE * 5,
+    wallStart: gothicWallStart,
+    wallFaceEnd: gothicBoundary,
+    footContactLine: gothicFootLine
+};
+const gothicSettings = { ...settings, upperWallSegments: [gothicWall] };
+const gothicStart = {
+    x: TILE_SIZE * 2 + (TILE_SIZE - PLAYER_SIZE) / 2,
+    y: gothicBoundary + 20,
+    width: PLAYER_SIZE,
+    height: PLAYER_SIZE
+};
+let gothicPosition = { ...gothicStart };
+for (let step = 0; step < 60; step++) {
+    const next = moveWithWallSlide(
+        gothicPosition,
+        { dx: 0, dy: -4 },
+        gothicGrid,
+        gothicSettings
+    );
+    if (next.y === gothicPosition.y) break;
+    gothicPosition = { ...gothicPosition, x: next.x, y: next.y };
+}
+assert.ok(Math.abs(gothicPosition.y - (gothicFootLine - PLAYER_SIZE)) < 1e-9,
+    "small movement steps let the hero's head overlap the Gothic face before the heels reach their contact line");
+assert.ok(gothicPosition.y < gothicBoundary,
+    'the upper part of the character must visibly overlap the Gothic wall face');
+assert.equal(isBlockedPosition(
+    gothicPosition.x, gothicPosition.y, PLAYER_SIZE, PLAYER_SIZE,
+    gothicGrid, gothicSettings
+), false, 'wall-covered grid cells remain traversable while the hero overlaps the facade');
+assert.equal(isBlockedPosition(
+    gothicPosition.x, gothicWallStart - PLAYER_SIZE - 1, PLAYER_SIZE, PLAYER_SIZE,
+    gothicGrid, gothicSettings
+), true, 'the hero cannot move fully beyond the far edge of the wall face');
+
+const sideEntryWhileOverlapping = moveWithWallSlide(
+    {
+        x: gothicWall.startX - PLAYER_SIZE / 2 - 4,
+        y: gothicPosition.y,
+        width: PLAYER_SIZE,
+        height: PLAYER_SIZE
+    },
+    { dx: 10, dy: 0 },
+    gothicGrid,
+    gothicSettings
+);
+assert.equal(sideEntryWhileOverlapping.x, gothicWall.startX - PLAYER_SIZE / 2,
+    'the hero cannot enter the wall overlap laterally from its side');
 
 const lowerY = TILE_SIZE * 7 - PLAYER_SIZE;
 assert.equal(isBlockedPosition(insideX, lowerY, PLAYER_SIZE, PLAYER_SIZE, fixture, settings), false);
