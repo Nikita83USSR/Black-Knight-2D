@@ -1746,7 +1746,7 @@ function ensureGothicWindowSkyTarget() {
                 '    #include <colorspace_fragment>',
                 '}'
             ].join('\\n'),
-            depthTest: true,
+            depthTest: false,
             depthWrite: false,
             transparent: false,
             side: THREE.DoubleSide,
@@ -1821,10 +1821,10 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         apertureSky.name = 'Live cosmic sky through Gothic lancet window';
         apertureSky.position.set(
             window.centerX,
-            WALL_DIVIDER_LIFT + 0.12,
+            WALL_DIVIDER_LIFT + 0.001,
             run.boundary + wallDepth / 2
         );
-        // Draw above the darkness/shadow overlays; depth testing preserves nearer geometry.
+        // Composite the captured sky into the exact opening; the stone reveal is layered afterward.
         apertureSky.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.3;
         apertureSky.frustumCulled = false;
         apertureSky.userData.gothicWindowSky = true;
@@ -1841,7 +1841,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             WALL_DIVIDER_LIFT + 0.145,
             run.boundary + wallDepth / 2
         );
-        outerBand.renderOrder = 1.2;
+        outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.4;
         outerBand.userData.gothicWallDetail = true;
         registerDungeonReliefMesh(outerBand, materials.outer);
         scene.add(outerBand);
@@ -1856,7 +1856,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             WALL_DIVIDER_LIFT + 0.17,
             run.boundary + wallDepth / 2
         );
-        innerBand.renderOrder = 1.24;
+        innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.45;
         innerBand.userData.gothicWallDetail = true;
         registerDungeonReliefMesh(innerBand, materials.inner);
         scene.add(innerBand);

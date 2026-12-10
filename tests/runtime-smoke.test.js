@@ -490,7 +490,10 @@ assert.match(main, /uSkyTexture/);
 assert.ok(main.includes('vSkyScreenUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;'));
 assert.ok(main.includes('const apertureSky = new THREE.Mesh(apertureGeometry, skyMaterial);'));
 assert.ok(main.includes('apertureSky.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.3;'));
-assert.ok(main.includes('depthTest: true,\n            depthWrite: false'));
+assert.ok(main.includes('depthTest: false,\n            depthWrite: false'));
+assert.ok(main.includes('WALL_DIVIDER_LIFT + 0.001,'));
+assert.ok(main.includes('outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.4;'));
+assert.ok(main.includes('innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.45;'));
 assert.ok(main.includes('gothicWallWindowLayouts.push({ run, wallDepth, window });'));
 assert.doesNotMatch(main, /uApertureAspect|vSkyUv/,
     'Gothic apertures must sample the screen-space sky, not raw ShapeGeometry UVs');
