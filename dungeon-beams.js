@@ -275,6 +275,12 @@
         let loadedTexture = null;
         let disposed = false;
 
+        // Shared by the asynchronous atlas callback and update() closure.
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const yawAxis = new THREE.Vector3(0, 1, 0);
+        const yawQuaternion = new THREE.Quaternion();
+        const screenUp = new THREE.Vector3();
+
         if (!placements.length) {
             return {
                 ready: Promise.resolve({ loaded: true, count: 0 }),
@@ -303,11 +309,6 @@
                 loadedTexture = texture;
 
                 const geometryCache = new Map();
-                const worldUp = new THREE.Vector3(0, 1, 0);
-                const yawAxis = new THREE.Vector3(0, 1, 0);
-                const yawQuaternion = new THREE.Quaternion();
-                const screenUp = new THREE.Vector3();
-
                 for (const placement of placements) {
                     const region = SPRITES[placement.variantId];
                     if (!region) continue;

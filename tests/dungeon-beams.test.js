@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createPlan } = require('../dungeon-beams.js');
+const { createPlan, createRuntime } = require('../dungeon-beams.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 
 function makeGrid(width, height) {
@@ -159,3 +159,96 @@ assert.ok(generatedPlacementCount > 0,
     'sampled generated dungeons should produce wooden support placements');
 
 console.log('PASS: wooden beams use clear, seeded corridor segments and preserve room entrances and junctions.');
+
+
+// Runtime regression: after atlas load, update() must retain access to its
+// yaw quaternion and screen-space positioning vectors.
+class MockVector3 {
+    constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    copy(other) { this.x = other.x; this.y = other.y; this.z = other.z; return this; }
+    applyQuaternion() { return this; }
+    normalize() { return this; }
+    addScaledVector(vector, scale) {
+        this.x += vector.x * scale;
+        this.y += vector.y * scale;
+        this.z += vector.z * scale;
+        return this;
+    }
+}
+class MockQuaternion {
+    copy(other) { this.source = other; return this; }
+    setFromAxisAngle(axis, angle) { this.axis = axis; this.angle = angle; return this; }
+    premultiply(other) { this.premultiplied = other; return this; }
+}
+class MockTexture {
+    constructor() {
+        this.repeat = { set() {} };
+        this.offset = { set() {} };
+    }
+    clone() { return new MockTexture(); }
+    updateMatrix() {}
+    dispose() {}
+}
+class MockGeometry {
+    constructor(width, height) { this.width = width; this.height = height; }
+    dispose() {}
+}
+class MockMaterial {
+    constructor(options) { Object.assign(this, options); }
+    dispose() {}
+}
+class MockMesh {
+    constructor(geometry, material) {
+        this.geometry = geometry;
+        this.material = material;
+        this.position = new MockVector3();
+        this.quaternion = new MockQuaternion();
+        this.userData = {};
+    }
+}
+class MockTextureLoader {
+    load(_url, onLoad) {
+        const texture = new MockTexture();
+        onLoad(texture);
+        return texture;
+    }
+}
+(async () => {
+    const runtimeScene = {
+        children: [],
+        add(mesh) { this.children.push(mesh); },
+        remove(mesh) { this.children = this.children.filter(item => item !== mesh); }
+    };
+    const mockThree = {
+        Vector3: MockVector3,
+        Quaternion: MockQuaternion,
+        PlaneGeometry: MockGeometry,
+        MeshBasicMaterial: MockMaterial,
+        Mesh: MockMesh,
+        TextureLoader: MockTextureLoader,
+        SRGBColorSpace: 'srgb',
+        NearestFilter: 'nearest',
+        ClampToEdgeWrapping: 'clamp'
+    };
+    const runtime = createRuntime(mockThree, runtimeScene, horizontalPlan, {
+        url: 'mock://wooden-beams'
+    });
+    const loaded = await runtime.ready;
+    assert.equal(loaded.loaded, true);
+    assert.ok(loaded.count > 0);
+    runtime.update({ quaternion: new MockQuaternion() });
+    const rotatedMesh = runtimeScene.children.find(mesh =>
+        mesh.userData.dungeonBeam?.axis === 'horizontal'
+    );
+    assert.ok(rotatedMesh, 'horizontal beam mesh must be created');
+    assert.ok(rotatedMesh.quaternion.premultiplied,
+        'horizontal beam update must apply its yaw quaternion');
+    assert.ok(Number.isFinite(rotatedMesh.position.y),
+        'beam screen-space position must update');
+    runtime.dispose();
+    console.log('PASS: wooden beam runtime updates horizontal beams without scope errors.');
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});
