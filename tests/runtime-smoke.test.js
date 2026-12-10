@@ -1023,7 +1023,7 @@ assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-04/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-02/);
+assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-03/);
 assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.doesNotMatch(html, /menu-renderer\.js/);
 assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
