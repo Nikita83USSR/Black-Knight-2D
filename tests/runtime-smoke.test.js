@@ -543,7 +543,7 @@ assert.match(main, /surfaceWetness = reliefWorldWetness\(vReliefWorldPosition\.x
 assert.match(main, /roughnessUv = fract\(worldXZ \/ uWaterFloorWorldRepeat\)/, 'water reflections must sample the same world-space floor roughness');
 assert.doesNotMatch(main, /roughnessUv = vec2\(fract\(worldXZ\.x \/ 64\.0\)/, 'water reflections must not use the old per-tile roughness coordinates');
 assert.match(main, /const joinedWallLength = run\.length \+ WALL_DIVIDER_DEPTH/);
-assert.match(main, /const footContactLine = wallFaceEnd \+ halfBrickDepth/);
+assert.match(main, /const footContactLine = upperWallSegment\?\.footContactLine \?\?\s*wallFaceEnd \+ halfBrickDepth/);
 assert.match(main, /const halfBrickDepth = TOP_WALL_DEPTH_LIMIT \/[\s\S]*?courses \* 2/);
 assert.match(main, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.doesNotMatch(main, /contourTexture\.offset\.set/);
