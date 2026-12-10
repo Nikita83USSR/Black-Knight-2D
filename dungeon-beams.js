@@ -16,11 +16,7 @@
         // Second row: vertical post used across the width of horizontal passages.
         // Tight crop around the wooden post only. The old atlas rectangle reached
         // into the caption directly beneath it, changing the sprite aspect ratio.
-        support_vertical: Object.freeze({ x: 117, y: 292, width: 45, height: 224 }),
-        // Bottom row: full gate frames. A gate is always placed as an entry/exit pair.
-        arch_simple: Object.freeze({ x: 16, y: 628, width: 248, height: 274 }),
-        arch_braced: Object.freeze({ x: 294, y: 620, width: 263, height: 283 }),
-        arch_reinforced: Object.freeze({ x: 600, y: 622, width: 274, height: 280 })
+        support_vertical: Object.freeze({ x: 117, y: 292, width: 45, height: 224 })
     });
 
     const DEFAULTS = Object.freeze({
@@ -32,10 +28,6 @@
         minHorizontalSupports: 2,
         maxHorizontalSupports: 4,
         maxBeamsPerRun: 5,
-        gateChance: 0.28,
-        minimumGateLengthTiles: 7,
-        gateSeparationTiles: 3,
-        gateWidthTiles: 2.6,
         beamSpanTiles: 2.8,
         fallbackVisibleUpperInsetTiles: 1.625,
         torchClearanceTiles: 0.95,
@@ -236,11 +228,6 @@
         const decoratedSegments = [];
         const segmentLayouts = new Map();
 
-        const gateChoices = [
-            { id: 'arch_simple', weight: 0.48 },
-            { id: 'arch_braced', weight: 0.34 },
-            { id: 'arch_reinforced', weight: 0.18 }
-        ];
         const verticalPassageBeamChoices = [
             { id: 'beam_simple', weight: 0.22 },
             { id: 'beam_double', weight: 0.22 },
@@ -251,14 +238,8 @@
 
         for (const run of runs) {
             const random = createRandom(hashRunSeed(seed, run.key));
-            const requestedMode = config.structureMode === 'gate' ||
-                config.structureMode === 'beam' ? config.structureMode : 'auto';
-            // Vertical corridors receive only straight cross-beams; gate
-            // frames are reserved for horizontal passages.
-            const useGate = run.axis === 'horizontal' && (
-                requestedMode === 'gate' ||
-                (requestedMode === 'auto' && random() < config.gateChance)
-            );
+            // Every corridor orientation uses beams only. Gate/arch frames are
+            // intentionally excluded from the corridor decoration system.
             const firstUsableIndex = Math.max(0, Math.ceil(config.startClearanceTiles));
             const lastUsableIndex = Math.min(
                 run.cells.length - 1,
@@ -409,24 +390,10 @@
                     edgeAlignment = requestedEdgeAlignment === 'start' ||
                         requestedEdgeAlignment === 'end'
                         ? requestedEdgeAlignment
-                        : structureType === 'gate'
-                            ? (role === 'entry' ? 'start' : 'end')
-                            : 'center';
+                        : 'center';
                     centeredOnAnchor = edgeAlignment === 'center';
                     if (Number.isFinite(placementOptions.anchorZ)) {
                         anchorZ = placementOptions.anchorZ;
-                    }
-                }
-
-                // Vertical gate frames are also fitted wall-to-wall. Horizontal
-                // gate orientation and dimensions remain unchanged.
-                if (structureType === 'gate') {
-                    if (run.axis === 'vertical') {
-                        width = crossSpanEndX - crossSpanStartX;
-                        height = width * region.height / region.width;
-                    } else {
-                        width = tileSize * config.gateWidthTiles;
-                        height = width * region.height / region.width;
                     }
                 }
 
@@ -455,99 +422,64 @@
             };
 
             let placedInRun = 0;
-            let layoutType = 'beam';
+            const layoutType = 'beam';
 
-            if (useGate && run.cells.length >= config.minimumGateLengthTiles) {
-                const gateStartIndex = findNearestClearIndex(
-                    firstUsableIndex, [], config.gateSeparationTiles
+            // Both corridor orientations use the same symmetric 2/3/4 layout.
+            // First and last available positions are always occupied; additional
+            // supports divide the span into equal intervals.
+            const span = lastUsableIndex - firstUsableIndex;
+            const beamCount = Math.max(
+                config.minHorizontalSupports,
+                Math.min(
+                    config.maxHorizontalSupports,
+                    Math.ceil(span / config.beamSpacingTiles) + 1
+                )
+            );
+            const placedIndices = [];
+            const variantId = run.axis === 'horizontal'
+                ? 'support_vertical'
+                : weightedChoice(random, verticalPassageBeamChoices);
+
+            for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
+                const fraction = placementIndex / (beamCount - 1);
+                const preferredIndex = firstUsableIndex + span * fraction;
+                let index = preferredIndex;
+                const point = pointAt(index);
+                const blocked = isNearHazard(
+                    point, run.axis, hazards, config.hazardClearanceTiles
+                ) || isNearTorch(
+                    point, run.axis, tileSize, torchAnchors, config.torchClearanceTiles
                 );
-                const gateEndIndex = gateStartIndex >= 0
-                    ? findNearestClearIndex(
-                        lastUsableIndex, [gateStartIndex], config.gateSeparationTiles
-                    )
-                    : -1;
-
-                // A gate is a frame, not a repeating decoration: it needs one instance
-                // near each end. If a complete pair cannot fit, use cross-beams instead.
-                if (gateStartIndex >= 0 && gateEndIndex >= 0 &&
-                    gateEndIndex - gateStartIndex >= config.gateSeparationTiles) {
-                    const gateVariant = weightedChoice(random, gateChoices);
-                    if (run.axis === 'vertical') {
-                        addPlacement(gateStartIndex, gateVariant, 'gate', 'entry', {
-                            edgeAlignment: 'start',
-                            anchorZ: verticalCorridorStartZ
-                        });
-                        addPlacement(gateEndIndex, gateVariant, 'gate', 'exit', {
-                            edgeAlignment: 'end',
-                            anchorZ: verticalGateExitZ
-                        });
-                    } else {
-                        addPlacement(gateStartIndex, gateVariant, 'gate', 'entry');
-                        addPlacement(gateEndIndex, gateVariant, 'gate', 'exit');
-                    }
-                    placedInRun = 2;
-                    layoutType = 'gate-pair';
-                }
-            }
-
-            if (placedInRun === 0) {
-                // Both corridor orientations use the same symmetric 2/3/4 layout.
-                // First and last available positions are always occupied; additional
-                // supports divide the span into equal intervals.
-                const span = lastUsableIndex - firstUsableIndex;
-                const beamCount = Math.max(
-                    config.minHorizontalSupports,
-                    Math.min(
-                        config.maxHorizontalSupports,
-                        Math.ceil(span / config.beamSpacingTiles) + 1
-                    )
-                );
-                const placedIndices = [];
-                const variantId = run.axis === 'horizontal'
-                    ? 'support_vertical'
-                    : weightedChoice(random, verticalPassageBeamChoices);
-
-                for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
-                    const fraction = placementIndex / (beamCount - 1);
-                    const preferredIndex = firstUsableIndex + span * fraction;
-                    let index = preferredIndex;
-                    const point = pointAt(index);
-                    const blocked = isNearHazard(
-                        point, run.axis, hazards, config.hazardClearanceTiles
-                    ) || isNearTorch(
-                        point, run.axis, tileSize, torchAnchors, config.torchClearanceTiles
+                // End supports stay pinned; interior supports may move around torches.
+                if (blocked && placementIndex > 0 && placementIndex < beamCount - 1) {
+                    const safeIndex = findNearestClearIndex(
+                        Math.round(preferredIndex),
+                        placedIndices,
+                        config.minSpacingTiles,
+                        true
                     );
-                    // End supports stay pinned; interior supports may move around torches.
-                    if (blocked && placementIndex > 0 && placementIndex < beamCount - 1) {
-                        const safeIndex = findNearestClearIndex(
-                            Math.round(preferredIndex),
-                            placedIndices,
-                            config.minSpacingTiles,
-                            true
-                        );
-                        if (safeIndex >= 0) index = safeIndex;
-                    }
-
-                    if (run.axis === 'vertical') {
-                        const anchorZ = blocked && index !== preferredIndex
-                            ? pointAt(index).z
-                            : verticalCorridorStartZ +
-                                (verticalSupportEndZ - verticalCorridorStartZ) * fraction;
-                        const edgeAlignment = placementIndex === 0
-                            ? 'start'
-                            : placementIndex === beamCount - 1
-                                ? 'end'
-                                : 'center';
-                        addPlacement(index, variantId, 'beam', 'support', {
-                            edgeAlignment,
-                            anchorZ
-                        });
-                    } else {
-                        addPlacement(index, variantId, 'beam', 'support');
-                    }
-                    placedIndices.push(index);
-                    placedInRun++;
+                    if (safeIndex >= 0) index = safeIndex;
                 }
+
+                if (run.axis === 'vertical') {
+                    const anchorZ = blocked && index !== preferredIndex
+                        ? pointAt(index).z
+                        : verticalCorridorStartZ +
+                            (verticalSupportEndZ - verticalCorridorStartZ) * fraction;
+                    const edgeAlignment = placementIndex === 0
+                        ? 'start'
+                        : placementIndex === beamCount - 1
+                            ? 'end'
+                            : 'center';
+                    addPlacement(index, variantId, 'beam', 'support', {
+                        edgeAlignment,
+                        anchorZ
+                    });
+                } else {
+                    addPlacement(index, variantId, 'beam', 'support');
+                }
+                placedIndices.push(index);
+                placedInRun++;
             }
 
             if (placedInRun > 0) {
@@ -726,10 +658,6 @@
                 } else if (sprite.edgeAlignment === 'end') {
                     // Align the bottom edge with the lower corridor end (minus the
                     // visible wall-course inset): the image grows upward into passage.
-                    screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
-                    sprite.mesh.position.addScaledVector(screenUp, sprite.height / 2);
-                } else if (!sprite.centeredOnAnchor) {
-                    // Preserve legacy anchoring for horizontal gate frames.
                     screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
                     sprite.mesh.position.addScaledVector(screenUp, sprite.height / 2);
                 }
