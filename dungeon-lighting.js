@@ -169,24 +169,20 @@
                 uDungeonMask: { value: dungeonMaskTexture }
             },
             vertexShader: [
-                'attribute vec3 instanceColor;',
                 'varying vec2 vGlowUv;',
                 'varying vec2 vScreenUv;',
-                'varying vec3 vGlowTint;',
                 'void main() {',
                 '    vGlowUv = uv;',
-                '    vGlowTint = instanceColor;',
                 '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
                 '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
                 '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
                 '}'
-            ].join('\n'),
+            ].join('\\n'),
             fragmentShader: [
                 'uniform float uPixelGrid;',
                 'uniform sampler2D uDungeonMask;',
                 'varying vec2 vGlowUv;',
                 'varying vec2 vScreenUv;',
-                'varying vec3 vGlowTint;',
                 'void main() {',
                 '    vec2 pixelUv = (floor(vGlowUv * uPixelGrid) + 0.5) / uPixelGrid;',
                 '    vec2 centered = (pixelUv - 0.5) * 2.0;',
@@ -204,10 +200,59 @@
                 '    vec3 ember = vec3(1.0, 0.20, 0.035);',
                 '    vec3 gold = vec3(1.0, 0.66, 0.22);',
                 '    vec3 glowColor = mix(ember, gold, heat * 0.82);',
-                '    gl_FragColor = vec4(glowColor * vGlowTint, intensity);',
+                '    gl_FragColor = vec4(glowColor, intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
-            ].join('\n')
+            ].join('\\n')
+        });
+        
+        const moonlightGlowMaterial = new THREE.ShaderMaterial({
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            uniforms: {
+                uPixelGrid: { value: CONFIG.GLOW_PIXEL_GRID },
+                uDungeonMask: { value: dungeonMaskTexture }
+            },
+            vertexShader: [
+                'varying vec2 vGlowUv;',
+                'varying vec2 vScreenUv;',
+                'void main() {',
+                '    vGlowUv = uv;',
+                '    vec4 localPosition = instanceMatrix * vec4(position, 1.0);',
+                '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
+                '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
+                '}'
+            ].join('\\n'),
+            fragmentShader: [
+                'uniform float uPixelGrid;',
+                'uniform sampler2D uDungeonMask;',
+                'varying vec2 vGlowUv;',
+                'varying vec2 vScreenUv;',
+                'void main() {',
+                '    vec2 pixelUv = (floor(vGlowUv * uPixelGrid) + 0.5) / uPixelGrid;',
+                '    vec2 centered = (pixelUv - 0.5) * 2.0;',
+                '    float radius = length(centered);',
+                '    float innerRadius = radius * 2.0;',
+                '    float edgeFade = 1.0 - smoothstep(0.88, 1.0, radius);',
+                '    float outerHalo = exp(-radius * radius * 2.6) * 0.13;',
+                '    float softBody = exp(-innerRadius * innerRadius * 8.0) * 0.25;',
+                '    float paleCore = exp(-innerRadius * innerRadius * 24.0) * 0.18;',
+                '    float intensity = (outerHalo + softBody + paleCore) * edgeFade * 0.62;',
+                '    float dungeonCoverage = texture2D(uDungeonMask, vScreenUv).r;',
+                '    if (dungeonCoverage < 0.01) discard;',
+                '    intensity *= dungeonCoverage;',
+                '    float windowCore = 1.0 - smoothstep(0.04, 0.78, innerRadius);',
+                '    vec3 deepBlue = vec3(0.20, 0.34, 0.57);',
+                '    vec3 moonSilver = vec3(0.62, 0.76, 0.98);',
+                '    vec3 moonGlow = mix(deepBlue, moonSilver, windowCore * 0.82);',
+                '    gl_FragColor = vec4(moonGlow, intensity);',
+                '    #include <colorspace_fragment>',
+                '}'
+            ].join('\\n')
         });
 
         const shadowMaterial = new THREE.ShaderMaterial({
@@ -269,7 +314,10 @@
         let dungeonMaskViewHeight = 0;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
+        let moonlightGlowMesh = null;
         let sources = [];
+        let torchGlowSources = [];
+        let moonlightSources = [];
         let shadowCasters = [];
         const registeredCharacters = new Map();
         const shadowSilhouettesByImage = new WeakMap();
@@ -766,32 +814,49 @@
 
         function setSources(nextSources) {
             sources = Array.isArray(nextSources) ? nextSources.slice() : [];
+            torchGlowSources = sources.filter(source => source.moonlight !== true);
+            moonlightSources = sources.filter(source => source.moonlight === true);
 
             if (glowMesh) {
                 scene.remove(glowMesh);
                 glowMesh.geometry.dispose();
                 glowMesh = null;
             }
-            if (!sources.length) return;
-
-            glowMesh = new THREE.InstancedMesh(
-                new THREE.PlaneGeometry(1, 1),
-                glowMaterial,
-                sources.length
-            );
-            glowMesh.name = 'Instanced pixelated torch halos';
-            glowMesh.renderOrder = glowRenderOrder;
-            glowMesh.frustumCulled = false;
-            glowMesh.userData.excludeFromBloodReflection = true;
-            glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-            for (let index = 0; index < sources.length; index++) {
-                const tint = sources[index].glowColor instanceof THREE.Color
-                    ? sources[index].glowColor
-                    : new THREE.Color(sources[index].glowColor ?? 0xffffff);
-                glowMesh.setColorAt(index, tint);
+            if (moonlightGlowMesh) {
+                scene.remove(moonlightGlowMesh);
+                moonlightGlowMesh.geometry.dispose();
+                moonlightGlowMesh = null;
             }
-            if (glowMesh.instanceColor) glowMesh.instanceColor.needsUpdate = true;
-            scene.add(glowMesh);
+
+            // Original orange torch shader and mesh remain a separate untouched batch.
+            if (torchGlowSources.length) {
+                glowMesh = new THREE.InstancedMesh(
+                    new THREE.PlaneGeometry(1, 1),
+                    glowMaterial,
+                    torchGlowSources.length
+                );
+                glowMesh.name = 'Instanced warm torch halos';
+                glowMesh.renderOrder = glowRenderOrder;
+                glowMesh.frustumCulled = false;
+                glowMesh.userData.excludeFromBloodReflection = true;
+                glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                scene.add(glowMesh);
+            }
+
+            // Cool moon halos are drawn by a distinct material and instanced batch.
+            if (moonlightSources.length) {
+                moonlightGlowMesh = new THREE.InstancedMesh(
+                    new THREE.PlaneGeometry(1, 1),
+                    moonlightGlowMaterial,
+                    moonlightSources.length
+                );
+                moonlightGlowMesh.name = 'Instanced cool Gothic window moonlight';
+                moonlightGlowMesh.renderOrder = glowRenderOrder + 0.01;
+                moonlightGlowMesh.frustumCulled = false;
+                moonlightGlowMesh.userData.excludeFromBloodReflection = true;
+                moonlightGlowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                scene.add(moonlightGlowMesh);
+            }
         }
 
         function registerSource(source) {
@@ -807,6 +872,44 @@
             if (!sources.includes(source)) return false;
             setSources(sources.filter(candidate => candidate !== source));
             return true;
+        }
+
+        function updateGlowInstances(mesh, glowSources, elapsedMs, width, height) {
+            if (!mesh) return;
+            mesh.position.copy(overlayPosition);
+            mesh.quaternion.copy(camera.quaternion);
+            for (let index = 0; index < glowSources.length; index++) {
+                const source = glowSources[index];
+                const position = source.glowPosition;
+                if (!position) {
+                    instanceTransform.position.set(0, 0, 0);
+                    instanceTransform.scale.set(0.001, 0.001, 1);
+                    instanceTransform.updateMatrix();
+                    mesh.setMatrixAt(index, instanceTransform.matrix);
+                    continue;
+                }
+                projectedPosition.copy(position).project(camera);
+                if (projectedPosition.z < -1 || projectedPosition.z > 1) {
+                    instanceTransform.position.set(0, 0, 0);
+                    instanceTransform.scale.set(0.001, 0.001, 1);
+                } else {
+                    const size = (source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD) *
+                        flickerFor(source, elapsedMs);
+                    instanceTransform.position.set(
+                        projectedPosition.x * width / 2,
+                        projectedPosition.y * height / 2,
+                        0
+                    );
+                    instanceTransform.scale.set(
+                        size * CONFIG.GLOW_OUTER_SCALE,
+                        size * CONFIG.GLOW_OUTER_SCALE,
+                        1
+                    );
+                }
+                instanceTransform.updateMatrix();
+                mesh.setMatrixAt(index, instanceTransform.matrix);
+            }
+            mesh.instanceMatrix.needsUpdate = true;
         }
 
         function invalidateViewport() {
@@ -865,48 +968,10 @@
                 lastMaskUpdateAtMs = currentElapsedMs;
             }
 
-            if (!glowMesh) return;
-
-            glowMesh.position.copy(overlayPosition);
-            glowMesh.quaternion.copy(camera.quaternion);
-
-            for (let index = 0; index < sources.length; index++) {
-                const source = sources[index];
-                const position = source.glowPosition;
-                if (!position) {
-                    instanceTransform.position.set(0, 0, 0);
-                    instanceTransform.scale.set(0.001, 0.001, 1);
-                    instanceTransform.updateMatrix();
-                    glowMesh.setMatrixAt(index, instanceTransform.matrix);
-                    continue;
-                }
-
-                projectedPosition.copy(position).project(camera);
-                if (projectedPosition.z < -1 || projectedPosition.z > 1) {
-                    instanceTransform.position.set(0, 0, 0);
-                    instanceTransform.scale.set(0.001, 0.001, 1);
-                } else {
-                    const size = (source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD) *
-                        flickerFor(source, elapsedMs);
-
-                    instanceTransform.position.set(
-                        projectedPosition.x * width / 2,
-                        projectedPosition.y * height / 2,
-                        0
-                    );
-                    // Keep the central warm body and core at their old world size.
-                    instanceTransform.scale.set(
-                        size * CONFIG.GLOW_OUTER_SCALE,
-                        size * CONFIG.GLOW_OUTER_SCALE,
-                        1
-                    );
-                }
-
-                instanceTransform.updateMatrix();
-                glowMesh.setMatrixAt(index, instanceTransform.matrix);
-            }
-
-            glowMesh.instanceMatrix.needsUpdate = true;
+            updateGlowInstances(glowMesh, torchGlowSources, elapsedMs, width, height);
+            updateGlowInstances(
+                moonlightGlowMesh, moonlightSources, elapsedMs, width, height
+            );
 
 
         }
@@ -929,7 +994,10 @@
                 glowMesh = null;
             }
             glowMaterial.dispose();
+            moonlightGlowMaterial.dispose();
             sources = [];
+            torchGlowSources = [];
+            moonlightSources = [];
             shadowCasters = [];
         }
 
