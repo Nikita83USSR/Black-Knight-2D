@@ -42,6 +42,8 @@ assert.equal(dungeonHazards.TYPE_FALLING_FLOOR, 'falling-floor');
 assert.equal(dungeonHazards.TYPE_WALL_DART, 'wall-dart');
 
 assert.match(main, /import \* as THREE from ['"]https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.170\.0/);
+assert.match(main, /const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true/);
+assert.match(main, /enableLongVerticalLinks: ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT/);
 assert.match(main, /new THREE\.WebGLRenderer/);
 assert.match(main, /antialias: !mobileRenderProfileEnabled/);
 assert.match(main, /function createDungeonTexturesAsync\(THREE, seed\)/);

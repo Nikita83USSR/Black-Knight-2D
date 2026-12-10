@@ -60,6 +60,8 @@ const TOP_WALL_DEPTH_LIMIT =
 // same-size world on different screens; it never stretches the geometry.
 const GRID_WIDTH = 96;
 const GRID_HEIGHT = 54;
+// Experimental long vertical links. Quick rollback: change this single value to false.
+const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonBeams = globalThis.DungeonBeams;
@@ -562,7 +564,8 @@ await yieldToLoadingScreen();
 const dungeonSeed = resolveDungeonSeed(window.location.search, makeFreshDungeonSeed());
 const dungeon = new globalThis.DungeonGenerator(GRID_WIDTH, GRID_HEIGHT, {
     seed: dungeonSeed,
-    tileSize: TILE_SIZE
+    tileSize: TILE_SIZE,
+    enableLongVerticalLinks: ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT
 });
 const dungeonData = dungeon.generate();
 updateLoadingScreen(20, 'Инициализируем графику');

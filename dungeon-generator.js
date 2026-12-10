@@ -3,6 +3,10 @@
  * Grid values: 0 = wall, 1 = walkable floor.
  */
 (function attachDungeonGenerator(root) {
+    // Optional long-vertical topology feature; the main.js switch controls it.
+    const MIN_LONG_VERTICAL_CORRIDOR_TILES = 8;
+    const MAX_LONG_VERTICAL_LINKS_PER_LEVEL = 2;
+
     class DungeonGenerator {
         constructor(gridWidth, gridHeight, options = {}) {
             this.gridWidth = Math.max(32, Math.floor(gridWidth));
@@ -15,6 +19,7 @@
             this.grid = [];
             this.rooms = [];
             this.connections = [];
+            this.enableLongVerticalLinks = options.enableLongVerticalLinks === true;
         }
 
         random() {
@@ -208,16 +213,132 @@
             candidates.sort((a, b) => a.distance - b.distance || a.tie - b.tie);
             const extraCount = Math.max(1, Math.round(count * 0.14));
             let added = 0;
+            let regularLoopAdded = 0;
+
+            if (this.enableLongVerticalLinks) {
+                const longVerticalTarget = Math.min(
+                    MAX_LONG_VERTICAL_LINKS_PER_LEVEL,
+                    Math.max(1, Math.ceil(extraCount / 2))
+                );
+                const longVerticalCandidates = [];
+                for (const candidate of candidates) {
+                    const routePlan = this.findClearLongVerticalRoute(
+                        this.rooms[candidate.a],
+                        this.rooms[candidate.b]
+                    );
+                    if (!routePlan) continue;
+                    longVerticalCandidates.push({
+                        ...routePlan,
+                        aIndex: routePlan.from === this.rooms[candidate.a]
+                            ? candidate.a : candidate.b,
+                        bIndex: routePlan.to === this.rooms[candidate.b]
+                            ? candidate.b : candidate.a,
+                        tie: candidate.tie
+                    });
+                }
+                longVerticalCandidates.sort((a, b) =>
+                    b.verticalLength - a.verticalLength ||
+                    a.horizontalLength - b.horizontalLength ||
+                    a.tie - b.tie
+                );
+
+                for (const candidate of longVerticalCandidates) {
+                    if (added >= extraCount || added >= longVerticalTarget) break;
+                    this.addConnection(
+                        candidate.aIndex,
+                        candidate.bIndex,
+                        edgeKeys,
+                        "loop",
+                        { forceVerticalFirst: true, routeStyle: "long-vertical" }
+                    );
+                    added++;
+                }
+            }
+
             for (const candidate of candidates) {
                 if (added >= extraCount) break;
-                // Prefer nearby rooms, but keep a little variation in the topology.
-                if (candidate.distance > Math.max(this.gridWidth, this.gridHeight) * 0.48 && added > 0) continue;
+                const key = candidate.a + ":" + candidate.b;
+                if (edgeKeys.has(key)) continue;
+                // The new long vertical links do not consume the legacy nearby-loop allowance.
+                if (candidate.distance > Math.max(this.gridWidth, this.gridHeight) * 0.48 &&
+                    regularLoopAdded > 0) continue;
                 this.addConnection(candidate.a, candidate.b, edgeKeys, "loop");
                 added++;
+                regularLoopAdded++;
             }
         }
 
-        addConnection(aIndex, bIndex, edgeKeys, kind) {
+        findClearLongVerticalRoute(roomA, roomB) {
+            const orientations = [
+                { from: roomA, to: roomB },
+                { from: roomB, to: roomA }
+            ];
+            const plans = [];
+
+            const isInside = (room, x, y) =>
+                x >= room.x && x < room.x + room.w &&
+                y >= room.y && y < room.y + room.h;
+
+            for (const orientation of orientations) {
+                const { from, to } = orientation;
+                const minY = Math.min(from.cy, to.cy);
+                const maxY = Math.max(from.cy, to.cy);
+                let verticalLength = 0;
+                for (let y = minY; y <= maxY; y++) {
+                    if (!isInside(from, from.cx, y) && !isInside(to, from.cx, y)) {
+                        verticalLength++;
+                    }
+                }
+                if (verticalLength < MIN_LONG_VERTICAL_CORRIDOR_TILES) continue;
+
+                const isRouteCellClear = (x, y) => {
+                    if (isInside(from, x, y) || isInside(to, x, y)) return true;
+                    if (this.rooms.some(room =>
+                        room !== from && room !== to && isInside(room, x, y)
+                    )) return false;
+                    return this.grid[y]?.[x] !== 1;
+                };
+
+                let clear = true;
+                // Proposed vertical leg, including its three-cell width.
+                for (let y = minY; y <= maxY && clear; y++) {
+                    for (let offset = -1; offset <= 1; offset++) {
+                        if (!isRouteCellClear(from.cx + offset, y)) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                // Proposed horizontal elbow. Reject routes that clip another room
+                // or reuse an existing corridor, avoiding accidental intersections.
+                const minX = Math.min(from.cx, to.cx);
+                const maxX = Math.max(from.cx, to.cx);
+                for (let x = minX; x <= maxX && clear; x++) {
+                    for (let offset = -1; offset <= 1; offset++) {
+                        if (!isRouteCellClear(x, to.cy + offset)) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if (!clear) continue;
+
+                plans.push({
+                    from,
+                    to,
+                    verticalLength,
+                    horizontalLength: Math.abs(to.cx - from.cx)
+                });
+            }
+
+            plans.sort((a, b) =>
+                b.verticalLength - a.verticalLength ||
+                a.horizontalLength - b.horizontalLength
+            );
+            return plans[0] || null;
+        }
+
+        addConnection(aIndex, bIndex, edgeKeys, kind, options = {}) {
             const a = this.rooms[aIndex];
             const b = this.rooms[bIndex];
             const low = Math.min(aIndex, bIndex);
@@ -226,8 +347,20 @@
             if (edgeKeys.has(key)) return;
             edgeKeys.add(key);
 
-            const route = this.carveWideCorridor(a, b, this.random() < 0.5);
-            this.connections.push({ from: aIndex, to: bIndex, kind, route });
+            // Consume the same random draw; only selected experiment links override
+            // the random elbow order to guarantee a long vertical first segment.
+            const randomHorizontalFirst = this.random() < 0.5;
+            const horizontalFirst = options.forceVerticalFirst
+                ? false
+                : randomHorizontalFirst;
+            const route = this.carveWideCorridor(a, b, horizontalFirst);
+            this.connections.push({
+                from: aIndex,
+                to: bIndex,
+                kind,
+                route,
+                ...(options.routeStyle ? { routeStyle: options.routeStyle } : {})
+            });
         }
 
         carveWideCorridor(roomA, roomB, horizontalFirst) {
