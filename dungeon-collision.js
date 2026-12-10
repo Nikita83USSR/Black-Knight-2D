@@ -62,12 +62,9 @@
             if (!segment || !Number.isFinite(segment.wallStart) ||
                 !Number.isFinite(segment.footContactLine) ||
                 !Number.isFinite(segment.startX) || !Number.isFinite(segment.endX)) continue;
-            const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
-                ? segment.wallFaceEnd
-                : segment.footContactLine;
-            const bodyOverlapsWall = y < wallFaceEnd - epsilon &&
-                y + height > segment.wallStart + epsilon;
-            if (!bodyOverlapsWall) continue;
+            const feetY = y + height;
+            if (feetY < segment.wallStart - epsilon ||
+                feetY > segment.footContactLine + epsilon) continue;
 
             // A player may move along the room-side edge or retreat around an
             // end, but cannot enter the wall strip laterally from either side.
