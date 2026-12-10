@@ -16,7 +16,7 @@ function countLongVerticalRuns(result) {
             )) freeTiles++;
         }
         return freeTiles >= 8;
-    });
+    }).length;
 }
 
 const TILE_SIZE = WORLD_SCALE.TILE_SIZE;
