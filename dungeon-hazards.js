@@ -575,7 +575,7 @@
         cracked_stone: Object.freeze({
             id: 'cracked_stone',
             typeId: TYPE_FALLING_FLOOR,
-            warningMs: 620,
+            warningMs: 880,
             collapseMs: 280,
             openMs: 2600,
             recoverMs: 420,
@@ -956,18 +956,16 @@
             return mesh;
         };
 
-        const holeGeometry = new THREE.PlaneGeometry(tileSize * 0.72, tileSize * 0.72);
-        holeGeometry.rotateX(-Math.PI / 2);
-        const innerWallHeight = tileSize * 0.62;
-        const innerWallThickness = 3.2;
-        const rimHeight = 4;
+        const voidGeometry = new THREE.PlaneGeometry(tileSize, tileSize);
+        voidGeometry.rotateX(-Math.PI / 2);
+        const voidMaterial = new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            depthWrite: true,
+            toneMapped: false
+        });
         const plateTopGeometry = new THREE.PlaneGeometry(tileSize, tileSize);
         plateTopGeometry.rotateX(-Math.PI / 2);
         const plateBodyGeometry = new THREE.BoxGeometry(tileSize - 2, 4, tileSize - 2);
-        const rimLongGeometry = new THREE.BoxGeometry(tileSize, rimHeight, 6);
-        const rimShortGeometry = new THREE.BoxGeometry(6, rimHeight, tileSize - 12);
-        const wallLongGeometry = new THREE.BoxGeometry(tileSize * 0.72, innerWallHeight, innerWallThickness);
-        const wallShortGeometry = new THREE.BoxGeometry(innerWallThickness, innerWallHeight, tileSize * 0.72);
         const debugPlaneGeometry = new THREE.PlaneGeometry(tileSize * 0.86, tileSize * 0.86);
         debugPlaneGeometry.rotateX(-Math.PI / 2);
         const debugBarGeometry = new THREE.BoxGeometry(tileSize * 0.48, 0.9, 2.4);
@@ -1028,34 +1026,10 @@
             group.position.set(trap.center.x, 0, trap.center.z);
 
             const shaft = new THREE.Group();
-            shaft.name = trap.id + ' — open stone shaft';
-            const depth = makeMesh(holeGeometry, materials.depth, 8.80);
-            depth.position.y = -innerWallHeight - 3;
-            shaft.add(depth);
-            const northWall = makeMesh(wallLongGeometry, materials.wall);
-            northWall.position.set(0, -innerWallHeight / 2, -tileSize * 0.36);
-            shaft.add(northWall);
-            const southWall = makeMesh(wallLongGeometry, materials.wall);
-            southWall.position.set(0, -innerWallHeight / 2, tileSize * 0.36);
-            shaft.add(southWall);
-            const westWall = makeMesh(wallShortGeometry, materials.wall);
-            westWall.position.set(-tileSize * 0.36, -innerWallHeight / 2, 0);
-            shaft.add(westWall);
-            const eastWall = makeMesh(wallShortGeometry, materials.wall);
-            eastWall.position.set(tileSize * 0.36, -innerWallHeight / 2, 0);
-            shaft.add(eastWall);
-            const rimNorth = makeMesh(rimLongGeometry, materials.rim);
-            rimNorth.position.set(0, -0.1, -tileSize / 2 + 3);
-            shaft.add(rimNorth);
-            const rimSouth = makeMesh(rimLongGeometry, materials.rim);
-            rimSouth.position.set(0, -0.1, tileSize / 2 - 3);
-            shaft.add(rimSouth);
-            const rimWest = makeMesh(rimShortGeometry, materials.rim);
-            rimWest.position.set(-tileSize / 2 + 3, -0.1, 0);
-            shaft.add(rimWest);
-            const rimEast = makeMesh(rimShortGeometry, materials.rim);
-            rimEast.position.set(tileSize / 2 - 3, -0.1, 0);
-            shaft.add(rimEast);
+            shaft.name = trap.id + ' — black bottomless pit';
+            const voidPlane = makeMesh(voidGeometry, voidMaterial, 8.80);
+            voidPlane.position.y = -0.45;
+            shaft.add(voidPlane);
             shaft.visible = false;
             group.add(shaft);
 
@@ -1090,10 +1064,25 @@
 
             states.push({
                 definition: trap, variant, materials, group, shaft, plate, debugGroup,
-                phase: 'armed', timerMs: 0, animationMs: 0, floorTileHidden: false
+                phase: 'armed', timerMs: 0, animationMs: 0, soundTimerMs: 0, floorTileHidden: false
             });
         }
 
+        function getTargetTileGap(target, trap) {
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
+                !Number.isFinite(target.width) || !Number.isFinite(target.height) ||
+                target.width <= 0 || target.height <= 0) return Infinity;
+            const left = trap.tileX * tileSize;
+            const top = trap.tileY * tileSize;
+            const right = left + tileSize;
+            const bottom = top + tileSize;
+            const gapX = Math.max(left - (target.x + target.width), 0, target.x - right);
+            const gapY = Math.max(top - (target.y + target.height), 0, target.y - bottom);
+            return Math.hypot(gapX, gapY);
+        }
+        function isTargetNearTile(target, trap) {
+            return getTargetTileGap(target, trap) <= tileSize * 0.5;
+        }
         function isTargetOnTile(target, trap) {
             if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) ||
                 !Number.isFinite(target.width) || !Number.isFinite(target.height)) return false;
@@ -1115,43 +1104,98 @@
             return centerX > left && centerX < left + openingSize &&
                 centerY > top && centerY < top + openingSize;
         }
-
+        function startPlateWarning(state) {
+            state.phase = 'warning';
+            state.timerMs = state.variant.warningMs;
+            state.soundTimerMs = 0;
+            if (!state.plate.visible) {
+                state.plate.visible = true;
+                state.plate.position.set(0, 0.08, 0);
+            }
+            changeFloorTile(state, false);
+            emit('warning', state.definition);
+        }
+        function animatePlate(state, dt, intensity) {
+            state.animationMs += dt;
+            const time = state.animationMs;
+            // Broad, slow rocking (roughly one sway per 1.3–1.6 s), not rapid vibration.
+            const swayX = Math.sin(time * 0.0048 + 0.35);
+            const swayZ = Math.sin(time * 0.0039 + 1.2);
+            const settling = Math.sin(time * 0.0074 + 0.4);
+            state.plate.position.x = (swayX * 1.45 + settling * 0.25) * intensity;
+            state.plate.position.z = (swayZ * 1.05 - settling * 0.18) * intensity;
+            state.plate.position.y = 0.08 + (0.20 + Math.abs(swayX) * 0.48) * intensity;
+            // Visible edge lift: the plate leans a few degrees as its supports shift.
+            state.plate.rotation.x = (
+                Math.sin(time * 0.0048 + 0.35) * 0.082 +
+                Math.sin(time * 0.0028 + 0.8) * 0.028
+            ) * intensity;
+            state.plate.rotation.z = (
+                Math.cos(time * 0.0044) * 0.088 +
+                Math.sin(time * 0.0032 + 1.5) * 0.030
+            ) * intensity;
+        }
+        function updateRattleSound(state, dt, intervalMs) {
+            state.soundTimerMs += dt;
+            if (state.soundTimerMs >= intervalMs) {
+                state.soundTimerMs %= intervalMs;
+                emit('rattle', state.definition);
+            }
+        }
         function update(deltaMs, target) {
             const dt = Math.max(0, Math.min(100, Number(deltaMs) || 0));
             const fatalHits = [];
             for (const state of states) {
-                const onTile = !target?.isDead && !target?.isFalling &&
-                    isTargetOnTile(target, state.definition);
+                const targetActive = !target?.isDead && !target?.isFalling;
+                const onTile = targetActive && isTargetOnTile(target, state.definition);
+                const nearTile = targetActive && isTargetNearTile(target, state.definition);
                 const insideOpening = isTargetInsidePitOpening(target, state.definition);
                 const { variant } = state;
-                if (state.phase === 'armed' && onTile) {
-                    state.phase = 'warning';
-                    state.timerMs = variant.warningMs;
-                    state.animationMs = 0;
-                    changeFloorTile(state, false);
-                    state.plate.visible = true;
-                    state.plate.position.set(0, 0.08, 0);
-                    state.plate.rotation.x = 0;
-                    state.plate.rotation.z = 0;
-                    emit('warning', state.definition);
-                } else if (state.phase === 'warning') {
-                    if (!onTile) {
-                        state.phase = 'cooldown';
-                        state.timerMs = variant.cooldownMs * 0.55;
+
+                if (state.phase === 'armed') {
+                    if (onTile) {
+                        startPlateWarning(state);
+                    } else if (nearTile) {
+                        state.phase = 'approaching';
+                        state.animationMs = 0;
+                        state.soundTimerMs = 0;
+                        state.plate.visible = true;
+                        state.plate.position.set(0, 0.08, 0);
+                        changeFloorTile(state, false);
+                        emit('approach', state.definition);
+                    }
+                } else if (state.phase === 'approaching') {
+                    if (!nearTile) {
+                        state.phase = 'armed';
+                        state.animationMs = 0;
+                        state.soundTimerMs = 0;
                         setPlateAtRest(state, true);
                         emit('reset', state.definition);
+                    } else if (onTile) {
+                        // The countdown starts only after actual contact with the tile.
+                        startPlateWarning(state);
+                    } else {
+                        animatePlate(state, dt, 0.92);
+                        updateRattleSound(state, dt, 700);
+                    }
+                } else if (state.phase === 'warning') {
+                    if (!onTile) {
+                        if (nearTile) {
+                            // Backing off cancels the timer but keeps the proximity warning.
+                            state.phase = 'approaching';
+                            state.timerMs = 0;
+                            state.soundTimerMs = 0;
+                        } else {
+                            state.phase = 'armed';
+                            state.animationMs = 0;
+                            state.soundTimerMs = 0;
+                            setPlateAtRest(state, true);
+                            emit('reset', state.definition);
+                        }
                     } else {
                         state.timerMs -= dt;
-                        state.animationMs += dt;
-                        const warningProgress = Math.max(0, Math.min(1,
-                            state.animationMs / variant.warningMs));
-                        const shake = 0.35 + warningProgress * 1.1;
-                        const tremor = Math.sin(state.animationMs * 0.105);
-                        state.plate.position.x = tremor * shake;
-                        state.plate.position.z = Math.cos(state.animationMs * 0.091) * shake * 0.72;
-                        state.plate.position.y = 0.08 + Math.abs(tremor) * (0.22 + warningProgress * 0.62);
-                        state.plate.rotation.x = Math.sin(state.animationMs * 0.12) * 0.008 * shake;
-                        state.plate.rotation.z = Math.cos(state.animationMs * 0.105) * 0.009 * shake;
+                        animatePlate(state, dt, 1.22);
+                        updateRattleSound(state, dt, 700);
                         if (state.timerMs <= 0) {
                             state.phase = 'collapsing';
                             state.timerMs = variant.collapseMs;
@@ -1225,6 +1269,7 @@
             }
             return fatalHits;
         }
+
         function setDebugVisible(enabled) {
             debugVisible = Boolean(enabled);
             for (const state of states) state.debugGroup.visible = debugVisible;
@@ -1236,10 +1281,10 @@
                 scene.remove(state.debugGroup);
             }
             for (const geometry of [
-                holeGeometry, plateTopGeometry, plateBodyGeometry, wallLongGeometry,
-                wallShortGeometry, rimLongGeometry, rimShortGeometry,
+                voidGeometry, plateTopGeometry, plateBodyGeometry,
                 debugPlaneGeometry, debugBarGeometry
             ]) geometry.dispose();
+            voidMaterial.dispose();
             for (const materials of variantCache.values()) {
                 for (const material of Object.values(materials)) material.dispose();
             }
@@ -1256,6 +1301,8 @@
                     variantId: state.definition.variantId,
                     tileX: state.definition.tileX, tileY: state.definition.tileY,
                     phase: state.phase, tileVisible: state.plate.visible,
+                    plateTiltX: state.plate.rotation.x, plateTiltZ: state.plate.rotation.z,
+                    plateOffsetX: state.plate.position.x, plateOffsetZ: state.plate.position.z,
                     shaftVisible: state.shaft.visible,
                     debugVisible: state.debugGroup.visible,
                     floorTileHidden: state.floorTileHidden

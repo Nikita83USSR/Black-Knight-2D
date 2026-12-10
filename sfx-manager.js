@@ -8,7 +8,7 @@
         trapWarning: [{ duration: 0.24, gain: 0.48 }],
         dartLaunch: [{ duration: 0.22, gain: 0.58 }],
         pitCollapse: [{ duration: 0.72, gain: 0.62 }],
-        pitWarning: [{ duration: 0.56, gain: 0.60 }],
+        pitWarning: [{ duration: 0.72, gain: 0.96 }],
         pitFall: [{ duration: 1.02, gain: 0.72 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
         itemPickup: [{ duration: 0.72, gain: 0.55 }],
@@ -158,15 +158,19 @@
                     const lowResonance = Math.sin(phaseA) * Math.exp(-time * 5.2);
                     sample = stoneRattle * crack * 0.78 + rumble * 0.62 + lowResonance * 0.20;
                 } else if (name === 'pitWarning') {
-                    const pressure = Math.sin(2 * Math.PI * (94 - progress * 34) * time)
-                        * Math.exp(-time * 5.2);
-                    phaseA += Math.PI * 2 * (176 - progress * 48) / sampleRate;
-                    phaseB += Math.PI * 2 * (286 - progress * 72) / sampleRate;
-                    const stoneStress = (Math.sin(phaseA) * 0.32 + Math.sin(phaseB) * 0.15)
-                        * Math.exp(-time * 6.4);
-                    const grit = bandNoise * Math.exp(-time * 9.5)
-                        * (0.52 + 0.48 * Math.sin(2 * Math.PI * 15 * time));
-                    sample = pressure * 0.68 + stoneStress + grit * 0.42;
+                    // Audible low stone groan with coarse scrape; slow and uneven, not a click.
+                    const pressure = Math.sin(2 * Math.PI * (76 - progress * 24) * time)
+                        * Math.exp(-time * 3.8);
+                    phaseA += Math.PI * 2 * (224 - progress * 52) / sampleRate;
+                    phaseB += Math.PI * 2 * (386 - progress * 86) / sampleRate;
+                    const stoneStress = (
+                        Math.sin(phaseA) * 0.34 + Math.sin(phaseB) * 0.20
+                    ) * Math.exp(-time * 4.8);
+                    const scrapeEnvelope = Math.exp(-time * 4.4) *
+                        (0.55 + 0.45 * Math.sin(2 * Math.PI * 3.1 * time));
+                    const grit = bandNoise * scrapeEnvelope;
+                    const lowGroan = slowNoise * Math.exp(-time * 3.4);
+                    sample = pressure * 0.54 + stoneStress + grit * 0.82 + lowGroan * 0.38;
                 } else if (name === 'pitFall') {
                     const impact = Math.exp(-time * 16) * (1 - Math.exp(-time * 85));
                     const rumble = Math.sin(2 * Math.PI * (52 + progress * 17) * time)

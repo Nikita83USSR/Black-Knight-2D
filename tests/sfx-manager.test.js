@@ -60,6 +60,11 @@ assert.ok(context.buffers.every(entry => entry.data.every(Number.isFinite)), 'sa
 assert.ok(context.buffers.every(entry => entry.data.some(sample => Math.abs(sample) > 0.001)),
     'every sound must contain an audible signal');
 assert.ok(context.buffers.every(entry => entry.buffer.duration > 0.08 && entry.buffer.duration < 1.1));
+const pitWarningBuffer = context.buffers[soundNames.indexOf('pitWarning')];
+assert.ok(pitWarningBuffer.buffer.duration >= 0.7,
+    'the warning sound must last long enough to read as a stone groan');
+assert.ok(pitWarningBuffer.data.some(sample => Math.abs(sample) > 0.04),
+    'the stone rocking warning must contain an audible signal');
 
 // The skeleton hit must carry clear upper-mid/high-frequency resonance, not only a dull low thud.
 const skeletonHitBuffer = context.buffers[3];

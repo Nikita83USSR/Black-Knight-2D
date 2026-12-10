@@ -431,6 +431,60 @@ assert.equal(pitFloorVisibility.length, 0,
 assert.equal(pitRuntime.setDebugVisible(true), true);
 assert.equal(pitRuntime.inspect()[0].debugVisible, true,
     'F3 debug markers must be independently toggleable');
+
+// The opened pit is a featureless black void, not a rendered stone well.
+const pitRoot = pitScene.children.find(node => node.name?.includes('concealed falling floor'));
+const shaftNode = pitRoot.children.find(node => node.name?.includes('black bottomless pit'));
+assert.equal(shaftNode.children.length, 1,
+    'the bottomless pit must contain only one flat black void plane');
+assert.equal(shaftNode.children[0].material.color, 0x000000,
+    'the bottomless pit background must be pure black');
+
+// Half-cell approach starts slow rocking and sound, but not the collapse countdown.
+const earlyWarningScene = {
+    children: [],
+    add(node) { this.children.push(node); },
+    remove(node) { this.children = this.children.filter(item => item !== node); }
+};
+const earlyWarningEvents = [];
+const earlyWarningRuntime = hazards.createPitRuntime(fakeThree, earlyWarningScene, pitRuntimeSample, {
+    tileSize: TILE_SIZE,
+    onEvent: event => earlyWarningEvents.push(event.type)
+});
+const halfCellAway = {
+    x: pitTrap.tileX * TILE_SIZE - TILE_SIZE * 1.5,
+    y: pitTrap.tileY * TILE_SIZE,
+    width: TILE_SIZE,
+    height: TILE_SIZE,
+    isDead: false
+};
+earlyWarningRuntime.update(16, halfCellAway);
+assert.equal(earlyWarningRuntime.inspect()[0].phase, 'approaching',
+    'the slab must start rocking half a tile before the player reaches it');
+assert.equal(earlyWarningRuntime.inspect()[0].timerMs, 0,
+    'proximity alone must not start the collapse countdown');
+assert.ok(earlyWarningEvents.includes('approach'),
+    'approaching the slab must emit the first audible cue');
+earlyWarningRuntime.update(900, halfCellAway);
+assert.ok(earlyWarningEvents.includes('rattle'),
+    'the rocking warning sound must repeat while the player remains nearby');
+const rockingPose = earlyWarningRuntime.inspect()[0];
+assert.ok(Math.abs(rockingPose.plateTiltX) > 0.02 ||
+    Math.abs(rockingPose.plateTiltZ) > 0.02,
+    'the slab must visibly tilt while rocking');
+assert.ok(Math.abs(rockingPose.plateOffsetX) > 0.15 ||
+    Math.abs(rockingPose.plateOffsetZ) > 0.15,
+    'the slab must also shift slowly from side to side');
+earlyWarningRuntime.update(16, pitTarget);
+assert.equal(earlyWarningRuntime.inspect()[0].phase, 'warning',
+    'standing on the tile, not merely approaching, must start the timer');
+assert.equal(earlyWarningRuntime.inspect()[0].timerMs, 880,
+    'stepping onto the tile starts the full warning countdown');
+earlyWarningRuntime.update(16, halfCellAway);
+assert.equal(earlyWarningRuntime.inspect()[0].phase, 'approaching',
+    'moving off the tile cancels the timer while proximity warning continues');
+earlyWarningRuntime.dispose();
+
 let fatalPitHits = [];
 for (let frame = 0; frame < 30 && !fatalPitHits.length; frame++) {
     fatalPitHits = pitRuntime.update(100, pitTarget);

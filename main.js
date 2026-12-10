@@ -1867,8 +1867,11 @@ const fallingFloorRuntime = dungeonHazards.createPitRuntime(
         floorMaterial: floorMaterials.normalMapped,
         setFloorTileVisible: setPitFloorTileVisible,
         onEvent: event => {
-            if (event.type === 'warning') gameSfx.play('pitWarning');
-            else if (event.type === 'collapse') gameSfx.play('pitCollapse');
+            if (event.type === 'approach' || event.type === 'rattle' || event.type === 'warning') {
+                gameSfx.play('pitWarning', { gain: 1.45 });
+            } else if (event.type === 'collapse') {
+                gameSfx.play('pitCollapse');
+            }
         }
     }
 );
@@ -2977,12 +2980,19 @@ function updatePlayerSprite() {
     const spriteRotation = experimentalAttackPose
         ? (player.attackSpriteRotation || 0)
         : 0;
+    const fallProgress = Math.max(0, Math.min(1, Number(player.pitFallProgress) || 0));
+    const fallLean = player.isFalling
+        ? Math.sin(fallProgress * Math.PI) * 0.16 + fallProgress * 0.10
+        : 0;
     playerMaterial.color.setHex(player.hitFlashMs > 0 ? 0xff3438 : 0xffffff);
-    // Face the camera and lift the full padded atlas cell along screen-up.
-    // The optional angle is applied in the billboard's local screen plane.
+    // Keep the knight opaque. Its billboard physically descends in world height
+    // and gently leans as it falls through the opening.
+    playerMaterial.opacity = 1;
     playerSprite.quaternion.copy(camera.quaternion);
-    if (Math.abs(spriteRotation) > 0.0001) {
-        attackSpriteRotationQuaternion.setFromAxisAngle(spriteLocalNormal, spriteRotation);
+    if (Math.abs(spriteRotation + fallLean) > 0.0001) {
+        attackSpriteRotationQuaternion.setFromAxisAngle(
+            spriteLocalNormal, spriteRotation + fallLean
+        );
         playerSprite.quaternion.multiply(attackSpriteRotationQuaternion);
     }
     spriteScreenUp.copy(spriteWorldUp).applyQuaternion(camera.quaternion).normalize();
@@ -2997,15 +3007,16 @@ function updatePlayerSprite() {
     playerSprite.position.copy(spriteFloorAnchor)
         .addScaledVector(spriteScreenUp, baseY * Math.cos(spriteRotation))
         .addScaledVector(spriteScreenRight, -baseY * Math.sin(spriteRotation));
-    const fallProgress = Math.max(0, Math.min(1, Number(player.pitFallProgress) || 0));
-    const fallScale = 1 - fallProgress * 0.68;
-    playerSprite.position.y -= TILE_SIZE * 1.08 * fallProgress;
+    const fallDrop = player.isFalling
+        ? (Number(player.pitFallDepth) || 0)
+        : 0;
+    const fallScale = 1 - fallProgress * 0.14;
+    playerSprite.position.y -= fallDrop;
     playerSprite.scale.set(
         (playerSprite.userData.directionalAtlas ? 1 : player.facing) * fallScale,
         fallScale,
         1
     );
-    playerMaterial.opacity = 1 - fallProgress * 0.88;
 
     const animation = player.animations[player.currentAnimation];
     const directionalFrames = animation?.byDirection?.[frameDirection];
@@ -4552,7 +4563,7 @@ function showMainMenuOptions() {
 
 const PLAYER_PIT_FALL_DURATION_MS = 920;
 
-function beginPlayerPitFall(timestamp) {
+function beginPlayerPitFall(timestamp, trapHit = null) {
     const p = gameState.player;
     if (!p || p.isDead || p.isFalling) return false;
     p.isDead = true;
@@ -4560,6 +4571,18 @@ function beginPlayerPitFall(timestamp) {
     p.canReceiveDamage = false;
     p.pitFallElapsedMs = 0;
     p.pitFallProgress = 0;
+    p.pitFallDepth = 0;
+    p.pitFallStartX = p.x;
+    p.pitFallStartY = p.y;
+    p.pitFallTargetX = Number.isInteger(trapHit?.tileX)
+        ? trapHit.tileX * TILE_SIZE + (TILE_SIZE - p.width) / 2
+        : p.x;
+    p.pitFallTargetY = Number.isInteger(trapHit?.tileY)
+        ? trapHit.tileY * TILE_SIZE + (TILE_SIZE - p.height) / 2
+        : p.y;
+    p.currentAnimation = 'death';
+    p.currentFrame = 0;
+    p.animTime = 0;
     p.vx = 0;
     p.vy = 0;
     p.isAttacking = false;
@@ -4579,7 +4602,22 @@ function updatePlayerPitFall(p, dt, timestamp) {
         (Number(p.pitFallElapsedMs) || 0) + Math.max(0, dt)
     );
     const progress = p.pitFallElapsedMs / PLAYER_PIT_FALL_DURATION_MS;
-    p.pitFallProgress = progress * progress * (3 - 2 * progress);
+    const easedCentering = progress * progress * (3 - 2 * progress);
+    p.pitFallProgress = progress;
+    p.x = p.pitFallStartX + (p.pitFallTargetX - p.pitFallStartX) * easedCentering;
+    p.y = p.pitFallStartY + (p.pitFallTargetY - p.pitFallStartY) * easedCentering;
+    // Accelerating gravity-like descent in world Y; no opacity is changed.
+    p.pitFallDepth = TILE_SIZE * 3.8 * progress * progress;
+    const fallAnimation = p.animations?.death;
+    const fallFrames = fallAnimation?.byDirection?.[p.direction]?.length ||
+        fallAnimation?.frames?.length || 0;
+    if (fallAnimation && fallFrames > 1) {
+        p.animTime += dt;
+        while (p.animTime >= fallAnimation.speed && p.currentFrame < fallFrames - 1) {
+            p.animTime -= fallAnimation.speed;
+            p.currentFrame++;
+        }
+    }
     if (progress >= 1) {
         p.isFalling = false;
         p.hp = 0;
@@ -4942,7 +4980,7 @@ function update(timestamp) {
     // A falling floor is lethal: the player must leave before the plate completes its collapse.
     const fallingFloorHits = fallingFloorRuntime.update(dt, p);
     if (fallingFloorHits.length && !p.isDead) {
-        beginPlayerPitFall(timestamp);
+        beginPlayerPitFall(timestamp, fallingFloorHits[0]);
     }
 
     // Resolve hitboxes after advancing the visible animation frame.
