@@ -1300,7 +1300,7 @@
                     id: state.definition.id, zoneId: state.definition.zoneId,
                     variantId: state.definition.variantId,
                     tileX: state.definition.tileX, tileY: state.definition.tileY,
-                    phase: state.phase, tileVisible: state.plate.visible,
+                    phase: state.phase, timerMs: state.timerMs, tileVisible: state.plate.visible,
                     plateTiltX: state.plate.rotation.x, plateTiltZ: state.plate.rotation.z,
                     plateOffsetX: state.plate.position.x, plateOffsetZ: state.plate.position.z,
                     shaftVisible: state.shaft.visible,
