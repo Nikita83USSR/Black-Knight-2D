@@ -136,7 +136,79 @@
             .filter(Boolean);
     }
 
-    const api = { getRuns, getUpperWallSegments };
+    function getGothicCameraFraming(
+        segments, player, halfViewDepth, tileSize, options = {}
+    ) {
+        const safeHalfViewDepth = Number.isFinite(halfViewDepth)
+            ? Math.max(0, halfViewDepth)
+            : 0;
+        const safeTileSize = Number.isFinite(tileSize)
+            ? Math.max(1, tileSize)
+            : 64;
+        const padding = Number.isFinite(options.padding)
+            ? Math.max(0, options.padding)
+            : safeTileSize * 0.25;
+        const approachRange = Number.isFinite(options.approachRange)
+            ? Math.max(1, options.approachRange)
+            : safeTileSize * 2;
+        const fallback = {
+            minTargetZ: safeHalfViewDepth,
+            lookAhead: 0,
+            northmostWallStart: null
+        };
+        if (!Array.isArray(segments) || !player ||
+            ![player.x, player.y, player.width, player.height].every(Number.isFinite)) {
+            return fallback;
+        }
+
+        const centerX = player.x + player.width / 2;
+        const feetY = player.y + player.height;
+        let northmostWallStart = Infinity;
+        let lookAhead = 0;
+
+        for (const segment of segments) {
+            if (segment?.style !== 'gothic-arch' ||
+                ![segment.wallStart, segment.wallFaceEnd, segment.startX,
+                    segment.endX, segment.footContactLine].every(Number.isFinite)) continue;
+
+            northmostWallStart = Math.min(northmostWallStart, segment.wallStart);
+            if (centerX < segment.startX || centerX >= segment.endX) continue;
+
+            const wallDepth = segment.wallFaceEnd - segment.wallStart;
+            if (wallDepth <= 0) continue;
+            const halfBrickDepth = Number.isFinite(segment.halfBrickDepth)
+                ? Math.max(0, segment.halfBrickDepth)
+                : 0;
+            const requiredLookAhead = Math.max(
+                0,
+                wallDepth - safeHalfViewDepth + halfBrickDepth -
+                    player.height / 2 + padding
+            );
+            const distanceToWall = Math.max(0, feetY - segment.footContactLine);
+            if (distanceToWall > approachRange) continue;
+
+            const proximity = Math.max(0, Math.min(1,
+                1 - distanceToWall / approachRange
+            ));
+            const easedProximity = proximity * proximity * (3 - 2 * proximity);
+            lookAhead = Math.max(
+                lookAhead,
+                requiredLookAhead * easedProximity
+            );
+        }
+
+        if (!Number.isFinite(northmostWallStart)) return fallback;
+        return {
+            minTargetZ: Math.min(
+                safeHalfViewDepth,
+                safeHalfViewDepth + northmostWallStart - padding
+            ),
+            lookAhead,
+            northmostWallStart
+        };
+    }
+
+    const api = { getRuns, getUpperWallSegments, getGothicCameraFraming };
     root.DungeonWalls = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

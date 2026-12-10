@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const WORLD_SCALE = require('../world-scale.js');
-const { getRuns, getUpperWallSegments } = require('../dungeon-walls.js');
+const { getRuns, getUpperWallSegments, getGothicCameraFraming } = require('../dungeon-walls.js');
 
 const { TILE_SIZE } = WORLD_SCALE;
 const grid = [
@@ -75,6 +75,51 @@ assert.ok(gothicSegments.every(segment => segment.wallFaceEnd === rooms[0].y * 1
     'the room-facing edge of each Gothic wall aligns with the upper room boundary');
 assert.ok(gothicSegments.every(segment => segment.footContactLine === rooms[0].y * 10 + 2),
     'the hero stops at the real room edge plus the small masonry overlap');
+
+const cameraWall = {
+    ...gothicSegments[0],
+    startX: 0,
+    endX: 100,
+    wallStart: -30,
+    wallFaceEnd: 20,
+    wallDepth: 50,
+    halfBrickDepth: 2,
+    footContactLine: 22
+};
+const cameraPlayerAtWall = { x: 25, y: 12, width: 10, height: 10 };
+const cameraFramingAtWall = getGothicCameraFraming(
+    [cameraWall], cameraPlayerAtWall, 20, 10, { padding: 2 }
+);
+assert.equal(cameraFramingAtWall.minTargetZ, -12,
+    'the camera may pan north far enough to frame the wall top plus padding');
+assert.equal(cameraFramingAtWall.lookAhead, 29,
+    'at the wall, camera look-ahead compensates for the arch height and viewport depth');
+assert.equal(
+    cameraPlayerAtWall.y + cameraPlayerAtWall.height / 2 - cameraFramingAtWall.lookAhead,
+    cameraFramingAtWall.minTargetZ,
+    'the full Gothic wall fits in frame when the hero reaches its heel-contact line'
+);
+const cameraPlayerOneTileAway = { ...cameraPlayerAtWall, y: 22 };
+const cameraFramingOneTileAway = getGothicCameraFraming(
+    [cameraWall], cameraPlayerOneTileAway, 20, 10, { padding: 2 }
+);
+assert.ok(cameraFramingOneTileAway.lookAhead > 0 &&
+    cameraFramingOneTileAway.lookAhead < cameraFramingAtWall.lookAhead,
+    'the camera eases north gradually during the final approach');
+const cameraPlayerFarAway = { ...cameraPlayerAtWall, y: 32 };
+const cameraFramingFarAway = getGothicCameraFraming(
+    [cameraWall], cameraPlayerFarAway, 20, 10, { padding: 2 }
+);
+assert.equal(cameraFramingFarAway.lookAhead, 0,
+    'the camera retains its normal framing until the player approaches the arch');
+const cameraPlayerOutsideWall = { ...cameraPlayerAtWall, x: 140 };
+assert.equal(getGothicCameraFraming(
+    [cameraWall], cameraPlayerOutsideWall, 20, 10, { padding: 2 }
+).lookAhead, 0, 'camera look-ahead is restricted to the Gothic wall horizontal span');
+assert.deepEqual(getGothicCameraFraming(
+    [lowerRoomWall], cameraPlayerAtWall, 20, 10, { padding: 2 }
+), { minTargetZ: 20, lookAhead: 0, northmostWallStart: null },
+'ordinary walls do not change camera framing');
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );

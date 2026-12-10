@@ -5038,9 +5038,21 @@ function updateCamera(animationDeltaMs = 0) {
     const tx = skyOnlyMode
         ? skyPreviewTargetX
         : Math.max(viewWidth / 2, Math.min(worldWidth - viewWidth / 2, p.x + p.width / 2));
+    const halfViewDepth = viewDepth / 2;
+    const gothicCameraFraming = dungeonWalls.getGothicCameraFraming(
+        upperWallSegments,
+        p,
+        halfViewDepth,
+        TILE_SIZE
+    );
+    const requestedTargetZ = p.y + p.height / 2 -
+        gothicCameraFraming.lookAhead;
     const tz = skyOnlyMode
         ? skyPreviewTargetZ
-        : Math.max(viewDepth / 2, Math.min(worldDepth - viewDepth / 2, p.y + p.height / 2));
+        : Math.max(
+            gothicCameraFraming.minTargetZ,
+            Math.min(worldDepth - halfViewDepth, requestedTargetZ)
+        );
     gameState.camera.x=tx; gameState.camera.y=tz;
     camera.position.set(tx,CAMERA_HEIGHT,tz+CAMERA_DEPTH);
     camera.lookAt(tx,0,tz);
