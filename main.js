@@ -1303,8 +1303,7 @@ const dungeonBeamRuntime = dungeonBeams.createRuntime(
         url: new URL(
             './assets/decorations/wooden-beams-spritesheet.png?v=wooden-beams-atlas-01',
             window.location.href
-        ).href,
-        registerDepthEntry: registerCharacterDepthEntry
+        ).href
     }
 );
 console.info('[Black Knight] Wooden corridor beam plan:', {

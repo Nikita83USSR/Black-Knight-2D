@@ -3,6 +3,7 @@
 
     const ATLAS_WIDTH = 1536;
     const ATLAS_HEIGHT = 1024;
+    const WOODEN_STRUCTURE_RENDER_ORDER = 1000;
     const SPRITES = Object.freeze({
         // Top row: horizontal cross-beams for passages running vertically.
         beam_simple: Object.freeze({ x: 16, y: 35, width: 228, height: 153 }),
@@ -26,6 +27,8 @@
         endClearanceTiles: 1,
         beamSpacingTiles: 6,
         minSpacingTiles: 3,
+        minHorizontalSupports: 2,
+        maxHorizontalSupports: 4,
         maxBeamsPerRun: 5,
         gateChance: 0.28,
         minimumGateLengthTiles: 7,
@@ -248,12 +251,13 @@
             if (lastUsableIndex < firstUsableIndex) continue;
 
             const pointAt = index => {
-                const tile = run.cells[index];
+                const first = run.cells[0];
+                const alongTile = (run.axis === 'horizontal' ? first.tileX : first.tileY) + index;
                 return {
-                    tileX: tile.tileX,
-                    tileY: tile.tileY,
-                    x: (tile.tileX + 0.5) * tileSize,
-                    z: (tile.tileY + 0.5) * tileSize
+                    tileX: run.axis === 'horizontal' ? Math.round(alongTile) : run.fixed,
+                    tileY: run.axis === 'horizontal' ? run.fixed : Math.round(alongTile),
+                    x: (run.axis === 'horizontal' ? alongTile + 0.5 : run.fixed + 0.5) * tileSize,
+                    z: (run.axis === 'horizontal' ? run.fixed + 0.5 : alongTile + 0.5) * tileSize
                 };
             };
 
@@ -399,7 +403,46 @@
                 }
             }
 
-            if (placedInRun === 0) {
+            if (placedInRun === 0 && run.axis === 'horizontal') {
+                // Horizontal passages always get supports at both ends. Add one
+                // centered support for a medium run, or two quarter-point supports
+                // for a long run. Fractional indices keep every layout symmetric.
+                const span = lastUsableIndex - firstUsableIndex;
+                const beamCount = Math.max(
+                    config.minHorizontalSupports,
+                    Math.min(
+                        config.maxHorizontalSupports,
+                        Math.ceil(span / config.beamSpacingTiles) + 1
+                    )
+                );
+                const placedIndices = [];
+                for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
+                    const preferredIndex = firstUsableIndex +
+                        span * placementIndex / (beamCount - 1);
+                    let index = preferredIndex;
+                    const point = pointAt(index);
+                    const blocked = isNearHazard(
+                        point, run.axis, hazards, config.hazardClearanceTiles
+                    ) || isNearTorch(
+                        point, run.axis, tileSize, torchAnchors, config.torchClearanceTiles
+                    );
+                    // Keep the two end supports pinned to the corridor ends. Only
+                    // interior supports may move around a torch or a floor hazard.
+                    if (blocked && placementIndex > 0 && placementIndex < beamCount - 1) {
+                        const safeIndex = findNearestClearIndex(
+                            Math.round(preferredIndex),
+                            placedIndices,
+                            config.minSpacingTiles,
+                            true
+                        );
+                        if (safeIndex >= 0) index = safeIndex;
+                    }
+                    addPlacement(index, 'support_vertical', 'beam', 'support');
+                    placedIndices.push(index);
+                    placedInRun++;
+                }
+            } else if (placedInRun === 0) {
+                // Vertical passages retain the existing seeded spacing and variant selection.
                 const usableLength = lastUsableIndex - firstUsableIndex + 1;
                 const beamCount = Math.max(1, Math.min(
                     config.maxBeamsPerRun,
@@ -411,17 +454,13 @@
                 const center = (firstUsableIndex + lastUsableIndex) / 2;
                 const firstTarget = center - ((beamCount - 1) * targetSpacing) / 2;
                 const placedIndices = [];
-                const variantId = run.axis === 'horizontal'
-                    ? 'support_vertical'
-                    : weightedChoice(random, verticalPassageBeamChoices);
+                const variantId = weightedChoice(random, verticalPassageBeamChoices);
 
                 for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
                     const preferredIndex = Math.round(firstTarget + placementIndex * targetSpacing);
                     let index = findNearestClearIndex(
                         preferredIndex, placedIndices, config.minSpacingTiles
                     );
-                    // A wall torch may coexist with an overhead support. Relax only torch
-                    // clearance as a last resort; never place a support on a trap.
                     if (index < 0) {
                         index = findNearestClearIndex(
                             preferredIndex, placedIndices, config.minSpacingTiles, true
@@ -541,7 +580,9 @@
                     });
                     const mesh = new THREE.Mesh(geometry, material);
                     mesh.name = 'Wooden corridor beam ' + placement.id;
-                    mesh.renderOrder = 10;
+                    // These are foreground architectural sprites: character depth
+                    // sorting must never move them behind the player or monsters.
+                    mesh.renderOrder = WOODEN_STRUCTURE_RENDER_ORDER;
                     mesh.frustumCulled = false;
                     mesh.userData.dungeonBeam = {
                         axis: placement.axis,
@@ -568,9 +609,6 @@
                         centeredOnAnchor: Boolean(placement.centeredOnAnchor)
                     });
                     scene.add(mesh);
-                    if (typeof options.registerDepthEntry === 'function') {
-                        options.registerDepthEntry(mesh, anchor);
-                    }
                 }
 
                 resolve({ loaded: true, count: sprites.length });

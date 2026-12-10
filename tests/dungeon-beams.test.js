@@ -12,24 +12,25 @@ function carveRoom(grid, room) {
     }
 }
 
-function makeHorizontalPassage() {
-    const grid = makeGrid(28, 14);
+function makeHorizontalPassage(corridorTiles = 14) {
+    const rightRoomX = 7 + corridorTiles;
+    const grid = makeGrid(rightRoomX + 7, 14);
     const rooms = [
         { id: 1, x: 2, y: 3, w: 5, h: 8 },
-        { id: 2, x: 21, y: 3, w: 5, h: 8 }
+        { id: 2, x: rightRoomX, y: 3, w: 5, h: 8 }
     ];
     rooms.forEach(room => carveRoom(grid, room));
-    for (let x = 7; x < 21; x++) {
+    for (let x = 7; x < rightRoomX; x++) {
         for (let y = 6; y <= 8; y++) grid[y][x] = 1;
     }
     return {
         grid, rooms,
-        connections: [{ route: [{ x: 4, y: 7 }, { x: 23, y: 7 }] }],
+        connections: [{ route: [{ x: 4, y: 7 }, { x: rightRoomX + 2, y: 7 }] }],
         upperWallSegments: [{
             side: 'top',
             line: 6,
             startTile: 7,
-            endTile: 21,
+            endTile: rightRoomX,
             wallStart: 6 * 64,
             wallFaceEnd: 6 * 64 + 96,
             footContactLine: 6 * 64 + 104
@@ -93,8 +94,37 @@ const defaultHorizontalPlan = createPlan({
     seed: 12345,
     config: { structureMode: 'beam' }
 });
-assert.equal(defaultHorizontalPlan.placements.length, 2,
-    'a long clear corridor should receive two cross-beams by default');
+assert.equal(defaultHorizontalPlan.placements.length, 3,
+    'a medium horizontal corridor should receive two end supports and one midpoint support');
+
+function assertSymmetricHorizontalLayout(corridorTiles, expectedCount, label) {
+    const passage = makeHorizontalPassage(corridorTiles);
+    const plan = createPlan({
+        ...passage,
+        tileSize: 64,
+        seed: 12345,
+        config: { structureMode: 'beam' }
+    });
+    const placements = plan.placements.slice().sort((a, b) => a.x - b.x);
+    assert.equal(placements.length, expectedCount, label + ': support count');
+    const startX = (8.5) * 64;
+    const endX = (corridorTiles + 5.5) * 64;
+    assert.equal(placements[0].x, startX, label + ': first support stays at the corridor beginning');
+    assert.equal(placements[placements.length - 1].x, endX,
+        label + ': last support stays at the corridor end');
+    const spacings = placements.slice(1).map((item, index) => item.x - placements[index].x);
+    const firstSpacing = spacings[0];
+    assert.ok(spacings.every(value => Math.abs(value - firstSpacing) < 1e-8),
+        label + ': all supports are evenly spaced and symmetric');
+    if (expectedCount === 3) {
+        assert.ok(Math.abs(placements[1].x - (startX + endX) / 2) < 1e-8,
+            label + ': third support is exactly in the middle');
+    }
+    return plan;
+}
+assertSymmetricHorizontalLayout(8, 2, 'short corridor');
+assertSymmetricHorizontalLayout(14, 3, 'medium corridor');
+assertSymmetricHorizontalLayout(20, 4, 'long corridor');
 
 
 const gatePlan = createPlan({
@@ -151,8 +181,8 @@ shortPassage.rooms[1] = { id: 2, x: 13, y: 3, w: 5, h: 8 };
 carveRoom(shortPassage.grid, shortPassage.rooms[1]);
 shortPassage.connections = [{ route: [{ x: 4, y: 7 }, { x: 15, y: 7 }] }];
 const shortPlan = createPlan({ ...shortPassage, tileSize: 64, seed: 2468 });
-assert.equal(shortPlan.placements.length, 1,
-    'a short six-tile clear passage should receive one cross-beam');
+assert.equal(shortPlan.placements.length, 2,
+    'a short six-tile clear passage still receives two end supports');
 for (const item of horizontalPlan.placements) {
     assert.equal(horizontal.grid[item.tileY]?.[item.tileX], 1);
     assert.equal(horizontal.rooms.some(room =>
@@ -334,8 +364,10 @@ class MockTextureLoader {
         NearestFilter: 'nearest',
         ClampToEdgeWrapping: 'clamp'
     };
+    let depthRegistrationCalls = 0;
     const runtime = createRuntime(mockThree, runtimeScene, horizontalPlan, {
-        url: 'mock://wooden-beams'
+        url: 'mock://wooden-beams',
+        registerDepthEntry() { depthRegistrationCalls++; }
     });
     const loaded = await runtime.ready;
     assert.equal(loaded.loaded, true);
@@ -345,6 +377,10 @@ class MockTextureLoader {
         mesh.userData.dungeonBeam?.axis === 'horizontal'
     );
     assert.ok(rotatedMesh, 'horizontal beam mesh must be created');
+    assert.equal(rotatedMesh.renderOrder, 1000,
+        'wooden corridor supports must always render over player and monster sprites');
+    assert.equal(depthRegistrationCalls, 0,
+        'wooden supports must not enter the character depth-sorting collection');
     assert.equal(rotatedMesh.quaternion.premultiplied, undefined,
         'horizontal support must remain aligned to the corridor, without diagonal yaw');
     assert.equal(rotatedMesh.position.z, horizontalPlan.placements[0].z,
