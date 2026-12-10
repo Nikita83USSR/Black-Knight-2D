@@ -315,16 +315,18 @@
                         Number(segment.line) === run.fixed - 1 &&
                         point.tileX >= Number(segment.startTile) &&
                         point.tileX < Number(segment.endTile) &&
-                        Number.isFinite(Number(segment.footContactLine))
+                        Number.isFinite(Number(segment.wallFaceEnd))
                     );
-                    // The lower divider is centered on the grid edge; its inner
-                    // visible edge is half a divider-width inside the corridor.
+                    // Start at the actual rendered inner edge of the upper wall,
+                    // not footContactLine (the latter includes a collision margin).
+                    // The lower divider is centered on its grid edge; use its inner
+                    // visible edge, half a divider-width inside the corridor.
                     const lowerBoundaryZ =
                         (run.fixed + 2) * tileSize - lowerWallVisibleInset;
                     const fallbackUpperEdgeZ =
                         (run.fixed - 1 + config.fallbackVisibleUpperInsetTiles) * tileSize;
                     const visibleUpperEdgeZ = upperWall
-                        ? Number(upperWall.footContactLine)
+                        ? Number(upperWall.wallFaceEnd)
                         : fallbackUpperEdgeZ;
                     crossSpanStartZ = visibleUpperEdgeZ;
                     crossSpanEndZ = lowerBoundaryZ;
