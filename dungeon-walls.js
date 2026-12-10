@@ -70,6 +70,16 @@
         if (!Array.isArray(grid) || !grid.length || tileSize <= 0 ||
             !Number.isFinite(maxDepth) || maxDepth <= 0) return [];
 
+        const rooms = Array.isArray(options.rooms) ? options.rooms : [];
+        const topmostRoomY = rooms.reduce((minimum, room) => {
+            const roomY = Number(room?.y);
+            return Number.isFinite(roomY) ? Math.min(minimum, roomY) : minimum;
+        }, Infinity);
+        const gothicHeightMultiplier = Math.max(
+            1,
+            Number(options.gothicHeightMultiplier) || 1
+        );
+
         return getRuns(grid, tileSize)
             .filter(run => run.side === 'top')
             .map(run => {
@@ -83,7 +93,18 @@
                     continuousRows = Math.min(continuousRows, rows);
                 }
 
-                const wallDepth = Math.min(maxDepth, continuousRows * tileSize);
+                // Only the north-facing edge of the map's topmost rooms gets
+                // the monumental Gothic treatment. Tied rooms all qualify.
+                const isGothicArch = Number.isFinite(topmostRoomY) &&
+                    rooms.some(room => Number(room?.y) === topmostRoomY &&
+                        run.line === Number(room?.y) &&
+                        run.startTile < Number(room?.x) + Number(room?.w) &&
+                        run.endTile > Number(room?.x));
+                const wallDepthMultiplier = isGothicArch ? gothicHeightMultiplier : 1;
+                const wallDepth = Math.min(
+                    maxDepth * wallDepthMultiplier,
+                    continuousRows * tileSize
+                );
                 if (wallDepth <= 0) return null;
                 const joinedWallLength = run.length + dividerDepth;
                 const centerX = (run.startTile + run.endTile) * tileSize / 2;
@@ -98,6 +119,8 @@
                     endX: centerX + joinedWallLength / 2,
                     wallStart: run.boundary,
                     wallDepth,
+                    wallDepthMultiplier,
+                    style: isGothicArch ? 'gothic-arch' : 'standard',
                     wallFaceEnd,
                     halfBrickDepth,
                     footContactLine,
