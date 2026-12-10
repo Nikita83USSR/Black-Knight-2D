@@ -2111,7 +2111,7 @@ function updateMonsterSprite(monster, dt = 0) {
 
     const frame = isGhost
         ? ghostAI.getFrame(monster, activeAnimationSet)
-        : monsterAnimation.advance(monster, activeAnimationSet, dt);
+        : monsterAnimation.advance(monster, ashenWardenAnimationSet, dt);
     const image = material.map?.image;
     if (frame && image?.width && image?.height) {
         const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
