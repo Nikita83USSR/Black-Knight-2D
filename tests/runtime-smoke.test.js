@@ -231,7 +231,7 @@ assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
 assert.match(html, /main\.js\?v=viewport-resize-recovery-\d+/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-06/);
+assert.match(html, /dungeon-lighting\.js\?v=gothic-wall-light-coverage-01/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -1069,7 +1069,7 @@ assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=upper-wall-joint-stone-row-01/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /dungeon-lighting\.js\?v=moonlit-gothic-windows-06/);
+assert.match(html, /dungeon-lighting\.js\?v=gothic-wall-light-coverage-01/);
 assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.doesNotMatch(html, /menu-renderer\.js/);
 assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
