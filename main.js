@@ -1290,7 +1290,9 @@ const dungeonBeamPlan = dungeonBeams.createPlan({
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x4245414d) >>> 0,
     torchAnchors: beamTorchAnchors,
-    hazards: beamHazardReservations
+    hazards: beamHazardReservations,
+    upperWallSegments,
+    crossAxisProjectionScale: CAMERA_COS_PITCH
 });
 const dungeonBeamRuntime = dungeonBeams.createRuntime(
     THREE,

@@ -30,6 +30,7 @@
         gateSeparationTiles: 3,
         gateWidthTiles: 2.6,
         beamSpanTiles: 2.8,
+        fallbackVisibleUpperInsetTiles: 1.625,
         horizontalYaw: Math.PI * 0.32,
         torchClearanceTiles: 0.95,
         hazardClearanceTiles: 1.35
@@ -201,6 +202,14 @@
         );
         const torchAnchors = Array.isArray(options.torchAnchors) ? options.torchAnchors : [];
         const hazards = Array.isArray(options.hazards) ? options.hazards : [];
+        const upperWallSegments = Array.isArray(options.upperWallSegments)
+            ? options.upperWallSegments
+            : [];
+        const requestedProjectionScale = Number(options.crossAxisProjectionScale);
+        const crossAxisProjectionScale = Number.isFinite(requestedProjectionScale) &&
+            requestedProjectionScale > 0
+            ? requestedProjectionScale
+            : 1;
         const placements = [];
         const decoratedSegments = [];
         const segmentLayouts = new Map();
@@ -282,13 +291,46 @@
                 const region = SPRITES[variantId];
                 let width;
                 let height;
+                let anchorZ = point.z;
+                let centeredOnAnchor = false;
+                let crossSpanStartZ = null;
+                let crossSpanEndZ = null;
+
                 if (structureType === 'gate') {
                     width = tileSize * config.gateWidthTiles;
                     height = width * region.height / region.width;
                 } else if (run.axis === 'horizontal') {
-                    // This portrait sprite spans the cross-width of a horizontal passage.
-                    height = tileSize * config.beamSpanTiles;
+                    // The portrait sprite is a screen-facing cross-beam. Its visible
+                    // span starts at the upper wall's real foot-contact edge (not the
+                    // grid edge) and ends at the lower, non-walkable corridor boundary.
+                    const upperWall = upperWallSegments.find(segment =>
+                        segment?.side === 'top' &&
+                        Number(segment.line) === run.fixed - 1 &&
+                        point.tileX >= Number(segment.startTile) &&
+                        point.tileX < Number(segment.endTile) &&
+                        Number.isFinite(Number(segment.footContactLine))
+                    );
+                    const lowerBoundaryZ = (run.fixed + 2) * tileSize;
+                    const fallbackUpperEdgeZ =
+                        (run.fixed - 1 + config.fallbackVisibleUpperInsetTiles) * tileSize;
+                    const visibleUpperEdgeZ = upperWall
+                        ? Number(upperWall.footContactLine)
+                        : fallbackUpperEdgeZ;
+                    crossSpanStartZ = visibleUpperEdgeZ;
+                    crossSpanEndZ = lowerBoundaryZ;
+
+                    let crossSpanWorld = crossSpanEndZ - crossSpanStartZ;
+                    if (!Number.isFinite(crossSpanWorld) || crossSpanWorld <= 0) {
+                        // Keep a usable fallback if an unusual wall layout has no
+                        // positive collision-free interval.
+                        crossSpanEndZ = lowerBoundaryZ;
+                        crossSpanStartZ = lowerBoundaryZ - tileSize * 1.25;
+                        crossSpanWorld = tileSize * 1.25;
+                    }
+                    anchorZ = (crossSpanStartZ + crossSpanEndZ) / 2;
+                    height = crossSpanWorld * crossAxisProjectionScale;
                     width = height * region.width / region.height;
+                    centeredOnAnchor = true;
                 } else {
                     // Landscape atlas beams span the cross-width of a vertical passage.
                     width = tileSize * config.beamSpanTiles;
@@ -304,10 +346,15 @@
                     tileX: point.tileX,
                     tileY: point.tileY,
                     x: point.x,
-                    z: point.z,
+                    z: anchorZ,
                     width,
                     height,
-                    yaw: run.axis === 'horizontal' ? config.horizontalYaw : 0
+                    centeredOnAnchor,
+                    crossSpanStartZ,
+                    crossSpanEndZ,
+                    yaw: structureType === 'beam' && run.axis === 'horizontal'
+                        ? 0
+                        : run.axis === 'horizontal' ? config.horizontalYaw : 0
                 });
             };
 
@@ -501,7 +548,8 @@
                         material,
                         anchor,
                         height: placement.height,
-                        yaw: placement.yaw
+                        yaw: placement.yaw,
+                        centeredOnAnchor: Boolean(placement.centeredOnAnchor)
                     });
                     scene.add(mesh);
                     if (typeof options.registerDepthEntry === 'function') {
@@ -524,9 +572,11 @@
                     yawQuaternion.setFromAxisAngle(yawAxis, sprite.yaw);
                     sprite.mesh.quaternion.premultiply(yawQuaternion);
                 }
-                screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
-                sprite.mesh.position.copy(sprite.anchor)
-                    .addScaledVector(screenUp, sprite.height / 2);
+                sprite.mesh.position.copy(sprite.anchor);
+                if (!sprite.centeredOnAnchor) {
+                    screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
+                    sprite.mesh.position.addScaledVector(screenUp, sprite.height / 2);
+                }
             }
         }
 

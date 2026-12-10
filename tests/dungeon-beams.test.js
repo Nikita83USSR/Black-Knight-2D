@@ -24,7 +24,15 @@ function makeHorizontalPassage() {
     }
     return {
         grid, rooms,
-        connections: [{ route: [{ x: 4, y: 7 }, { x: 23, y: 7 }] }]
+        connections: [{ route: [{ x: 4, y: 7 }, { x: 23, y: 7 }] }],
+        upperWallSegments: [{
+            side: 'top',
+            line: 6,
+            startTile: 7,
+            endTile: 21,
+            footContactLine: 6 * 64 + 104
+        }],
+        crossAxisProjectionScale: 0.8660254037844386
     };
 }
 
@@ -53,11 +61,22 @@ const horizontalPlan = createPlan({
 });
 assert.ok(horizontalPlan.placements.length > 0);
 assert.ok(horizontalPlan.placements.every(item => item.axis === 'horizontal'));
-assert.ok(horizontalPlan.placements.every(item => item.yaw > 0));
+assert.ok(horizontalPlan.placements.every(item => item.yaw === 0),
+    'the support sprite must not be yawed diagonally across the passage');
 assert.ok(horizontalPlan.placements.every(item => item.variantId === 'support_vertical'),
     'horizontal passages must use the vertical support sprite from atlas row two');
 assert.ok(horizontalPlan.placements.every(item => item.height > item.width),
-    'the vertical support must span the cross-width of a horizontal passage');
+    'the portrait support sprite must span the cross-width of a horizontal passage');
+assert.ok(horizontalPlan.placements.every(item => item.centeredOnAnchor),
+    'the cross-beam must be centered between the two visible corridor edges');
+assert.ok(horizontalPlan.placements.every(item =>
+    item.crossSpanStartZ === 6 * 64 + 104 &&
+    item.crossSpanEndZ === 9 * 64 &&
+    item.z === (item.crossSpanStartZ + item.crossSpanEndZ) / 2
+), 'the beam must begin at the upper wall foot-contact edge and end at the lower boundary');
+assert.ok(horizontalPlan.placements.every(item =>
+    Math.abs(item.height - 88 * horizontal.crossAxisProjectionScale) < 1e-8
+), 'the visible span must account for the camera pitch projection');
 const defaultHorizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,
@@ -316,8 +335,12 @@ class MockTextureLoader {
         mesh.userData.dungeonBeam?.axis === 'horizontal'
     );
     assert.ok(rotatedMesh, 'horizontal beam mesh must be created');
-    assert.ok(rotatedMesh.quaternion.premultiplied,
-        'horizontal beam update must apply its yaw quaternion');
+    assert.equal(rotatedMesh.quaternion.premultiplied, undefined,
+        'horizontal support must remain aligned to the corridor, without diagonal yaw');
+    assert.equal(rotatedMesh.position.z, horizontalPlan.placements[0].z,
+        'the support plane must stay centered on the visible cross-corridor span');
+    assert.equal(rotatedMesh.position.y, 0.1,
+        'the cross-beam must not be shifted upward from the corridor center');
     assert.ok(Number.isFinite(rotatedMesh.position.y),
         'beam screen-space position must update');
     runtime.dispose();
