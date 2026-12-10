@@ -177,7 +177,7 @@
                 '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
                 '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
                 '}'
-            ].join('\\n'),
+            ].join('\n'),
             fragmentShader: [
                 'uniform float uPixelGrid;',
                 'uniform sampler2D uDungeonMask;',
@@ -203,7 +203,7 @@
                 '    gl_FragColor = vec4(glowColor, intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
-            ].join('\\n')
+            ].join('\n')
         });
         
         const moonlightGlowMaterial = new THREE.ShaderMaterial({
@@ -226,7 +226,7 @@
                 '    gl_Position = projectionMatrix * viewMatrix * modelMatrix * localPosition;',
                 '    vScreenUv = gl_Position.xy / gl_Position.w * 0.5 + 0.5;',
                 '}'
-            ].join('\\n'),
+            ].join('\n'),
             fragmentShader: [
                 'uniform float uPixelGrid;',
                 'uniform sampler2D uDungeonMask;',
@@ -252,7 +252,7 @@
                 '    gl_FragColor = vec4(moonGlow, intensity);',
                 '    #include <colorspace_fragment>',
                 '}'
-            ].join('\\n')
+            ].join('\n')
         });
 
         const shadowMaterial = new THREE.ShaderMaterial({
