@@ -4882,7 +4882,7 @@ function updateFloorNormalLights() {
             position.x, position.y, position.z, candidate.radius
         );
         const fixture = candidate.fixture;
-        floorNormalLightFlickers[index] = fixture.steady ? 1 : 1 +
+        floorNormalLightFlickers[index] = 1 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
     }
