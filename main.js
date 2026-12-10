@@ -1290,7 +1290,8 @@ const dungeonBeamPlan = dungeonBeams.createPlan({
     crossAxisProjectionScale: CAMERA_COS_PITCH,
     lowerWallVisibleInset: WALL_DIVIDER_DEPTH / 2,
     sideWallVisibleInset: WALL_DIVIDER_DEPTH / 2,
-    verticalExitInset: WALL_DIVIDER_DEPTH / 2
+    verticalExitInset: WALL_DIVIDER_DEPTH / 2,
+    verticalGateExitDrop: TOP_WALL_DEPTH_LIMIT
 });
 // Keep the beam plan fixed. Move corridor sconces and wall-dart launchers
 // away from its actual sprite footprint rather than drawing them above timber.

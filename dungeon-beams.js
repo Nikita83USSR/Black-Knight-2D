@@ -16,7 +16,11 @@
         // Second row: vertical post used across the width of horizontal passages.
         // Tight crop around the wooden post only. The old atlas rectangle reached
         // into the caption directly beneath it, changing the sprite aspect ratio.
-        support_vertical: Object.freeze({ x: 117, y: 292, width: 45, height: 224 })
+        support_vertical: Object.freeze({ x: 117, y: 292, width: 45, height: 224 }),
+        // Bottom row: gate frames used only as entry/exit pairs in vertical passages.
+        arch_simple: Object.freeze({ x: 16, y: 628, width: 248, height: 274 }),
+        arch_braced: Object.freeze({ x: 294, y: 620, width: 263, height: 283 }),
+        arch_reinforced: Object.freeze({ x: 600, y: 622, width: 274, height: 280 })
     });
 
     const DEFAULTS = Object.freeze({
@@ -28,6 +32,10 @@
         minHorizontalSupports: 2,
         maxHorizontalSupports: 4,
         maxBeamsPerRun: 5,
+        gateChance: 0.28,
+        minimumGateLengthTiles: 7,
+        gateSeparationTiles: 3,
+        gateWidthTiles: 2.6,
         beamSpanTiles: 2.8,
         fallbackVisibleUpperInsetTiles: 1.625,
         torchClearanceTiles: 0.95,
@@ -228,6 +236,11 @@
         const decoratedSegments = [];
         const segmentLayouts = new Map();
 
+        const gateChoices = [
+            { id: 'arch_simple', weight: 0.48 },
+            { id: 'arch_braced', weight: 0.34 },
+            { id: 'arch_reinforced', weight: 0.18 }
+        ];
         const verticalPassageBeamChoices = [
             { id: 'beam_simple', weight: 0.22 },
             { id: 'beam_double', weight: 0.22 },
@@ -238,8 +251,14 @@
 
         for (const run of runs) {
             const random = createRandom(hashRunSeed(seed, run.key));
-            // Every corridor orientation uses beams only. Gate/arch frames are
-            // intentionally excluded from the corridor decoration system.
+            const requestedMode = config.structureMode === 'gate' ||
+                config.structureMode === 'beam' ? config.structureMode : 'auto';
+            // Gate frames belong only to vertical passages. Horizontal passages
+            // always use straight support beams, including forced legacy gate mode.
+            const useGate = run.axis === 'vertical' && (
+                requestedMode === 'gate' ||
+                (requestedMode === 'auto' && random() < config.gateChance)
+            );
             const firstUsableIndex = Math.max(0, Math.ceil(config.startClearanceTiles));
             const lastUsableIndex = Math.min(
                 run.cells.length - 1,
@@ -255,6 +274,14 @@
                 : null;
             const verticalSupportEndZ = run.axis === 'vertical'
                 ? verticalCorridorEndZ - verticalExitInset
+                : null;
+            const requestedVerticalGateExitDrop = Number(options.verticalGateExitDrop);
+            const verticalGateExitDrop = Number.isFinite(requestedVerticalGateExitDrop) &&
+                requestedVerticalGateExitDrop >= 0
+                ? requestedVerticalGateExitDrop
+                : 0;
+            const verticalGateExitZ = run.axis === 'vertical'
+                ? verticalSupportEndZ + verticalGateExitDrop
                 : null;
             const pointAt = index => {
                 const first = run.cells[0];
@@ -397,6 +424,11 @@
                     }
                 }
 
+                if (structureType === 'gate' && run.axis === 'vertical') {
+                    width = crossSpanEndX - crossSpanStartX;
+                    height = width * region.height / region.width;
+                }
+
                 placements.push({
                     id: 'beam-' + run.key + '-' + index + '-' + role,
                     axis: run.axis,
@@ -422,8 +454,37 @@
             };
 
             let placedInRun = 0;
-            const layoutType = 'beam';
+            let layoutType = 'beam';
 
+            // A vertical gate is a frame pair, not a repeating decoration.
+            // If a safe pair cannot fit, the passage falls back to cross-beams.
+            if (useGate && run.cells.length >= config.minimumGateLengthTiles) {
+                const gateStartIndex = findNearestClearIndex(
+                    firstUsableIndex, [], config.gateSeparationTiles
+                );
+                const gateEndIndex = gateStartIndex >= 0
+                    ? findNearestClearIndex(
+                        lastUsableIndex, [gateStartIndex], config.gateSeparationTiles
+                    )
+                    : -1;
+
+                if (gateStartIndex >= 0 && gateEndIndex >= 0 &&
+                    gateEndIndex - gateStartIndex >= config.gateSeparationTiles) {
+                    const gateVariant = weightedChoice(random, gateChoices);
+                    addPlacement(gateStartIndex, gateVariant, 'gate', 'entry', {
+                        edgeAlignment: 'start',
+                        anchorZ: verticalCorridorStartZ
+                    });
+                    addPlacement(gateEndIndex, gateVariant, 'gate', 'exit', {
+                        edgeAlignment: 'end',
+                        anchorZ: verticalGateExitZ
+                    });
+                    placedInRun = 2;
+                    layoutType = 'gate-pair';
+                }
+            }
+
+            if (placedInRun === 0) {
             // Both corridor orientations use the same symmetric 2/3/4 layout.
             // First and last available positions are always occupied; additional
             // supports divide the span into equal intervals.
@@ -480,6 +541,7 @@
                 }
                 placedIndices.push(index);
                 placedInRun++;
+            }
             }
 
             if (placedInRun > 0) {
