@@ -62,6 +62,10 @@ const GRID_WIDTH = 96;
 const GRID_HEIGHT = 54;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
+const dungeonBeams = globalThis.DungeonBeams;
+if (!dungeonBeams?.createPlan || !dungeonBeams?.createRuntime) {
+    throw new Error('Dungeon beam decoration module was not loaded.');
+}
 const dungeonHazards = globalThis.DungeonHazards;
 if (!dungeonHazards?.createPlan || !dungeonHazards?.createRuntime) {
     throw new Error('Dungeon hazard module was not loaded.');
@@ -1263,6 +1267,48 @@ function updateCharacterDepthOrder() {
         );
     }
 }
+
+const beamTorchAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
+    gameState.grid,
+    gameState.rooms,
+    TILE_SIZE,
+    {
+        northFaceDepth: TORCH_NORTH_WALL_INSET,
+        sideFaceInset: TORCH_SIDE_WALL_INSET,
+        spacingTiles: 5,
+        minRunTiles: 5
+    }
+);
+const beamHazardReservations = [
+    ...(gameState.hazardPlan?.traps || []),
+    ...(gameState.pitPlan?.traps || [])
+];
+const dungeonBeamPlan = dungeonBeams.createPlan({
+    grid: gameState.grid,
+    rooms: gameState.rooms,
+    connections: gameState.connections,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x4245414d) >>> 0,
+    torchAnchors: beamTorchAnchors,
+    hazards: beamHazardReservations
+});
+const dungeonBeamRuntime = dungeonBeams.createRuntime(
+    THREE,
+    scene,
+    dungeonBeamPlan,
+    {
+        url: new URL(
+            './assets/decorations/wooden-beams-spritesheet.png?v=wooden-beams-atlas-01',
+            window.location.href
+        ).href,
+        registerDepthEntry: registerCharacterDepthEntry
+    }
+);
+console.info('[Black Knight] Wooden corridor beam plan:', {
+    straightSegments: dungeonBeamPlan.segments.length,
+    decoratedSegments: dungeonBeamPlan.decoratedSegments.length,
+    placements: dungeonBeamPlan.placements.length
+});
 if (!globalThis.DungeonLighting?.create) {
     throw new Error('Dungeon lighting module is unavailable.');
 }
@@ -5736,6 +5782,7 @@ function update(timestamp) {
     if (p.isFalling) {
         updatePlayerPitFall(p, dt, timestamp);
         updateCamera(dt);
+        dungeonBeamRuntime.update(camera);
         updatePlayerSprite();
         updateCharacterDepthOrder();
         return;
@@ -6009,6 +6056,7 @@ function update(timestamp) {
 
     // Center the player at 2x zoom without exposing space outside the map.
     updateCamera(dt);
+    dungeonBeamRuntime.update(camera);
     updatePlayerSprite();
     updateCharacterDepthOrder();
     updateTorchFixtures(dt);
@@ -6549,7 +6597,7 @@ let completedStartupAssetCount = 0;
 const reportStartupAssetReady = label => {
     completedStartupAssetCount++;
     updateLoadingScreen(
-        66 + Math.round(completedStartupAssetCount / 7 * 10),
+        66 + Math.round(completedStartupAssetCount / 8 * 10),
         'Загружено: ' + label
     );
 };
@@ -6564,6 +6612,9 @@ const requiredStartupAssets = Promise.all([
     )),
     Promise.resolve(skyClouds.ready).then(loaded => reportStartupAssetReady(
         loaded ? 'карты облачности' : 'пропуск необязательного слоя облаков'
+    )),
+    dungeonBeamRuntime.ready.then(result => reportStartupAssetReady(
+        result.loaded ? 'деревянные балки' : 'пропуск необязательных деревянных балок'
     ))
 ]);
 // Attach a rejection handler immediately; the same promise is awaited by the
@@ -6579,6 +6630,7 @@ async function completeGameStartup() {
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');
         await yieldToLoadingScreen();
         updateCamera();
+        dungeonBeamRuntime.update(camera);
         updatePlayerSprite();
         updateCharacterDepthOrder();
         updateTorchFixtures(0);
