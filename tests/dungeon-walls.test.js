@@ -116,16 +116,17 @@ const cameraPlayerOutsideWall = { ...cameraPlayerAtWall, x: 140 };
 assert.equal(getGothicCameraFraming(
     [cameraWall], cameraPlayerOutsideWall, 20, 10, { padding: 2 }
 ).lookAhead, 0, 'camera look-ahead is restricted to the Gothic wall horizontal span');
-assert.deepEqual(getGothicCameraFraming(
-    [lowerRoomWall], cameraPlayerAtWall, 20, 10, { padding: 2 }
-), { minTargetZ: 20, lookAhead: 0, northmostWallStart: null },
-'ordinary walls do not change camera framing');
 const lowerRoomWall = upperSegments.find(segment =>
     segment.line === rooms[2].y && segment.startTile === rooms[2].x
 );
 assert.equal(lowerRoomWall.style, 'standard',
     'rooms below the map top retain ordinary upper walls');
 assert.equal(lowerRoomWall.wallDepth, 20);
+
+assert.deepEqual(getGothicCameraFraming(
+    [lowerRoomWall], cameraPlayerAtWall, 20, 10, { padding: 2 }
+), { minTargetZ: 20, lookAhead: 0, northmostWallStart: null },
+'ordinary walls do not change camera framing');
 assert.equal(gothicSegments[0].footContactLine, gothicSegments[0].wallFaceEnd + 2,
     'the walk-on stop line follows the full Gothic wall footprint');
 
