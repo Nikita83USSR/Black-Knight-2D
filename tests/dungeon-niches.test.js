@@ -40,8 +40,10 @@ assert.ok(plan.placements.every(item =>
     item.halfWidth > item.innerHalfWidth &&
     item.topY > item.springY &&
     item.springY > item.bottomY &&
-    item.recessDepth > 0
-), 'each niche must have a shaped arch, carved frame and measurable relief');
+    item.frameWidth >= TILE * 0.09 &&
+    item.recessDepth >= TILE * 0.18 &&
+    item.recessDepth <= TILE * 0.24
+), 'each niche must have a substantial stone rim and a genuinely deep recess');
 
 const excludedWalls = [
     ...eligibleWalls,

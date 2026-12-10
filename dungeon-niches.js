@@ -101,7 +101,7 @@
                 segment.wallDepth * 0.30,
                 tileSize * (0.405 + runRandom() * 0.035)
             );
-            const frameWidth = tileSize * (0.075 + runRandom() * 0.018);
+            const frameWidth = tileSize * (0.09 + runRandom() * 0.025);
             const xMargin = halfWidth + tileSize * 0.22;
             const minCenterX = segment.startTile * tileSize + xMargin;
             const maxCenterX = segment.endTile * tileSize - xMargin;
@@ -175,7 +175,7 @@
                     apexOffsetX,
                     innerApexOffsetX,
                     frameWidth,
-                    recessDepth: tileSize * (0.075 + runRandom() * 0.025),
+                    recessDepth: tileSize * (0.18 + runRandom() * 0.06),
                     wallStart: segment.wallStart,
                     wallDepth: segment.wallDepth
                 };

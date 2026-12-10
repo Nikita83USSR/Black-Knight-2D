@@ -1451,6 +1451,9 @@ function createDungeonReliefMaterialPair(
     lightingSurface = 'floor', uvLayout = 'floor', uvMapping = null, options = {}
 ) {
     const reliefMaterial = legacyMaterial.clone();
+    const normalStrength = Number.isFinite(options.normalStrength)
+        ? Math.max(0.1, Math.min(3.0, options.normalStrength))
+        : 1;
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
     const previousProgramCacheKey = reliefMaterial.customProgramCacheKey;
     reliefMaterial.onBeforeCompile = function (shader, renderer) {
@@ -1460,6 +1463,7 @@ function createDungeonReliefMaterialPair(
 
         shader.uniforms.uReliefNormalMap = { value: normalMap };
         shader.uniforms.uReliefNormalMappingEnabled = floorNormalMappingEnabledUniform;
+        shader.uniforms.uReliefNormalStrength = { value: normalStrength };
         shader.uniforms.uReliefRoughnessMap = { value: roughnessMap };
         shader.uniforms.uReliefWetnessSeed = surfaceWetnessSeedUniform;
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
@@ -1542,6 +1546,7 @@ function createDungeonReliefMaterialPair(
                     '#include <common>',
                     'uniform sampler2D uReliefNormalMap;',
                     'uniform float uReliefNormalMappingEnabled;',
+                    'uniform float uReliefNormalStrength;',
                     'uniform sampler2D uReliefRoughnessMap;',
                     'uniform float uReliefWetnessSeed;',
                     'uniform float uSurfaceMaterialMapsEnabled;',
@@ -1605,6 +1610,7 @@ function createDungeonReliefMaterialPair(
                 [
                     '#include <color_fragment>',
                     'vec3 reliefTangentNormalSample = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'reliefTangentNormalSample.xy *= uReliefNormalStrength;',
                     'vec3 reliefTangentNormal = normalize(mix(vec3(0.0, 0.0, 1.0), reliefTangentNormalSample, clamp(uReliefNormalMappingEnabled, 0.0, 1.0)));',
                     'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
                     'vec3 reliefVerticalNormal = vec3(-reliefTangentNormal.y, reliefTangentNormal.z, -reliefTangentNormal.x);',
@@ -1901,9 +1907,10 @@ function createNicheWallFaceGeometry(width, depth, niches) {
         ));
     }
 
-    const geometry = new THREE.ShapeGeometry(shape, 32);
-    geometry.rotateX(-Math.PI / 2);
-    return geometry;
+    // The shared wall builder rotates this plane exactly once after choosing
+    // the geometry. Rotating here as well turned niche wall faces vertical and
+    // projected the wall texture along the wrong world axis.
+    return new THREE.ShapeGeometry(shape, 32);
 }
 
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, wallMaterials) {
@@ -1923,19 +1930,61 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
         niche.innerBottomY,
         niche.innerApexOffsetX
     ));
+
+    // The opening is cut from the wall face. This annular stone section bridges
+    // the original wall plane to the recessed backing, making the arch a cavity
+    // rather than a raised decal.
     const frameGeometry = new THREE.ExtrudeGeometry(frameShape, {
         depth: niche.recessDepth,
         bevelEnabled: false,
-        curveSegments: 24,
+        curveSegments: 40,
         steps: 1
     });
     frameGeometry.rotateX(-Math.PI / 2);
-    const frame = new THREE.Mesh(frameGeometry, wallMaterials.normalMapped);
-    frame.name = 'Procedural stone niche carved arch and reveal';
-    frame.position.set(centerX, WALL_DIVIDER_LIFT + 0.02, wallCenterZ);
+
+    const frameSurfaceBase = wallBaseMaterial.clone();
+    frameSurfaceBase.side = THREE.DoubleSide;
+    const frameSurfaceMaterials = createDungeonReliefMaterialPair(
+        frameSurfaceBase,
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'horizontal',
+        'wall',
+        'wall',
+        null,
+        { normalStrength: 1.65 }
+    );
+
+    // ExtrudeGeometry assigns the arch's front/back faces to material 0 and
+    // its inner/outer reveals to material 1. The reveal is darker and receives
+    // a stronger vertical normal response so its depth reads under torchlight.
+    const revealBase = wallBaseMaterial.clone();
+    revealBase.color.setHex(0x73797d);
+    revealBase.side = THREE.DoubleSide;
+    const revealMaterials = createDungeonReliefMaterialPair(
+        revealBase,
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'vertical',
+        'wall',
+        'wall',
+        null,
+        { normalStrength: 2.05 }
+    );
+    const frameMaterials = {
+        legacy: [frameSurfaceMaterials.legacy, revealMaterials.legacy],
+        normalMapped: [frameSurfaceMaterials.normalMapped, revealMaterials.normalMapped]
+    };
+    const frame = new THREE.Mesh(frameGeometry, frameMaterials.normalMapped);
+    frame.name = 'Carved stone niche with recessed arched reveals';
+    frame.position.set(
+        centerX,
+        WALL_DIVIDER_LIFT - niche.recessDepth,
+        wallCenterZ
+    );
     frame.renderOrder = 0.2;
     frame.userData.dungeonNiche = niche.id;
-    registerDungeonReliefMesh(frame, wallMaterials);
+    registerDungeonReliefMesh(frame, frameMaterials);
     scene.add(frame);
 
     const backingShape = createNicheArchShape(
@@ -1946,23 +1995,26 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
         niche.innerBottomY,
         niche.innerApexOffsetX
     );
-    const backingGeometry = new THREE.ShapeGeometry(backingShape, 24);
+    const backingGeometry = new THREE.ShapeGeometry(backingShape, 40);
     backingGeometry.rotateX(-Math.PI / 2);
     const backingBaseMaterial = wallBaseMaterial.clone();
-    backingBaseMaterial.color.setHex(0x70777c);
+    backingBaseMaterial.color.setHex(0x596065);
+    backingBaseMaterial.side = THREE.DoubleSide;
     const backingMaterials = createDungeonReliefMaterialPair(
         backingBaseMaterial,
         dungeonTextures.wallNormal,
         dungeonTextures.wallRoughness,
         'horizontal',
         'wall',
-        'wall'
+        'wall',
+        null,
+        { normalStrength: 1.7 }
     );
     const backing = new THREE.Mesh(backingGeometry, backingMaterials.normalMapped);
-    backing.name = 'Dark recessed stone backing inside niche';
+    backing.name = 'Dark recessed masonry at the back of the niche';
     backing.position.set(
         centerX,
-        WALL_DIVIDER_LIFT + 0.035,
+        WALL_DIVIDER_LIFT - niche.recessDepth + 0.12,
         wallCenterZ
     );
     backing.renderOrder = 0.15;
