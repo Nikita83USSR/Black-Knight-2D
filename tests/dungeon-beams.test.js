@@ -166,6 +166,8 @@ assert.ok(
     ),
     'gate frames must flank the corridor rather than repeat in its center'
 );
+assert.ok(gatePlan.placements.every(item => item.yaw === 0),
+    'horizontal gate frames must remain straight and must never be rotated diagonally');
 
 const preferredBeamPoint = defaultHorizontalPlan.placements[
     Math.floor(defaultHorizontalPlan.placements.length / 2)
@@ -276,29 +278,21 @@ assertSymmetricVerticalLayout(8, 2, 'short vertical corridor');
 assertSymmetricVerticalLayout(14, 3, 'medium vertical corridor');
 assertSymmetricVerticalLayout(20, 4, 'long vertical corridor');
 
-const verticalGatePlan = createPlan({
+const verticalGateModePlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
-    verticalGateExitDrop: 64 * (4 / 3),
     config: { structureMode: 'gate' }
 });
-assert.equal(verticalGatePlan.placements.length, 2,
-    'a vertical gate passage must receive exactly two frames');
-assert.deepEqual(verticalGatePlan.placements.map(item => item.role).sort(), ['entry', 'exit']);
-const verticalEntryGate = verticalGatePlan.placements.find(item => item.role === 'entry');
-const verticalExitGate = verticalGatePlan.placements.find(item => item.role === 'exit');
-assert.equal(verticalEntryGate.z, 7 * 64,
-    'upper gate starts exactly at the beginning edge of the vertical corridor');
-assert.equal(verticalEntryGate.edgeAlignment, 'start',
-    'upper gate grows down into the corridor from its top edge');
-assert.equal(verticalExitGate.z, (7 + 14) * 64 - 64 / 12 + 64 * (4 / 3),
-    'only the lower gate is moved down by one standard visible wall-face depth');
-assert.equal(verticalExitGate.edgeAlignment, 'end',
-    'lower gate grows upward into the corridor from its bottom edge');
-assert.ok(verticalGatePlan.placements.every(item =>
-    Math.abs(item.width - (expectedVerticalEndX - expectedVerticalStartX)) < 1e-8
-), 'vertical gates must also fit exactly across the visible corridor width');
+assert.ok(verticalGateModePlan.placements.length > 0,
+    'a vertical corridor configured for gates must fall back to cross-beams');
+assert.ok(verticalGateModePlan.placements.every(item =>
+    item.structureType === 'beam' && item.variantId.startsWith('beam_')
+), 'vertical corridors must never receive arch/gate sprites, even in forced gate mode');
+assert.ok(verticalGateModePlan.placements.every(item => item.yaw === 0),
+    'vertical corridor beams must stay axis-aligned');
+assert.deepEqual(verticalGateModePlan, verticalPlan,
+    'forced gate mode must not alter the vertical corridor beam layout or variants');
 
 const repeatPlan = createPlan({
     ...vertical,
@@ -352,6 +346,14 @@ for (let seed = 1; seed <= 120; seed++) {
 
     const occupied = new Set();
     for (const item of plan.placements) {
+        assert.equal(item.yaw, 0,
+            'generated wooden structures must never receive diagonal yaw');
+        if (item.axis === 'vertical') {
+            assert.equal(item.structureType, 'beam',
+                'generated vertical corridors must contain beams only, never gates');
+            assert.ok(item.variantId.startsWith('beam_'),
+                'vertical corridor cross-beams must use the atlas top-row beam sprites');
+        }
         const key = item.tileX + ':' + item.tileY;
         assert.equal(occupied.has(key), false,
             'a centerline tile must never receive duplicate beams');

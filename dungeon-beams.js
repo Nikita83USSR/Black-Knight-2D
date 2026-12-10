@@ -38,7 +38,6 @@
         gateWidthTiles: 2.6,
         beamSpanTiles: 2.8,
         fallbackVisibleUpperInsetTiles: 1.625,
-        horizontalYaw: Math.PI * 0.32,
         torchClearanceTiles: 0.95,
         hazardClearanceTiles: 1.35
     });
@@ -254,8 +253,12 @@
             const random = createRandom(hashRunSeed(seed, run.key));
             const requestedMode = config.structureMode === 'gate' ||
                 config.structureMode === 'beam' ? config.structureMode : 'auto';
-            const useGate = requestedMode === 'gate' ||
-                (requestedMode === 'auto' && random() < config.gateChance);
+            // Vertical corridors receive only straight cross-beams; gate
+            // frames are reserved for horizontal passages.
+            const useGate = run.axis === 'horizontal' && (
+                requestedMode === 'gate' ||
+                (requestedMode === 'auto' && random() < config.gateChance)
+            );
             const firstUsableIndex = Math.max(0, Math.ceil(config.startClearanceTiles));
             const lastUsableIndex = Math.min(
                 run.cells.length - 1,
@@ -272,17 +275,6 @@
             const verticalSupportEndZ = run.axis === 'vertical'
                 ? verticalCorridorEndZ - verticalExitInset
                 : null;
-            // Gate exits are set one visible wall-face depth farther into the
-            // destination room. This is independent of the beam endpoint.
-            const requestedVerticalGateExitDrop = Number(options.verticalGateExitDrop);
-            const verticalGateExitDrop = Number.isFinite(requestedVerticalGateExitDrop) &&
-                requestedVerticalGateExitDrop >= 0
-                ? requestedVerticalGateExitDrop
-                : 0;
-            const verticalGateExitZ = run.axis === 'vertical'
-                ? verticalSupportEndZ + verticalGateExitDrop
-                : null;
-
             const pointAt = index => {
                 const first = run.cells[0];
                 const alongTile = (run.axis === 'horizontal' ? first.tileX : first.tileY) + index;
@@ -456,9 +448,9 @@
                     crossSpanEndX,
                     crossSpanStartZ,
                     crossSpanEndZ,
-                    yaw: structureType === 'beam' && run.axis === 'horizontal'
-                        ? 0
-                        : run.axis === 'horizontal' ? config.horizontalYaw : 0
+                    // All wooden billboards remain axis-aligned. No extra yaw:
+                    // camera-facing orientation is sufficient for both corridor axes.
+                    yaw: 0
                 });
             };
 
@@ -606,8 +598,6 @@
 
         // Shared by the asynchronous atlas callback and update() closure.
         const worldUp = new THREE.Vector3(0, 1, 0);
-        const yawAxis = new THREE.Vector3(0, 1, 0);
-        const yawQuaternion = new THREE.Quaternion();
         const screenUp = new THREE.Vector3();
 
         if (!placements.length) {
@@ -727,10 +717,6 @@
             if (disposed || !camera || !sprites.length) return;
             for (const sprite of sprites) {
                 sprite.mesh.quaternion.copy(camera.quaternion);
-                if (sprite.yaw) {
-                    yawQuaternion.setFromAxisAngle(yawAxis, sprite.yaw);
-                    sprite.mesh.quaternion.premultiply(yawQuaternion);
-                }
                 sprite.mesh.position.copy(sprite.anchor);
                 if (sprite.edgeAlignment === 'start') {
                     // Align the top edge of the billboard with the corridor start:
