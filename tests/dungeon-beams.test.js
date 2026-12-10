@@ -280,6 +280,7 @@ const verticalGatePlan = createPlan({
     ...vertical,
     tileSize: 64,
     seed: 67890,
+    verticalGateExitDrop: 64 * (4 / 3),
     config: { structureMode: 'gate' }
 });
 assert.equal(verticalGatePlan.placements.length, 2,
@@ -291,8 +292,8 @@ assert.equal(verticalEntryGate.z, 7 * 64,
     'upper gate starts exactly at the beginning edge of the vertical corridor');
 assert.equal(verticalEntryGate.edgeAlignment, 'start',
     'upper gate grows down into the corridor from its top edge');
-assert.equal(verticalExitGate.z, (7 + 14) * 64 - 64 / 12,
-    'lower gate is tucked half a visible wall course above the corridor end');
+assert.equal(verticalExitGate.z, (7 + 14) * 64 - 64 / 12 + 64 * (4 / 3),
+    'only the lower gate is moved down by one standard visible wall-face depth');
 assert.equal(verticalExitGate.edgeAlignment, 'end',
     'lower gate grows upward into the corridor from its bottom edge');
 assert.ok(verticalGatePlan.placements.every(item =>

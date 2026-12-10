@@ -1299,7 +1299,8 @@ const dungeonBeamPlan = dungeonBeams.createPlan({
     crossAxisProjectionScale: CAMERA_COS_PITCH,
     lowerWallVisibleInset: WALL_DIVIDER_DEPTH / 2,
     sideWallVisibleInset: WALL_DIVIDER_DEPTH / 2,
-    verticalExitInset: WALL_DIVIDER_DEPTH / 2
+    verticalExitInset: WALL_DIVIDER_DEPTH / 2,
+    verticalGateExitDrop: TOP_WALL_DEPTH_LIMIT
 });
 const dungeonBeamRuntime = dungeonBeams.createRuntime(
     THREE,

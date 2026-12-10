@@ -272,6 +272,16 @@
             const verticalSupportEndZ = run.axis === 'vertical'
                 ? verticalCorridorEndZ - verticalExitInset
                 : null;
+            // Gate exits are set one visible wall-face depth farther into the
+            // destination room. This is independent of the beam endpoint.
+            const requestedVerticalGateExitDrop = Number(options.verticalGateExitDrop);
+            const verticalGateExitDrop = Number.isFinite(requestedVerticalGateExitDrop) &&
+                requestedVerticalGateExitDrop >= 0
+                ? requestedVerticalGateExitDrop
+                : 0;
+            const verticalGateExitZ = run.axis === 'vertical'
+                ? verticalSupportEndZ + verticalGateExitDrop
+                : null;
 
             const pointAt = index => {
                 const first = run.cells[0];
@@ -477,7 +487,7 @@
                         });
                         addPlacement(gateEndIndex, gateVariant, 'gate', 'exit', {
                             edgeAlignment: 'end',
-                            anchorZ: verticalSupportEndZ
+                            anchorZ: verticalGateExitZ
                         });
                     } else {
                         addPlacement(gateStartIndex, gateVariant, 'gate', 'entry');
