@@ -4566,7 +4566,6 @@ function createWaterReflectionOverlay() {
             'uniform float uWaterCeilingBlur;',
             'varying vec3 vWaterWorldPosition;',
             'varying vec2 vWaterWindowScreenUv;',
-            'uniform sampler2D uWaterWindowMask;',
             'float waterReflectionHash(vec2 cell) {',
             '    return fract(sin(dot(cell, vec2(127.1, 311.7)) + uWaterWetnessSeed * 0.017) * 43758.5453);',
             '}',

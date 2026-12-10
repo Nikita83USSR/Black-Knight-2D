@@ -503,6 +503,8 @@ assert.match(main, /gothicWindowCutouts\.push\(cutout\)/);
 assert.match(main, /uWaterWindowMask/);
 assert.match(main, /vWaterWindowScreenUv/);
 assert.match(main, /texture2D\(uWaterWindowMask, vWaterWindowScreenUv\)\.r < 0\.5/);
+assert.equal((main.match(/'uniform sampler2D uWaterWindowMask;'/g) || []).length, 1,
+    'water reflection shader must declare its Gothic window mask uniform exactly once');
 assert.match(lightingSource, /dungeonMaskTexture,/);
 assert.match(lightingSource, /cutout\.points\.length < 3/);
 assert.match(lightingSource, /context\.globalCompositeOperation = 'destination-out'/);
