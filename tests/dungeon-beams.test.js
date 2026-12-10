@@ -56,7 +56,8 @@ function makeVerticalPassage(corridorTiles = 14) {
         grid, rooms,
         connections: [{ route: [{ x: 8, y: 4 }, { x: 8, y: lowerRoomY + 2 }] }],
         wallRuns: dungeonWalls.getRuns(grid, 64),
-        sideWallVisibleInset: 64 / 12
+        sideWallVisibleInset: 64 / 12,
+        verticalExitInset: 64 / 12
     };
 }
 
@@ -219,6 +220,16 @@ assert.ok(verticalPlan.placements.every(item => item.axis === 'vertical'));
 assert.ok(verticalPlan.placements.every(item => item.yaw === 0));
 assert.ok(verticalPlan.placements.every(item => item.variantId.startsWith('beam_')),
     'vertical passages must use horizontal cross-beams from the atlas top row');
+const sortedVerticalBeams = verticalPlan.placements.slice().sort((a, b) => a.z - b.z);
+assert.equal(sortedVerticalBeams[0].z, 7 * 64,
+    'the upper vertical beam starts exactly at the corridor beginning');
+assert.equal(sortedVerticalBeams[0].edgeAlignment, 'start',
+    'the upper vertical beam grows downward into the corridor');
+assert.equal(sortedVerticalBeams[sortedVerticalBeams.length - 1].z,
+    21 * 64 - 64 / 12,
+    'the lower vertical beam sits just above the end wall course');
+assert.equal(sortedVerticalBeams[sortedVerticalBeams.length - 1].edgeAlignment, 'end',
+    'the lower vertical beam grows upward into the corridor');
 const expectedVerticalStartX = 7 * 64 + 64 / 12;
 const expectedVerticalEndX = 10 * 64 - 64 / 12;
 assert.ok(verticalPlan.placements.every(item =>
@@ -245,11 +256,13 @@ function assertSymmetricVerticalLayout(corridorTiles, expectedCount, label) {
     });
     const placements = plan.placements.slice().sort((a, b) => a.z - b.z);
     assert.equal(placements.length, expectedCount, label + ': support count');
-    const startZ = 8.5 * 64;
-    const endZ = (corridorTiles + 5.5) * 64;
+    const startZ = 7 * 64;
+    const endZ = (7 + corridorTiles) * 64 - 64 / 12;
     assert.equal(placements[0].z, startZ, label + ': first support at the beginning');
     assert.equal(placements[placements.length - 1].z, endZ,
-        label + ': last support at the end');
+        label + ': last support just above the end wall course');
+    assert.equal(placements[0].edgeAlignment, 'start');
+    assert.equal(placements[placements.length - 1].edgeAlignment, 'end');
     const spacings = placements.slice(1).map((item, index) => item.z - placements[index].z);
     assert.ok(spacings.every(value => Math.abs(value - spacings[0]) < 1e-8),
         label + ': equal and symmetric intervals');
@@ -272,6 +285,16 @@ const verticalGatePlan = createPlan({
 assert.equal(verticalGatePlan.placements.length, 2,
     'a vertical gate passage must receive exactly two frames');
 assert.deepEqual(verticalGatePlan.placements.map(item => item.role).sort(), ['entry', 'exit']);
+const verticalEntryGate = verticalGatePlan.placements.find(item => item.role === 'entry');
+const verticalExitGate = verticalGatePlan.placements.find(item => item.role === 'exit');
+assert.equal(verticalEntryGate.z, 7 * 64,
+    'upper gate starts exactly at the beginning edge of the vertical corridor');
+assert.equal(verticalEntryGate.edgeAlignment, 'start',
+    'upper gate grows down into the corridor from its top edge');
+assert.equal(verticalExitGate.z, (7 + 14) * 64 - 64 / 12,
+    'lower gate is tucked half a visible wall course above the corridor end');
+assert.equal(verticalExitGate.edgeAlignment, 'end',
+    'lower gate grows upward into the corridor from its bottom edge');
 assert.ok(verticalGatePlan.placements.every(item =>
     Math.abs(item.width - (expectedVerticalEndX - expectedVerticalStartX)) < 1e-8
 ), 'vertical gates must also fit exactly across the visible corridor width');

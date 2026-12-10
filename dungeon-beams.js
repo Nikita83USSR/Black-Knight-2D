@@ -228,6 +228,11 @@
             requestedSideWallInset >= 0
             ? requestedSideWallInset
             : lowerWallVisibleInset;
+        const requestedVerticalExitInset = Number(options.verticalExitInset);
+        const verticalExitInset = Number.isFinite(requestedVerticalExitInset) &&
+            requestedVerticalExitInset >= 0
+            ? requestedVerticalExitInset
+            : tileSize / 12;
         const placements = [];
         const decoratedSegments = [];
         const segmentLayouts = new Map();
@@ -257,6 +262,16 @@
                 run.cells.length - Math.ceil(config.endClearanceTiles) - 1
             );
             if (lastUsableIndex < firstUsableIndex) continue;
+
+            const verticalCorridorStartZ = run.axis === 'vertical'
+                ? run.cells[0].tileY * tileSize
+                : null;
+            const verticalCorridorEndZ = run.axis === 'vertical'
+                ? (run.cells[run.cells.length - 1].tileY + 1) * tileSize
+                : null;
+            const verticalSupportEndZ = run.axis === 'vertical'
+                ? verticalCorridorEndZ - verticalExitInset
+                : null;
 
             const pointAt = index => {
                 const first = run.cells[0];
@@ -305,7 +320,13 @@
                 return -1;
             };
 
-            const addPlacement = (index, variantId, structureType, role) => {
+            const addPlacement = (
+                index,
+                variantId,
+                structureType,
+                role,
+                placementOptions = {}
+            ) => {
                 const point = pointAt(index);
                 const region = SPRITES[variantId];
                 let width;
@@ -313,6 +334,7 @@
                 let anchorX = point.x;
                 let anchorZ = point.z;
                 let centeredOnAnchor = false;
+                let edgeAlignment = null;
                 let crossSpanStartX = null;
                 let crossSpanEndX = null;
                 let crossSpanStartZ = null;
@@ -381,6 +403,17 @@
                     anchorX = (crossSpanStartX + crossSpanEndX) / 2;
                     width = crossSpanWorld;
                     height = width * region.height / region.width;
+                    const requestedEdgeAlignment = placementOptions.edgeAlignment;
+                    edgeAlignment = requestedEdgeAlignment === 'start' ||
+                        requestedEdgeAlignment === 'end'
+                        ? requestedEdgeAlignment
+                        : structureType === 'gate'
+                            ? (role === 'entry' ? 'start' : 'end')
+                            : 'center';
+                    centeredOnAnchor = edgeAlignment === 'center';
+                    if (Number.isFinite(placementOptions.anchorZ)) {
+                        anchorZ = placementOptions.anchorZ;
+                    }
                 }
 
                 // Vertical gate frames are also fitted wall-to-wall. Horizontal
@@ -408,6 +441,7 @@
                     width,
                     height,
                     centeredOnAnchor,
+                    edgeAlignment,
                     crossSpanStartX,
                     crossSpanEndX,
                     crossSpanStartZ,
@@ -436,8 +470,19 @@
                 if (gateStartIndex >= 0 && gateEndIndex >= 0 &&
                     gateEndIndex - gateStartIndex >= config.gateSeparationTiles) {
                     const gateVariant = weightedChoice(random, gateChoices);
-                    addPlacement(gateStartIndex, gateVariant, 'gate', 'entry');
-                    addPlacement(gateEndIndex, gateVariant, 'gate', 'exit');
+                    if (run.axis === 'vertical') {
+                        addPlacement(gateStartIndex, gateVariant, 'gate', 'entry', {
+                            edgeAlignment: 'start',
+                            anchorZ: verticalCorridorStartZ
+                        });
+                        addPlacement(gateEndIndex, gateVariant, 'gate', 'exit', {
+                            edgeAlignment: 'end',
+                            anchorZ: verticalSupportEndZ
+                        });
+                    } else {
+                        addPlacement(gateStartIndex, gateVariant, 'gate', 'entry');
+                        addPlacement(gateEndIndex, gateVariant, 'gate', 'exit');
+                    }
                     placedInRun = 2;
                     layoutType = 'gate-pair';
                 }
@@ -461,8 +506,8 @@
                     : weightedChoice(random, verticalPassageBeamChoices);
 
                 for (let placementIndex = 0; placementIndex < beamCount; placementIndex++) {
-                    const preferredIndex = firstUsableIndex +
-                        span * placementIndex / (beamCount - 1);
+                    const fraction = placementIndex / (beamCount - 1);
+                    const preferredIndex = firstUsableIndex + span * fraction;
                     let index = preferredIndex;
                     const point = pointAt(index);
                     const blocked = isNearHazard(
@@ -480,7 +525,24 @@
                         );
                         if (safeIndex >= 0) index = safeIndex;
                     }
-                    addPlacement(index, variantId, 'beam', 'support');
+
+                    if (run.axis === 'vertical') {
+                        const anchorZ = blocked && index !== preferredIndex
+                            ? pointAt(index).z
+                            : verticalCorridorStartZ +
+                                (verticalSupportEndZ - verticalCorridorStartZ) * fraction;
+                        const edgeAlignment = placementIndex === 0
+                            ? 'start'
+                            : placementIndex === beamCount - 1
+                                ? 'end'
+                                : 'center';
+                        addPlacement(index, variantId, 'beam', 'support', {
+                            edgeAlignment,
+                            anchorZ
+                        });
+                    } else {
+                        addPlacement(index, variantId, 'beam', 'support');
+                    }
                     placedIndices.push(index);
                     placedInRun++;
                 }
@@ -619,7 +681,8 @@
                         anchor,
                         height: placement.height,
                         yaw: placement.yaw,
-                        centeredOnAnchor: Boolean(placement.centeredOnAnchor)
+                        centeredOnAnchor: Boolean(placement.centeredOnAnchor),
+                        edgeAlignment: placement.edgeAlignment || null
                     });
                     scene.add(mesh);
                 }
@@ -640,7 +703,18 @@
                     sprite.mesh.quaternion.premultiply(yawQuaternion);
                 }
                 sprite.mesh.position.copy(sprite.anchor);
-                if (!sprite.centeredOnAnchor) {
+                if (sprite.edgeAlignment === 'start') {
+                    // Align the top edge of the billboard with the corridor start:
+                    // the image grows downward into the passage.
+                    screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
+                    sprite.mesh.position.addScaledVector(screenUp, -sprite.height / 2);
+                } else if (sprite.edgeAlignment === 'end') {
+                    // Align the bottom edge with the lower corridor end (minus the
+                    // visible wall-course inset): the image grows upward into passage.
+                    screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
+                    sprite.mesh.position.addScaledVector(screenUp, sprite.height / 2);
+                } else if (!sprite.centeredOnAnchor) {
+                    // Preserve legacy anchoring for horizontal gate frames.
                     screenUp.copy(worldUp).applyQuaternion(sprite.mesh.quaternion).normalize();
                     sprite.mesh.position.addScaledVector(screenUp, sprite.height / 2);
                 }
