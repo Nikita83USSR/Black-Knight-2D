@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createPlan, createRuntime } = require('../dungeon-beams.js');
+const { createPlan, createRuntime, SPRITES } = require('../dungeon-beams.js');
 const { DungeonGenerator } = require('../dungeon-generator.js');
 
 function makeGrid(width, height) {
@@ -32,7 +32,8 @@ function makeHorizontalPassage() {
             endTile: 21,
             footContactLine: 6 * 64 + 104
         }],
-        crossAxisProjectionScale: 0.8660254037844386
+        crossAxisProjectionScale: 0.8660254037844386,
+        lowerWallVisibleInset: 64 / 12
     };
 }
 
@@ -69,14 +70,19 @@ assert.ok(horizontalPlan.placements.every(item => item.height > item.width),
     'the portrait support sprite must span the cross-width of a horizontal passage');
 assert.ok(horizontalPlan.placements.every(item => item.centeredOnAnchor),
     'the cross-beam must be centered between the two visible corridor edges');
+assert.deepEqual(SPRITES.support_vertical,
+    { x: 117, y: 292, width: 45, height: 224 },
+    'the support crop must include the wooden object only, with no caption pixels');
+const expectedLowerVisibleEdge = 9 * 64 - 64 / 12;
 assert.ok(horizontalPlan.placements.every(item =>
     item.crossSpanStartZ === 6 * 64 + 104 &&
-    item.crossSpanEndZ === 9 * 64 &&
+    item.crossSpanEndZ === expectedLowerVisibleEdge &&
     item.z === (item.crossSpanStartZ + item.crossSpanEndZ) / 2
-), 'the beam must begin at the upper wall foot-contact edge and end at the lower boundary');
+), 'the beam must meet the upper wall foot-contact edge and the inner visible edge of the lower divider');
+const expectedSpan = expectedLowerVisibleEdge - (6 * 64 + 104);
 assert.ok(horizontalPlan.placements.every(item =>
-    Math.abs(item.height - 88 * horizontal.crossAxisProjectionScale) < 1e-8
-), 'the visible span must account for the camera pitch projection');
+    Math.abs(item.height - expectedSpan * horizontal.crossAxisProjectionScale) < 1e-8
+), 'the beam texture must span the exact visible edge-to-edge corridor distance');
 const defaultHorizontalPlan = createPlan({
     ...horizontal,
     tileSize: 64,

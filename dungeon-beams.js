@@ -11,7 +11,9 @@
         beam_braced: Object.freeze({ x: 944, y: 34, width: 258, height: 154 }),
         beam_reinforced: Object.freeze({ x: 1228, y: 33, width: 294, height: 156 }),
         // Second row: vertical post used across the width of horizontal passages.
-        support_vertical: Object.freeze({ x: 112, y: 288, width: 68, height: 244 }),
+        // Tight crop around the wooden post only. The old atlas rectangle reached
+        // into the caption directly beneath it, changing the sprite aspect ratio.
+        support_vertical: Object.freeze({ x: 117, y: 292, width: 45, height: 224 }),
         // Bottom row: full gate frames. A gate is always placed as an entry/exit pair.
         arch_simple: Object.freeze({ x: 16, y: 628, width: 248, height: 274 }),
         arch_braced: Object.freeze({ x: 294, y: 620, width: 263, height: 283 }),
@@ -210,6 +212,11 @@
             requestedProjectionScale > 0
             ? requestedProjectionScale
             : 1;
+        const requestedLowerWallInset = Number(options.lowerWallVisibleInset);
+        const lowerWallVisibleInset = Number.isFinite(requestedLowerWallInset) &&
+            requestedLowerWallInset >= 0
+            ? requestedLowerWallInset
+            : 0;
         const placements = [];
         const decoratedSegments = [];
         const segmentLayouts = new Map();
@@ -310,7 +317,10 @@
                         point.tileX < Number(segment.endTile) &&
                         Number.isFinite(Number(segment.footContactLine))
                     );
-                    const lowerBoundaryZ = (run.fixed + 2) * tileSize;
+                    // The lower divider is centered on the grid edge; its inner
+                    // visible edge is half a divider-width inside the corridor.
+                    const lowerBoundaryZ =
+                        (run.fixed + 2) * tileSize - lowerWallVisibleInset;
                     const fallbackUpperEdgeZ =
                         (run.fixed - 1 + config.fallbackVisibleUpperInsetTiles) * tileSize;
                     const visibleUpperEdgeZ = upperWall
