@@ -1104,6 +1104,10 @@ const floorNormalLightVectors = Array.from(
     () => new THREE.Vector4()
 );
 const floorNormalLightFlickers = new Float32Array(FLOOR_NORMAL_MAX_LIGHTS);
+const floorNormalLightColors = Array.from(
+    { length: FLOOR_NORMAL_MAX_LIGHTS },
+    () => new THREE.Vector3(1, 0.82, 0.64)
+);
 const floorNormalLightCount = { value: 0 };
 const WALL_EDGE_BAND_WIDTH = TILE_SIZE / 8;
 const WALL_DIVIDER_LIFT = 0.1;
@@ -1287,6 +1291,7 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uSurfaceMaterialMapsEnabled = surfaceMaterialMapsEnabledUniform;
         shader.uniforms.uReliefLights = { value: floorNormalLightVectors };
         shader.uniforms.uReliefLightFlickers = { value: floorNormalLightFlickers };
+        shader.uniforms.uReliefLightColors = { value: floorNormalLightColors };
         shader.uniforms.uReliefLightCount = floorNormalLightCount;
         shader.uniforms.uReliefSurfaceOrientation = {
             value: orientation === 'vertical' ? 1 : 0
@@ -1351,6 +1356,7 @@ function createDungeonReliefMaterialPair(
                     'uniform float uSurfaceMaterialMapsEnabled;',
                     'uniform vec4 uReliefLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform float uReliefLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+                    'uniform vec3 uReliefLightColors[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
                     'uniform int uReliefLightCount;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
@@ -1419,7 +1425,9 @@ function createDungeonReliefMaterialPair(
                     'float effectiveRoughness = mix(surfaceRoughness, 0.16, surfaceWetness);',
                     'vec3 reliefViewDirection = normalize(cameraPosition - vReliefWorldPosition);',
                     'float floorMaterialSpecular = 0.0;',
+                    'vec3 floorMaterialSpecularColor = vec3(0.0);',
                     'float floorWallWetBounce = 0.0;',
+                    'vec3 floorWallWetBounceColor = vec3(0.0);',
                     'for (int floorLightIndex = 0; floorLightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; floorLightIndex++) {',
                     '    if (floorLightIndex >= uReliefLightCount) break;',
                     '    vec4 floorLight = uReliefLights[floorLightIndex];',
@@ -1430,7 +1438,10 @@ function createDungeonReliefMaterialPair(
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
                     '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
                     '    float wallFacingResponse = max(dot(reliefWallBaseNormal, floorLightDirection), 0.0);',
-                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    float lightFlicker = uReliefLightFlickers[floorLightIndex];',
+                    '    vec3 lightTint = uReliefLightColors[floorLightIndex];',
+                    '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * lightFlicker;',
+                    '    floorWallWetBounceColor += lightTint * wallFacingResponse * surfaceWetness * floorAttenuation * lightFlicker;',
                     '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
                     '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
                     '    float lightReliefDelta = reliefSurfaceResponse - flatSurfaceResponse;',
@@ -1451,7 +1462,8 @@ function createDungeonReliefMaterialPair(
                     '    float wallWetSpecular = pow(wallHalfCosine, wallWetExponent) * surfaceWetness * 0.72;',
                     '    float wallSpecular = (torchSpecular * 0.06 + wallWetSpecular) * (1.0 - surfaceRoughness * 0.25);',
                     '    float surfaceSpecular = mix(wetSpecular + dryPolishSpecular, wallSpecular, uReliefWallLighting);',
-                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
+                    '    floorMaterialSpecular += surfaceSpecular * floorAttenuation * lightFlicker;',
+                    '    floorMaterialSpecularColor += lightTint * surfaceSpecular * floorAttenuation * lightFlicker;',
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
@@ -1464,12 +1476,12 @@ function createDungeonReliefMaterialPair(
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
                     '    if (floorMaterialSpecular > 0.0001) {',
-                    '        diffuseColor.rgb += vec3(1.0, 0.82, 0.64) * min(floorMaterialSpecular, 0.24);',
+                    '        diffuseColor.rgb += min(floorMaterialSpecularColor, vec3(0.24));',
                     '    }',
                     '}',
                     'if (uReliefWallLighting > 0.5 && floorWallWetBounce > 0.0001) {',
                     '    float wallWetReflection = clamp(floorWallWetBounce * 0.12, 0.0, 0.10);',
-                    '    diffuseColor.rgb += vec3(1.0, 0.82, 0.66) * wallWetReflection;',
+                    '    diffuseColor.rgb += min(floorWallWetBounceColor * 0.12, vec3(0.10));',
                     '}',
                     // A low-cost fixed soft key keeps carved relief visible on dry stone too.',
                     // Wet specular remains an extra layer; this response never depends on moisture or torch range.
@@ -1518,6 +1530,11 @@ function registerDungeonReliefMesh(mesh, materials) {
 }
 
 let gothicArchMaterials = null;
+const gothicWallWindowLayouts = [];
+const gothicWallTorchAnchors = [];
+const gothicMoonlightSources = [];
+let gothicWindowSkyTarget = null;
+let gothicWindowSkyMaterial = null;
 
 function getGothicArchMaterials() {
     if (gothicArchMaterials) return gothicArchMaterials;
@@ -1538,131 +1555,327 @@ function getGothicArchMaterials() {
     );
     gothicArchMaterials = {
         outer: createPair(0x9ba1a5),
-        middle: createPair(0x6c747a),
-        recess: createPair(0x3d454c)
+        inner: createPair(0x737d85)
     };
     return gothicArchMaterials;
 }
 
-// The Gothic motif is a pointed lancet arch built from the same generated
-// masonry albedo/normal/roughness maps as the upper-wall face.
-function createGothicArchShapeGeometry(width, springHeight, apexHeight) {
-    const halfWidth = width / 2;
+// The Bézier shoulder eases into the vertical jamb with a matching tangent,
+// while the crown remains a crisp lancet point. Sixty-four curve segments keep
+// the rounded-to-point transition from looking polygonal.
+function createGothicWindowShape(centerX, halfWidth, topY, springY, bottomY) {
     const shape = new THREE.Shape();
-    shape.moveTo(-halfWidth, 0);
-    shape.lineTo(-halfWidth, -springHeight);
-    shape.quadraticCurveTo(-halfWidth * 0.18, -apexHeight, 0, -apexHeight);
-    shape.quadraticCurveTo(halfWidth * 0.18, -apexHeight, halfWidth, -springHeight);
-    shape.lineTo(halfWidth, 0);
+    const rise = Math.max(1, topY - springY);
+    shape.moveTo(centerX, topY);
+    shape.bezierCurveTo(
+        centerX - halfWidth * 0.12, topY - rise * 0.08,
+        centerX - halfWidth, springY + rise * 0.12,
+        centerX - halfWidth, springY
+    );
+    shape.lineTo(centerX - halfWidth, bottomY);
+    shape.lineTo(centerX + halfWidth, bottomY);
+    shape.lineTo(centerX + halfWidth, springY);
+    shape.bezierCurveTo(
+        centerX + halfWidth, springY + rise * 0.12,
+        centerX + halfWidth * 0.12, topY - rise * 0.08,
+        centerX, topY
+    );
     shape.closePath();
-    const geometry = new THREE.ShapeGeometry(shape, 28);
-    geometry.rotateX(-Math.PI / 2);
-    return geometry;
+    return shape;
 }
 
-function createGothicKeystoneGeometry(width, height) {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, -height / 2);
-    shape.lineTo(width / 2, 0);
-    shape.lineTo(0, height / 2);
-    shape.lineTo(-width / 2, 0);
-    shape.closePath();
-    const geometry = new THREE.ShapeGeometry(shape, 1);
-    geometry.rotateX(-Math.PI / 2);
-    return geometry;
+// Hole paths use the opposite winding from the outer wall shape.
+function createGothicWindowHolePath(centerX, halfWidth, topY, springY, bottomY) {
+    const path = new THREE.Path();
+    const rise = Math.max(1, topY - springY);
+    path.moveTo(centerX, topY);
+    path.bezierCurveTo(
+        centerX + halfWidth * 0.12, topY - rise * 0.08,
+        centerX + halfWidth, springY + rise * 0.12,
+        centerX + halfWidth, springY
+    );
+    path.lineTo(centerX + halfWidth, bottomY);
+    path.lineTo(centerX - halfWidth, bottomY);
+    path.lineTo(centerX - halfWidth, springY);
+    path.bezierCurveTo(
+        centerX - halfWidth, springY + rise * 0.12,
+        centerX - halfWidth * 0.12, topY - rise * 0.08,
+        centerX, topY
+    );
+    path.closePath();
+    return path;
 }
 
-function addGothicArchWallDetails(run, wallDepth) {
-    const materials = getGothicArchMaterials();
-    const archCount = Math.min(4, Math.max(
-        1,
-        Math.round(run.length / (TILE_SIZE * 3.1))
-    ));
+function getGothicWindowLayout(run, wallDepth) {
+    const tileCount = Math.max(1, run.endTile - run.startTile);
+    const archCount = Math.min(4, Math.max(2, Math.round(tileCount / 3.1)));
     const bayWidth = run.length / archCount;
-    const band = Math.max(6, WALL_EDGE_BAND_WIDTH * 0.9);
-    const baseInset = WALL_EDGE_BAND_WIDTH * 1.35;
+    const runCenterX = (run.startTile + run.endTile) * TILE_SIZE / 2;
+    const topInset = Math.max(WALL_EDGE_BAND_WIDTH * 1.8, wallDepth * 0.065);
+    const springInset = Math.min(wallDepth * 0.48, topInset + wallDepth * 0.285);
+    const bottomInset = Math.max(
+        springInset + WALL_EDGE_BAND_WIDTH * 2.2,
+        wallDepth - WALL_EDGE_BAND_WIDTH * 2.6
+    );
+    const windows = [];
 
     for (let index = 0; index < archCount; index++) {
-        const centerX = (run.startTile + (index + 0.5) *
-            (run.endTile - run.startTile) / archCount) * TILE_SIZE;
-        const emphasis = Math.max(
+        const centerX = run.startTile * TILE_SIZE + (index + 0.5) * bayWidth;
+        windows.push({
+            index,
+            centerX,
+            centerOffsetX: centerX - runCenterX,
+            halfWidth: bayWidth * 0.31,
+            topInset,
+            springInset,
+            bottomInset,
+            centerDepth: (springInset + bottomInset) * 0.5
+        });
+    }
+    return { archCount, bayWidth, runCenterX, windows };
+}
+
+function createGothicWallFaceGeometry(width, depth, windows) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, -depth / 2);
+    shape.lineTo(width / 2, -depth / 2);
+    shape.lineTo(width / 2, depth / 2);
+    shape.lineTo(-width / 2, depth / 2);
+    shape.closePath();
+
+    for (const window of windows) {
+        shape.holes.push(createGothicWindowHolePath(
+            window.centerOffsetX,
+            window.halfWidth,
+            depth / 2 - window.topInset,
+            depth / 2 - window.springInset,
+            depth / 2 - window.bottomInset
+        ));
+    }
+
+    const geometry = new THREE.ShapeGeometry(shape, 64);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad) {
+    const outerHalfWidth = window.halfWidth + outerPad;
+    const outerTop = wallDepth / 2 - Math.max(0, window.topInset - outerPad * 0.5);
+    const outerSpring = wallDepth / 2 - Math.max(0, window.springInset - outerPad * 0.62);
+    const outerBottom = wallDepth / 2 - Math.min(wallDepth, window.bottomInset + outerPad);
+    const innerHalfWidth = Math.max(4, window.halfWidth - innerPad);
+    const innerTop = wallDepth / 2 - Math.min(wallDepth, window.topInset + innerPad * 0.2);
+    const innerSpring = wallDepth / 2 - Math.min(wallDepth, window.springInset + innerPad * 0.12);
+    const innerBottom = wallDepth / 2 - Math.max(0, window.bottomInset - innerPad);
+
+    const shape = createGothicWindowShape(
+        window.centerOffsetX,
+        outerHalfWidth,
+        outerTop,
+        outerSpring,
+        outerBottom
+    );
+    shape.holes.push(createGothicWindowHolePath(
+        window.centerOffsetX,
+        innerHalfWidth,
+        innerTop,
+        innerSpring,
+        innerBottom
+    ));
+    const geometry = new THREE.ShapeGeometry(shape, 64);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+}
+
+function ensureGothicWindowSkyTarget() {
+    if (!gothicWindowSkyTarget) {
+        gothicWindowSkyTarget = new THREE.WebGLRenderTarget(1, 1, {
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
+            format: THREE.RGBAFormat,
+            depthBuffer: false,
+            stencilBuffer: false
+        });
+        gothicWindowSkyTarget.texture.generateMipmaps = false;
+        gothicWindowSkyTarget.texture.colorSpace = THREE.NoColorSpace;
+        gothicWindowSkyMaterial = new THREE.ShaderMaterial({
+            uniforms: { uSkyTexture: { value: gothicWindowSkyTarget.texture } },
+            vertexShader: [
+                'varying vec2 vSkyScreenUv;',
+                'void main() {',
+                '    vec4 clipPosition = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+                '    gl_Position = clipPosition;',
+                '    vSkyScreenUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;',
+                '}'
+            ].join('\\n'),
+            fragmentShader: [
+                'uniform sampler2D uSkyTexture;',
+                'varying vec2 vSkyScreenUv;',
+                'void main() {',
+                '    vec2 skyUv = clamp(vSkyScreenUv, vec2(0.0), vec2(1.0));',
+                '    vec4 sky = texture2D(uSkyTexture, skyUv);',
+                '    gl_FragColor = vec4(sky.rgb, 1.0);',
+                '    #include <colorspace_fragment>',
+                '}'
+            ].join('\\n'),
+            depthTest: false,
+            depthWrite: false,
+            transparent: false,
+            side: THREE.DoubleSide,
+            toneMapped: false
+        });
+    }
+
+    const maxDimension = 1280;
+    const scale = Math.min(
+        1,
+        maxDimension / Math.max(1, gameViewportWidth, gameViewportHeight)
+    );
+    const width = Math.max(1, Math.round(gameViewportWidth * scale));
+    const height = Math.max(1, Math.round(gameViewportHeight * scale));
+    if (gothicWindowSkyTarget.width !== width ||
+        gothicWindowSkyTarget.height !== height) {
+        gothicWindowSkyTarget.setSize(width, height);
+    }
+    return gothicWindowSkyMaterial;
+}
+
+function renderGothicWindowSky() {
+    if (!gothicWindowSkyTarget || !gothicWallWindowLayouts.length || skyOnlyMode) return;
+    const maxDimension = 1280;
+    const scale = Math.min(
+        1,
+        maxDimension / Math.max(1, gameViewportWidth, gameViewportHeight)
+    );
+    const width = Math.max(1, Math.round(gameViewportWidth * scale));
+    const height = Math.max(1, Math.round(gameViewportHeight * scale));
+    if (gothicWindowSkyTarget.width !== width ||
+        gothicWindowSkyTarget.height !== height) {
+        gothicWindowSkyTarget.setSize(width, height);
+    }
+
+    const hidden = [];
+    for (const child of scene.children) {
+        if (child === skyLayer) continue;
+        hidden.push([child, child.visible]);
+        child.visible = false;
+    }
+    const previousTarget = renderer.getRenderTarget();
+    const previousAutoClear = renderer.autoClear;
+    try {
+        renderer.setRenderTarget(gothicWindowSkyTarget);
+        renderer.autoClear = true;
+        renderer.clear(true, true, true);
+        renderer.render(scene, camera);
+    } finally {
+        renderer.setRenderTarget(previousTarget);
+        renderer.autoClear = previousAutoClear;
+        for (const [child, visible] of hidden) child.visible = visible;
+    }
+}
+
+function addGothicArchWallDetails(run, wallDepth, layout) {
+    const materials = getGothicArchMaterials();
+    const band = Math.max(7, WALL_EDGE_BAND_WIDTH * 0.82);
+    const skyMaterial = ensureGothicWindowSkyTarget();
+
+    for (const window of layout.windows) {
+        const apertureShape = createGothicWindowShape(
             0,
-            1 - Math.abs(index - (archCount - 1) / 2)
+            window.halfWidth,
+            wallDepth / 2 - window.topInset,
+            wallDepth / 2 - window.springInset,
+            wallDepth / 2 - window.bottomInset
         );
-        const peakHeight = Math.min(
-            wallDepth - baseInset - band,
-            wallDepth * (0.79 + emphasis * 0.085)
+        const apertureGeometry = new THREE.ShapeGeometry(apertureShape, 64);
+        apertureGeometry.rotateX(-Math.PI / 2);
+        const apertureSky = new THREE.Mesh(apertureGeometry, skyMaterial);
+        apertureSky.name = 'Live cosmic sky through Gothic lancet window';
+        apertureSky.position.set(
+            window.centerX,
+            WALL_DIVIDER_LIFT + 0.12,
+            run.boundary + wallDepth / 2
         );
-        const springHeight = peakHeight * 0.55;
-        const outerWidth = bayWidth * (0.73 + emphasis * 0.035);
-        const layers = [
-            {
-                width: outerWidth,
-                spring: springHeight,
-                peak: peakHeight,
-                inset: baseInset,
-                lift: 0.025,
-                materials: materials.outer,
-                name: 'outer pointed arch rib'
-            },
-            {
-                width: outerWidth - band * 1.8,
-                spring: springHeight - band * 0.82,
-                peak: peakHeight - band * 1.25,
-                inset: baseInset + band * 0.58,
-                lift: 0.05,
-                materials: materials.middle,
-                name: 'inner pointed arch rib'
-            },
-            {
-                width: outerWidth - band * 3.6,
-                spring: springHeight - band * 1.58,
-                peak: peakHeight - band * 2.35,
-                inset: baseInset + band * 1.16,
-                lift: 0.075,
-                materials: materials.recess,
-                name: 'deep recessed lancet panel'
-            }
-        ];
+        apertureSky.renderOrder = 1;
+        apertureSky.frustumCulled = false;
+        apertureSky.userData.gothicWindowSky = true;
+        scene.add(apertureSky);
 
-        for (const layer of layers) {
-            if (layer.width <= band * 2 || layer.spring <= 0 || layer.peak <= layer.spring) continue;
-            const geometry = createGothicArchShapeGeometry(
-                layer.width,
-                layer.spring,
-                layer.peak
-            );
-            const mesh = new THREE.Mesh(geometry, layer.materials.normalMapped);
-            mesh.name = 'Gothic pointed arch ' + layer.name;
-            mesh.position.set(
-                centerX,
-                WALL_DIVIDER_LIFT + layer.lift,
-                run.boundary + layer.inset
-            );
-            mesh.renderOrder = 0.15 + layer.lift;
-            mesh.userData.gothicWallDetail = true;
-            registerDungeonReliefMesh(mesh, layer.materials);
-            scene.add(mesh);
-        }
-
-        const keystone = new THREE.Mesh(
-            createGothicKeystoneGeometry(band * 1.05, band * 1.55),
+        const outerBand = new THREE.Mesh(
+            createGothicArchBandGeometry(window, wallDepth, band * 1.7, band * 0.62),
             materials.outer.normalMapped
         );
-        keystone.name = 'Gothic arch carved keystone';
-        keystone.position.set(
-            centerX,
-            WALL_DIVIDER_LIFT + 0.11,
-            run.boundary + baseInset + peakHeight - band * 0.42
+        outerBand.name = 'Gothic outer carved lancet frame';
+        outerBand.position.set(
+            layout.runCenterX,
+            WALL_DIVIDER_LIFT + 0.145,
+            run.boundary + wallDepth / 2
         );
-        keystone.renderOrder = 0.32;
-        keystone.userData.gothicWallDetail = true;
-        registerDungeonReliefMesh(keystone, materials.outer);
-        scene.add(keystone);
+        outerBand.renderOrder = 1.2;
+        outerBand.userData.gothicWallDetail = true;
+        registerDungeonReliefMesh(outerBand, materials.outer);
+        scene.add(outerBand);
+
+        const innerBand = new THREE.Mesh(
+            createGothicArchBandGeometry(window, wallDepth, band * 0.72, band * 0.10),
+            materials.inner.normalMapped
+        );
+        innerBand.name = 'Gothic inner smoothly rounded arch reveal';
+        innerBand.position.set(
+            layout.runCenterX,
+            WALL_DIVIDER_LIFT + 0.17,
+            run.boundary + wallDepth / 2
+        );
+        innerBand.renderOrder = 1.24;
+        innerBand.userData.gothicWallDetail = true;
+        registerDungeonReliefMesh(innerBand, materials.inner);
+        scene.add(innerBand);
+
+        gothicMoonlightSources.push({
+            key: 'gothic-moonlight:' + run.line + ':' + run.startTile + ':' + window.index,
+            glowPosition: new THREE.Vector3(
+                window.centerX,
+                WALL_DIVIDER_LIFT + 0.24,
+                run.boundary + window.bottomInset - TILE_SIZE * 0.24
+            ),
+            glowSizeWorld: 238,
+            glowColor: new THREE.Color(0x91b5e8),
+            lightColor: new THREE.Vector3(0.52, 0.67, 0.94),
+            lightStrength: 0.58,
+            shadowStrength: 0.24,
+            steady: true
+        });
+        gothicWallWindowLayouts.push({ run, wallDepth, window });
+    }
+
+    // One fixed room-sconce per inter-window pier; no random scatter on this wall.
+    for (let index = 0; index < layout.windows.length - 1; index++) {
+        const leftWindow = layout.windows[index];
+        const rightWindow = layout.windows[index + 1];
+        const x = (leftWindow.centerX + rightWindow.centerX) * 0.5;
+        const tileX = Math.floor(x / TILE_SIZE);
+        const room = gameState.rooms.find(candidate =>
+            candidate.y === run.line &&
+            tileX >= candidate.x && tileX < candidate.x + candidate.w
+        );
+        gothicWallTorchAnchors.push({
+            key: 'gothic-pier:' + run.line + ':' + tileX,
+            kind: 'room',
+            roomId: room?.id ?? -1,
+            tileX,
+            x,
+            z: run.boundary + wallDepth * 0.57,
+            direction: 'south_front',
+            wallSide: 'north',
+            primary: index === 0
+        });
     }
 }
 
 async function buildDungeonScene() {
+    gothicWallWindowLayouts.length = 0;
+    gothicWallTorchAnchors.length = 0;
+    gothicMoonlightSources.length = 0;
     const upperWallSegmentsByRun = new Map(upperWallSegments.map(segment => [
         segment.line + ':' + segment.startTile + ':' + segment.endTile,
         segment
@@ -1757,8 +1970,13 @@ async function buildDungeonScene() {
 
                 // Lay the masonry face onto the floor so it extends down
                 // from the upper contour into the playable room.
-                const geometry = new THREE.PlaneGeometry(joinedWallLength, wallDepth);
-                geometry.rotateX(-Math.PI / 2);
+                const gothicLayout = upperWallSegment?.style === 'gothic-arch'
+                    ? getGothicWindowLayout(run, wallDepth)
+                    : null;
+                const geometry = gothicLayout
+                    ? createGothicWallFaceGeometry(joinedWallLength, wallDepth, gothicLayout.windows)
+                    : new THREE.PlaneGeometry(joinedWallLength, wallDepth);
+                if (!gothicLayout) geometry.rotateX(-Math.PI / 2);
                 const wallBaseMaterial = new THREE.MeshBasicMaterial({
                     map: texture,
                     color: 0xffffff,
@@ -1799,8 +2017,8 @@ async function buildDungeonScene() {
                 };
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
-                if (upperWallSegment?.style === 'gothic-arch') {
-                    addGothicArchWallDetails(run, wallDepth);
+                if (gothicLayout) {
+                    addGothicArchWallDetails(run, wallDepth, gothicLayout);
                 }
             }
 
@@ -4539,18 +4757,26 @@ async function loadDungeonTorchFixtures() {
             loadAtlas(corridorAsset)
         ]);
 
+        const topmostRoomY = Math.min(...gameState.rooms.map(room => room.y));
+        const gothicRoomIds = new Set(gameState.rooms
+            .filter(room => room.y === topmostRoomY)
+            .map(room => room.id));
         const northRoomAnchors = dungeonDecoration.getNorthWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
             TILE_SIZE,
             ROOM_TORCH_NORTH_WALL_INSET
-        );
+        ).filter(anchor => !gothicRoomIds.has(anchor.roomId));
         const southRoomAnchors = dungeonDecoration.getSouthWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
             TILE_SIZE
         );
-        const roomAnchors = [...northRoomAnchors, ...southRoomAnchors];
+        const roomAnchors = [
+            ...northRoomAnchors,
+            ...gothicWallTorchAnchors,
+            ...southRoomAnchors
+        ];
         const corridorAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
             gameState.grid,
             gameState.rooms,
@@ -4569,7 +4795,7 @@ async function loadDungeonTorchFixtures() {
         createTorchFixtures(
             corridorAnchors, corridorTexture, corridorAsset, rows, frameCount, frameDurationMs
         );
-        dungeonLighting.setSources(torchFixtures);
+        dungeonLighting.setSources([...torchFixtures, ...gothicMoonlightSources]);
 
         console.info('Loaded procedural wall torches:', {
             roomSconces: roomAnchors.length,
@@ -4600,7 +4826,7 @@ function updateFloorNormalLights() {
     const reachWithRadius = Math.sqrt(reach * reach);
     const candidates = [];
 
-    for (const fixture of torchFixtures) {
+    for (const fixture of [...torchFixtures, ...gothicMoonlightSources]) {
         const position = fixture.glowPosition;
         const radius = Number(fixture.glowSizeWorld) || 0;
         if (!position || radius <= 0 ||
@@ -4620,6 +4846,7 @@ function updateFloorNormalLights() {
         if (index >= count) {
             floorNormalLightVectors[index].set(0, 0, 0, 0);
             floorNormalLightFlickers[index] = 0;
+            floorNormalLightColors[index].set(1, 0.82, 0.64);
             continue;
         }
 
@@ -4629,7 +4856,10 @@ function updateFloorNormalLights() {
             position.x, position.y, position.z, candidate.radius
         );
         const fixture = candidate.fixture;
-        floorNormalLightFlickers[index] = 1 +
+        floorNormalLightColors[index].copy(
+            fixture.lightColor || new THREE.Vector3(1, 0.82, 0.64)
+        );
+        floorNormalLightFlickers[index] = fixture.steady ? 1 : 1 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedA + fixture.flickerPhaseA) * 0.025 +
             Math.sin(torchAnimationClock * fixture.flickerSpeedB + fixture.flickerPhaseB) * 0.012;
     }
@@ -5954,6 +6184,7 @@ function draw(timestamp) {
         }
     }
 
+    renderGothicWindowSky();
     if (BLOOD_PERF_ENABLED) {
         const renderStart = performance.now();
         const gpuQuery = bloodGpuTimer?.begin() ?? null;
