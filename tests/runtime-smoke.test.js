@@ -419,7 +419,7 @@ assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
 assert.match(main, /floorGrid: gameState\.grid/);
 assert.match(main, /tileSize: TILE_SIZE/);
 assert.match(main, /wallThickness: WALL_DIVIDER_DEPTH/);
-assert.match(main, /dungeonLighting\.setSources\(torchFixtures\)/);
+assert.match(main, /dungeonLighting\.setSources\(\[\.\.\.torchFixtures, \.\.\.gothicMoonlightSources\]\)/);
 assert.match(main, /wallSide: anchor\.wallSide/);
 assert.match(main, /dungeonLighting\.registerCharacter\(playerSprite\)/);
 assert.match(main, /registerCharacterDepthEntry\(playerSprite, spriteFloorAnchor\)/);
