@@ -1272,6 +1272,10 @@ const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, 
     floorGrid: gameState.grid,
     tileSize: TILE_SIZE,
     windowCutouts: gothicWindowCutouts,
+    // The monumental wall extends outside the walkable grid; include its
+    // exact footprint in the same darkness and glow coverage mask.
+    coverageRegions: upperWallSegments,
+    coveragePlaneY: WALL_DIVIDER_LIFT,
     wallThickness: WALL_DIVIDER_DEPTH,
     maskUpdateIntervalMs: mobileRenderProfileEnabled
         ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
@@ -1625,9 +1629,11 @@ function getGothicArchMaterials() {
         'wall',
         'wall'
     );
+    // Match the un-tinted wall albedo used by all ordinary masonry.
+    // The carved geometry and normal map provide depth; no cool-gray color cast.
     gothicArchMaterials = {
-        outer: createPair(0x9ba1a5),
-        inner: createPair(0x737d85)
+        outer: createPair(0xffffff),
+        inner: createPair(0xffffff)
     };
     return gothicArchMaterials;
 }
@@ -1798,7 +1804,8 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             WALL_DIVIDER_LIFT + 0.145,
             wallCenterZ
         );
-        outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.4;
+        // Keep carved stone below the global darkness and glow overlays.
+        outerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.2;
         outerBand.userData.gothicWallDetail = true;
         registerDungeonReliefMesh(outerBand, materials.outer);
         scene.add(outerBand);
@@ -1813,7 +1820,7 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
             WALL_DIVIDER_LIFT + 0.17,
             wallCenterZ
         );
-        innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 1.45;
+        innerBand.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.25;
         innerBand.userData.gothicWallDetail = true;
         registerDungeonReliefMesh(innerBand, materials.inner);
         scene.add(innerBand);

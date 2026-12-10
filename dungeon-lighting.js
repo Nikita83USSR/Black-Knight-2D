@@ -56,6 +56,16 @@
 
         const floorGrid = options.floorGrid;
         const windowCutouts = Array.isArray(options.windowCutouts) ? options.windowCutouts : [];
+        const coverageRegions = Array.isArray(options.coverageRegions)
+            ? options.coverageRegions.filter(region =>
+                region?.style === 'gothic-arch' &&
+                [region.startX, region.endX, region.wallStart, region.wallFaceEnd]
+                    .every(Number.isFinite)
+            )
+            : [];
+        const coveragePlaneY = Number.isFinite(options.coveragePlaneY)
+            ? options.coveragePlaneY
+            : 0;
         const tileSize = Number(options.tileSize);
         const wallThickness = Math.max(0, Number(options.wallThickness) || 0);
         if (!Array.isArray(floorGrid) || !floorGrid.length ||
@@ -266,6 +276,7 @@
         let dungeonMaskViewWidth = 0;
         let dungeonMaskViewHeight = 0;
         let dungeonMaskWindowCutoutCount = -1;
+        let dungeonMaskCoverageRegionCount = -1;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
@@ -324,7 +335,8 @@
             if (dungeonMaskCacheValid &&
                 dungeonMaskViewWidth === viewWidth &&
                 dungeonMaskViewHeight === viewHeight &&
-                dungeonMaskWindowCutoutCount === windowCutouts.length) {
+                dungeonMaskWindowCutoutCount === windowCutouts.length &&
+                dungeonMaskCoverageRegionCount === coverageRegions.length) {
                 let unchanged = true;
                 for (let index = 0; index < 16; index++) {
                     if (dungeonMaskCameraState[index] !== worldElements[index] ||
@@ -405,6 +417,32 @@
                 else context.stroke();
             }
 
+            // Gothic wall faces extend outside the topmost room's walkable
+            // footprint. Add their exact rectangles so the same mask applies
+            // the configured 85% darkness and reveals nearby torch light.
+            context.fillStyle = '#ffffff';
+            for (const region of coverageRegions) {
+                const corners = [
+                    [region.startX, region.wallStart],
+                    [region.endX, region.wallStart],
+                    [region.endX, region.wallFaceEnd],
+                    [region.startX, region.wallFaceEnd]
+                ];
+                context.beginPath();
+                for (let index = 0; index < corners.length; index++) {
+                    const [worldX, worldZ] = corners[index];
+                    gothicWindowProjectedPoint
+                        .set(worldX, coveragePlaneY, worldZ)
+                        .project(camera);
+                    const x = (gothicWindowProjectedPoint.x * 0.5 + 0.5) * width;
+                    const y = (0.5 - gothicWindowProjectedPoint.y * 0.5) * height;
+                    if (index === 0) context.moveTo(x, y);
+                    else context.lineTo(x, y);
+                }
+                context.closePath();
+                context.fill();
+            }
+
             // Clear only the curved Gothic opening from the dungeon coverage mask.
             context.globalCompositeOperation = 'source-over';
             context.fillStyle = '#000000';
@@ -413,7 +451,9 @@
                 context.beginPath();
                 for (let index = 0; index < cutout.points.length; index++) {
                     const vertex = cutout.points[index];
-                    gothicWindowProjectedPoint.set(vertex.x, 0, vertex.z).project(camera);
+                    gothicWindowProjectedPoint
+                        .set(vertex.x, coveragePlaneY, vertex.z)
+                        .project(camera);
                     const x = (gothicWindowProjectedPoint.x * 0.5 + 0.5) * width;
                     const y = (0.5 - gothicWindowProjectedPoint.y * 0.5) * height;
                     if (index === 0) context.moveTo(x, y);
@@ -431,6 +471,7 @@
             dungeonMaskViewWidth = viewWidth;
             dungeonMaskViewHeight = viewHeight;
             dungeonMaskWindowCutoutCount = windowCutouts.length;
+            dungeonMaskCoverageRegionCount = coverageRegions.length;
             dungeonMaskCacheValid = true;
         }
 

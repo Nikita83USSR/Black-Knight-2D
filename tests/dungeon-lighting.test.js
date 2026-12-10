@@ -89,6 +89,13 @@ assert.match(source, /depthTest: false/);
 assert.match(source, /depthWrite: false/);
 
 assert.match(source, /options\.floorGrid/);
+assert.match(source, /options\.coverageRegions/);
+assert.match(source, /region\?\.style === 'gothic-arch'/);
+assert.match(source, /dungeonMaskCoverageRegionCount === coverageRegions\.length/);
+assert.match(source, /for \(const region of coverageRegions\)/);
+assert.match(source, /region\.startX, region\.wallStart/);
+assert.match(source, /coveragePlaneY/);
+assert.match(source, /dungeonMaskCoverageRegionCount = coverageRegions\.length/);
 assert.match(source, /floorTiles\.push\(\[tileX, tileY\]\)/);
 assert.match(source, /new THREE\.CanvasTexture\(dungeonMaskCanvas\)/);
 assert.match(source, /context\.lineWidth = wallThickness \* Math\.max/);
