@@ -55,6 +55,7 @@
         let lastMaskUpdateAtMs = -Infinity;
 
         const floorGrid = options.floorGrid;
+        const windowCutouts = Array.isArray(options.windowCutouts) ? options.windowCutouts : [];
         const tileSize = Number(options.tileSize);
         const wallThickness = Math.max(0, Number(options.wallThickness) || 0);
         if (!Array.isArray(floorGrid) || !floorGrid.length ||
@@ -259,10 +260,12 @@
         const floorOriginProjected = new THREE.Vector3();
         const floorXProjected = new THREE.Vector3();
         const floorZProjected = new THREE.Vector3();
+        const gothicWindowCutoutCorners = Array.from({ length: 4 }, () => new THREE.Vector3());
         const dungeonMaskCameraState = new Float64Array(32);
         let dungeonMaskCacheValid = false;
         let dungeonMaskViewWidth = 0;
         let dungeonMaskViewHeight = 0;
+        let dungeonMaskWindowCutoutCount = -1;
         const instanceTransform = new THREE.Object3D();
         let glowMesh = null;
         let sources = [];
@@ -320,7 +323,8 @@
             const projectionElements = camera.projectionMatrix.elements;
             if (dungeonMaskCacheValid &&
                 dungeonMaskViewWidth === viewWidth &&
-                dungeonMaskViewHeight === viewHeight) {
+                dungeonMaskViewHeight === viewHeight &&
+                dungeonMaskWindowCutoutCount === windowCutouts.length) {
                 let unchanged = true;
                 for (let index = 0; index < 16; index++) {
                     if (dungeonMaskCameraState[index] !== worldElements[index] ||
@@ -401,6 +405,29 @@
                 else context.stroke();
             }
 
+            // The sky is rendered only once in the main scene, behind the floor.
+            // Remove window footprints from the existing coverage mask so neither
+            // dungeon darkness nor torch glow is applied inside the openings.
+            context.globalCompositeOperation = 'source-over';
+            context.fillStyle = '#000000';
+            for (const cutout of windowCutouts) {
+                const corners = gothicWindowCutoutCorners;
+                corners[0].set(cutout.minX, 0, cutout.minZ).project(camera);
+                corners[1].set(cutout.maxX, 0, cutout.minZ).project(camera);
+                corners[2].set(cutout.maxX, 0, cutout.maxZ).project(camera);
+                corners[3].set(cutout.minX, 0, cutout.maxZ).project(camera);
+                context.beginPath();
+                for (let index = 0; index < 4; index++) {
+                    const point = corners[index];
+                    const x = (point.x * 0.5 + 0.5) * width;
+                    const y = (0.5 - point.y * 0.5) * height;
+                    if (index === 0) context.moveTo(x, y);
+                    else context.lineTo(x, y);
+                }
+                context.closePath();
+                context.fill();
+            }
+
             dungeonMaskTexture.needsUpdate = true;
             for (let index = 0; index < 16; index++) {
                 dungeonMaskCameraState[index] = worldElements[index];
@@ -408,6 +435,7 @@
             }
             dungeonMaskViewWidth = viewWidth;
             dungeonMaskViewHeight = viewHeight;
+            dungeonMaskWindowCutoutCount = windowCutouts.length;
             dungeonMaskCacheValid = true;
         }
 
