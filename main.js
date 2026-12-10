@@ -1121,6 +1121,21 @@ const WALL_CORNER_LIFT = WALL_DIVIDER_LIFT + 0.01;
 const WALL_CONTOUR_RENDER_ORDER = 8;
 const gothicWindowCutouts = [];
 
+if (!globalThis.DungeonLighting?.create) {
+    throw new Error('Dungeon lighting module is unavailable.');
+}
+const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, {
+    darknessRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1,
+    glowRenderOrder: WALL_CONTOUR_RENDER_ORDER + 1.1,
+    floorGrid: gameState.grid,
+    tileSize: TILE_SIZE,
+    windowCutouts: gothicWindowCutouts,
+    wallThickness: WALL_DIVIDER_DEPTH,
+    maskUpdateIntervalMs: mobileRenderProfileEnabled
+        ? MOBILE_RENDER_PROFILE.LIGHTING_MASK_UPDATE_MS
+        : 0
+});
+
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
