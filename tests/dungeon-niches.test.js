@@ -93,25 +93,6 @@ const blockedArchMasonry = createMasonryBlockLayout(blockedArchPlan.placements[0
 });
 assert.equal(blockedArchMasonry.blocks.length, 18,
     'blocked door arches should use a slightly denser arch, longer jambs and a two-stone threshold');
-const blockedArchTorchPlan = createBlockedArchPlan({
-    upperWallSegments: blockedWalls,
-    torchAnchors: torchBlockers,
-    tileSize: TILE,
-    seed: 88,
-    targetRatio: 1
-});
-assert.equal(blockedArchTorchPlan.placements.length, 0,
-    'blocked doorway arches must leave the full torch fixture clearance');
-const blockedArchHazardPlan = createBlockedArchPlan({
-    upperWallSegments: blockedWalls,
-    hazards: hazardBlockers,
-    tileSize: TILE,
-    seed: 91,
-    targetRatio: 1
-});
-assert.equal(blockedArchHazardPlan.placements.length, 0,
-    'blocked doorway arches must never cover wall traps or floor hazards');
-
 for (const niche of plan.placements) {
     const relief = createReliefLayout(niche, 0.1);
     assert.ok(relief, 'valid niches must produce a renderable relief layout');
@@ -256,6 +237,25 @@ const hazardBlocked = createPlan({
 });
 assert.equal(hazardBlocked.placements.length, 0,
     'niches must never cover trap fixtures');
+
+const blockedArchTorchPlan = createBlockedArchPlan({
+    upperWallSegments: blockedWalls,
+    torchAnchors: torchBlockers,
+    tileSize: TILE,
+    seed: 88,
+    targetRatio: 1
+});
+assert.equal(blockedArchTorchPlan.placements.length, 0,
+    'blocked doorway arches must leave the full torch fixture clearance');
+const blockedArchHazardPlan = createBlockedArchPlan({
+    upperWallSegments: blockedWalls,
+    hazards: hazardBlockers,
+    tileSize: TILE,
+    seed: 91,
+    targetRatio: 1
+});
+assert.equal(blockedArchHazardPlan.placements.length, 0,
+    'blocked doorway arches must never cover wall traps or floor hazards');
 
 const beamOverlapAllowed = createPlan({
     upperWallSegments: eligibleWalls,
