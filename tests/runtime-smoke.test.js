@@ -150,7 +150,7 @@ const reliefFragment = main.slice(main.indexOf('shader.fragmentShader = shader.f
 assert.match(reliefFragment, /varying vec2 vReliefNormalUv/);
 assert.match(reliefFragment, /uniform vec2 uReliefNormalUvOffset/);
 assert.match(main, /dungeonTextures\.wallNormal/);
-assert.match(main, /normalStrength: 2\.1/);
+assert.match(main, /normalStrength: 3\.0/);
 assert.match(main, /reliefTangentNormalSample\.xy \*= uReliefNormalStrength/);
 assert.match(main, /\.\/assets\/Black_knight_in_black_st-Idle\.json/);
 assert.match(main, /new URL\(atlas\.imagePath, manifestUrl\)/);
