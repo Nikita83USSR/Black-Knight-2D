@@ -1590,6 +1590,7 @@ function createDungeonReliefMaterialPair(
                 [
                     '#include <common>',
                     'varying vec3 vReliefWorldPosition;',
+                    ...(options.geometryNormalLighting ? ['varying vec3 vReliefGeometryNormal;'] : []),
                     'uniform float uReliefWorldUvLayout;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform vec2 uReliefWorldUvOffset;',
@@ -1611,6 +1612,9 @@ function createDungeonReliefMaterialPair(
                     '#endif',
                     'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
                     'vReliefWorldPosition = reliefWorldPosition.xyz;',
+                    ...(options.geometryNormalLighting ? [
+                        'vReliefGeometryNormal = normalize(normalMatrix * objectNormal);'
+                    ] : []),
                     ...(normalUvMapping ? [
                         'vReliefNormalUv = (reliefWorldPosition.xz - uReliefNormalUvOffset) / uReliefNormalUvRepeat;'
                     ] : []),
@@ -1656,6 +1660,7 @@ function createDungeonReliefMaterialPair(
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
+                    ...(options.geometryNormalLighting ? ['varying vec3 vReliefGeometryNormal;'] : []),
                     ...(normalUvMapping ? [
                         'varying vec2 vReliefNormalUv;',
                         'uniform vec2 uReliefNormalUvOffset;',
@@ -1720,8 +1725,13 @@ function createDungeonReliefMaterialPair(
                     'vec3 reliefMappedWorldNormal = normalize(mix(reliefHorizontalNormal, reliefVerticalNormal, uReliefSurfaceOrientation));',
                     'vec3 reliefWallBaseNormal = normalize(vec3(0.0, 0.84, -0.54));',
                     'vec3 reliefWallFacingNormal = normalize(vec3(reliefTangentNormal.x, reliefTangentNormal.y * 0.54 + reliefTangentNormal.z * 0.84, reliefTangentNormal.y * 0.84 - reliefTangentNormal.z * 0.54));',
-                    'vec3 reliefWorldNormal = normalize(mix(reliefMappedWorldNormal, reliefWallFacingNormal, uReliefWallLighting));',
-                    'vec3 reliefBaseWorldNormal = normalize(mix(vec3(0.0, 1.0, 0.0), reliefWallBaseNormal, uReliefWallLighting));',
+                    ...(options.geometryNormalLighting ? [
+                        'vec3 reliefWorldNormal = normalize(vReliefGeometryNormal + (reliefWallFacingNormal - reliefWallBaseNormal));',
+                        'vec3 reliefBaseWorldNormal = normalize(vReliefGeometryNormal);'
+                    ] : [
+                        'vec3 reliefWorldNormal = normalize(mix(reliefMappedWorldNormal, reliefWallFacingNormal, uReliefWallLighting));',
+                        'vec3 reliefBaseWorldNormal = normalize(mix(vec3(0.0, 1.0, 0.0), reliefWallBaseNormal, uReliefWallLighting));'
+                    ]),
                     'vec3 reliefAmbientLightDirection = normalize(vec3(-0.42, 0.78, 0.46));',
                     'float reliefAmbientBase = max(dot(reliefBaseWorldNormal, reliefAmbientLightDirection), 0.0);',
                     'float reliefAmbientSurface = max(dot(reliefWorldNormal, reliefAmbientLightDirection), 0.0);',
@@ -1747,7 +1757,9 @@ function createDungeonReliefMaterialPair(
                     '    vec3 floorLightDirection = normalize(toFloorLight);',
                     '    float floorAttenuation = 1.0 - smoothstep(floorLight.w * 0.18, floorLight.w, floorDistance);',
                     '    float floorFacingResponse = max(floorLightDirection.y, 0.0);',
-                    '    float wallFacingResponse = max(dot(reliefWallBaseNormal, floorLightDirection), 0.0);',
+                    '    float wallFacingResponse = max(dot(' +
+                        (options.geometryNormalLighting ? 'reliefBaseWorldNormal' : 'reliefWallBaseNormal') +
+                        ', floorLightDirection), 0.0);',
                     '    floorWallWetBounce += wallFacingResponse * surfaceWetness * floorAttenuation * uReliefLightFlickers[floorLightIndex];',
                     '    float flatSurfaceResponse = mix(floorFacingResponse, wallFacingResponse, uReliefWallLighting);',
                     '    float reliefSurfaceResponse = max(dot(reliefWorldNormal, floorLightDirection), 0.0);',
@@ -2321,7 +2333,7 @@ function addUpperWallColumnMesh(placement) {
         stoneMaps.normal,
         stoneMaps.roughness,
         'vertical', 'wall', 'corner', null,
-        { normalStrength: 3.0 }
+        { normalStrength: 3.0, geometryNormalLighting: true }
     );
 
     const shade = placement.condition === 'chipped' ? 0.94 : 1;
