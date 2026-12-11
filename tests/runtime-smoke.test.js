@@ -1189,7 +1189,7 @@ assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
-assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-01/);
+assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-02/);
 assert.match(html, /main\.js\?v=upper-wall-columns-04/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
