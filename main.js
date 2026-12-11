@@ -70,6 +70,10 @@ if (!dungeonNiches?.createPlan || !dungeonNiches?.createBlockedArchPlan ||
     !dungeonNiches?.createNicheStoneMaterialMapData || !dungeonNiches?.createMasonryBlockLayout) {
     throw new Error('Dungeon niche decoration module was not loaded.');
 }
+const dungeonColumns = globalThis.DungeonColumns;
+if (!dungeonColumns?.createPlan) {
+    throw new Error('Dungeon column decoration module was not loaded.');
+}
 const dungeonBeams = globalThis.DungeonBeams;
 if (!dungeonBeams?.createPlan || !dungeonBeams?.createRuntime) {
     throw new Error('Dungeon beam decoration module was not loaded.');
@@ -1393,8 +1397,30 @@ const dungeonSlenderArchPlan = dungeonNiches.createSlenderArchPlan({
     lowerPlinthInset: WALL_EDGE_BAND_WIDTH,
     reservedPlacements: [...dungeonNichePlan.placements, ...dungeonBlockedArchPlan.placements]
 });
-// The three decorative plans are independent; their wall cutouts and stonework share one renderer.
+const dungeonColumnPlan = dungeonColumns.createPlan({
+    upperWallSegments,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x434f4c55) >>> 0,
+    targetRatio: 0.27,
+    upperPlinthInset: WALL_DIVIDER_DEPTH / 2 + WALL_EDGE_BAND_WIDTH,
+    lowerPlinthInset: WALL_EDGE_BAND_WIDTH,
+    torchAnchors: nicheTorchAnchors,
+    hazards: nicheHazards,
+    reservedPlacements: [
+        ...dungeonNichePlan.placements,
+        ...dungeonBlockedArchPlan.placements,
+        ...dungeonSlenderArchPlan.placements,
+        ...dungeonBeamPlan.placements
+    ]
+});
+// Wall openings and pilasters share one reservation map so their silhouettes never overlap.
 const nichesByWallRun = new Map();
+const columnsByWallRun = new Map();
+for (const column of dungeonColumnPlan.placements) {
+    const key = column.line + ':' + column.startTile + ':' + column.endTile;
+    if (!columnsByWallRun.has(key)) columnsByWallRun.set(key, []);
+    columnsByWallRun.get(key).push(column);
+}
 for (const niche of [
     ...dungeonNichePlan.placements,
     ...dungeonBlockedArchPlan.placements,
@@ -1419,6 +1445,14 @@ console.info('[Black Knight] Narrow arched recess plan:', {
     targetWalls: dungeonSlenderArchPlan.targetCount,
     placedWalls: dungeonSlenderArchPlan.placedWallCount,
     placedArches: dungeonSlenderArchPlan.placements.length
+});
+console.info('[Black Knight] Upper-wall pilaster plan:', {
+    eligibleWalls: dungeonColumnPlan.eligibleCount,
+    targetWalls: dungeonColumnPlan.targetWallCount,
+    placedWalls: dungeonColumnPlan.placedWallCount,
+    targetColumns: dungeonColumnPlan.targetCount,
+    placedColumns: dungeonColumnPlan.placements.length,
+    chipped: dungeonColumnPlan.placements.filter(column => column.condition === 'chipped').length
 });
 console.info('[Black Knight] Falling-floor plan:', {
     eligibleRooms: gameState.pitPlan.eligibleRoomCount,
@@ -2142,6 +2176,193 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
     }
 }
 
+function createUpperWallColumnProfile(placement) {
+    const outer = placement.outerHalfWidth;
+    const shaft = placement.shaftHalfWidth;
+    const halfDepth = placement.halfDepth;
+    const lowerShoulder = -halfDepth * 0.68;
+    const upperShoulder = halfDepth * 0.64;
+    const shaftBottom = -halfDepth * 0.54;
+    const shaftTop = halfDepth * 0.52;
+    const points = [
+        { x: -outer, y: -halfDepth },
+        { x: outer, y: -halfDepth },
+        { x: outer, y: lowerShoulder },
+        { x: shaft, y: shaftBottom },
+        { x: shaft, y: shaftTop },
+        { x: outer, y: upperShoulder },
+        { x: outer, y: halfDepth }
+    ];
+
+    if (placement.condition === 'chipped') {
+        // The broken crown is a small irregular stone edge, not a flat painted mask.
+        for (let index = 1; index < 8; index++) {
+            let value = (
+                (placement.seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0
+            );
+            value = Math.imul(value ^ (value >>> 16), 0x7feb352d) >>> 0;
+            value = Math.imul(value ^ (value >>> 15), 0x846ca68b) >>> 0;
+            value ^= value >>> 16;
+            const random = (value >>> 0) / 4294967295;
+            const fraction = index / 8;
+            const x = outer * (1 - fraction * 2);
+            const depthLoss = halfDepth * (0.025 + random * 0.14);
+            points.push({ x, y: halfDepth - depthLoss });
+        }
+    } else {
+        points.push({ x: -outer, y: halfDepth });
+    }
+
+    points.push(
+        { x: -outer, y: upperShoulder },
+        { x: -shaft, y: shaftTop },
+        { x: -shaft, y: shaftBottom },
+        { x: -outer, y: lowerShoulder }
+    );
+    return points;
+}
+
+function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
+    const crackGenerator = globalThis.DungeonTextures?.createStonePolygonDamage;
+    if (typeof crackGenerator !== 'function') return;
+    const damage = crackGenerator(
+        points,
+        (placement.seed ^ 0x434f4c43) >>> 0,
+        512 / 48
+    );
+    if (!damage?.paths?.length) return;
+
+    const coreWidth = damage.type === 'fracture' ? 0.22 : 0.16;
+    const coreGeometry = createNicheCrackRibbonGeometry(
+        damage.paths,
+        placement.centerX,
+        placement.centerZ,
+        surfaceY + 0.0025,
+        coreWidth
+    );
+    if (!coreGeometry) return;
+
+    const materials = getNicheCrackMaterials();
+    const core = new THREE.Mesh(coreGeometry, materials.core);
+    core.name = 'Procedural wall-style crack on pilaster ' + placement.id;
+    core.renderOrder = renderOrder + 0.00002;
+    core.userData.dungeonColumn = true;
+    core.userData.columnId = placement.id;
+    core.userData.columnDamage = damage.type;
+    scene.add(core);
+
+    const highlightSide = (placement.seed & 1) === 0 ? 1 : -1;
+    const lipGeometry = createNicheCrackRibbonGeometry(
+        damage.paths,
+        placement.centerX,
+        placement.centerZ,
+        surfaceY + 0.0028,
+        0.08,
+        coreWidth * 0.43,
+        highlightSide
+    );
+    if (lipGeometry) {
+        const lip = new THREE.Mesh(lipGeometry, materials.lip);
+        lip.name = 'Subtle raised edge beside pilaster crack ' + placement.id;
+        lip.renderOrder = renderOrder + 0.00003;
+        lip.userData.dungeonColumn = true;
+        lip.userData.columnId = placement.id;
+        scene.add(lip);
+    }
+}
+
+function addUpperWallColumnMesh(placement) {
+    const points = createUpperWallColumnProfile(placement);
+    if (!Array.isArray(points) || points.length < 6) return;
+
+    const shape = new THREE.Shape();
+    shape.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index++) {
+        shape.lineTo(points[index].x, points[index].y);
+    }
+    shape.closePath();
+
+    const reliefHeight = placement.reliefHeight;
+    const bevelThickness = Math.min(0.04, reliefHeight * 0.17);
+    const bevelSize = Math.min(placement.outerHalfWidth * 0.16, 0.95);
+    const extrusionDepth = Math.max(0.06, reliefHeight - bevelThickness * 2);
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+        depth: extrusionDepth,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        bevelThickness,
+        bevelSize,
+        steps: 1,
+        curveSegments: 4
+    });
+    geometry.rotateX(-Math.PI / 2);
+
+    const stoneMaps = getNicheStoneMaps();
+    const frontBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: 0xffffff,
+        side: THREE.DoubleSide
+    });
+    const frontMaterials = createDungeonReliefMaterialPair(
+        frontBase,
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'horizontal', 'wall', 'corner', null,
+        { normalStrength: 3.0 }
+    );
+    const revealBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: 0xffffff,
+        side: THREE.DoubleSide
+    });
+    const revealMaterials = createDungeonReliefMaterialPair(
+        revealBase,
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'vertical', 'wall', 'corner', null,
+        { normalStrength: 3.0 }
+    );
+
+    const shade = placement.condition === 'chipped' ? 0.94 : 1;
+    const materials = {
+        legacy: [
+            frontMaterials.legacy.clone(),
+            revealMaterials.legacy.clone()
+        ],
+        normalMapped: [
+            frontMaterials.normalMapped.clone(),
+            revealMaterials.normalMapped.clone()
+        ]
+    };
+    for (const material of [...materials.legacy, ...materials.normalMapped]) {
+        material.color.multiplyScalar(shade);
+    }
+
+    const column = new THREE.Mesh(geometry, materials.normalMapped);
+    column.name = 'Upper wall stone pilaster ' + placement.condition + ' ' + placement.id;
+    column.position.set(
+        placement.centerX,
+        WALL_DIVIDER_LIFT + 0.004 + bevelThickness,
+        placement.centerZ
+    );
+    column.renderOrder = 0.19;
+    column.castShadow = true;
+    column.receiveShadow = true;
+    column.userData.dungeonColumn = true;
+    column.userData.columnId = placement.id;
+    column.userData.columnCondition = placement.condition;
+    column.userData.reliefHeight = reliefHeight;
+    registerDungeonReliefMesh(column, materials);
+    scene.add(column);
+
+    addUpperWallColumnCracks(
+        placement,
+        points,
+        WALL_DIVIDER_LIFT + 0.004 + reliefHeight,
+        column.renderOrder
+    );
+}
+
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const isBlockedArch = niche.kind === 'blocked-arch';
     const isSlenderArch = niche.kind === 'slender-arch';
@@ -2680,6 +2901,11 @@ async function buildDungeonScene() {
                 };
                 registerDungeonReliefMesh(wall, wallMaterials);
                 scene.add(wall);
+                const columnKey = run.line + ':' + run.startTile + ':' + run.endTile;
+                const wallColumns = gothicLayout ? [] : (columnsByWallRun.get(columnKey) || []);
+                for (const column of wallColumns) {
+                    addUpperWallColumnMesh(column);
+                }
                 for (const niche of wallNiches) {
                     addUpperWallNicheMeshes(niche, centerX, wallCenterZ);
                 }
