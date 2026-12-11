@@ -418,6 +418,93 @@
         return createPlan({ ...options, variant: 'blocked-arch' });
     }
 
+    function createSlenderArchPlan(options = {}) {
+        const segments = Array.isArray(options.upperWallSegments) ? options.upperWallSegments : [];
+        const tileSize = Number(options.tileSize) > 0 ? Number(options.tileSize) : root.BlackKnightWorldScale?.TILE_SIZE || 64;
+        const seed = (Number(options.seed) || 0) >>> 0;
+        const requestedRatio = Number.isFinite(options.targetRatio) ? Math.max(0, Math.min(1, options.targetRatio)) : 0.18;
+        const torchPoints = (Array.isArray(options.torchAnchors) ? options.torchAnchors : [])
+            .map(anchor => getWorldPoint(anchor, tileSize)).filter(Boolean);
+        const hazardPoints = (Array.isArray(options.hazards) ? options.hazards : [])
+            .map(hazard => getWorldPoint(hazard, tileSize)).filter(Boolean);
+        const reservedPlacements = Array.isArray(options.reservedPlacements) ? options.reservedPlacements : [];
+        const eligible = segments.filter(segment =>
+            segment?.side === 'top' && segment?.style !== 'gothic-arch' &&
+            Number.isFinite(segment.startTile) && Number.isFinite(segment.endTile) &&
+            segment.endTile > segment.startTile &&
+            (segment.endTile - segment.startTile) * tileSize >= tileSize * 2.2 &&
+            Number.isFinite(segment.wallStart) && Number.isFinite(segment.wallDepth) &&
+            segment.wallDepth >= tileSize * 0.72
+        );
+        const targetCount = Math.round(eligible.length * requestedRatio);
+        if (!eligible.length || !targetCount) {
+            return { seed, targetRatio: requestedRatio, eligibleCount: eligible.length, targetCount, placedWallCount: 0, placedWalls: [], placements: [] };
+        }
+        const ranked = eligible.map(segment => ({
+            segment,
+            rank: hash32(Number(segment.line) | 0,
+                (Number(segment.startTile) | 0) ^ (Number(segment.endTile) << 8),
+                seed ^ 0x534c454e)
+        })).sort((a,b)=>a.rank-b.rank);
+        const placements = [];
+        const placedWalls = [];
+        for (const {segment} of ranked) {
+            if (placedWalls.length >= targetCount) break;
+            const spanTiles = segment.endTile - segment.startTile;
+            const archCount = Math.min(4, Math.max(2, Math.floor(spanTiles / 1.75)));
+            const wallFaceEnd = Number.isFinite(segment.wallFaceEnd) ? segment.wallFaceEnd : segment.wallStart + segment.wallDepth;
+            const wallCenterZ = segment.wallStart + segment.wallDepth * 0.5;
+            const wallStartX = segment.startTile * tileSize, wallEndX = segment.endTile * tileSize;
+            const bayWidth = (wallEndX-wallStartX)/archCount;
+            let placedOnWall=0;
+            for(let index=0;index<archCount;index++){
+                const random=createRandom(hash32(Number(segment.line)|0,(Number(segment.startTile)|0)*17+index,seed^0x41524348));
+                const halfWidth=tileSize*(0.18+random()*0.008);
+                const halfHeight=Math.min(segment.wallDepth*0.44,tileSize*(0.60+random()*0.04));
+                const frameWidth=tileSize*(0.032+random()*0.006);
+                const centerZ=wallFaceEnd-halfHeight, centerLocalY=wallCenterZ-centerZ;
+                const topY=centerLocalY+halfHeight, bottomY=centerLocalY-halfHeight;
+                const springY=centerLocalY+halfHeight*(0.11+random()*0.035);
+                const innerHalfWidth=halfWidth-frameWidth;
+                if(innerHalfWidth<=tileSize*0.10)continue;
+                const innerTopY=topY-frameWidth*0.72, innerSpringY=springY-frameWidth*0.24;
+                const bayStart=wallStartX+index*bayWidth;
+                const candidateMin=Math.max(wallStartX+halfWidth+tileSize*0.12,bayStart+bayWidth*0.24);
+                const candidateMax=Math.min(wallEndX-halfWidth-tileSize*0.12,bayStart+bayWidth*0.76);
+                if(candidateMax<=candidateMin)continue;
+                let placement=null;
+                for(let attempt=0;attempt<16;attempt++){
+                    const centerX=candidateMin+(candidateMax-candidateMin)*random();
+                    if(torchPoints.some(point=>overlapsReservedPoint(centerX,centerZ,halfWidth,halfHeight,point,tileSize*0.18,tileSize*0.18)))continue;
+                    if(hazardPoints.some(point=>overlapsReservedPoint(centerX,centerZ,halfWidth,halfHeight,point,tileSize*0.20,tileSize*0.22)))continue;
+                    const openings=[...placements,...reservedPlacements];
+                    const overlapsOpening=openings.some(previous=>{
+                        const prevW=Number(previous.halfWidth??previous.outerHalfWidth)||0;
+                        const prevH=Number(previous.halfHeight)||0;
+                        return overlapsReservedPoint(centerX,centerZ,halfWidth,halfHeight,
+                            {x:previous.centerX,z:previous.centerZ},
+                            prevW+tileSize*0.12,prevH+tileSize*0.12);
+                    });
+                    if(overlapsOpening)continue;
+                    placement={
+                        id:'slender-arch-'+segment.line+'-'+segment.startTile+'-'+segment.endTile+'-'+index,
+                        kind:'slender-arch',line:segment.line,startTile:segment.startTile,endTile:segment.endTile,
+                        archIndex:index,archCount,centerX,centerZ,
+                        centerOffsetX:centerX-(wallStartX+wallEndX)*0.5,centerLocalY,
+                        halfWidth,halfHeight,outerHalfWidth:halfWidth,innerHalfWidth,
+                        topY,springY,bottomY,innerTopY,innerSpringY,innerBottomY:bottomY,
+                        apexOffsetX:0,innerApexOffsetX:0,frameWidth,baseWorldZ:wallFaceEnd,
+                        recessDepth:tileSize*(0.14+random()*0.04),wallStart:segment.wallStart,wallDepth:segment.wallDepth
+                    };
+                    break;
+                }
+                if(placement){placements.push(placement);placedOnWall++;}
+            }
+            if(placedOnWall)placedWalls.push({line:segment.line,startTile:segment.startTile,endTile:segment.endTile,requestedArches:archCount,placedArches:placedOnWall});
+        }
+        return {seed,targetRatio:requestedRatio,eligibleCount:eligible.length,targetCount,placedWallCount:placedWalls.length,placedWalls,placements};
+    }
+
     function cubicPoint(curve, t) {
         const inverse = 1 - t;
         const a = inverse * inverse * inverse;
@@ -625,6 +712,7 @@
     const api = Object.freeze({
         createPlan,
         createBlockedArchPlan,
+        createSlenderArchPlan,
         createReliefLayout,
         createOpeningNormalMapData,
         createNicheStoneMaterialMapData,

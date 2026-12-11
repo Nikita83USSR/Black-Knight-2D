@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {
-    createPlan, createBlockedArchPlan, createReliefLayout, createOpeningNormalMapData,
+    createPlan, createBlockedArchPlan, createSlenderArchPlan,
+    createReliefLayout, createOpeningNormalMapData,
     createNicheStoneMaterialMapData, createMasonryBlockLayout
 } = require('../dungeon-niches.js');
 
@@ -293,6 +294,54 @@ const hazardBlocked = createPlan({
 });
 assert.equal(hazardBlocked.placements.length, 0,
     'niches must never cover trap fixtures');
+
+
+const slenderArchPlan = createSlenderArchPlan({
+    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2
+});
+assert.equal(slenderArchPlan.targetCount, 2);
+assert.equal(slenderArchPlan.placedWallCount, 2);
+const slenderGroups = new Map();
+for (const arch of slenderArchPlan.placements) {
+    const key = arch.line + ':' + arch.startTile + ':' + arch.endTile;
+    slenderGroups.set(key, (slenderGroups.get(key) || 0) + 1);
+}
+assert.ok([...slenderGroups.values()].every(count => count >= 2 && count <= 4),
+    'each selected wall should receive between two and four arched recesses');
+assert.ok(slenderArchPlan.placements.every(item =>
+    item.kind === 'slender-arch' &&
+    item.halfWidth < blockedArchPlan.placements[0].halfWidth * 0.56 &&
+    item.halfHeight > blockedArchPlan.placements[0].halfHeight &&
+    item.frameWidth < blockedArchPlan.placements[0].frameWidth * 0.5 &&
+    item.innerBottomY === item.bottomY &&
+    Math.abs(item.centerZ + item.halfHeight - item.baseWorldZ) < 1e-9
+), 'new arches are taller, half as wide, thin-framed and base-flush');
+assert.deepEqual(slenderArchPlan.placements, createSlenderArchPlan({
+    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2
+}).placements, 'narrow arch placements remain deterministic');
+
+const lengthDrivenArchPlan = createSlenderArchPlan({
+    upperWallSegments: [wall(140,2,5),wall(144,2,7),wall(148,2,9)],
+    tileSize:TILE, seed:31337, targetRatio:1
+});
+const archesPerLength = new Map(lengthDrivenArchPlan.placedWalls.map(item => [
+    item.startTile+':'+item.endTile,item.placedArches
+]));
+assert.equal(archesPerLength.get('2:5'),2);
+assert.equal(archesPerLength.get('2:7'),2);
+assert.equal(archesPerLength.get('2:9'),4);
+
+const slenderTorchAnchors = torchBlockers.flatMap(point => [
+    point,{x:point.x-TILE*0.25,z:point.z},{x:point.x+TILE*0.25,z:point.z}
+]);
+const slenderTorchPlan = createSlenderArchPlan({
+    upperWallSegments:blockedWalls, torchAnchors:slenderTorchAnchors,
+    tileSize:TILE, seed:88, targetRatio:1
+});
+assert.ok(slenderTorchPlan.placements.every(arch => slenderTorchAnchors.every(point =>
+    Math.abs(arch.centerX-point.x)>arch.halfWidth+TILE*0.18 ||
+    Math.abs(arch.centerZ-point.z)>arch.halfHeight+TILE*0.18
+)), 'narrow arches must leave clearance around wall torches');
 
 const blockedArchTorchPlan = createBlockedArchPlan({
     upperWallSegments: blockedWalls,
