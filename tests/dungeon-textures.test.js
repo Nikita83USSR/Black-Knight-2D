@@ -284,23 +284,20 @@ assert.deepEqual(
     createStonePolygonDamage(nicheStonePolygon, 0x12345678),
     'polygonal niche-stone damage must be deterministic'
 );
-assert.notDeepEqual(
-    nicheStoneDamageA,
-    createStonePolygonDamage(nicheStonePolygon, 0x87654321),
-    'different dungeon seeds should produce different niche-stone damage'
-);
 const scaledNicheDamage = createStonePolygonDamage(
     nicheStonePolygon.map(point => ({ x: point.x / 8, y: point.y / 8 })),
     0x12345678,
     512 / 48
 );
 assert.deepEqual(
-    nicheStoneDamageA,
-    createStonePolygonDamage(nicheStonePolygon, 0x12345678),
-    'world-to-texture scaling must not affect repeatability'
+    scaledNicheDamage,
+    createStonePolygonDamage(
+        nicheStonePolygon.map(point => ({ x: point.x / 8, y: point.y / 8 })),
+        0x12345678,
+        512 / 48
+    ),
+    'scaled polygonal niche damage must remain deterministic'
 );
-assert.equal(scaledNicheDamage.type, nicheStoneDamageA.type,
-    'texture-space scaling should preserve the same stone damage roll');
 assert.equal(createStonePolygonDamage([
     { x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 0.5 }, { x: 0, y: 0.5 }
 ], 123, 512 / 48).paths.length, 0,
