@@ -94,7 +94,7 @@ assert.equal(mixedPlan.eligibleCount, 12,
     'Gothic walls, non-upper walls and short wall runs must be excluded');
 
 const baseline = createPlan({
-    upperWallSegments: [wall(12)],
+    upperWallSegments: [wall(12, 2, 5)],
     tileSize: TILE,
     seed: 12345,
     targetRatio: 1
@@ -102,7 +102,7 @@ const baseline = createPlan({
 assert.ok(baseline.placements.length > 0);
 const firstColumn = baseline.placements[0];
 const blockedByOpening = createPlan({
-    upperWallSegments: [wall(12)],
+    upperWallSegments: [wall(12, 2, 5)],
     tileSize: TILE,
     seed: 12345,
     targetRatio: 1,
@@ -117,7 +117,7 @@ assert.equal(blockedByOpening.placements.length, 0,
     'window, door and arch reservations must keep columns out of occupied wall space');
 
 const blockedByTorch = createPlan({
-    upperWallSegments: [wall(12)],
+    upperWallSegments: [wall(12, 2, 5)],
     tileSize: TILE,
     seed: 12345,
     targetRatio: 1,
@@ -127,7 +127,7 @@ assert.equal(blockedByTorch.placements.length, 0,
     'a wall torch must reserve its own footprint');
 
 const blockedByHazard = createPlan({
-    upperWallSegments: [wall(12)],
+    upperWallSegments: [wall(12, 2, 5)],
     tileSize: TILE,
     seed: 12345,
     targetRatio: 1,
