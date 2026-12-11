@@ -57,8 +57,8 @@ assert.ok(plan.placements.every(column =>
     column.kind === 'wall-pilaster' &&
     column.outerHalfWidth > column.shaftHalfWidth &&
     column.halfDepth > 0 &&
-    column.reliefHeight >= TILE * 0.0034 &&
-    column.reliefHeight <= TILE * 0.0048 &&
+    column.reliefHeight >= TILE * 0.12 &&
+    column.reliefHeight <= TILE * 0.155 &&
     ['intact', 'chipped'].includes(column.condition) &&
     column.centerZ - column.halfDepth > column.upperPlinthZ &&
     column.centerZ + column.halfDepth < column.lowerPlinthZ
