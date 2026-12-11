@@ -6,6 +6,9 @@ const {
 } = require('../dungeon-niches.js');
 
 const TILE = 64;
+const UPPER_PLINTH_INSET = TILE / 12 + TILE / 8;
+const LOWER_PLINTH_INSET = TILE / 8;
+const wallRunKey = item => item.line + ':' + item.startTile + ':' + item.endTile;
 function assertMirroredBlocks(left, right, axis, message) {
     const mirroredLeft = left.points.map(point => ({
         x: Number((axis * 2 - point.x).toFixed(6)),
@@ -72,6 +75,9 @@ assert.equal(blockedArchPlan.targetCount, 1,
     'blocked door arches should be an additional, lower-density wall decoration');
 assert.equal(blockedArchPlan.placements.length, 1,
     'an available upper wall should receive a blocked doorway arch');
+assert.ok(blockedArchPlan.placements.every(item =>
+    plan.placements.every(window => wallRunKey(window) !== wallRunKey(item))
+), 'blocked doorways must use a different wall run from window niches');
 assert.ok(blockedArchPlan.placements.every(item =>
     item.kind === 'blocked-arch' &&
     item.halfWidth > Math.max(...plan.placements.map(niche => niche.halfWidth)) &&
@@ -297,7 +303,9 @@ assert.equal(hazardBlocked.placements.length, 0,
 
 
 const slenderArchPlan = createSlenderArchPlan({
-    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2
+    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2,
+    upperPlinthInset: UPPER_PLINTH_INSET,
+    lowerPlinthInset: LOWER_PLINTH_INSET
 });
 assert.equal(slenderArchPlan.targetCount, 2);
 assert.equal(slenderArchPlan.placedWallCount, 2);
@@ -329,21 +337,40 @@ for (const group of slenderArchPlan.placements.reduce((groups, arch) => {
 assert.ok(slenderArchPlan.placements.every(item =>
     item.kind === 'slender-arch' &&
     item.halfWidth < blockedArchPlan.placements[0].halfWidth * 0.56 &&
-    item.halfHeight === item.wallDepth * 0.5 &&
+    Math.abs(item.halfHeight -
+        (item.wallDepth - UPPER_PLINTH_INSET - LOWER_PLINTH_INSET) * 0.5) < 1e-9 &&
     item.frameWidth < blockedArchPlan.placements[0].frameWidth * 0.5 &&
     item.innerBottomY === item.bottomY &&
     Math.abs(item.centerZ - item.halfHeight - item.topWorldZ) < 1e-9 &&
     Math.abs(item.centerZ + item.halfHeight - item.bottomWorldZ) < 1e-9 &&
-    Math.abs(item.topWorldZ - item.wallStart) < 1e-9 &&
-    Math.abs(item.bottomWorldZ - item.baseWorldZ) < 1e-9
-), 'new arches must span the complete wall face from upper to lower plinth');
+    Math.abs(item.topWorldZ - (item.wallStart + UPPER_PLINTH_INSET)) < 1e-9 &&
+    Math.abs(item.bottomWorldZ -
+        (item.wallStart + item.wallDepth - LOWER_PLINTH_INSET)) < 1e-9 &&
+    Math.abs(item.baseWorldZ - item.bottomWorldZ) < 1e-9
+), 'new arches must fit only the wall face between the textured plinth courses');
 assert.deepEqual(slenderArchPlan.placements, createSlenderArchPlan({
-    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2
+    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2,
+    upperPlinthInset: UPPER_PLINTH_INSET,
+    lowerPlinthInset: LOWER_PLINTH_INSET
 }).placements, 'narrow arch placements remain deterministic');
+
+const separatedSlenderPlan = createSlenderArchPlan({
+    upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2,
+    upperPlinthInset: UPPER_PLINTH_INSET,
+    lowerPlinthInset: LOWER_PLINTH_INSET,
+    reservedPlacements: [...plan.placements, ...blockedArchPlan.placements]
+});
+assert.equal(separatedSlenderPlan.placedWallCount, 1);
+assert.ok(separatedSlenderPlan.placements.every(arch =>
+    [...plan.placements, ...blockedArchPlan.placements]
+        .every(previous => wallRunKey(previous) !== wallRunKey(arch))
+), 'narrow arch clusters must occupy a wall run separate from windows and blocked doorways');
 
 const lengthDrivenArchPlan = createSlenderArchPlan({
     upperWallSegments: [wall(140,2,5),wall(144,2,7),wall(148,2,9)],
-    tileSize:TILE, seed:31337, targetRatio:1
+    tileSize:TILE, seed:31337, targetRatio:1,
+    upperPlinthInset: UPPER_PLINTH_INSET,
+    lowerPlinthInset: LOWER_PLINTH_INSET
 });
 const archesPerLength = new Map(lengthDrivenArchPlan.placedWalls.map(item => [
     item.startTile+':'+item.endTile,item.placedArches
@@ -357,7 +384,9 @@ const slenderTorchAnchors = torchBlockers.flatMap(point => [
 ]);
 const slenderTorchPlan = createSlenderArchPlan({
     upperWallSegments:blockedWalls, torchAnchors:slenderTorchAnchors,
-    tileSize:TILE, seed:88, targetRatio:1
+    tileSize:TILE, seed:88, targetRatio:1,
+    upperPlinthInset: UPPER_PLINTH_INSET,
+    lowerPlinthInset: LOWER_PLINTH_INSET
 });
 assert.equal(slenderTorchPlan.placements.length, 0,
     'a blocked wall must be skipped as a whole instead of scattering isolated arches');
