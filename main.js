@@ -2022,6 +2022,126 @@ function createNicheWallFaceGeometry(width, depth, niches) {
     return new THREE.ShapeGeometry(shape, 48);
 }
 
+function createNicheCrackRibbonGeometry(paths, centerX, wallCenterZ, surfaceY, width, sideOffset = 0, side = 1) {
+    const positions = [];
+    const halfWidth = Math.max(0.025, width * 0.5);
+
+    const pushQuad = (a, b, tangentX, tangentZ, normalX, normalZ) => {
+        const startX = a.x - tangentX * halfWidth + normalX * sideOffset;
+        const startZ = a.z - tangentZ * halfWidth + normalZ * sideOffset;
+        const endX = b.x + tangentX * halfWidth + normalX * sideOffset;
+        const endZ = b.z + tangentZ * halfWidth + normalZ * sideOffset;
+        const offsetX = normalX * halfWidth;
+        const offsetZ = normalZ * halfWidth;
+        positions.push(
+            startX + offsetX, surfaceY, startZ + offsetZ,
+            startX - offsetX, surfaceY, startZ - offsetZ,
+            endX + offsetX, surfaceY, endZ + offsetZ,
+            endX + offsetX, surfaceY, endZ + offsetZ,
+            startX - offsetX, surfaceY, startZ - offsetZ,
+            endX - offsetX, surfaceY, endZ - offsetZ
+        );
+    };
+
+    for (const path of paths || []) {
+        if (!Array.isArray(path) || path.length < 2) continue;
+        for (let index = 0; index < path.length - 1; index++) {
+            const first = path[index];
+            const next = path[index + 1];
+            const dx = next.x - first.x;
+            const dz = -(next.y - first.y);
+            const length = Math.hypot(dx, dz);
+            if (length < 0.0001) continue;
+            const tangentX = dx / length;
+            const tangentZ = dz / length;
+            const normalX = -tangentZ * side;
+            const normalZ = tangentX * side;
+            pushQuad(
+                { x: centerX + first.x, z: wallCenterZ - first.y },
+                { x: centerX + next.x, z: wallCenterZ - next.y },
+                tangentX, tangentZ, normalX, normalZ
+            );
+        }
+    }
+
+    if (!positions.length) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return geometry;
+}
+
+let nicheCrackMaterials = null;
+function getNicheCrackMaterials() {
+    if (nicheCrackMaterials) return nicheCrackMaterials;
+    nicheCrackMaterials = {
+        core: new THREE.MeshBasicMaterial({
+            color: 0x25292c,
+            transparent: true,
+            opacity: 0.9,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.DoubleSide
+        }),
+        lip: new THREE.MeshBasicMaterial({
+            color: 0x777d80,
+            transparent: true,
+            opacity: 0.25,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.DoubleSide
+        })
+    };
+    return nicheCrackMaterials;
+}
+
+function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, surfaceY, renderOrder) {
+    const crackGenerator = globalThis.DungeonTextures?.createStonePolygonDamage;
+    if (typeof crackGenerator !== 'function') return;
+    const blockSeed = (
+        (gameState.dungeonSeed >>> 0) ^
+        Math.imul((Number(niche.line) | 0) + 31, 374761393) ^
+        Math.imul((Number(niche.startTile) | 0) + 17, 668265263) ^
+        Math.imul((Number(niche.endTile) | 0) + 23, 2246822519) ^
+        Math.imul(blockIndex + 1, 0x9e3779b1)
+    ) >>> 0;
+    const pixelsPerWorldUnit = 512 / 48;
+    const damage = crackGenerator(block.points, blockSeed, pixelsPerWorldUnit);
+    if (!damage?.paths?.length) return;
+
+    const coreWidth = damage.type === 'fracture' ? 0.42 : 0.30;
+    const highlightWidth = damage.type === 'fracture' ? 0.16 : 0.12;
+    const highlightSide = (blockSeed & 1) === 0 ? 1 : -1;
+    const coreGeometry = createNicheCrackRibbonGeometry(
+        damage.paths, centerX, wallCenterZ, surfaceY + 0.0025,
+        coreWidth
+    );
+    if (!coreGeometry) return;
+
+    const materials = getNicheCrackMaterials();
+    const core = new THREE.Mesh(coreGeometry, materials.core);
+    core.name = 'Procedural wall-style crack on niche stone ' + block.id;
+    core.renderOrder = renderOrder + 0.00002;
+    core.userData.dungeonNiche = niche.id;
+    core.userData.nicheStoneBlock = block.id;
+    core.userData.nicheStoneDamage = damage.type;
+    scene.add(core);
+
+    const lipGeometry = createNicheCrackRibbonGeometry(
+        damage.paths, centerX, wallCenterZ, surfaceY + 0.0028,
+        highlightWidth, coreWidth * 0.43, highlightSide
+    );
+    if (lipGeometry) {
+        const lip = new THREE.Mesh(lipGeometry, materials.lip);
+        lip.name = 'Raised edge glint beside niche stone crack ' + block.id;
+        lip.renderOrder = renderOrder + 0.00003;
+        lip.userData.dungeonNiche = niche.id;
+        lip.userData.nicheStoneBlock = block.id;
+        scene.add(lip);
+    }
+}
+
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const isBlockedArch = niche.kind === 'blocked-arch';
     const isSlenderArch = niche.kind === 'slender-arch';
@@ -2154,6 +2274,11 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         brick.userData.nicheStoneBlock = block.id;
         registerDungeonReliefMesh(brick, materials);
         scene.add(brick);
+        addNicheStoneCracks(
+            block, niche, index, centerX, wallCenterZ,
+            reliefLayout.frameTopY,
+            brick.renderOrder
+        );
     });
 
     const backingShape = createNicheArchShape(
