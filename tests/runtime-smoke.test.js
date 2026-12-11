@@ -107,7 +107,7 @@ assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
-assert.match(html, /dungeon-niches\.js\?v=procedural-upper-wall-niches-02/);
+assert.match(html, /dungeon-niches\.js\?v=upper-wall-niche-relief-03/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /createNicheWallFaceGeometry\(/);
 assert.match(main, /addUpperWallNicheMeshes\(/);
