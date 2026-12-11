@@ -29,7 +29,7 @@ assert.equal(plan.targetWallCount, 3,
     'columns should decorate only a small share of eligible upper walls');
 assert.equal(plan.placedWallCount, 3,
     'unobstructed selected wall runs should receive columns');
-assert.equal(plan.targetCount, 9,
+assert.equal(plan.targetCount, 6,
     'six-tile wall runs should plan two pilasters each');
 assert.equal(plan.placements.length, 6);
 assert.deepEqual(
