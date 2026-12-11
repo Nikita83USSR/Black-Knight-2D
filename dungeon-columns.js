@@ -160,8 +160,11 @@
 
         const placements = [];
         const placedWallKeys = new Set();
+        let consideredWallCount = 0;
+        let targetCount = 0;
         for (const { segment } of ranked) {
-            if (placedWallKeys.size >= targetWallCount) break;
+            if (consideredWallCount >= targetWallCount) break;
+            consideredWallCount++;
             const wallKey = getWallRunKey(segment);
             const runRandom = createRandom(hash32(
                 Number(segment.line) | 0,
@@ -174,6 +177,7 @@
                 : spanTiles >= 4.6
                     ? [0.29, 0.71]
                     : [0.50];
+            targetCount += fractions.length;
             const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
                 ? segment.wallFaceEnd
                 : segment.wallStart + segment.wallDepth;
@@ -253,18 +257,9 @@
             eligibleCount: eligible.length,
             targetWallCount,
             placedWallCount: placedWallKeys.size,
-            targetCount: fractionsCount(eligible, tileSize, targetWallCount),
+            targetCount,
             placements
         };
-    }
-
-    function fractionsCount(eligible, tileSize, targetWallCount) {
-        const rankedLengths = eligible
-            .slice(0, targetWallCount)
-            .map(segment => segment.endTile - segment.startTile);
-        return rankedLengths.reduce((total, length) =>
-            total + (length >= 7 ? 3 : length >= 4.6 ? 2 : 1), 0
-        );
     }
 
     const api = Object.freeze({ createPlan });
