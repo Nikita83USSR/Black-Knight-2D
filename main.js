@@ -1590,7 +1590,10 @@ function createDungeonReliefMaterialPair(
                 [
                     '#include <common>',
                     'varying vec3 vReliefWorldPosition;',
-                    ...(options.geometryNormalLighting ? ['varying vec3 vReliefGeometryNormal;'] : []),
+                    ...(options.geometryNormalLighting ? [
+                        'attribute vec3 reliefColumnNormal;',
+                        'varying vec3 vReliefGeometryNormal;'
+                    ] : []),
                     'uniform float uReliefWorldUvLayout;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform vec2 uReliefWorldUvOffset;',
@@ -1613,7 +1616,7 @@ function createDungeonReliefMaterialPair(
                     'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
                     'vReliefWorldPosition = reliefWorldPosition.xyz;',
                     ...(options.geometryNormalLighting ? [
-                        'vReliefGeometryNormal = normalize(normalMatrix * objectNormal);'
+                        'vReliefGeometryNormal = normalize(mat3(modelMatrix) * reliefColumnNormal);'
                     ] : []),
                     ...(normalUvMapping ? [
                         'vReliefNormalUv = (reliefWorldPosition.xz - uReliefNormalUvOffset) / uReliefNormalUvRepeat;'
@@ -1812,7 +1815,9 @@ function createDungeonReliefMaterialPair(
                     '    vec3 moonDirection = normalize(toMoonLight);',
                     '    float moonAttenuation = 1.0 - smoothstep(moonLight.w * 0.12, moonLight.w, moonDistance);',
                     '    float moonFloorFacing = max(dot(reliefWorldNormal, moonDirection), 0.0);',
-                    '    float moonWallFacing = max(dot(reliefWallBaseNormal, moonDirection), 0.0);',
+                    '    float moonWallFacing = max(dot(' +
+                        (options.geometryNormalLighting ? 'reliefBaseWorldNormal' : 'reliefWallBaseNormal') +
+                        ', moonDirection), 0.0);',
                     '    float moonSurfaceFacing = mix(moonFloorFacing, moonWallFacing, uReliefWallLighting);',
                     '    float moonEnergy = moonAttenuation * (0.16 + moonSurfaceFacing * 0.84);',
                     '    moonWindowEnergy += moonEnergy;',
@@ -1840,7 +1845,8 @@ function createDungeonReliefMaterialPair(
             : '';
         return previousKey + '|black-knight-surface-relief-v22-mortarless-niche-bricks' +
             (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '') +
-            (normalUvMapping ? '|niche-normal-uv-v1' : '');
+            (normalUvMapping ? '|niche-normal-uv-v1' : '') +
+            (options.geometryNormalLighting === true ? '|geometry-normal-lighting-v1' : '');
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2309,6 +2315,7 @@ function addUpperWallColumnMesh(placement) {
         curveSegments: 4
     });
     geometry.rotateX(-Math.PI / 2);
+    geometry.setAttribute('reliefColumnNormal', geometry.attributes.normal);
 
     const stoneMaps = getNicheStoneMaps();
     const frontBase = new THREE.MeshBasicMaterial({
