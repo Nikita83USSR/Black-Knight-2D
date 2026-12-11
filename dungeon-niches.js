@@ -295,9 +295,9 @@
                 ? 0.36 + runRandom() * 0.02
                 : 0.315 + runRandom() * 0.035);
             const halfHeight = Math.min(
-                segment.wallDepth * (isBlockedArch ? 0.40 : 0.30),
+                segment.wallDepth * (isBlockedArch ? 0.44 : 0.30),
                 tileSize * (isBlockedArch
-                    ? 0.49 + runRandom() * 0.045
+                    ? 0.53 + runRandom() * 0.045
                     : 0.405 + runRandom() * 0.035)
             );
             const frameWidth = tileSize * (isBlockedArch

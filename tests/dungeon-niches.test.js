@@ -74,7 +74,8 @@ assert.equal(blockedArchPlan.placements.length, 1,
 assert.ok(blockedArchPlan.placements.every(item =>
     item.kind === 'blocked-arch' &&
     item.halfWidth > Math.max(...plan.placements.map(niche => niche.halfWidth)) &&
-    item.halfHeight > TILE * 0.48 &&
+    item.halfHeight >= TILE * 0.53 &&
+    item.halfHeight <= TILE * 0.575 &&
     item.topY > item.springY &&
     item.springY > item.bottomY &&
     item.innerBottomY === item.bottomY &&
