@@ -118,6 +118,11 @@ assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
 assert.match(main, /dungeonSlenderArchPlan\.placements/);
 assert.match(main, /createNicheWallFaceGeometry\(/);
 assert.match(main, /addUpperWallNicheMeshes\(/);
+assert.match(main, /function createNicheCrackRibbonGeometry\(/);
+assert.match(main, /function addNicheStoneCracks\(/);
+assert.match(main, /addNicheStoneCracks\(/);
+assert.match(texturesSource, /function createStonePolygonDamage\(/);
+assert.match(texturesSource, /createStonePolygonDamage,/);
 const nicheOuterShape = main.match(/function createNicheArchShape\([\s\S]*?\n\}/)?.[0] || '';
 const nicheHolePath = main.match(/function createNicheArchHolePath\([\s\S]*?\n\}/)?.[0] || '';
 assert.ok(nicheOuterShape && nicheHolePath,
