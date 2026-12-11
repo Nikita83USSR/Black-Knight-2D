@@ -798,12 +798,14 @@
         if (!Array.isArray(path) || path.length < 2) return [];
         const result = [];
         let current = [];
-        const isInsideOrOnEdge = point =>
-            isPointInPolygon(point.x, point.y, polygon) ||
-            distanceToPolygonEdge(point.x, point.y, polygon) <= 0.9;
+        // Leave enough stone around the stroke for its dark groove and
+        // tiny raised lip; cracks stop before the mortar gap between blocks.
+        const isInsideWithEdgeClearance = point =>
+            isPointInPolygon(point.x, point.y, polygon) &&
+            distanceToPolygonEdge(point.x, point.y, polygon) >= 2.0;
 
         for (const point of path) {
-            if (isInsideOrOnEdge(point)) {
+            if (isInsideWithEdgeClearance(point)) {
                 current.push(point);
             } else {
                 if (current.length >= 2) result.push(current);
