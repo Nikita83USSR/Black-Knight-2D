@@ -1515,11 +1515,6 @@ function createDungeonReliefMaterialPair(
                 [
                     '#include <common>',
                     'varying vec3 vReliefWorldPosition;',
-                    ...(normalUvMapping ? [
-                        'varying vec2 vReliefNormalUv;',
-                        'uniform vec2 uReliefNormalUvOffset;',
-                        'uniform vec2 uReliefNormalUvRepeat;'
-                    ] : []),
                     'uniform float uReliefWorldUvLayout;',
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform vec2 uReliefWorldUvOffset;',
@@ -1586,6 +1581,11 @@ function createDungeonReliefMaterialPair(
                     'uniform float uReliefSurfaceOrientation;',
                     'uniform float uReliefWallLighting;',
                     'varying vec3 vReliefWorldPosition;',
+                    ...(normalUvMapping ? [
+                        'varying vec2 vReliefNormalUv;',
+                        'uniform vec2 uReliefNormalUvOffset;',
+                        'uniform vec2 uReliefNormalUvRepeat;'
+                    ] : []),
                     ...(options.gothicWindowCutouts === true ? [
                         'uniform sampler2D uGothicWindowMask;',
                         'varying vec2 vGothicWindowScreenUv;'

@@ -97,9 +97,9 @@
         return Object.freeze({ width: dimension, height: dimension, data });
     }
 
-    // ExtrudeGeometry is rotated -90° around X, so its local +Z depth
-    // becomes world +Y. Keep the stone rim above the wall plane and the
-    // recessed backing above the floor instead of burying both below y=0.
+    // The frame extrusion is flipped +90° around X: local +Z points toward
+    // world -Y. Its front cap sits at frameTopY; the reveals descend toward
+    // the lower wall-side edge while the backing remains above the floor.
     function createReliefLayout(niche, wallLift = 0) {
         const recessDepth = Number(niche?.recessDepth);
         const surfaceY = Number(wallLift);
