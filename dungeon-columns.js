@@ -238,7 +238,9 @@
                     halfDepth: columnHalfDepth,
                     upperPlinthZ,
                     lowerPlinthZ,
-                    reliefHeight: tileSize * (0.0034 + random() * 0.0014),
+                    // The relief must survive the camera's 2x world scale:
+                    // sub-unit extrusion disappears to less than one screen pixel.
+                    reliefHeight: tileSize * (0.12 + random() * 0.035),
                     seed: placementSeed
                 });
                 placements.push(placement);
