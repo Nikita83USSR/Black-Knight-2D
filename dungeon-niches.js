@@ -44,6 +44,59 @@
             Math.abs(centerZ - point.z) <= halfHeight + extraZ;
     }
 
+    function smoothStep01(value) {
+        const t = Math.max(0, Math.min(1, value));
+        return t * t * (3 - 2 * t);
+    }
+
+    function sampleOpeningNoise(x, y, seed) {
+        const x0 = Math.floor(x), y0 = Math.floor(y);
+        const fx = smoothStep01(x - x0), fy = smoothStep01(y - y0);
+        const sample = (ix, iy) => hash32(ix, iy, seed) / 4294967295;
+        const top = sample(x0, y0) * (1 - fx) + sample(x0 + 1, y0) * fx;
+        const bottom = sample(x0, y0 + 1) * (1 - fx) + sample(x0 + 1, y0 + 1) * fx;
+        return top * (1 - fy) + bottom * fy;
+    }
+
+    // Tangent-space normal map for a pointed recess; v=0 is the sill, v=1 the crown.
+    function createOpeningNormalMapData(size = 128) {
+        const dimension = Math.max(32, Math.min(512, Math.floor(Number(size) || 128)));
+        const data = new Uint8Array(dimension * dimension * 4);
+        const heightAt = (u, v) => {
+            const absX = Math.abs(u * 2 - 1);
+            const springV = 0.43;
+            const archTop = springV + (1 - springV) * Math.pow(Math.max(0, 1 - absX), 0.78);
+            if (v < 0 || v > archTop || absX > 1) return 0;
+            const slope = 1.56 * Math.pow(Math.max(0.02, 1 - absX), -0.22);
+            const edgeDistance = Math.max(0, Math.min(
+                (1 - absX) * 0.5, v,
+                (archTop - v) / Math.sqrt(1 + slope * slope)
+            ));
+            const bevel = smoothStep01(edgeDistance / 0.18);
+            const broad = sampleOpeningNoise(u * 13 + 5.7, v * 11 + 2.3, 0x4e494348) - 0.5;
+            const fine = sampleOpeningNoise(u * 37 + 9.1, v * 31 + 4.8, 0x91e10da5) - 0.5;
+            return -0.075 * bevel + broad * 0.014 + fine * 0.004;
+        };
+        const step = 1 / dimension;
+        for (let y = 0; y < dimension; y++) {
+            const v = (y + 0.5) / dimension;
+            for (let x = 0; x < dimension; x++) {
+                const u = (x + 0.5) / dimension;
+                let nx = -(heightAt(u + step, v) - heightAt(u - step, v)) * dimension * 0.5 * 1.45;
+                let ny = -(heightAt(u, v + step) - heightAt(u, v - step)) * dimension * 0.5 * 1.45;
+                let nz = 1;
+                const length = Math.hypot(nx, ny, nz) || 1;
+                nx /= length; ny /= length; nz /= length;
+                const offset = (y * dimension + x) * 4;
+                data[offset] = Math.round((nx * 0.5 + 0.5) * 255);
+                data[offset + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+                data[offset + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+                data[offset + 3] = 255;
+            }
+        }
+        return Object.freeze({ width: dimension, height: dimension, data });
+    }
+
     // ExtrudeGeometry is rotated -90° around X, so its local +Z depth
     // becomes world +Y. Keep the stone rim above the wall plane and the
     // recessed backing above the floor instead of burying both below y=0.
@@ -210,7 +263,7 @@
         };
     }
 
-    const api = Object.freeze({ createPlan, createReliefLayout });
+    const api = Object.freeze({ createPlan, createReliefLayout, createOpeningNormalMapData });
     root.DungeonNiches = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

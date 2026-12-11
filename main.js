@@ -65,7 +65,9 @@ const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonNiches = globalThis.DungeonNiches;
-if (!dungeonNiches?.createPlan) throw new Error('Dungeon niche decoration module was not loaded.');
+if (!dungeonNiches?.createPlan || !dungeonNiches?.createOpeningNormalMapData) {
+    throw new Error('Dungeon niche decoration module was not loaded.');
+}
 const dungeonBeams = globalThis.DungeonBeams;
 if (!dungeonBeams?.createPlan || !dungeonBeams?.createRuntime) {
     throw new Error('Dungeon beam decoration module was not loaded.');
@@ -1454,6 +1456,7 @@ function createDungeonReliefMaterialPair(
     const normalStrength = Number.isFinite(options.normalStrength)
         ? Math.max(0.1, Math.min(3.0, options.normalStrength))
         : 1;
+    const normalUvMapping = options.normalUvMapping || null;
     const previousOnBeforeCompile = reliefMaterial.onBeforeCompile;
     const previousProgramCacheKey = reliefMaterial.customProgramCacheKey;
     reliefMaterial.onBeforeCompile = function (shader, renderer) {
@@ -1498,6 +1501,10 @@ function createDungeonReliefMaterialPair(
         shader.uniforms.uReliefWorldUvRepeat = {
             value: uvMapping?.repeat || uvRepeats[uvLayout] || uvRepeats.floor
         };
+        if (normalUvMapping) {
+            shader.uniforms.uReliefNormalUvOffset = { value: normalUvMapping.offset };
+            shader.uniforms.uReliefNormalUvRepeat = { value: normalUvMapping.repeat };
+        }
         if (options.gothicWindowCutouts === true) {
             shader.uniforms.uGothicWindowMask = { value: dungeonLighting.dungeonMaskTexture };
         }
@@ -1505,7 +1512,24 @@ function createDungeonReliefMaterialPair(
         shader.vertexShader = shader.vertexShader
             .replace(
                 '#include <common>',
-                '#include <common>\nvarying vec3 vReliefWorldPosition;\nuniform float uReliefWorldUvLayout;\nuniform float uReliefSurfaceOrientation;\nuniform vec2 uReliefWorldUvOffset;\nuniform vec2 uReliefWorldUvRepeat;'
+                [
+                    '#include <common>',
+                    'varying vec3 vReliefWorldPosition;',
+                    ...(normalUvMapping ? [
+                        'varying vec2 vReliefNormalUv;',
+                        'uniform vec2 uReliefNormalUvOffset;',
+                        'uniform vec2 uReliefNormalUvRepeat;'
+                    ] : []),
+                    'uniform float uReliefWorldUvLayout;',
+                    'uniform float uReliefSurfaceOrientation;',
+                    'uniform vec2 uReliefWorldUvOffset;',
+                    'uniform vec2 uReliefWorldUvRepeat;',
+                    ...(normalUvMapping ? [
+                        'varying vec2 vReliefNormalUv;',
+                        'uniform vec2 uReliefNormalUvOffset;',
+                        'uniform vec2 uReliefNormalUvRepeat;'
+                    ] : [])
+                ].join('\\n')
             )
             .replace(
                 '#include <project_vertex>',
@@ -1517,6 +1541,9 @@ function createDungeonReliefMaterialPair(
                     '#endif',
                     'reliefWorldPosition = modelMatrix * reliefWorldPosition;',
                     'vReliefWorldPosition = reliefWorldPosition.xyz;',
+                    ...(normalUvMapping ? [
+                        'vReliefNormalUv = (reliefWorldPosition.xz - uReliefNormalUvOffset) / uReliefNormalUvRepeat;'
+                    ] : []),
                     '#ifdef USE_MAP',
                     'if (uReliefWorldUvLayout < 2.5) {',
                     '    vec2 masonryWorldAxes = vec2(reliefWorldPosition.x, reliefWorldPosition.z);',
@@ -1609,7 +1636,8 @@ function createDungeonReliefMaterialPair(
                 '#include <color_fragment>',
                 [
                     '#include <color_fragment>',
-                    'vec3 reliefTangentNormalSample = texture2D(uReliefNormalMap, vMapUv).xyz * 2.0 - 1.0;',
+                    'vec3 reliefTangentNormalSample = texture2D(uReliefNormalMap, ' +
+                        (normalUvMapping ? 'vReliefNormalUv' : 'vMapUv') + ').xyz * 2.0 - 1.0;',
                     'reliefTangentNormalSample.xy *= uReliefNormalStrength;',
                     'vec3 reliefTangentNormal = normalize(mix(vec3(0.0, 0.0, 1.0), reliefTangentNormalSample, clamp(uReliefNormalMappingEnabled, 0.0, 1.0)));',
                     'vec3 reliefHorizontalNormal = vec3(reliefTangentNormal.x, reliefTangentNormal.z, -reliefTangentNormal.y);',
@@ -1723,12 +1751,44 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v19-grid-aligned-contour-bricks' +
-            (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '');
+        return previousKey + '|black-knight-surface-relief-v20-niche-normal-map' +
+            (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '') +
+            (normalUvMapping ? '|niche-normal-uv-v1' : '');
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
     return { legacy: legacyMaterial, normalMapped: reliefMaterial };
+}
+
+let nicheOpeningNormalTexture = null;
+let nicheStoneAlbedoTexture = null;
+
+function getNicheOpeningNormalTexture() {
+    if (nicheOpeningNormalTexture) return nicheOpeningNormalTexture;
+    const image = dungeonNiches.createOpeningNormalMapData(128);
+    const texture = new THREE.DataTexture(image.data, image.width, image.height, THREE.RGBAFormat);
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    nicheOpeningNormalTexture = texture;
+    return texture;
+}
+
+function getNicheStoneAlbedoTexture() {
+    if (nicheStoneAlbedoTexture) return nicheStoneAlbedoTexture;
+    const texture = new THREE.DataTexture(new Uint8Array([174, 176, 172, 255]), 1, 1, THREE.RGBAFormat);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    nicheStoneAlbedoTexture = texture;
+    return texture;
 }
 
 function createDungeonFloorMaterials() {
@@ -1888,29 +1948,10 @@ function createNicheArchHolePath(
     return path;
 }
 
-function createNicheWallFaceGeometry(width, depth, niches) {
-    const shape = new THREE.Shape();
-    shape.moveTo(-width / 2, -depth / 2);
-    shape.lineTo(width / 2, -depth / 2);
-    shape.lineTo(width / 2, depth / 2);
-    shape.lineTo(-width / 2, depth / 2);
-    shape.closePath();
-
-    for (const niche of niches) {
-        shape.holes.push(createNicheArchHolePath(
-            niche.centerOffsetX,
-            niche.outerHalfWidth,
-            niche.topY,
-            niche.springY,
-            niche.bottomY,
-            niche.apexOffsetX
-        ));
-    }
-
-    // The shared wall builder rotates this plane exactly once after choosing
-    // the geometry. Rotating here as well turned niche wall faces vertical and
-    // projected the wall texture along the wrong world axis.
-    return new THREE.ShapeGeometry(shape, 32);
+function createNicheWallFaceGeometry(width, depth) {
+    // Keep complete bricks continuous behind the relief; the opaque inset
+    // panel and stone surround define the niche without a curved wall cut.
+    return new THREE.PlaneGeometry(width, depth);
 }
 
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, wallMaterials) {
@@ -1931,18 +1972,20 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
         niche.innerApexOffsetX
     ));
 
-    // The opening is cut from the wall face. After the -90° X rotation,
-    // ExtrudeGeometry's local +Z points upward in world space. The rim therefore
-    // rises from the wall plane while the dark backing stays above the floor.
+    // The brick wall remains whole behind this relief. Flip the extrusion so
+    // its front cap faces the camera and its inner reveals descend toward the
+    // dark inset panel, rather than projecting away from the opening.
     const frameGeometry = new THREE.ExtrudeGeometry(frameShape, {
         depth: niche.recessDepth,
         bevelEnabled: false,
         curveSegments: 40,
         steps: 1
     });
-    frameGeometry.rotateX(-Math.PI / 2);
+    frameGeometry.rotateX(Math.PI / 2);
 
     const frameSurfaceBase = wallBaseMaterial.clone();
+    frameSurfaceBase.map = getNicheStoneAlbedoTexture();
+    frameSurfaceBase.color.setHex(0xffffff);
     frameSurfaceBase.side = THREE.DoubleSide;
     const frameSurfaceMaterials = createDungeonReliefMaterialPair(
         frameSurfaceBase,
@@ -1983,7 +2026,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     if (!reliefLayout) return;
     frame.position.set(
         centerX,
-        reliefLayout.frameBaseY,
+        reliefLayout.frameTopY,
         wallCenterZ
     );
     frame.renderOrder = 0.2;
@@ -2002,17 +2045,31 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     const backingGeometry = new THREE.ShapeGeometry(backingShape, 40);
     backingGeometry.rotateX(-Math.PI / 2);
     const backingBaseMaterial = wallBaseMaterial.clone();
+    backingBaseMaterial.map = getNicheStoneAlbedoTexture();
     backingBaseMaterial.color.setHex(0x596065);
     backingBaseMaterial.side = THREE.DoubleSide;
+    const openingNormalUvMapping = {
+        offset: new THREE.Vector2(
+            centerX + niche.centerOffsetX - niche.innerHalfWidth,
+            wallCenterZ - niche.innerBottomY
+        ),
+        repeat: new THREE.Vector2(
+            niche.innerHalfWidth * 2,
+            -(niche.innerTopY - niche.innerBottomY)
+        )
+    };
     const backingMaterials = createDungeonReliefMaterialPair(
         backingBaseMaterial,
-        dungeonTextures.wallNormal,
+        getNicheOpeningNormalTexture(),
         dungeonTextures.wallRoughness,
         'horizontal',
         'wall',
         'wall',
         null,
-        { normalStrength: 1.7 }
+        {
+            normalStrength: 2.1,
+            normalUvMapping: openingNormalUvMapping
+        }
     );
     const backing = new THREE.Mesh(backingGeometry, backingMaterials.normalMapped);
     backing.name = 'Dark recessed masonry at the back of the niche';

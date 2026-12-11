@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createPlan, createReliefLayout } = require('../dungeon-niches.js');
+const { createPlan, createReliefLayout, createOpeningNormalMapData } = require('../dungeon-niches.js');
 
 const TILE = 64;
 function wall(line, startTile = 2, endTile = 7) {
@@ -49,17 +49,37 @@ for (const niche of plan.placements) {
     const relief = createReliefLayout(niche, 0.1);
     assert.ok(relief, 'valid niches must produce a renderable relief layout');
     assert.ok(relief.frameBaseY > 0.1,
-        'the niche rim must sit just above the existing upper-wall plane');
-    assert.ok(relief.backingY > 0,
-        'the recessed backing must remain above the floor so floor texture cannot show through');
+        'the inner end of the rim must remain just above the existing upper-wall plane');
     assert.ok(relief.backingY > relief.frameBaseY &&
         relief.backingY < relief.frameTopY,
-    'the backing must sit inside the extruded reveal, below the rim top');
+    'the inset backing must sit between the wall plane and raised rim cap');
+    assert.ok(relief.frameTopY > relief.backingY,
+        'the visible rim cap must face the camera above the dark backing');
     assert.equal(relief.frameTopY, relief.frameBaseY + niche.recessDepth,
         'the original planned recess depth must be preserved');
 }
 assert.equal(createReliefLayout({ recessDepth: 0 }, 0.1), null,
     'invalid niche depth must not create degenerate relief geometry');
+
+const openingNormalA = createOpeningNormalMapData(96);
+const openingNormalB = createOpeningNormalMapData(96);
+assert.equal(openingNormalA.width, 96);
+assert.equal(openingNormalA.height, 96);
+assert.deepEqual(openingNormalA.data, openingNormalB.data,
+    'the procedural opening normal map must be deterministic');
+assert.equal(openingNormalA.data.length, 96 * 96 * 4);
+assert.ok(openingNormalA.data.every((value, index) =>
+    index % 4 !== 3 || value === 255
+), 'opening normal map must be fully opaque');
+const centerNormalOffset = (Math.floor(96 * 0.52) * 96 + Math.floor(96 * 0.5)) * 4;
+const edgeNormalOffset = (Math.floor(96 * 0.36) * 96 + Math.floor(96 * 0.96)) * 4;
+assert.ok(openingNormalA.data[centerNormalOffset + 2] > 235,
+    'the center of the recessed panel should remain mostly face-on');
+assert.ok(
+    Math.abs(openingNormalA.data[edgeNormalOffset] - 128) > 8 ||
+    Math.abs(openingNormalA.data[edgeNormalOffset + 1] - 128) > 8,
+    'the arched opening normal map must bend around the inner aperture edge'
+);
 
 const excludedWalls = [
     ...eligibleWalls,
@@ -126,4 +146,4 @@ const beamOverlapAllowed = createPlan({
 assert.equal(beamOverlapAllowed.placements.length, 2,
     'beam placements intentionally do not reserve niche locations');
 
-console.log('PASS: deterministic upper-wall niches, 20% target density and torch/trap clearances.');
+console.log('PASS: upper-wall niche placement, inverted relief, intact masonry and opening normals.');
