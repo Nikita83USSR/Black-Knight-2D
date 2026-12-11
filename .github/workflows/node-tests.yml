@@ -38,6 +38,7 @@ jobs:
           node --check dungeon-decoration.js
           node --check dungeon-beams.js
           node --check dungeon-niches.js
+          node --check dungeon-columns.js
           node --check torch-animation.js
           node --check dungeon-lighting.js
           node --check dungeon-collision.js
@@ -64,6 +65,7 @@ jobs:
           node tests/dungeon-decoration.test.js
           node tests/dungeon-beams.test.js
           node tests/dungeon-niches.test.js
+          node tests/dungeon-columns.test.js
           node tests/dungeon-lighting.test.js
           node tests/torch-atlases.test.js
           node tests/dungeon-collision.test.js
