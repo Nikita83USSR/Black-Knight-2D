@@ -1,5 +1,13 @@
 const assert = require('node:assert/strict');
 const { createPlan } = require('../dungeon-columns.js');
+const WORLD_SCALE = require('../world-scale.js');
+const { DungeonGenerator } = require('../dungeon-generator.js');
+const dungeonWalls = require('../dungeon-walls.js');
+const dungeonNiches = require('../dungeon-niches.js');
+const dungeonDecoration = require('../dungeon-decoration.js');
+const dungeonBeams = require('../dungeon-beams.js');
+const dungeonHazards = require('../dungeon-hazards.js');
+const monsterSpawning = require('../monster-spawning.js');
 
 const TILE = 64;
 function wall(line, startTile = 2, endTile = 8, options = {}) {
@@ -163,5 +171,191 @@ const blockedByHazard = createPlan({
 });
 assert.equal(blockedByHazard.placements.length, 0,
     'a wall or floor hazard must reserve its footprint');
+
+// Integration: reproduce the real top-wall pipeline for ordinary generated levels.
+// This guards against a planner that works only with hand-made test segments.
+{
+    const world = WORLD_SCALE;
+    const cameraCosPitch = world.CAMERA_HEIGHT /
+        Math.hypot(world.CAMERA_HEIGHT, world.CAMERA_DEPTH);
+    const maxWallDepth =
+        world.CHARACTER_WORLD_SIZE *
+        world.UPPER_WALL_DEPTH_OVER_CHARACTER / cameraCosPitch;
+    const dividerDepth = TILE / 6;
+    const edgeBandWidth = TILE / 8;
+    const northTorchInset = Math.max(
+        dividerDepth / 2,
+        maxWallDepth / 2 - maxWallDepth / 20
+    );
+    const roomTorchInset = northTorchInset + 4;
+    const sideTorchInset = dividerDepth / 2 +
+        30 * world.PIXEL_ART_SCALE * 0.5 / (2 * world.CAMERA_ZOOM) - 0.5;
+
+    for (const seed of [1, 2, 3, 42]) {
+        const dungeon = new DungeonGenerator(96, 54, {
+            seed,
+            tileSize: TILE,
+            enableLongVerticalLinks: true
+        }).generate();
+        const wallRuns = dungeonWalls.getRuns(dungeon.grid, TILE);
+        const upperWallSegments = dungeonWalls.getUpperWallSegments(
+            dungeon.grid,
+            TILE,
+            {
+                maxDepth: maxWallDepth,
+                dividerDepth,
+                rooms: dungeon.rooms,
+                gothicHeightMultiplier: 2.5,
+                halfBrickDepth: maxWallDepth / 20
+            }
+        );
+        const initialHazards = dungeonHazards.createPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            startRoom: dungeon.startRoom,
+            portal: dungeon.portal,
+            portalRoom: dungeon.portalRoom,
+            tileSize: TILE,
+            seed: (seed ^ 0x57414c4c) >>> 0
+        });
+        const monsterSpawns = monsterSpawning.createSpawnPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            startRoom: dungeon.startRoom,
+            tileSize: TILE,
+            seed: (seed ^ 0x9e3779b9) >>> 0
+        });
+        const pits = dungeonHazards.createPitPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            startRoom: dungeon.startRoom,
+            portal: dungeon.portal,
+            portalRoom: dungeon.portalRoom,
+            tileSize: TILE,
+            seed: (seed ^ 0x50495453) >>> 0,
+            wallDartPlan: initialHazards,
+            monsterSpawns,
+            upperWallSegments
+        });
+        const beamTorchAnchors = dungeonDecoration.getCorridorWallTorchAnchors(
+            dungeon.grid,
+            dungeon.rooms,
+            TILE,
+            {
+                northFaceDepth: northTorchInset,
+                sideFaceInset: sideTorchInset,
+                spacingTiles: 5,
+                minRunTiles: 5
+            }
+        );
+        const beamPlan = dungeonBeams.createPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            tileSize: TILE,
+            seed: (seed ^ 0x4245414d) >>> 0,
+            torchAnchors: beamTorchAnchors,
+            hazards: [...initialHazards.traps, ...pits.traps],
+            upperWallSegments,
+            wallRuns,
+            crossAxisProjectionScale: cameraCosPitch,
+            lowerWallVisibleInset: dividerDepth / 2,
+            sideWallVisibleInset: dividerDepth / 2,
+            verticalExitInset: dividerDepth / 2,
+            verticalGateExitDrop: maxWallDepth
+        });
+        const corridorTorches = dungeonDecoration.getCorridorWallTorchAnchors(
+            dungeon.grid,
+            dungeon.rooms,
+            TILE,
+            {
+                northFaceDepth: northTorchInset,
+                sideFaceInset: sideTorchInset,
+                spacingTiles: 5,
+                minRunTiles: 5,
+                avoidBeamPlacements: beamPlan.placements,
+                beamProjectionScale: cameraCosPitch
+            }
+        );
+        const topmostRoomY = Math.min(...dungeon.rooms.map(room => room.y));
+        const roomTorches = dungeonDecoration.getNorthWallTorchAnchors(
+            dungeon.grid,
+            dungeon.rooms,
+            TILE,
+            roomTorchInset
+        ).filter(anchor => !dungeon.rooms.some(room =>
+            room.id === anchor.roomId && room.y === topmostRoomY
+        ));
+        const torchAnchors = [...roomTorches, ...corridorTorches];
+        const finalHazards = dungeonHazards.createPlan({
+            grid: dungeon.grid,
+            rooms: dungeon.rooms,
+            connections: dungeon.connections,
+            startRoom: dungeon.startRoom,
+            portal: dungeon.portal,
+            portalRoom: dungeon.portalRoom,
+            tileSize: TILE,
+            seed: (seed ^ 0x57414c4c) >>> 0,
+            avoidBeamPlacements: beamPlan.placements,
+            beamProjectionScale: cameraCosPitch
+        });
+        const hazards = [...finalHazards.traps, ...pits.traps];
+
+        const windowPlan = dungeonNiches.createPlan({
+            upperWallSegments,
+            tileSize: TILE,
+            seed: (seed ^ 0x4e494348) >>> 0,
+            targetRatio: 0.2,
+            torchAnchors,
+            hazards
+        });
+        const doorPlan = dungeonNiches.createBlockedArchPlan({
+            upperWallSegments,
+            tileSize: TILE,
+            seed: (seed ^ 0x424c4f43) >>> 0,
+            targetRatio: 0.1,
+            torchAnchors,
+            hazards,
+            reservedPlacements: windowPlan.placements
+        });
+        const narrowArchPlan = dungeonNiches.createSlenderArchPlan({
+            upperWallSegments,
+            tileSize: TILE,
+            seed: (seed ^ 0x534c454e) >>> 0,
+            targetRatio: 0.18,
+            torchAnchors,
+            hazards,
+            upperPlinthInset: dividerDepth / 2 + edgeBandWidth,
+            lowerPlinthInset: edgeBandWidth,
+            reservedPlacements: [
+                ...windowPlan.placements,
+                ...doorPlan.placements
+            ]
+        });
+        const actualPlan = createPlan({
+            upperWallSegments,
+            tileSize: TILE,
+            seed: (seed ^ 0x434f4c55) >>> 0,
+            targetRatio: 0.27,
+            upperPlinthInset: dividerDepth / 2 + edgeBandWidth,
+            lowerPlinthInset: edgeBandWidth,
+            torchAnchors,
+            hazards,
+            reservedPlacements: [
+                ...windowPlan.placements,
+                ...doorPlan.placements,
+                ...narrowArchPlan.placements,
+                ...beamPlan.placements
+            ]
+        });
+        assert.ok(actualPlan.placements.length >= 5,
+            'normal generated levels must visibly receive pilasters; seed=' + seed);
+        assert.ok(actualPlan.placements.every(column =>
+            column.reliefHeight >= TILE * 0.12
+        ), 'generated pilasters must rise far enough above the wall to be visible');
+    }
+}
 
 console.log('Dungeon column planning tests passed.');
