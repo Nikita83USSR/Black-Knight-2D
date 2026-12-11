@@ -131,9 +131,10 @@
                 upperPlinthInset + lowerPlinthInset + tileSize * 0.24;
         });
 
-        const targetWallCount = eligible.length
-            ? Math.min(eligible.length, Math.max(1, Math.round(eligible.length * requestedRatio)))
-            : 0;
+        const targetWallCount = Math.min(
+            eligible.length,
+            Math.round(eligible.length * requestedRatio)
+        );
         const torchObstacles = (Array.isArray(options.torchAnchors) ? options.torchAnchors : [])
             .map(item => getObstacle(item, tileSize, tileSize * 0.18, tileSize * 0.18))
             .filter(Boolean);
@@ -160,11 +161,9 @@
 
         const placements = [];
         const placedWallKeys = new Set();
-        let consideredWallCount = 0;
         let targetCount = 0;
         for (const { segment } of ranked) {
-            if (consideredWallCount >= targetWallCount) break;
-            consideredWallCount++;
+            if (placedWallKeys.size >= targetWallCount) break;
             const wallKey = getWallRunKey(segment);
             const runRandom = createRandom(hash32(
                 Number(segment.line) | 0,
@@ -177,7 +176,6 @@
                 : spanTiles >= 4.6
                     ? [0.29, 0.71]
                     : [0.50];
-            targetCount += fractions.length;
             const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
                 ? segment.wallFaceEnd
                 : segment.wallStart + segment.wallDepth;
@@ -248,7 +246,10 @@
                 placedOnWall++;
             });
 
-            if (placedOnWall > 0) placedWallKeys.add(wallKey);
+            if (placedOnWall > 0) {
+                placedWallKeys.add(wallKey);
+                targetCount += placedOnWall;
+            }
         }
 
         return {
