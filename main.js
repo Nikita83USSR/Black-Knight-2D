@@ -2142,6 +2142,26 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     backing.userData.dungeonNiche = niche.id;
     registerDungeonReliefMesh(backing, backingMaterials);
     scene.add(backing);
+
+    // Outline the outside edge with the exact wall-mortar base tone:
+    // WALL_MASONRY_PROFILE.mortar = [39, 41, 45] (#27292d).
+    // It sits just above the stone faces and does not alter their geometry.
+    const contourPoints = frameShape.getPoints(128).map(point =>
+        new THREE.Vector3(point.x, 0, -point.y)
+    );
+    const contourGeometry = new THREE.BufferGeometry().setFromPoints(contourPoints);
+    const contour = new THREE.LineLoop(contourGeometry,
+        new THREE.LineBasicMaterial({
+            color: 0x27292d,
+            depthTest: true,
+            depthWrite: false
+        })
+    );
+    contour.name = 'Wall-mortar colored outline around niche masonry';
+    contour.position.set(centerX, reliefLayout.frameTopY + 0.0015, wallCenterZ);
+    contour.renderOrder = 0.24;
+    contour.userData.dungeonNiche = niche.id;
+    scene.add(contour);
 }
 
 function getGothicWindowLayout(run, wallDepth) {

@@ -133,6 +133,10 @@ assert.match(nicheAssembly, /reliefLayout\.extrusionDepth - bevelThickness \* 2/
 assert.match(nicheAssembly, /brick\.position\.set\([\s\S]*?reliefLayout\.frameBaseY \+ bevelThickness/);
 assert.match(nicheAssembly, /normalStrength: 3\.0/);
 assert.match(nicheAssembly, /Dark shadow bed behind mortarless niche masonry/);
+assert.match(nicheAssembly, /new THREE\.LineLoop/);
+assert.match(nicheAssembly, /color:\s*0x27292d/);
+assert.match(nicheAssembly, /WALL_MASONRY_PROFILE\.mortar = \[39, 41, 45\]/);
+assert.match(nicheAssembly, /reliefLayout\.frameTopY \+ 0\.0015/);
 
 assert.match(main, /backing\.position\.set\([\s\S]*?reliefLayout\.backingY/);
 assert.match(nichesSource, /function createOpeningNormalMapData\(/);
