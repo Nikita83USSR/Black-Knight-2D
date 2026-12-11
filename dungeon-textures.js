@@ -794,6 +794,92 @@
         return null;
     }
 
+    function clipStonePathToPolygon(path, polygon) {
+        if (!Array.isArray(path) || path.length < 2) return [];
+        const result = [];
+        let current = [];
+        const isInsideOrOnEdge = point =>
+            isPointInPolygon(point.x, point.y, polygon) ||
+            distanceToPolygonEdge(point.x, point.y, polygon) <= 0.9;
+
+        for (const point of path) {
+            if (isInsideOrOnEdge(point)) {
+                current.push(point);
+            } else {
+                if (current.length >= 2) result.push(current);
+                current = [];
+            }
+        }
+        if (current.length >= 2) result.push(current);
+        return result;
+    }
+
+    // Reuse the exact rare-crack decisions and jagged path builders used by
+    // the wall texture, but fit the result to an individual polygonal stone.
+    // pixelsPerUnit converts the niche's world-space block points into the
+    // same local texture-pixel scale used by the wall masonry generator.
+    function createStonePolygonDamage(polygon, hash, pixelsPerUnit = 1) {
+        if (!Array.isArray(polygon) || polygon.length < 3) {
+            return Object.freeze({ type: null, paths: Object.freeze([]) });
+        }
+        const scale = Number.isFinite(pixelsPerUnit) && pixelsPerUnit > 0
+            ? Math.min(128, pixelsPerUnit) : 1;
+        const xs = polygon.map(point => Number(point?.x));
+        const ys = polygon.map(point => Number(point?.y));
+        if (!xs.every(Number.isFinite) || !ys.every(Number.isFinite)) {
+            return Object.freeze({ type: null, paths: Object.freeze([]) });
+        }
+        const minX = Math.min(...xs), minY = Math.min(...ys);
+        const maxX = Math.max(...xs), maxY = Math.max(...ys);
+        const width = (maxX - minX) * scale;
+        const height = (maxY - minY) * scale;
+        const pixelWidth = Math.max(1, Math.ceil(width));
+        const pixelHeight = Math.max(1, Math.ceil(height));
+        if (pixelWidth < 16 || pixelHeight < 14) {
+            return Object.freeze({ type: null, paths: Object.freeze([]) });
+        }
+
+        let localPolygon = polygon.map(point => ({
+            x: (point.x - minX) * scale,
+            y: (point.y - minY) * scale
+        }));
+        // The existing path functions expect a polygon with enough vertices
+        // to follow an irregular outline. Add collinear edge samples only;
+        // the stone's silhouette itself remains unchanged.
+        if (localPolygon.length < 6) {
+            localPolygon = localPolygon.flatMap((point, index) => {
+                const next = localPolygon[(index + 1) % localPolygon.length];
+                return [
+                    point,
+                    { x: (point.x + next.x) * 0.5, y: (point.y + next.y) * 0.5 }
+                ];
+            });
+        }
+
+        const features = getStoneFeatureLayout(0, 0, pixelWidth, pixelHeight, hash);
+        let type = null;
+        let generatedPaths = [];
+        if (features.fracture) {
+            type = 'fracture';
+            generatedPaths = createPolygonFracturePaths(localPolygon, hash);
+        } else if (features.crack) {
+            type = 'crack';
+            const path = createPolygonShortCrack(localPolygon, hash);
+            if (path) generatedPaths = [path];
+        }
+
+        const paths = generatedPaths.flatMap(path =>
+            clipStonePathToPolygon(path, localPolygon)
+        ).map(path => Object.freeze(path.map(point => Object.freeze({
+            x: minX + point.x / scale,
+            y: minY + point.y / scale
+        }))));
+        return Object.freeze({
+            type: paths.length ? type : null,
+            paths: Object.freeze(paths)
+        });
+    }
+
     function isPointInPolygon(x, y, polygon) {
         let inside = false;
         for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -1700,6 +1786,7 @@
         createDungeonTexturesFromPixels,
         sampleWorldWetness,
         getStoneFeatureLayout,
+        createStonePolygonDamage,
         stoneTonePalettes: STONE_TONE_PALETTES,
         createDungeonTextures,
         floorPattern: FLOOR_PATTERN,
