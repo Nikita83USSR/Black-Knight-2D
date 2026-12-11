@@ -465,7 +465,7 @@
 
         const placements = [];
         const placedWalls = [];
-        const archPitch = tileSize * 0.42;
+        const archPitch = tileSize * 0.39;
         const maxHalfWidth = tileSize * 0.188;
         const frameRim = 0.8;
         const outerMargin = tileSize * 0.12;
@@ -494,10 +494,9 @@
                     seed ^ 0x41524348
                 ));
                 const halfWidth = tileSize * (0.18 + random() * 0.008);
-                const halfHeight = Math.min(
-                    segment.wallDepth * 0.44,
-                    tileSize * (0.60 + random() * 0.04)
-                );
+                // Span the exact rendered wall panel, from upper plinth
+                // (wallStart) to lower plinth (wallFaceEnd).
+                const halfHeight = segment.wallDepth * 0.5;
                 const frameWidth = tileSize * (0.032 + random() * 0.006);
                 const innerHalfWidth = halfWidth - frameWidth;
                 if (innerHalfWidth <= tileSize * 0.10) continue;
@@ -562,6 +561,8 @@
                         innerApexOffsetX: 0,
                         frameWidth: spec.frameWidth,
                         baseWorldZ: wallFaceEnd,
+                        topWorldZ: segment.wallStart,
+                        bottomWorldZ: wallFaceEnd,
                         recessDepth: spec.recessDepth,
                         wallStart: segment.wallStart,
                         wallDepth: segment.wallDepth

@@ -2027,7 +2027,8 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const reliefLayout = dungeonNiches.createReliefLayout(niche, WALL_DIVIDER_LIFT);
     if (!reliefLayout) return;
 
-    const rimOverlap = isSlenderArch ? 0.8 : 1.6;
+    // The slender-arch frame terminates exactly on both wall plinth lines.
+    const rimOverlap = isSlenderArch ? 0 : 1.6;
     const frameShape = createNicheArchShape(
         niche.centerOffsetX,
         niche.outerHalfWidth + rimOverlap,

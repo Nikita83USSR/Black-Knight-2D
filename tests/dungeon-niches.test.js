@@ -318,22 +318,25 @@ for (const group of slenderArchPlan.placements.reduce((groups, arch) => {
         'a cluster must be complete rather than scattered by fixture conflicts');
     for (let index = 1; index < group.length; index++) {
         const previous = group[index - 1], current = group[index];
-        assert.ok(Math.abs((current.centerX - previous.centerX) - TILE * 0.42) < 1e-8,
+        assert.ok(Math.abs((current.centerX - previous.centerX) - TILE * 0.39) < 1e-8,
             'successive arches should form a tight, continuous row');
-        const frameGap = TILE * 0.42 -
-            previous.halfWidth - current.halfWidth - 1.6;
-        assert.ok(frameGap >= 0.5 && frameGap <= TILE * 0.06,
+        const frameGap = TILE * 0.39 -
+            previous.halfWidth - current.halfWidth;
+        assert.ok(frameGap >= 0.5 && frameGap <= TILE * 0.04,
             'masonry frames should leave only a narrow stone gap between arches');
     }
 }
 assert.ok(slenderArchPlan.placements.every(item =>
     item.kind === 'slender-arch' &&
     item.halfWidth < blockedArchPlan.placements[0].halfWidth * 0.56 &&
-    item.halfHeight > blockedArchPlan.placements[0].halfHeight &&
+    item.halfHeight === item.wallDepth * 0.5 &&
     item.frameWidth < blockedArchPlan.placements[0].frameWidth * 0.5 &&
     item.innerBottomY === item.bottomY &&
-    Math.abs(item.centerZ + item.halfHeight - item.baseWorldZ) < 1e-9
-), 'new arches are taller, half as wide, thin-framed and base-flush');
+    Math.abs(item.centerZ - item.halfHeight - item.topWorldZ) < 1e-9 &&
+    Math.abs(item.centerZ + item.halfHeight - item.bottomWorldZ) < 1e-9 &&
+    Math.abs(item.topWorldZ - item.wallStart) < 1e-9 &&
+    Math.abs(item.bottomWorldZ - item.baseWorldZ) < 1e-9
+), 'new arches must span the complete wall face from upper to lower plinth');
 assert.deepEqual(slenderArchPlan.placements, createSlenderArchPlan({
     upperWallSegments: eligibleWalls, tileSize: TILE, seed: 64321, targetRatio: 0.2
 }).placements, 'narrow arch placements remain deterministic');
