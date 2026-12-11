@@ -802,7 +802,7 @@
         // tiny raised lip; cracks stop before the mortar gap between blocks.
         const isInsideWithEdgeClearance = point =>
             isPointInPolygon(point.x, point.y, polygon) &&
-            distanceToPolygonEdge(point.x, point.y, polygon) >= 2.0;
+            distanceToPolygonEdge(point.x, point.y, polygon).distance >= 2.0;
 
         for (const point of path) {
             if (isInsideWithEdgeClearance(point)) {
