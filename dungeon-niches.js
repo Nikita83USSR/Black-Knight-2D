@@ -44,6 +44,13 @@
             Math.abs(centerZ - point.z) <= halfHeight + extraZ;
     }
 
+    function getWallRunKey(segment) {
+        if (!segment || !Number.isFinite(segment.line) ||
+            !Number.isFinite(segment.startTile) ||
+            !Number.isFinite(segment.endTile)) return null;
+        return segment.line + ':' + segment.startTile + ':' + segment.endTile;
+    }
+
     function smoothStep01(value) {
         const t = Math.max(0, Math.min(1, value));
         return t * t * (3 - 2 * t);
@@ -249,7 +256,11 @@
         const hazards = Array.isArray(options.hazards) ? options.hazards : [];
         const reservedPlacements = Array.isArray(options.reservedPlacements)
             ? options.reservedPlacements : [];
+        const reservedWallKeys = new Set(
+            reservedPlacements.map(getWallRunKey).filter(key => key !== null)
+        );
         const eligible = segments.filter(segment =>
+            !reservedWallKeys.has(getWallRunKey(segment)) &&
             segment?.side === 'top' &&
             segment?.style !== 'gothic-arch' &&
             Number.isFinite(segment.startTile) &&
@@ -428,13 +439,19 @@
         const seed = (Number(options.seed) || 0) >>> 0;
         const requestedRatio = Number.isFinite(options.targetRatio)
             ? Math.max(0, Math.min(1, options.targetRatio)) : 0.18;
+        const upperPlinthInset = Math.max(0, Number(options.upperPlinthInset) || 0);
+        const lowerPlinthInset = Math.max(0, Number(options.lowerPlinthInset) || 0);
         const torchPoints = (Array.isArray(options.torchAnchors) ? options.torchAnchors : [])
             .map(anchor => getWorldPoint(anchor, tileSize)).filter(Boolean);
         const hazardPoints = (Array.isArray(options.hazards) ? options.hazards : [])
             .map(hazard => getWorldPoint(hazard, tileSize)).filter(Boolean);
         const reservedPlacements = Array.isArray(options.reservedPlacements)
             ? options.reservedPlacements : [];
+        const reservedWallKeys = new Set(
+            reservedPlacements.map(getWallRunKey).filter(key => key !== null)
+        );
         const eligible = segments.filter(segment =>
+            !reservedWallKeys.has(getWallRunKey(segment)) &&
             segment?.side === 'top' &&
             segment?.style !== 'gothic-arch' &&
             Number.isFinite(segment.startTile) &&
@@ -443,6 +460,7 @@
             (segment.endTile - segment.startTile) * tileSize >= tileSize * 2.2 &&
             Number.isFinite(segment.wallStart) &&
             Number.isFinite(segment.wallDepth) &&
+            segment.wallDepth > upperPlinthInset + lowerPlinthInset &&
             segment.wallDepth >= tileSize * 0.72
         );
         const targetCount = Math.round(eligible.length * requestedRatio);
@@ -477,6 +495,10 @@
             const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
                 ? segment.wallFaceEnd
                 : segment.wallStart + segment.wallDepth;
+            const upperPlinthZ = segment.wallStart + upperPlinthInset;
+            const lowerPlinthZ = wallFaceEnd - lowerPlinthInset;
+            const usableWallHeight = lowerPlinthZ - upperPlinthZ;
+            if (usableWallHeight <= 0) continue;
             const wallCenterZ = segment.wallStart + segment.wallDepth * 0.5;
             const wallStartX = segment.startTile * tileSize;
             const wallEndX = segment.endTile * tileSize;
@@ -494,9 +516,9 @@
                     seed ^ 0x41524348
                 ));
                 const halfWidth = tileSize * (0.18 + random() * 0.008);
-                // Span the exact rendered wall panel, from upper plinth
-                // (wallStart) to lower plinth (wallFaceEnd).
-                const halfHeight = segment.wallDepth * 0.5;
+                // Stop at the inner edges of the textured joint-stone plinth
+                // courses so neither course is cut or covered.
+                const halfHeight = usableWallHeight * 0.5;
                 const frameWidth = tileSize * (0.032 + random() * 0.006);
                 const innerHalfWidth = halfWidth - frameWidth;
                 if (innerHalfWidth <= tileSize * 0.10) continue;
@@ -523,7 +545,7 @@
                 const candidateGroup = archSpecs.map(spec => {
                     const centerX = groupCenterX +
                         (spec.index - (archCount - 1) * 0.5) * archPitch;
-                    const centerZ = wallFaceEnd - spec.halfHeight;
+                    const centerZ = (upperPlinthZ + lowerPlinthZ) * 0.5;
                     const centerLocalY = wallCenterZ - centerZ;
                     const topY = centerLocalY + spec.halfHeight;
                     const bottomY = centerLocalY - spec.halfHeight;
@@ -560,9 +582,11 @@
                         apexOffsetX: 0,
                         innerApexOffsetX: 0,
                         frameWidth: spec.frameWidth,
-                        baseWorldZ: wallFaceEnd,
-                        topWorldZ: segment.wallStart,
-                        bottomWorldZ: wallFaceEnd,
+                        baseWorldZ: lowerPlinthZ,
+                        topWorldZ: upperPlinthZ,
+                        bottomWorldZ: lowerPlinthZ,
+                        upperPlinthZ,
+                        lowerPlinthZ,
                         recessDepth: spec.recessDepth,
                         wallStart: segment.wallStart,
                         wallDepth: segment.wallDepth
