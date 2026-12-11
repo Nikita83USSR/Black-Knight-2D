@@ -1931,9 +1931,9 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
         niche.innerApexOffsetX
     ));
 
-    // The opening is cut from the wall face. This annular stone section bridges
-    // the original wall plane to the recessed backing, making the arch a cavity
-    // rather than a raised decal.
+    // The opening is cut from the wall face. After the -90° X rotation,
+    // ExtrudeGeometry's local +Z points upward in world space. The rim therefore
+    // rises from the wall plane while the dark backing stays above the floor.
     const frameGeometry = new THREE.ExtrudeGeometry(frameShape, {
         depth: niche.recessDepth,
         bevelEnabled: false,
@@ -1977,9 +1977,13 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     };
     const frame = new THREE.Mesh(frameGeometry, frameMaterials.normalMapped);
     frame.name = 'Carved stone niche with recessed arched reveals';
+    const reliefLayout = dungeonNiches.createReliefLayout(
+        niche, WALL_DIVIDER_LIFT
+    );
+    if (!reliefLayout) return;
     frame.position.set(
         centerX,
-        WALL_DIVIDER_LIFT - niche.recessDepth,
+        reliefLayout.frameBaseY,
         wallCenterZ
     );
     frame.renderOrder = 0.2;
@@ -2014,7 +2018,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     backing.name = 'Dark recessed masonry at the back of the niche';
     backing.position.set(
         centerX,
-        WALL_DIVIDER_LIFT - niche.recessDepth + 0.12,
+        reliefLayout.backingY,
         wallCenterZ
     );
     backing.renderOrder = 0.15;

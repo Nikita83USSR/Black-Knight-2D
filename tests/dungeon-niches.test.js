@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createPlan } = require('../dungeon-niches.js');
+const { createPlan, createReliefLayout } = require('../dungeon-niches.js');
 
 const TILE = 64;
 function wall(line, startTile = 2, endTile = 7) {
@@ -44,6 +44,22 @@ assert.ok(plan.placements.every(item =>
     item.recessDepth >= TILE * 0.18 &&
     item.recessDepth <= TILE * 0.24
 ), 'each niche must have a substantial stone rim and a genuinely deep recess');
+
+for (const niche of plan.placements) {
+    const relief = createReliefLayout(niche, 0.1);
+    assert.ok(relief, 'valid niches must produce a renderable relief layout');
+    assert.ok(relief.frameBaseY > 0.1,
+        'the niche rim must sit just above the existing upper-wall plane');
+    assert.ok(relief.backingY > 0,
+        'the recessed backing must remain above the floor so floor texture cannot show through');
+    assert.ok(relief.backingY > relief.frameBaseY &&
+        relief.backingY < relief.frameTopY,
+    'the backing must sit inside the extruded reveal, below the rim top');
+    assert.equal(relief.frameTopY, relief.frameBaseY + niche.recessDepth,
+        'the original planned recess depth must be preserved');
+}
+assert.equal(createReliefLayout({ recessDepth: 0 }, 0.1), null,
+    'invalid niche depth must not create degenerate relief geometry');
 
 const excludedWalls = [
     ...eligibleWalls,

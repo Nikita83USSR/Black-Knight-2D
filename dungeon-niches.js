@@ -44,6 +44,22 @@
             Math.abs(centerZ - point.z) <= halfHeight + extraZ;
     }
 
+    // ExtrudeGeometry is rotated -90° around X, so its local +Z depth
+    // becomes world +Y. Keep the stone rim above the wall plane and the
+    // recessed backing above the floor instead of burying both below y=0.
+    function createReliefLayout(niche, wallLift = 0) {
+        const recessDepth = Number(niche?.recessDepth);
+        const surfaceY = Number(wallLift);
+        if (!Number.isFinite(recessDepth) || recessDepth <= 0) return null;
+        const frameBaseY = (Number.isFinite(surfaceY) ? surfaceY : 0) + 0.015;
+        const backingInset = Math.min(0.12, recessDepth * 0.35);
+        return Object.freeze({
+            frameBaseY,
+            backingY: frameBaseY + backingInset,
+            frameTopY: frameBaseY + recessDepth
+        });
+    }
+
     function createPlan(options = {}) {
         const segments = Array.isArray(options.upperWallSegments)
             ? options.upperWallSegments : [];
@@ -194,7 +210,7 @@
         };
     }
 
-    const api = Object.freeze({ createPlan });
+    const api = Object.freeze({ createPlan, createReliefLayout });
     root.DungeonNiches = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
