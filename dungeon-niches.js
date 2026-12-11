@@ -58,6 +58,57 @@
         return top * (1 - fy) + bottom * fy;
     }
 
+    function createNicheStoneMaterialMapData(size = 128) {
+        const dimension = Math.max(32, Math.min(512, Math.floor(Number(size) || 128)));
+        const albedo = new Uint8Array(dimension * dimension * 4);
+        const normal = new Uint8Array(dimension * dimension * 4);
+        const roughness = new Uint8Array(dimension * dimension * 4);
+        const heightAt = (u, v) => {
+            const broad = sampleOpeningNoise(u * 4.2 + 2.7, v * 4.0 - 1.9, 0x53544f4e);
+            const medium = sampleOpeningNoise(u * 11.0 - 4.1, v * 10.0 + 7.3, 0x4e494348);
+            const fine = sampleOpeningNoise(u * 28.0 + 8.6, v * 25.0 - 5.2, 0x91e10da5);
+            const grain = sampleOpeningNoise(u * 49.0 - 3.2, v * 46.0 + 11.4, 0x5a7e11);
+            return (broad - 0.5) * 0.045 + (medium - 0.5) * 0.022 +
+                (fine - 0.5) * 0.009 + (grain - 0.5) * 0.0035;
+        };
+        const step = 1 / dimension;
+        for (let y = 0; y < dimension; y++) {
+            const v = (y + 0.5) / dimension;
+            for (let x = 0; x < dimension; x++) {
+                const u = (x + 0.5) / dimension;
+                const broad = sampleOpeningNoise(u * 4.2 + 2.7, v * 4.0 - 1.9, 0x53544f4e);
+                const medium = sampleOpeningNoise(u * 11.0 - 4.1, v * 10.0 + 7.3, 0x4e494348);
+                const fine = sampleOpeningNoise(u * 28.0 + 8.6, v * 25.0 - 5.2, 0x91e10da5);
+                const grain = sampleOpeningNoise(u * 49.0 - 3.2, v * 46.0 + 11.4, 0x5a7e11);
+                const mineral = (broad - 0.5) * 13 + (medium - 0.5) * 9 +
+                    (fine - 0.5) * 5 + (grain - 0.5) * 3;
+                const offset = (y * dimension + x) * 4;
+                albedo[offset] = Math.max(0, Math.min(255, Math.round(106 + mineral)));
+                albedo[offset + 1] = Math.max(0, Math.min(255, Math.round(114 + mineral * 0.92)));
+                albedo[offset + 2] = Math.max(0, Math.min(255, Math.round(120 + mineral * 0.88)));
+                albedo[offset + 3] = 255;
+
+                const dx = (heightAt(u + step, v) - heightAt(u - step, v)) * dimension * 0.5;
+                const dy = (heightAt(u, v + step) - heightAt(u, v - step)) * dimension * 0.5;
+                let nx = -dx * 1.35, ny = -dy * 1.35, nz = 1;
+                const normalLength = Math.hypot(nx, ny, nz) || 1;
+                nx /= normalLength; ny /= normalLength; nz /= normalLength;
+                normal[offset] = Math.round((nx * 0.5 + 0.5) * 255);
+                normal[offset + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+                normal[offset + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+                normal[offset + 3] = 255;
+
+                const rough = Math.round(218 + (broad - 0.5) * 17 +
+                    (medium - 0.5) * 11 + (grain - 0.5) * 7);
+                roughness[offset] = rough;
+                roughness[offset + 1] = rough;
+                roughness[offset + 2] = rough;
+                roughness[offset + 3] = 255;
+            }
+        }
+        return Object.freeze({ width: dimension, height: dimension, albedo, normal, roughness });
+    }
+
     // Tangent-space normal map for a pointed recess; v=0 is the sill, v=1 the crown.
     function createOpeningNormalMapData(size = 128) {
         const dimension = Math.max(32, Math.min(512, Math.floor(Number(size) || 128)));
@@ -97,20 +148,21 @@
         return Object.freeze({ width: dimension, height: dimension, data });
     }
 
-    // The frame extrusion is flipped +90° around X: local +Z points toward
-    // world -Y. Its front cap sits at frameTopY; the reveals descend toward
-    // the lower wall-side edge while the backing remains above the floor.
+    // The wall face is in the XZ plane at wallLift. The frame's local +Z
+    // extrusion is rotated -90° around X into world +Y, rising from a shallow
+    // inset back toward the visible wall face without flipping the arch.
     function createReliefLayout(niche, wallLift = 0) {
-        const recessDepth = Number(niche?.recessDepth);
+        const plannedDepth = Number(niche?.recessDepth);
         const surfaceY = Number(wallLift);
-        if (!Number.isFinite(recessDepth) || recessDepth <= 0) return null;
-        const frameBaseY = (Number.isFinite(surfaceY) ? surfaceY : 0) + 0.015;
-        const backingInset = Math.min(0.12, recessDepth * 0.35);
-        return Object.freeze({
-            frameBaseY,
-            backingY: frameBaseY + backingInset,
-            frameTopY: frameBaseY + recessDepth
-        });
+        if (!Number.isFinite(plannedDepth) || plannedDepth <= 0 || !Number.isFinite(surfaceY)) {
+            return null;
+        }
+        const frameTopY = surfaceY + 0.012;
+        const extrusionDepth = Math.min(0.065, frameTopY * 0.58);
+        const frameBaseY = frameTopY - extrusionDepth;
+        const backingY = frameBaseY + Math.min(0.005, extrusionDepth * 0.12);
+        if (frameBaseY <= 0 || backingY >= surfaceY || frameTopY <= surfaceY) return null;
+        return Object.freeze({ frameBaseY, backingY, frameTopY, extrusionDepth });
     }
 
     function createPlan(options = {}) {
@@ -263,7 +315,7 @@
         };
     }
 
-    const api = Object.freeze({ createPlan, createReliefLayout, createOpeningNormalMapData });
+    const api = Object.freeze({ createPlan, createReliefLayout, createOpeningNormalMapData, createNicheStoneMaterialMapData });
     root.DungeonNiches = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

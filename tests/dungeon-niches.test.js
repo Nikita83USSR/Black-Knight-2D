@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
-const { createPlan, createReliefLayout, createOpeningNormalMapData } = require('../dungeon-niches.js');
+const {
+    createPlan, createReliefLayout, createOpeningNormalMapData,
+    createNicheStoneMaterialMapData
+} = require('../dungeon-niches.js');
 
 const TILE = 64;
 function wall(line, startTile = 2, endTile = 7) {
@@ -48,18 +51,33 @@ assert.ok(plan.placements.every(item =>
 for (const niche of plan.placements) {
     const relief = createReliefLayout(niche, 0.1);
     assert.ok(relief, 'valid niches must produce a renderable relief layout');
-    assert.ok(relief.frameBaseY > 0.1,
-        'the inner end of the rim must remain just above the existing upper-wall plane');
+    assert.ok(relief.frameBaseY > 0,
+        'the bottom of the recess must remain above the dungeon floor');
+    assert.ok(relief.frameBaseY < 0.1 && relief.backingY < 0.1,
+        'the backing must be recessed behind the wall plane');
     assert.ok(relief.backingY > relief.frameBaseY &&
         relief.backingY < relief.frameTopY,
-    'the inset backing must sit between the wall plane and raised rim cap');
-    assert.ok(relief.frameTopY > relief.backingY,
-        'the visible rim cap must face the camera above the dark backing');
-    assert.equal(relief.frameTopY, relief.frameBaseY + niche.recessDepth,
-        'the original planned recess depth must be preserved');
+    'the backing must sit inside the shallow carved cavity');
+    assert.ok(relief.frameTopY > 0.1,
+        'the front stone rim must overlap the wall plane slightly');
+    assert.ok(relief.extrusionDepth <= 0.065 &&
+        Math.abs(relief.frameTopY - relief.frameBaseY - relief.extrusionDepth) < 1e-9,
+    'extrusion must use a shallow world-space depth, not the wall profile depth');
 }
 assert.equal(createReliefLayout({ recessDepth: 0 }, 0.1), null,
     'invalid niche depth must not create degenerate relief geometry');
+
+const stoneMapsA = createNicheStoneMaterialMapData(96);
+const stoneMapsB = createNicheStoneMaterialMapData(96);
+assert.deepEqual(stoneMapsA.albedo, stoneMapsB.albedo);
+assert.deepEqual(stoneMapsA.normal, stoneMapsB.normal);
+assert.deepEqual(stoneMapsA.roughness, stoneMapsB.roughness);
+assert.equal(stoneMapsA.albedo.length, 96 * 96 * 4);
+assert.ok(stoneMapsA.albedo.every((value, index) => index % 4 !== 3 || value === 255));
+const meanStoneRed = stoneMapsA.albedo.reduce((sum, value, index) =>
+    index % 4 === 0 ? sum + value : sum, 0) / (96 * 96);
+assert.ok(meanStoneRed >= 95 && meanStoneRed <= 118,
+    'niche stone must match the existing wall palette without importing brick seams');
 
 const openingNormalA = createOpeningNormalMapData(96);
 const openingNormalB = createOpeningNormalMapData(96);

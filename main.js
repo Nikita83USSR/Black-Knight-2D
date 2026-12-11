@@ -65,7 +65,8 @@ const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonNiches = globalThis.DungeonNiches;
-if (!dungeonNiches?.createPlan || !dungeonNiches?.createOpeningNormalMapData) {
+if (!dungeonNiches?.createPlan || !dungeonNiches?.createOpeningNormalMapData ||
+    !dungeonNiches?.createNicheStoneMaterialMapData) {
     throw new Error('Dungeon niche decoration module was not loaded.');
 }
 const dungeonBeams = globalThis.DungeonBeams;
@@ -1751,7 +1752,7 @@ function createDungeonReliefMaterialPair(
         const previousKey = typeof previousProgramCacheKey === 'function'
             ? previousProgramCacheKey.call(this)
             : '';
-        return previousKey + '|black-knight-surface-relief-v20-niche-normal-map' +
+        return previousKey + '|black-knight-surface-relief-v21-carved-stone-niche' +
             (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '') +
             (normalUvMapping ? '|niche-normal-uv-v1' : '');
     };
@@ -1762,33 +1763,46 @@ function createDungeonReliefMaterialPair(
 
 let nicheOpeningNormalTexture = null;
 let nicheStoneAlbedoTexture = null;
+let nicheStoneNormalTexture = null;
+let nicheStoneRoughnessTexture = null;
+
+function createNicheDataTexture(image, colorSpace = THREE.NoColorSpace) {
+    const texture = new THREE.DataTexture(image.data, image.width, image.height, THREE.RGBAFormat);
+    texture.colorSpace = colorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+function getNicheStoneMaps() {
+    if (nicheStoneAlbedoTexture && nicheStoneNormalTexture && nicheStoneRoughnessTexture) {
+        return { albedo: nicheStoneAlbedoTexture, normal: nicheStoneNormalTexture, roughness: nicheStoneRoughnessTexture };
+    }
+    const maps = dungeonNiches.createNicheStoneMaterialMapData(128);
+    nicheStoneAlbedoTexture = createNicheDataTexture(
+        { width: maps.width, height: maps.height, data: maps.albedo }, THREE.SRGBColorSpace
+    );
+    nicheStoneNormalTexture = createNicheDataTexture(
+        { width: maps.width, height: maps.height, data: maps.normal }
+    );
+    nicheStoneRoughnessTexture = createNicheDataTexture(
+        { width: maps.width, height: maps.height, data: maps.roughness }
+    );
+    return { albedo: nicheStoneAlbedoTexture, normal: nicheStoneNormalTexture, roughness: nicheStoneRoughnessTexture };
+}
 
 function getNicheOpeningNormalTexture() {
     if (nicheOpeningNormalTexture) return nicheOpeningNormalTexture;
     const image = dungeonNiches.createOpeningNormalMapData(128);
-    const texture = new THREE.DataTexture(image.data, image.width, image.height, THREE.RGBAFormat);
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
-    texture.needsUpdate = true;
-    nicheOpeningNormalTexture = texture;
-    return texture;
-}
-
-function getNicheStoneAlbedoTexture() {
-    if (nicheStoneAlbedoTexture) return nicheStoneAlbedoTexture;
-    const texture = new THREE.DataTexture(new Uint8Array([174, 176, 172, 255]), 1, 1, THREE.RGBAFormat);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
-    texture.needsUpdate = true;
-    nicheStoneAlbedoTexture = texture;
-    return texture;
+    nicheOpeningNormalTexture = createNicheDataTexture(image, THREE.NoColorSpace);
+    nicheOpeningNormalTexture.wrapS = THREE.ClampToEdgeWrapping;
+    nicheOpeningNormalTexture.wrapT = THREE.ClampToEdgeWrapping;
+    nicheOpeningNormalTexture.generateMipmaps = false;
+    return nicheOpeningNormalTexture;
 }
 
 function createDungeonFloorMaterials() {
@@ -1948,107 +1962,103 @@ function createNicheArchHolePath(
     return path;
 }
 
-function createNicheWallFaceGeometry(width, depth) {
-    // Keep complete bricks continuous behind the relief; the opaque inset
-    // panel and stone surround define the niche without a curved wall cut.
-    return new THREE.PlaneGeometry(width, depth);
+function createNicheWallFaceGeometry(width, depth, niches) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, -depth / 2);
+    shape.lineTo(width / 2, -depth / 2);
+    shape.lineTo(width / 2, depth / 2);
+    shape.lineTo(-width / 2, depth / 2);
+    shape.closePath();
+    for (const niche of niches) {
+        shape.holes.push(createNicheArchHolePath(
+            niche.centerOffsetX, niche.outerHalfWidth,
+            niche.topY, niche.springY, niche.bottomY, niche.apexOffsetX
+        ));
+    }
+    return new THREE.ShapeGeometry(shape, 48);
 }
 
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, wallMaterials) {
+    const reliefLayout = dungeonNiches.createReliefLayout(niche, WALL_DIVIDER_LIFT);
+    if (!reliefLayout) return;
+
+    // The stone surround overlaps the cut edge so the exposed transition is
+    // carved stone, never a strip of sliced wall-brick texture.
+    const rimOverlap = 1.6;
     const frameShape = createNicheArchShape(
         niche.centerOffsetX,
-        niche.outerHalfWidth,
-        niche.topY,
-        niche.springY,
-        niche.bottomY,
+        niche.outerHalfWidth + rimOverlap,
+        niche.topY + rimOverlap,
+        niche.springY + rimOverlap * 0.45,
+        niche.bottomY - rimOverlap,
         niche.apexOffsetX
     );
     frameShape.holes.push(createNicheArchHolePath(
-        niche.centerOffsetX,
-        niche.innerHalfWidth,
-        niche.innerTopY,
-        niche.innerSpringY,
-        niche.innerBottomY,
+        niche.centerOffsetX, niche.innerHalfWidth,
+        niche.innerTopY, niche.innerSpringY, niche.innerBottomY,
         niche.innerApexOffsetX
     ));
 
-    // The brick wall remains whole behind this relief. Flip the extrusion so
-    // its front cap faces the camera and its inner reveals descend toward the
-    // dark inset panel, rather than projecting away from the opening.
+    // Match the upper wall's -90° X orientation: the arch point faces the
+    // north/top contour. The short +Z extrusion becomes world +Y.
     const frameGeometry = new THREE.ExtrudeGeometry(frameShape, {
-        depth: niche.recessDepth,
+        depth: reliefLayout.extrusionDepth,
         bevelEnabled: false,
-        curveSegments: 40,
+        curveSegments: 48,
         steps: 1
     });
-    frameGeometry.rotateX(Math.PI / 2);
+    frameGeometry.rotateX(-Math.PI / 2);
 
-    const frameSurfaceBase = wallBaseMaterial.clone();
-    frameSurfaceBase.map = getNicheStoneAlbedoTexture();
-    frameSurfaceBase.color.setHex(0xffffff);
-    frameSurfaceBase.side = THREE.DoubleSide;
+    const stoneMaps = getNicheStoneMaps();
+    const frameSurfaceBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: 0xffffff,
+        side: THREE.DoubleSide
+    });
     const frameSurfaceMaterials = createDungeonReliefMaterialPair(
         frameSurfaceBase,
-        dungeonTextures.wallNormal,
-        dungeonTextures.wallRoughness,
-        'horizontal',
-        'wall',
-        'wall',
-        null,
-        { normalStrength: 1.65 }
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'horizontal', 'wall', 'wall', null,
+        { normalStrength: 1.45 }
     );
 
-    // ExtrudeGeometry assigns the arch's front/back faces to material 0 and
-    // its inner/outer reveals to material 1. The reveal is darker and receives
-    // a stronger vertical normal response so its depth reads under torchlight.
-    const revealBase = wallBaseMaterial.clone();
-    revealBase.map = getNicheStoneAlbedoTexture();
-    revealBase.color.setHex(0x73797d);
-    revealBase.side = THREE.DoubleSide;
+    const revealBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: 0x858b8f,
+        side: THREE.DoubleSide
+    });
     const revealMaterials = createDungeonReliefMaterialPair(
         revealBase,
-        dungeonTextures.wallNormal,
-        dungeonTextures.wallRoughness,
-        'vertical',
-        'wall',
-        'wall',
-        null,
-        { normalStrength: 2.05 }
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'vertical', 'wall', 'wall', null,
+        { normalStrength: 1.7 }
     );
     const frameMaterials = {
         legacy: [frameSurfaceMaterials.legacy, revealMaterials.legacy],
         normalMapped: [frameSurfaceMaterials.normalMapped, revealMaterials.normalMapped]
     };
     const frame = new THREE.Mesh(frameGeometry, frameMaterials.normalMapped);
-    frame.name = 'Carved stone niche with recessed arched reveals';
-    const reliefLayout = dungeonNiches.createReliefLayout(
-        niche, WALL_DIVIDER_LIFT
-    );
-    if (!reliefLayout) return;
-    frame.position.set(
-        centerX,
-        reliefLayout.frameTopY,
-        wallCenterZ
-    );
+    frame.name = 'Whole-stone niche surround with recessed arched reveals';
+    frame.position.set(centerX, reliefLayout.frameBaseY, wallCenterZ);
     frame.renderOrder = 0.2;
     frame.userData.dungeonNiche = niche.id;
     registerDungeonReliefMesh(frame, frameMaterials);
     scene.add(frame);
 
     const backingShape = createNicheArchShape(
-        niche.centerOffsetX,
-        niche.innerHalfWidth,
-        niche.innerTopY,
-        niche.innerSpringY,
-        niche.innerBottomY,
+        niche.centerOffsetX, niche.innerHalfWidth,
+        niche.innerTopY, niche.innerSpringY, niche.innerBottomY,
         niche.innerApexOffsetX
     );
-    const backingGeometry = new THREE.ShapeGeometry(backingShape, 40);
+    const backingGeometry = new THREE.ShapeGeometry(backingShape, 48);
     backingGeometry.rotateX(-Math.PI / 2);
-    const backingBaseMaterial = wallBaseMaterial.clone();
-    backingBaseMaterial.map = getNicheStoneAlbedoTexture();
-    backingBaseMaterial.color.setHex(0x596065);
-    backingBaseMaterial.side = THREE.DoubleSide;
+    const backingBaseMaterial = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: 0x737a7f,
+        side: THREE.DoubleSide
+    });
     const openingNormalUvMapping = {
         offset: new THREE.Vector2(
             centerX + niche.centerOffsetX - niche.innerHalfWidth,
@@ -2062,23 +2072,13 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     const backingMaterials = createDungeonReliefMaterialPair(
         backingBaseMaterial,
         getNicheOpeningNormalTexture(),
-        dungeonTextures.wallRoughness,
-        'horizontal',
-        'wall',
-        'wall',
-        null,
-        {
-            normalStrength: 2.1,
-            normalUvMapping: openingNormalUvMapping
-        }
+        stoneMaps.roughness,
+        'horizontal', 'wall', 'wall', null,
+        { normalStrength: 2.1, normalUvMapping: openingNormalUvMapping }
     );
     const backing = new THREE.Mesh(backingGeometry, backingMaterials.normalMapped);
-    backing.name = 'Dark recessed masonry at the back of the niche';
-    backing.position.set(
-        centerX,
-        reliefLayout.backingY,
-        wallCenterZ
-    );
+    backing.name = 'Recessed whole-stone back panel of niche';
+    backing.position.set(centerX, reliefLayout.backingY, wallCenterZ);
     backing.renderOrder = 0.15;
     backing.userData.dungeonNiche = niche.id;
     registerDungeonReliefMesh(backing, backingMaterials);
