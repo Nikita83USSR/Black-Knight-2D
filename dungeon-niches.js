@@ -130,8 +130,8 @@
         ];
         const rightCurve = [
             { x: apexOffset, y: 1 },
-            { x: apexOffset + 0.42, y: 1 + rise * 0.025 },
-            { x: 1 - 0.05, y: springV + rise * 0.43 },
+            { x: apexOffset + 0.42, y: 1 - rise * 0.03 },
+            { x: 1 - 0.05, y: springV + rise * 0.48 },
             { x: 1, y: springV }
         ];
 
@@ -321,15 +321,17 @@
             const bottomY = centerLocalY - halfHeight;
             const springY = centerLocalY + halfHeight *
                 (isBlockedArch ? 0.10 + runRandom() * 0.06 : 0.12 + runRandom() * 0.06);
-            const apexOffsetX = (runRandom() - 0.5) * frameWidth *
-                (isBlockedArch ? 1.0 : 0.8);
+            // Keep the architectural silhouette centered. Consume the former
+            // variation draw so all later deterministic placement decisions stay put.
+            runRandom();
+            const apexOffsetX = 0;
             const innerHalfWidth = halfWidth - frameWidth;
             const innerTopY = topY - frameWidth * 0.72;
             const innerBottomY = isBlockedArch
                 ? bottomY
                 : bottomY + frameWidth * 0.72;
             const innerSpringY = springY - frameWidth * 0.24;
-            const innerApexOffsetX = apexOffsetX * 0.82;
+            const innerApexOffsetX = 0;
             const attempts = 14;
             let placement = null;
 
@@ -428,22 +430,24 @@
         };
     }
 
-    function createArchCurve(centerX, halfWidth, topY, springY, side, apexOffsetX) {
+    function createArchCurve(centerX, halfWidth, topY, springY, side) {
         const left = centerX - halfWidth;
         const right = centerX + halfWidth;
-        const peak = centerX + apexOffsetX;
+        const peak = centerX;
         const rise = Math.max(1, topY - springY);
+        const crownControlY = topY - rise * 0.03;
+        const shoulderControlY = springY + rise * 0.48;
         return side === 'left'
             ? [
                 { x: peak, y: topY },
-                { x: peak - halfWidth * 0.42, y: topY - rise * 0.03 },
-                { x: left + halfWidth * 0.05, y: springY + rise * 0.48 },
+                { x: peak - halfWidth * 0.42, y: crownControlY },
+                { x: left + halfWidth * 0.05, y: shoulderControlY },
                 { x: left, y: springY }
             ]
             : [
                 { x: peak, y: topY },
-                { x: peak + halfWidth * 0.42, y: topY + rise * 0.025 },
-                { x: right - halfWidth * 0.05, y: springY + rise * 0.43 },
+                { x: peak + halfWidth * 0.42, y: crownControlY },
+                { x: right - halfWidth * 0.05, y: shoulderControlY },
                 { x: right, y: springY }
             ];
     }
@@ -518,11 +522,11 @@
         for (const side of ['left', 'right']) {
             const outerCurve = createArchCurve(
                 centerX, outerHalfWidth, outerTopY, outerSpringY,
-                side, niche.apexOffsetX || 0
+                side
             );
             const innerCurve = createArchCurve(
                 centerX, niche.innerHalfWidth, niche.innerTopY,
-                niche.innerSpringY, side, niche.innerApexOffsetX || 0
+                niche.innerSpringY, side
             );
             const averageLength = (measureCubicCurve(outerCurve) +
                 measureCubicCurve(innerCurve)) * 0.5;

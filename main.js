@@ -1937,26 +1937,26 @@ function createGothicWindowHolePath(centerX, halfWidth, topY, springY, bottomY) 
     return path;
 }
 
-function createNicheArchShape(
-    centerX, halfWidth, topY, springY, bottomY, apexOffsetX = 0
-) {
+function createNicheArchShape(centerX, halfWidth, topY, springY, bottomY) {
     const shape = new THREE.Shape();
     const left = centerX - halfWidth;
     const right = centerX + halfWidth;
-    const peak = centerX + apexOffsetX;
+    const peak = centerX;
     const rise = Math.max(1, topY - springY);
+    const crownControlY = topY - rise * 0.03;
+    const shoulderControlY = springY + rise * 0.48;
     shape.moveTo(peak, topY);
     shape.bezierCurveTo(
-        peak - halfWidth * 0.42, topY - rise * 0.03,
-        left + halfWidth * 0.05, springY + rise * 0.48,
+        peak - halfWidth * 0.42, crownControlY,
+        left + halfWidth * 0.05, shoulderControlY,
         left, springY
     );
     shape.lineTo(left, bottomY);
     shape.lineTo(right, bottomY);
     shape.lineTo(right, springY);
     shape.bezierCurveTo(
-        right - halfWidth * 0.05, springY + rise * 0.43,
-        peak + halfWidth * 0.42, topY + rise * 0.025,
+        right - halfWidth * 0.05, shoulderControlY,
+        peak + halfWidth * 0.42, crownControlY,
         peak, topY
     );
     shape.closePath();
@@ -1964,26 +1964,26 @@ function createNicheArchShape(
 }
 
 // Opposite winding from createNicheArchShape so ShapeGeometry cuts a real opening.
-function createNicheArchHolePath(
-    centerX, halfWidth, topY, springY, bottomY, apexOffsetX = 0
-) {
+function createNicheArchHolePath(centerX, halfWidth, topY, springY, bottomY) {
     const path = new THREE.Path();
     const left = centerX - halfWidth;
     const right = centerX + halfWidth;
-    const peak = centerX + apexOffsetX;
+    const peak = centerX;
     const rise = Math.max(1, topY - springY);
+    const crownControlY = topY - rise * 0.03;
+    const shoulderControlY = springY + rise * 0.48;
     path.moveTo(peak, topY);
     path.bezierCurveTo(
-        peak + halfWidth * 0.42, topY + rise * 0.025,
-        right - halfWidth * 0.05, springY + rise * 0.43,
+        peak + halfWidth * 0.42, crownControlY,
+        right - halfWidth * 0.05, shoulderControlY,
         right, springY
     );
     path.lineTo(right, bottomY);
     path.lineTo(left, bottomY);
     path.lineTo(left, springY);
     path.bezierCurveTo(
-        left + halfWidth * 0.05, springY + rise * 0.48,
-        peak - halfWidth * 0.42, topY - rise * 0.03,
+        left + halfWidth * 0.05, shoulderControlY,
+        peak - halfWidth * 0.42, crownControlY,
         peak, topY
     );
     path.closePath();
@@ -2000,7 +2000,7 @@ function createNicheWallFaceGeometry(width, depth, niches) {
     for (const niche of niches) {
         shape.holes.push(createNicheArchHolePath(
             niche.centerOffsetX, niche.outerHalfWidth,
-            niche.topY, niche.springY, niche.bottomY, niche.apexOffsetX
+            niche.topY, niche.springY, niche.bottomY
         ));
     }
     return new THREE.ShapeGeometry(shape, 48);
@@ -2017,13 +2017,11 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         niche.outerHalfWidth + rimOverlap,
         niche.topY + rimOverlap,
         niche.springY + rimOverlap * 0.45,
-        isBlockedArch ? niche.bottomY : niche.bottomY - rimOverlap,
-        niche.apexOffsetX
+        isBlockedArch ? niche.bottomY : niche.bottomY - rimOverlap
     );
     frameShape.holes.push(createNicheArchHolePath(
         niche.centerOffsetX, niche.innerHalfWidth,
-        niche.innerTopY, niche.innerSpringY, niche.innerBottomY,
-        niche.innerApexOffsetX
+        niche.innerTopY, niche.innerSpringY, niche.innerBottomY
     ));
 
     // A dark stone bed sits behind the separate blocks. The visible joints are

@@ -5,6 +5,17 @@ const {
 } = require('../dungeon-niches.js');
 
 const TILE = 64;
+function assertMirroredBlocks(left, right, axis, message) {
+    const mirroredLeft = left.points.map(point => ({
+        x: Number((axis * 2 - point.x).toFixed(6)),
+        y: Number(point.y.toFixed(6))
+    })).sort((a, b) => a.x - b.x || a.y - b.y);
+    const actualRight = right.points.map(point => ({
+        x: Number(point.x.toFixed(6)),
+        y: Number(point.y.toFixed(6))
+    })).sort((a, b) => a.x - b.x || a.y - b.y);
+    assert.deepEqual(actualRight, mirroredLeft, message);
+}
 function wall(line, startTile = 2, endTile = 7) {
     return {
         side: 'top',
@@ -40,6 +51,7 @@ assert.deepEqual(
     'niche positions and shapes must be deterministic for a dungeon seed'
 );
 assert.ok(plan.placements.every(item =>
+    item.apexOffsetX === 0 && item.innerApexOffsetX === 0 &&
     item.halfWidth > item.innerHalfWidth &&
     item.topY > item.springY &&
     item.springY > item.bottomY &&
@@ -98,6 +110,22 @@ assert.equal(blockedArchMasonry.blocks.length, 16,
     'blocked door arches should use a denser crown and full-height jambs without a threshold');
 assert.equal(blockedArchMasonry.blocks.filter(block => block.kind === 'sill').length, 0,
     'blocked doorways must not have a stone threshold at the baseboard');
+for (let index = 0; index < 5; index++) {
+    assertMirroredBlocks(
+        blockedArchMasonry.blocks.find(block => block.id === 'arch-' + index),
+        blockedArchMasonry.blocks.find(block => block.id === 'arch-' + (5 + index)),
+        blockedArchPlan.placements[0].centerOffsetX,
+        'door arch stones must mirror exactly across the opening center'
+    );
+}
+for (let index = 0; index < 3; index++) {
+    assertMirroredBlocks(
+        blockedArchMasonry.blocks.find(block => block.id === 'jamb-' + index),
+        blockedArchMasonry.blocks.find(block => block.id === 'jamb-' + (3 + index)),
+        blockedArchPlan.placements[0].centerOffsetX,
+        'door jamb stones must mirror exactly across the opening center'
+    );
+}
 const baseTouchingJambs = blockedArchMasonry.blocks.filter(block =>
     block.kind === 'jamb' &&
     Math.min(...block.points.map(point => point.y)) === blockedArchPlan.placements[0].bottomY
@@ -163,6 +191,22 @@ assert.deepEqual(masonryA, masonryB,
 assert.equal(masonryA.blocks.filter(block => block.kind === 'arch').length, 8);
 assert.equal(masonryA.blocks.filter(block => block.kind === 'jamb').length, 4);
 assert.equal(masonryA.blocks.filter(block => block.kind === 'sill').length, 3);
+for (let index = 0; index < 4; index++) {
+    assertMirroredBlocks(
+        masonryA.blocks.find(block => block.id === 'arch-' + index),
+        masonryA.blocks.find(block => block.id === 'arch-' + (4 + index)),
+        plan.placements[0].centerOffsetX,
+        'window arch stones must mirror exactly across the opening center'
+    );
+}
+for (let index = 0; index < 2; index++) {
+    assertMirroredBlocks(
+        masonryA.blocks.find(block => block.id === 'jamb-' + index),
+        masonryA.blocks.find(block => block.id === 'jamb-' + (2 + index)),
+        plan.placements[0].centerOffsetX,
+        'window jamb stones must mirror exactly across the opening center'
+    );
+}
 assert.ok(masonryA.blocks.every(block =>
     block.points.length >= 4 &&
     block.points.every(point =>

@@ -110,12 +110,20 @@ assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
-assert.match(html, /dungeon-niches\.js\?v=upper-wall-walled-arches-01/);
+assert.match(html, /dungeon-niches\.js\?v=upper-wall-opening-symmetry-01/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /reservedPlacements: dungeonNichePlan\.placements/);
 assert.match(main, /createNicheWallFaceGeometry\(/);
 assert.match(main, /addUpperWallNicheMeshes\(/);
+const nicheOuterShape = main.match(/function createNicheArchShape\([\s\S]*?\n\}/)?.[0] || '';
+const nicheHolePath = main.match(/function createNicheArchHolePath\([\s\S]*?\n\}/)?.[0] || '';
+assert.ok(nicheOuterShape && nicheHolePath,
+    'outer niche frame and wall opening path must both exist');
+assert.match(nicheOuterShape, /const peak = centerX;/);
+assert.match(nicheHolePath, /const peak = centerX;/);
+assert.doesNotMatch(nicheOuterShape + nicheHolePath, /apexOffsetX|rise \* 0\.025|rise \* 0\.43/,
+    'outer frame and wall opening must not contain a shifted or mismatched arch half');
 const nicheFaceGeometry = main.match(/function createNicheWallFaceGeometry\([\s\S]*?\n\}/)?.[0] || '';
 assert.ok(nicheFaceGeometry, 'niche wall-face geometry must exist');
 assert.match(nicheFaceGeometry, /new THREE\.ShapeGeometry\(shape, 48\)/);
@@ -150,6 +158,9 @@ assert.match(nicheAssembly, /reliefLayout\.frameTopY \+ 0\.0015/);
 
 assert.match(main, /backing\.position\.set\([\s\S]*?reliefLayout\.backingY/);
 assert.match(nichesSource, /function createOpeningNormalMapData\(/);
+assert.match(nichesSource, /const apexOffsetX = 0;/);
+assert.match(nichesSource, /const innerApexOffsetX = 0;/);
+assert.match(nichesSource, /const rightCurve = \[[\s\S]*?y: 1 - rise \* 0\.03[\s\S]*?y: springV \+ rise \* 0\.48/);
 assert.match(nichesSource, /function createNicheStoneMaterialMapData\(/);
 assert.match(main, /dungeonNiches\.createNicheStoneMaterialMapData\(512\)/);
 assert.match(main, /nicheStoneAlbedoTexture\.repeat\.set\(1 \/ 48, 1 \/ 48\)/);
