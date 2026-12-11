@@ -39,6 +39,7 @@ assert.equal(typeof dungeonHazards.createPitRuntime, 'function');
 assert.equal(typeof dungeonBeams.createPlan, 'function');
 assert.equal(typeof dungeonBeams.createRuntime, 'function');
 assert.equal(typeof require('../dungeon-niches.js').createPlan, 'function');
+assert.equal(typeof require('../dungeon-niches.js').createMasonryBlockLayout, 'function');
 assert.match(nichesSource, /segment\?\.style !== 'gothic-arch'/);
 assert.match(nichesSource, /overlapsReservedPoint\(/);
 assert.equal(typeof dungeonHazards.tileOverlapsUpperWallSegment, 'function');
@@ -107,7 +108,7 @@ assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
-assert.match(html, /dungeon-niches\.js\?v=upper-wall-niche-recess-05/);
+assert.match(html, /dungeon-niches\.js\?v=upper-wall-niche-recess-06/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /createNicheWallFaceGeometry\(/);
 assert.match(main, /addUpperWallNicheMeshes\(/);
@@ -115,7 +116,6 @@ const nicheFaceGeometry = main.match(/function createNicheWallFaceGeometry\([\s\
 assert.ok(nicheFaceGeometry, 'niche wall-face geometry must exist');
 assert.match(nicheFaceGeometry, /new THREE\.ShapeGeometry\(shape, 48\)/);
 assert.match(nicheFaceGeometry, /shape\.holes\.push\(createNicheArchHolePath/);
-assert.match(main, /frameGeometry\.rotateX\(-Math\.PI \/ 2\)/);
 const nicheAssembly = main.match(/function addUpperWallNicheMeshes\([\s\S]*?\n\}/)?.[0] || '';
 assert.doesNotMatch(nicheAssembly, /dungeonTextures\.wallNormal|dungeonTextures\.wallRoughness/,
     'niche frame and reveals must not sample brick maps');
@@ -124,12 +124,21 @@ assert.doesNotMatch(nicheFaceGeometry, /rotateX\(/,
 assert.match(main, /if \(!gothicLayout\) geometry\.rotateX\(-Math\.PI \/ 2\)/);
 assert.match(nichesSource, /function createReliefLayout\(/);
 assert.match(main, /dungeonNiches\.createReliefLayout\(\s*niche,\s*WALL_DIVIDER_LIFT\s*\)/);
-assert.match(main, /frameGeometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.match(main, /frame\.position\.set\(centerX, reliefLayout\.frameBaseY, wallCenterZ\)/);
-assert.match(main, /depth: reliefLayout\.extrusionDepth/);
+assert.match(nichesSource, /function createMasonryBlockLayout\(/);
+assert.match(main, /dungeonNiches\.createMasonryBlockLayout\(niche/);
+assert.match(nicheAssembly, /jointGap: 0\.56/);
+assert.match(nicheAssembly, /new THREE\.ExtrudeGeometry\(blockShape/);
+assert.match(nicheAssembly, /geometry\.rotateX\(-Math\.PI \/ 2\)/);
+assert.match(nicheAssembly, /reliefLayout\.extrusionDepth - bevelThickness \* 2/);
+assert.match(nicheAssembly, /brick\.position\.set\([\s\S]*?reliefLayout\.frameBaseY \+ bevelThickness/);
+assert.match(nicheAssembly, /normalStrength: 3\.0/);
+assert.match(nicheAssembly, /Dark shadow bed behind mortarless niche masonry/);
+
 assert.match(main, /backing\.position\.set\([\s\S]*?reliefLayout\.backingY/);
 assert.match(nichesSource, /function createOpeningNormalMapData\(/);
 assert.match(nichesSource, /function createNicheStoneMaterialMapData\(/);
+assert.match(main, /dungeonNiches\.createNicheStoneMaterialMapData\(512\)/);
+assert.match(main, /nicheStoneAlbedoTexture\.repeat\.set\(1 \/ 48, 1 \/ 48\)/);
 assert.match(main, /getNicheStoneMaps\(\)/);
 assert.match(main, /getNicheOpeningNormalTexture\(\)/);
 assert.match(main, /normalUvMapping: openingNormalUvMapping/);
@@ -829,7 +838,7 @@ assert.ok(main.includes('reliefAmbientLightDirection = normalize(vec3(-0.42, 0.7
 assert.ok(main.includes('reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18)'));
 assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
-assert.match(main, /\|black-knight-surface-relief-v21-carved-stone-niche/);
+assert.match(main, /\|black-knight-surface-relief-v22-mortarless-niche-bricks/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.232 \* uWaterVirtualLightStrength, 0\.0, 0\.12/);
 assert.match(main, /objectLayerAlpha = clamp\(objectReflectionStrength, 0\.0, 1\.0\)/);
 assert.match(main, /ceilingLayerAlpha = clamp\(unifiedSurfaceReflectionStrength, 0\.0, 1\.0\)/);

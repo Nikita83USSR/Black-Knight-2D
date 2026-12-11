@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {
     createPlan, createReliefLayout, createOpeningNormalMapData,
-    createNicheStoneMaterialMapData
+    createNicheStoneMaterialMapData, createMasonryBlockLayout
 } = require('../dungeon-niches.js');
 
 const TILE = 64;
@@ -78,6 +78,42 @@ const meanStoneRed = stoneMapsA.albedo.reduce((sum, value, index) =>
     index % 4 === 0 ? sum + value : sum, 0) / (96 * 96);
 assert.ok(meanStoneRed >= 95 && meanStoneRed <= 118,
     'niche stone must match the existing wall palette without importing brick seams');
+
+let maxStoneNormalDeviation = 0;
+for (let offset = 0; offset < stoneMapsA.normal.length; offset += 4) {
+    maxStoneNormalDeviation = Math.max(
+        maxStoneNormalDeviation,
+        Math.abs(stoneMapsA.normal[offset] - 128),
+        Math.abs(stoneMapsA.normal[offset + 1] - 128)
+    );
+}
+assert.ok(maxStoneNormalDeviation > 24,
+    'niche stone normals must have visible relief instead of almost-flat values');
+
+const masonryA = createMasonryBlockLayout(plan.placements[0], {
+    jointGap: 0.56, rimOverlap: 1.6,
+    archSegments: 4, jambCourses: 2, sillBlocks: 3
+});
+const masonryB = createMasonryBlockLayout(plan.placements[0], {
+    jointGap: 0.56, rimOverlap: 1.6,
+    archSegments: 4, jambCourses: 2, sillBlocks: 3
+});
+assert.equal(masonryA.gap, 0.56,
+    'joints should remain narrow dark gaps rather than mortar-filled seams');
+assert.equal(masonryA.blocks.length, 15,
+    'one niche should use eight radial arch stones, four jamb blocks and three sill stones');
+assert.deepEqual(masonryA, masonryB,
+    'masonry block layout and stone variation must be deterministic');
+assert.equal(masonryA.blocks.filter(block => block.kind === 'arch').length, 8);
+assert.equal(masonryA.blocks.filter(block => block.kind === 'jamb').length, 4);
+assert.equal(masonryA.blocks.filter(block => block.kind === 'sill').length, 3);
+assert.ok(masonryA.blocks.every(block =>
+    block.points.length >= 4 &&
+    block.points.every(point =>
+        Number.isFinite(point.x) && Number.isFinite(point.y)
+    ) &&
+    block.shade >= 0.94 && block.shade <= 1.07
+), 'each masonry block must be a valid individually shaded stone polygon');
 
 const openingNormalA = createOpeningNormalMapData(96);
 const openingNormalB = createOpeningNormalMapData(96);
@@ -164,4 +200,4 @@ const beamOverlapAllowed = createPlan({
 assert.equal(beamOverlapAllowed.placements.length, 2,
     'beam placements intentionally do not reserve niche locations');
 
-console.log('PASS: upper-wall niche placement, inverted relief, intact masonry and opening normals.');
+console.log('PASS: upper-wall niche placement, mortarless masonry blocks, strengthened stone relief and opening normals.');

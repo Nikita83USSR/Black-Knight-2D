@@ -68,8 +68,10 @@
             const medium = sampleOpeningNoise(u * 11.0 - 4.1, v * 10.0 + 7.3, 0x4e494348);
             const fine = sampleOpeningNoise(u * 28.0 + 8.6, v * 25.0 - 5.2, 0x91e10da5);
             const grain = sampleOpeningNoise(u * 49.0 - 3.2, v * 46.0 + 11.4, 0x5a7e11);
-            return (broad - 0.5) * 0.045 + (medium - 0.5) * 0.022 +
-                (fine - 0.5) * 0.009 + (grain - 0.5) * 0.0035;
+            const micro = sampleOpeningNoise(u * 91.0 + 13.4, v * 83.0 - 6.7, 0x6d696372);
+            return (broad - 0.5) * 0.105 + (medium - 0.5) * 0.067 +
+                (fine - 0.5) * 0.029 + (grain - 0.5) * 0.013 +
+                (micro - 0.5) * 0.005;
         };
         const step = 1 / dimension;
         for (let y = 0; y < dimension; y++) {
@@ -80,8 +82,9 @@
                 const medium = sampleOpeningNoise(u * 11.0 - 4.1, v * 10.0 + 7.3, 0x4e494348);
                 const fine = sampleOpeningNoise(u * 28.0 + 8.6, v * 25.0 - 5.2, 0x91e10da5);
                 const grain = sampleOpeningNoise(u * 49.0 - 3.2, v * 46.0 + 11.4, 0x5a7e11);
-                const mineral = (broad - 0.5) * 13 + (medium - 0.5) * 9 +
-                    (fine - 0.5) * 5 + (grain - 0.5) * 3;
+                const micro = sampleOpeningNoise(u * 91.0 + 13.4, v * 83.0 - 6.7, 0x6d696372);
+                const mineral = (broad - 0.5) * 17 + (medium - 0.5) * 12 +
+                    (fine - 0.5) * 8 + (grain - 0.5) * 5 + (micro - 0.5) * 2;
                 const offset = (y * dimension + x) * 4;
                 albedo[offset] = Math.max(0, Math.min(255, Math.round(106 + mineral)));
                 albedo[offset + 1] = Math.max(0, Math.min(255, Math.round(114 + mineral * 0.92)));
@@ -98,8 +101,9 @@
                 normal[offset + 2] = Math.round((nz * 0.5 + 0.5) * 255);
                 normal[offset + 3] = 255;
 
-                const rough = Math.round(218 + (broad - 0.5) * 17 +
-                    (medium - 0.5) * 11 + (grain - 0.5) * 7);
+                const rough = Math.max(176, Math.min(255, Math.round(229 +
+                    (broad - 0.5) * 20 + (medium - 0.5) * 14 +
+                    (grain - 0.5) * 9 + (micro - 0.5) * 4)));
                 roughness[offset] = rough;
                 roughness[offset + 1] = rough;
                 roughness[offset + 2] = rough;
@@ -123,10 +127,11 @@
                 (1 - absX) * 0.5, v,
                 (archTop - v) / Math.sqrt(1 + slope * slope)
             ));
-            const bevel = smoothStep01(edgeDistance / 0.18);
+            const bevel = smoothStep01(edgeDistance / 0.065);
             const broad = sampleOpeningNoise(u * 13 + 5.7, v * 11 + 2.3, 0x4e494348) - 0.5;
             const fine = sampleOpeningNoise(u * 37 + 9.1, v * 31 + 4.8, 0x91e10da5) - 0.5;
-            return -0.075 * bevel + broad * 0.014 + fine * 0.004;
+            const grain = sampleOpeningNoise(u * 79 + 3.6, v * 73 - 8.2, 0x5a7e11) - 0.5;
+            return -0.17 * bevel + broad * 0.032 + fine * 0.014 + grain * 0.006;
         };
         const step = 1 / dimension;
         for (let y = 0; y < dimension; y++) {
@@ -315,7 +320,199 @@
         };
     }
 
-    const api = Object.freeze({ createPlan, createReliefLayout, createOpeningNormalMapData, createNicheStoneMaterialMapData });
+
+    function cubicPoint(curve, t) {
+        const inverse = 1 - t;
+        const a = inverse * inverse * inverse;
+        const b = 3 * inverse * inverse * t;
+        const c = 3 * inverse * t * t;
+        const d = t * t * t;
+        return {
+            x: curve[0].x * a + curve[1].x * b + curve[2].x * c + curve[3].x * d,
+            y: curve[0].y * a + curve[1].y * b + curve[2].y * c + curve[3].y * d
+        };
+    }
+
+    function createArchCurve(centerX, halfWidth, topY, springY, side, apexOffsetX) {
+        const left = centerX - halfWidth;
+        const right = centerX + halfWidth;
+        const peak = centerX + apexOffsetX;
+        const rise = Math.max(1, topY - springY);
+        return side === 'left'
+            ? [
+                { x: peak, y: topY },
+                { x: peak - halfWidth * 0.42, y: topY - rise * 0.03 },
+                { x: left + halfWidth * 0.05, y: springY + rise * 0.48 },
+                { x: left, y: springY }
+            ]
+            : [
+                { x: peak, y: topY },
+                { x: peak + halfWidth * 0.42, y: topY + rise * 0.025 },
+                { x: right - halfWidth * 0.05, y: springY + rise * 0.43 },
+                { x: right, y: springY }
+            ];
+    }
+
+    function measureCubicCurve(curve) {
+        let length = 0;
+        let previous = cubicPoint(curve, 0);
+        for (let index = 1; index <= 32; index++) {
+            const point = cubicPoint(curve, index / 32);
+            length += Math.hypot(point.x - previous.x, point.y - previous.y);
+            previous = point;
+        }
+        return length;
+    }
+
+    // Returns individual fitted stones: radial voussoirs over the crown,
+    // bonded jamb blocks and a short horizontal sill. Joints are narrow voids,
+    // not mortar strips; the renderer places a dark backing behind them.
+    function createMasonryBlockLayout(niche, options = {}) {
+        if (!niche || !Number.isFinite(niche.outerHalfWidth) ||
+            !Number.isFinite(niche.innerHalfWidth) ||
+            niche.outerHalfWidth <= niche.innerHalfWidth) return [];
+
+        const gap = Math.max(0.3, Math.min(0.8,
+            Number(options.jointGap) || 0.56));
+        const rimOverlap = Number.isFinite(options.rimOverlap)
+            ? Math.max(0, options.rimOverlap) : 1.6;
+        const archSegments = Math.max(3, Math.min(8,
+            Math.floor(Number(options.archSegments) || 4)));
+        const jambCourses = Math.max(1, Math.min(4,
+            Math.floor(Number(options.jambCourses) || 2)));
+        const sillBlocks = Math.max(2, Math.min(5,
+            Math.floor(Number(options.sillBlocks) || 3)));
+
+        const outerHalfWidth = niche.outerHalfWidth + rimOverlap;
+        const outerTopY = niche.topY + rimOverlap;
+        const outerSpringY = niche.springY + rimOverlap * 0.45;
+        const outerBottomY = niche.bottomY - rimOverlap;
+        const centerX = Number(niche.centerOffsetX) || 0;
+        const blocks = [];
+        const seed = hash32(Number(niche.line) | 0,
+            (Number(niche.startTile) | 0) ^ (Number(niche.endTile) << 8),
+            0x6d61736f);
+
+        const pushBlock = (kind, index, points) => {
+            if (!Array.isArray(points) || points.length < 3 ||
+                points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
+                return;
+            }
+            const area = points.reduce((sum, point, pointIndex) => {
+                const next = points[(pointIndex + 1) % points.length];
+                return sum + point.x * next.y - next.x * point.y;
+            }, 0) * 0.5;
+            if (Math.abs(area) < 0.12) return;
+            const kindCode = kind === 'arch' ? 1 : kind === 'jamb' ? 2 : 3;
+            const shadeSeed = hash32(index + kindCode * 97, seed, 0x73746f6e);
+            blocks.push(Object.freeze({
+                id: kind + '-' + index,
+                kind,
+                shade: 0.94 + (shadeSeed / 4294967295) * 0.13,
+                points: Object.freeze(points.map(point => Object.freeze({
+                    x: point.x, y: point.y
+                })))
+            }));
+        };
+
+        for (const side of ['left', 'right']) {
+            const outerCurve = createArchCurve(
+                centerX, outerHalfWidth, outerTopY, outerSpringY,
+                side, niche.apexOffsetX || 0
+            );
+            const innerCurve = createArchCurve(
+                centerX, niche.innerHalfWidth, niche.innerTopY,
+                niche.innerSpringY, side, niche.innerApexOffsetX || 0
+            );
+            const averageLength = (measureCubicCurve(outerCurve) +
+                measureCubicCurve(innerCurve)) * 0.5;
+            const gapT = Math.min(0.08, gap * 0.5 / Math.max(1, averageLength));
+
+            for (let segment = 0; segment < archSegments; segment++) {
+                const t0 = segment / archSegments + gapT;
+                const t1 = (segment + 1) / archSegments - gapT;
+                if (t1 <= t0) continue;
+                const points = [];
+                const samples = 5;
+                for (let sample = 0; sample <= samples; sample++) {
+                    points.push(cubicPoint(
+                        outerCurve, t0 + (t1 - t0) * sample / samples
+                    ));
+                }
+                for (let sample = samples; sample >= 0; sample--) {
+                    points.push(cubicPoint(
+                        innerCurve, t0 + (t1 - t0) * sample / samples
+                    ));
+                }
+                pushBlock('arch', (side === 'left' ? 0 : archSegments) + segment, points);
+            }
+        }
+
+        for (const side of ['left', 'right']) {
+            const outerX = centerX + (side === 'left' ? -outerHalfWidth : outerHalfWidth);
+            const innerX = centerX + (side === 'left'
+                ? -niche.innerHalfWidth : niche.innerHalfWidth);
+            const outerHeight = outerSpringY - outerBottomY;
+            const innerHeight = niche.innerSpringY - niche.innerBottomY;
+            for (let course = 0; course < jambCourses; course++) {
+                const gapOuter = gap * 0.5 / Math.max(1, outerHeight);
+                const gapInner = gap * 0.5 / Math.max(1, innerHeight);
+                const t0 = course / jambCourses + gapOuter;
+                const t1 = (course + 1) / jambCourses - gapOuter;
+                if (t1 <= t0) continue;
+                const outerAt = t => outerBottomY + outerHeight * t;
+                const innerAt = t => niche.innerBottomY + innerHeight * t;
+                const points = side === 'left'
+                    ? [
+                        { x: outerX, y: outerAt(t0) },
+                        { x: innerX, y: innerAt(t0 + gapInner - gapOuter) },
+                        { x: innerX, y: innerAt(t1 - gapInner + gapOuter) },
+                        { x: outerX, y: outerAt(t1) }
+                    ]
+                    : [
+                        { x: innerX, y: innerAt(t0 + gapInner - gapOuter) },
+                        { x: outerX, y: outerAt(t0) },
+                        { x: outerX, y: outerAt(t1) },
+                        { x: innerX, y: innerAt(t1 - gapInner + gapOuter) }
+                    ];
+                pushBlock('jamb', (side === 'left' ? 0 : jambCourses) + course, points);
+            }
+        }
+
+        const outerLeft = centerX - outerHalfWidth;
+        const outerRight = centerX + outerHalfWidth;
+        const sillWidth = outerRight - outerLeft;
+        const innerLeft = centerX - niche.innerHalfWidth;
+        const innerWidth = niche.innerHalfWidth * 2;
+        const sillGapT = gap * 0.5 / Math.max(1, Math.min(sillWidth, innerWidth));
+        for (let index = 0; index < sillBlocks; index++) {
+            const t0 = index / sillBlocks + sillGapT;
+            const t1 = (index + 1) / sillBlocks - sillGapT;
+            const outerX0 = outerLeft + sillWidth * t0;
+            const outerX1 = outerLeft + sillWidth * t1;
+            const innerX0 = innerLeft + innerWidth * t0;
+            const innerX1 = innerLeft + innerWidth * t1;
+            pushBlock('sill', index, [
+                { x: outerX0, y: outerBottomY },
+                { x: outerX1, y: outerBottomY },
+                { x: innerX1, y: niche.innerBottomY },
+                { x: innerX0, y: niche.innerBottomY }
+            ]);
+        }
+
+        return Object.freeze({
+            gap,
+            blocks: Object.freeze(blocks)
+        });
+    }
+
+    const api = Object.freeze({
+        createPlan,
+        createReliefLayout,
+        createOpeningNormalMapData,
+        createNicheStoneMaterialMapData,
+        createMasonryBlockLayout
+    });
     root.DungeonNiches = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
