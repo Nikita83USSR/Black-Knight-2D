@@ -2209,6 +2209,7 @@ function createUpperWallColumnProfile(placement) {
             const depthLoss = halfDepth * (0.025 + random * 0.14);
             points.push({ x, y: halfDepth - depthLoss });
         }
+        points.push({ x: -outer, y: halfDepth });
     } else {
         points.push({ x: -outer, y: halfDepth });
     }
