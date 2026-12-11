@@ -820,7 +820,7 @@ assert.ok(main.includes('reliefAmbientLightDirection = normalize(vec3(-0.42, 0.7
 assert.ok(main.includes('reliefAmbientResponse = clamp((reliefAmbientSurface - reliefAmbientBase) * 1.35, -0.18, 0.18)'));
 assert.ok(main.includes('diffuseColor.rgb *= 1.0 + reliefAmbientResponse'));
 assert.ok(main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') > main.indexOf('reliefAmbientResponse = clamp(') && main.indexOf('diffuseColor.rgb *= 1.0 + reliefAmbientResponse') < main.indexOf('if (surfaceWetness > 0.015)'));
-assert.match(main, /\|black-knight-surface-relief-v19-grid-aligned-contour-bricks/);
+assert.match(main, /\|black-knight-surface-relief-v20-niche-normal-map/);
 assert.match(main, /waterLightStrength = clamp\(reflectedEnergy \* wetness \* 0\.232 \* uWaterVirtualLightStrength, 0\.0, 0\.12/);
 assert.match(main, /objectLayerAlpha = clamp\(objectReflectionStrength, 0\.0, 1\.0\)/);
 assert.match(main, /ceilingLayerAlpha = clamp\(unifiedSurfaceReflectionStrength, 0\.0, 1\.0\)/);
