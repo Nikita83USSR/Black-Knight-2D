@@ -111,7 +111,7 @@ assert.match(main, /globalThis\.BlackKnightCombat/);
 assert.match(main, /globalThis\.BlackKnightImpactEffects/);
 assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
-assert.match(html, /dungeon-niches\.js\?v=upper-wall-arch-cluster-height-03/);
+assert.match(html, /dungeon-niches\.js\?v=upper-wall-plinth-separated-decor-01/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
