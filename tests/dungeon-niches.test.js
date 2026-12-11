@@ -306,8 +306,26 @@ for (const arch of slenderArchPlan.placements) {
     const key = arch.line + ':' + arch.startTile + ':' + arch.endTile;
     slenderGroups.set(key, (slenderGroups.get(key) || 0) + 1);
 }
-assert.ok([...slenderGroups.values()].every(count => count >= 2 && count <= 4),
-    'each selected wall should receive between two and four arched recesses');
+assert.ok([...slenderGroups.values()].every(count => count >= 2 && count <= 5),
+    'each selected wall should receive one compact row of two to five arched recesses');
+for (const group of slenderArchPlan.placements.reduce((groups, arch) => {
+    if (!groups.has(arch.clusterId)) groups.set(arch.clusterId, []);
+    groups.get(arch.clusterId).push(arch);
+    return groups;
+}, new Map()).values()) {
+    group.sort((a, b) => a.clusterIndex - b.clusterIndex);
+    assert.equal(group.length, group[0].clusterCount,
+        'a cluster must be complete rather than scattered by fixture conflicts');
+    for (let index = 1; index < group.length; index++) {
+        const previous = group[index - 1], current = group[index];
+        assert.ok(Math.abs((current.centerX - previous.centerX) - TILE * 0.42) < 1e-8,
+            'successive arches should form a tight, continuous row');
+        const frameGap = TILE * 0.42 -
+            previous.halfWidth - current.halfWidth - 1.6;
+        assert.ok(frameGap >= 0.5 && frameGap <= TILE * 0.06,
+            'masonry frames should leave only a narrow stone gap between arches');
+    }
+}
 assert.ok(slenderArchPlan.placements.every(item =>
     item.kind === 'slender-arch' &&
     item.halfWidth < blockedArchPlan.placements[0].halfWidth * 0.56 &&
@@ -328,8 +346,8 @@ const archesPerLength = new Map(lengthDrivenArchPlan.placedWalls.map(item => [
     item.startTile+':'+item.endTile,item.placedArches
 ]));
 assert.equal(archesPerLength.get('2:5'),2);
-assert.equal(archesPerLength.get('2:7'),2);
-assert.equal(archesPerLength.get('2:9'),4);
+assert.equal(archesPerLength.get('2:7'),4);
+assert.equal(archesPerLength.get('2:9'),5);
 
 const slenderTorchAnchors = torchBlockers.flatMap(point => [
     point,{x:point.x-TILE*0.25,z:point.z},{x:point.x+TILE*0.25,z:point.z}
@@ -338,10 +356,11 @@ const slenderTorchPlan = createSlenderArchPlan({
     upperWallSegments:blockedWalls, torchAnchors:slenderTorchAnchors,
     tileSize:TILE, seed:88, targetRatio:1
 });
-assert.ok(slenderTorchPlan.placements.every(arch => slenderTorchAnchors.every(point =>
-    Math.abs(arch.centerX-point.x)>arch.halfWidth+TILE*0.18 ||
-    Math.abs(arch.centerZ-point.z)>arch.halfHeight+TILE*0.18
-)), 'narrow arches must leave clearance around wall torches');
+assert.equal(slenderTorchPlan.placements.length, 0,
+    'a blocked wall must be skipped as a whole instead of scattering isolated arches');
+assert.ok(slenderTorchPlan.placedWalls.every(wall =>
+    wall.placedArches === wall.requestedArches
+), 'fixture avoidance must never split a cluster');
 
 const blockedArchTorchPlan = createBlockedArchPlan({
     upperWallSegments: blockedWalls,
