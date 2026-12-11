@@ -778,7 +778,8 @@ assert.match(main, /uReliefNormalMappingEnabled/);
 assert.match(main, /FLOOR_MATERIAL_EFFECT_SCALE = \(1 \/ FLOOR_MATERIAL_SCALE\)\.toFixed\(1\)/);
 assert.match(main, /waterEffectWorldXZ = worldXZ \* ' \+ FLOOR_MATERIAL_EFFECT_SCALE \+ '/);
 assert.match(main, /floorNormalMappingEnabledUniform/);
-assert.match(main, /reliefTangentNormalSample = texture2D\(uReliefNormalMap, vMapUv\)/);
+// The normal-map source is selected per material: world UV by default,
+ // niche-local UV for the recessed arched backing (checked above).
 assert.match(main, /mix\(vec3\(0\.0, 0\.0, 1\.0\), reliefTangentNormalSample, clamp\(uReliefNormalMappingEnabled/);
 assert.match(main, /uReliefRoughnessMap/);
 assert.match(main, /uReliefWetnessSeed/);
