@@ -127,6 +127,7 @@ assert.match(main, /backing\.position\.set\([\s\S]*?reliefLayout\.backingY/);
 assert.match(nichesSource, /function createOpeningNormalMapData\(/);
 assert.match(main, /getNicheOpeningNormalTexture\(\)/);
 assert.match(main, /normalUvMapping: openingNormalUvMapping/);
+assert.match(main, /revealBase\.map = getNicheStoneAlbedoTexture\(\)/);
 assert.match(main, /vReliefNormalUv = \(reliefWorldPosition\.xz - uReliefNormalUvOffset\)/);
 const reliefFragment = main.slice(main.indexOf('shader.fragmentShader = shader.fragmentShader'));
 assert.match(reliefFragment, /varying vec2 vReliefNormalUv/);

@@ -2002,6 +2002,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ, wallBaseMaterial, 
     // its inner/outer reveals to material 1. The reveal is darker and receives
     // a stronger vertical normal response so its depth reads under torchlight.
     const revealBase = wallBaseMaterial.clone();
+    revealBase.map = getNicheStoneAlbedoTexture();
     revealBase.color.setHex(0x73797d);
     revealBase.side = THREE.DoubleSide;
     const revealMaterials = createDungeonReliefMaterialPair(
