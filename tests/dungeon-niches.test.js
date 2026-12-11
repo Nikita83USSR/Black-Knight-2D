@@ -134,6 +134,13 @@ assert.ok(
     Math.abs(openingNormalA.data[edgeNormalOffset + 1] - 128) > 8,
     'the arched opening normal map must bend around the inner aperture edge'
 );
+const shoulderNormalOffset = (Math.floor(0.88 * 96) * 96 +
+    Math.floor(0.75 * 96)) * 4;
+assert.ok(
+    Math.abs(openingNormalA.data[shoulderNormalOffset] - 128) > 8 ||
+    Math.abs(openingNormalA.data[shoulderNormalOffset + 1] - 128) > 8,
+    'the normal map must follow the broad cubic masonry shoulder instead of a narrower pointed approximation'
+);
 
 const excludedWalls = [
     ...eligibleWalls,

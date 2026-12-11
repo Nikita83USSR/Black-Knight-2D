@@ -113,37 +113,100 @@
         return Object.freeze({ width: dimension, height: dimension, albedo, normal, roughness });
     }
 
-    // Tangent-space normal map for a pointed recess; v=0 is the sill, v=1 the crown.
+    // Tangent-space normal map follows the same cubic Bézier arch as the
+    // actual inner edge of the masonry. The old power curve made the recess
+    // look narrower and sharper than the opening framed by the stone blocks.
     function createOpeningNormalMapData(size = 128) {
         const dimension = Math.max(32, Math.min(512, Math.floor(Number(size) || 128)));
         const data = new Uint8Array(dimension * dimension * 4);
-        const heightAt = (u, v) => {
-            const absX = Math.abs(u * 2 - 1);
-            const springV = 0.43;
-            const archTop = springV + (1 - springV) * Math.pow(Math.max(0, 1 - absX), 0.78);
-            if (v < 0 || v > archTop || absX > 1) return 0;
-            const slope = 1.56 * Math.pow(Math.max(0.02, 1 - absX), -0.22);
-            const edgeDistance = Math.max(0, Math.min(
-                (1 - absX) * 0.5, v,
-                (archTop - v) / Math.sqrt(1 + slope * slope)
-            ));
-            const bevel = smoothStep01(edgeDistance / 0.065);
-            const broad = sampleOpeningNoise(u * 13 + 5.7, v * 11 + 2.3, 0x4e494348) - 0.5;
-            const fine = sampleOpeningNoise(u * 37 + 9.1, v * 31 + 4.8, 0x91e10da5) - 0.5;
-            const grain = sampleOpeningNoise(u * 79 + 3.6, v * 73 - 8.2, 0x5a7e11) - 0.5;
-            return -0.17 * bevel + broad * 0.032 + fine * 0.014 + grain * 0.006;
+        const springV = 0.556;
+        const rise = 1 - springV;
+        const apexOffset = 0;
+        const leftCurve = [
+            { x: apexOffset, y: 1 },
+            { x: apexOffset - 0.42, y: 1 - rise * 0.03 },
+            { x: -1 + 0.05, y: springV + rise * 0.48 },
+            { x: -1, y: springV }
+        ];
+        const rightCurve = [
+            { x: apexOffset, y: 1 },
+            { x: apexOffset + 0.42, y: 1 + rise * 0.025 },
+            { x: 1 - 0.05, y: springV + rise * 0.43 },
+            { x: 1, y: springV }
+        ];
+
+        const sampleCurveAtX = (curve, targetX, isLeft) => {
+            let low = 0, high = 1;
+            for (let iteration = 0; iteration < 20; iteration++) {
+                const t = (low + high) * 0.5;
+                const point = cubicPoint(curve, t);
+                if (isLeft ? point.x > targetX : point.x < targetX) low = t;
+                else high = t;
+            }
+            return cubicPoint(curve, (low + high) * 0.5).y;
         };
-        const step = 1 / dimension;
+        const archTopAt = u => {
+            if (u < 0 || u > 1) return 0;
+            const x = u * 2 - 1;
+            return x < apexOffset
+                ? sampleCurveAtX(leftCurve, x, true)
+                : sampleCurveAtX(rightCurve, x, false);
+        };
+
+        const archTopProfile = new Float32Array(dimension);
+        const archSlopeProfile = new Float32Array(dimension);
+        for (let x = 0; x < dimension; x++) {
+            archTopProfile[x] = archTopAt((x + 0.5) / dimension);
+        }
+        for (let x = 0; x < dimension; x++) {
+            const left = x > 0 ? archTopProfile[x - 1] : archTopProfile[x];
+            const right = x + 1 < dimension
+                ? archTopProfile[x + 1] : archTopProfile[x];
+            archSlopeProfile[x] = (right - left) * dimension * 0.5;
+        }
+
+        const heightMap = new Float32Array(dimension * dimension);
+        const bevelWidth = 0.045;
         for (let y = 0; y < dimension; y++) {
             const v = (y + 0.5) / dimension;
             for (let x = 0; x < dimension; x++) {
                 const u = (x + 0.5) / dimension;
-                let nx = -(heightAt(u + step, v) - heightAt(u - step, v)) * dimension * 0.5 * 1.45;
-                let ny = -(heightAt(u, v + step) - heightAt(u, v - step)) * dimension * 0.5 * 1.45;
-                let nz = 1;
+                const archTop = archTopProfile[x];
+                if (v < 0 || v > archTop) continue;
+
+                const slope = archSlopeProfile[x];
+                const edgeDistance = Math.max(0, Math.min(
+                    u, 1 - u, v,
+                    (archTop - v) / Math.sqrt(1 + slope * slope)
+                ));
+                const bevel = smoothStep01(edgeDistance / bevelWidth);
+                const broad = sampleOpeningNoise(
+                    u * 13 + 5.7, v * 11 + 2.3, 0x4e494348
+                ) - 0.5;
+                const fine = sampleOpeningNoise(
+                    u * 37 + 9.1, v * 31 + 4.8, 0x91e10da5
+                ) - 0.5;
+                const grain = sampleOpeningNoise(
+                    u * 79 + 3.6, v * 73 - 8.2, 0x5a7e11
+                ) - 0.5;
+                heightMap[y * dimension + x] =
+                    -0.17 * bevel + broad * 0.032 + fine * 0.014 + grain * 0.006;
+            }
+        }
+
+        for (let y = 0; y < dimension; y++) {
+            for (let x = 0; x < dimension; x++) {
+                const offset = (y * dimension + x) * 4;
+                const center = y * dimension + x;
+                const left = x > 0 ? heightMap[center - 1] : 0;
+                const right = x + 1 < dimension ? heightMap[center + 1] : 0;
+                const down = y > 0 ? heightMap[center - dimension] : 0;
+                const up = y + 1 < dimension ? heightMap[center + dimension] : 0;
+                const dx = (right - left) * dimension * 0.5;
+                const dy = (up - down) * dimension * 0.5;
+                let nx = -dx * 1.45, ny = -dy * 1.45, nz = 1;
                 const length = Math.hypot(nx, ny, nz) || 1;
                 nx /= length; ny /= length; nz /= length;
-                const offset = (y * dimension + x) * 4;
                 data[offset] = Math.round((nx * 0.5 + 0.5) * 255);
                 data[offset + 1] = Math.round((ny * 0.5 + 0.5) * 255);
                 data[offset + 2] = Math.round((nz * 0.5 + 0.5) * 255);
