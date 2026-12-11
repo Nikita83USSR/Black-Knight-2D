@@ -116,7 +116,10 @@ assert.ok(nicheFaceGeometry, 'niche wall-face geometry must exist');
 assert.doesNotMatch(nicheFaceGeometry, /rotateX\(/,
     'niche wall face must be rotated only by the shared wall builder');
 assert.match(main, /if \(!gothicLayout\) geometry\.rotateX\(-Math\.PI \/ 2\)/);
-assert.match(main, /WALL_DIVIDER_LIFT - niche\.recessDepth/);
+assert.match(nichesSource, /function createReliefLayout\(/);
+assert.match(main, /dungeonNiches\.createReliefLayout\(\s*niche,\s*WALL_DIVIDER_LIFT\s*\)/);
+assert.match(main, /reliefLayout\.frameBaseY/);
+assert.match(main, /reliefLayout\.backingY/);
 assert.match(main, /dungeonTextures\.wallNormal/);
 assert.match(main, /normalStrength: 2\.05/);
 assert.match(main, /reliefTangentNormalSample\.xy \*= uReliefNormalStrength/);
