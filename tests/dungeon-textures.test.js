@@ -319,9 +319,9 @@ for (let index = 0; index < 6000; index++) {
     for (const path of damage.paths) {
         assert.ok(path.length >= 2, 'every niche crack must contain a drawable path');
         for (const point of path) {
-            assert.ok(point.x >= -0.9 && point.x <= 34.9 &&
-                point.y >= -0.9 && point.y <= 30.9,
-            'niche cracks must remain clipped to their own stone polygon');
+            assert.ok(point.x >= 2 && point.x <= 32 &&
+                point.y >= 2 && point.y <= 28,
+            'niche cracks must remain inside the stone face with clearance from every joint');
         }
     }
     if (damage.paths.length) {
