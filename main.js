@@ -2302,8 +2302,9 @@ function addUpperWallColumnMesh(placement) {
     shape.closePath();
 
     const reliefHeight = placement.reliefHeight;
-    const bevelThickness = Math.min(0.04, reliefHeight * 0.17);
-    const bevelSize = Math.min(placement.outerHalfWidth * 0.16, 0.95);
+    // A full-size bevel gives the carved profile a visible silhouette at 2x camera scale.
+    const bevelThickness = Math.min(1.2, reliefHeight * 0.17);
+    const bevelSize = Math.min(placement.outerHalfWidth * 0.18, 1.25);
     const extrusionDepth = Math.max(0.06, reliefHeight - bevelThickness * 2);
     const geometry = new THREE.ExtrudeGeometry(shape, {
         depth: extrusionDepth,
