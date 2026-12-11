@@ -113,8 +113,14 @@
             };
         }
 
+        const reservedPlacements = Array.isArray(options.reservedPlacements)
+            ? options.reservedPlacements : [];
+        const reservedWallKeys = new Set(
+            reservedPlacements.map(getWallRunKey).filter(key => key !== null)
+        );
         const eligible = segments.filter(segment => {
-            if (segment?.side !== 'top' || segment?.style === 'gothic-arch' ||
+            if (reservedWallKeys.has(getWallRunKey(segment)) ||
+                segment?.side !== 'top' || segment?.style === 'gothic-arch' ||
                 !Number.isFinite(segment.startTile) ||
                 !Number.isFinite(segment.endTile) ||
                 segment.endTile <= segment.startTile ||
@@ -141,8 +147,7 @@
         const hazardObstacles = (Array.isArray(options.hazards) ? options.hazards : [])
             .map(item => getObstacle(item, tileSize, tileSize * 0.24, tileSize * 0.24))
             .filter(Boolean);
-        const reservedObstacles = (Array.isArray(options.reservedPlacements)
-            ? options.reservedPlacements : [])
+        const reservedObstacles = reservedPlacements
             .map(item => getObstacle(item, tileSize, tileSize * 0.18, tileSize * 0.18))
             .filter(Boolean);
         const obstacles = [
