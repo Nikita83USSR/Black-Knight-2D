@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {
-    createPlan, createReliefLayout, createOpeningNormalMapData,
+    createPlan, createBlockedArchPlan, createReliefLayout, createOpeningNormalMapData,
     createNicheStoneMaterialMapData, createMasonryBlockLayout
 } = require('../dungeon-niches.js');
 
@@ -47,6 +47,70 @@ assert.ok(plan.placements.every(item =>
     item.recessDepth >= TILE * 0.18 &&
     item.recessDepth <= TILE * 0.24
 ), 'each niche must have a substantial stone rim and a genuinely deep recess');
+
+const blockedArchPlan = createBlockedArchPlan({
+    upperWallSegments: eligibleWalls,
+    tileSize: TILE,
+    seed: 123456,
+    targetRatio: 0.1,
+    reservedPlacements: plan.placements
+});
+assert.equal(blockedArchPlan.targetCount, 1,
+    'blocked door arches should be an additional, lower-density wall decoration');
+assert.equal(blockedArchPlan.placements.length, 1,
+    'an available upper wall should receive a blocked doorway arch');
+assert.ok(blockedArchPlan.placements.every(item =>
+    item.kind === 'blocked-arch' &&
+    item.halfWidth < TILE * 0.27 &&
+    item.halfHeight > TILE * 0.48 &&
+    item.topY > item.springY &&
+    item.springY > item.bottomY &&
+    item.recessDepth >= TILE * 0.15 &&
+    item.recessDepth <= TILE * 0.20
+), 'blocked doorway arches should be taller and narrower than window niches');
+assert.deepEqual(
+    blockedArchPlan.placements,
+    createBlockedArchPlan({
+        upperWallSegments: eligibleWalls,
+        tileSize: TILE,
+        seed: 123456,
+        targetRatio: 0.1,
+        reservedPlacements: plan.placements
+    }).placements,
+    'blocked doorway placement must remain deterministic for the same seed'
+);
+assert.ok(blockedArchPlan.placements.every(arch =>
+    plan.placements.every(niche =>
+        Math.abs(arch.centerX - niche.centerX) >
+            arch.halfWidth + niche.halfWidth + TILE * 0.28 ||
+        Math.abs(arch.centerZ - niche.centerZ) >
+            arch.halfHeight + niche.halfHeight + TILE * 0.18
+    )
+), 'doorway arches must reserve clear space around existing window niches');
+const blockedArchMasonry = createMasonryBlockLayout(blockedArchPlan.placements[0], {
+    jointGap: 0.48, rimOverlap: 1.6,
+    archSegments: 5, jambCourses: 3, sillBlocks: 2
+});
+assert.equal(blockedArchMasonry.blocks.length, 18,
+    'blocked door arches should use a slightly denser arch, longer jambs and a two-stone threshold');
+const blockedArchTorchPlan = createBlockedArchPlan({
+    upperWallSegments: blockedWalls,
+    torchAnchors: torchBlockers,
+    tileSize: TILE,
+    seed: 88,
+    targetRatio: 1
+});
+assert.equal(blockedArchTorchPlan.placements.length, 0,
+    'blocked doorway arches must leave the full torch fixture clearance');
+const blockedArchHazardPlan = createBlockedArchPlan({
+    upperWallSegments: blockedWalls,
+    hazards: hazardBlockers,
+    tileSize: TILE,
+    seed: 91,
+    targetRatio: 1
+});
+assert.equal(blockedArchHazardPlan.placements.length, 0,
+    'blocked doorway arches must never cover wall traps or floor hazards');
 
 for (const niche of plan.placements) {
     const relief = createReliefLayout(niche, 0.1);

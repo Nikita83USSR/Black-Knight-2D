@@ -65,7 +65,8 @@ const ENABLE_LONG_VERTICAL_CORRIDOR_EXPERIMENT = true;
 const dungeonWalls = globalThis.DungeonWalls;
 if (!dungeonWalls) throw new Error('Dungeon wall geometry module was not loaded.');
 const dungeonNiches = globalThis.DungeonNiches;
-if (!dungeonNiches?.createPlan || !dungeonNiches?.createOpeningNormalMapData ||
+if (!dungeonNiches?.createPlan || !dungeonNiches?.createBlockedArchPlan ||
+    !dungeonNiches?.createOpeningNormalMapData ||
     !dungeonNiches?.createNicheStoneMaterialMapData || !dungeonNiches?.createMasonryBlockLayout) {
     throw new Error('Dungeon niche decoration module was not loaded.');
 }
@@ -1356,29 +1357,52 @@ const nicheRoomTorchAnchors = dungeonDecoration.getNorthWallTorchAnchors(
     TILE_SIZE,
     ROOM_TORCH_NORTH_WALL_INSET
 ).filter(anchor => !nicheGothicRoomIds.has(anchor.roomId));
+const nicheTorchAnchors = [
+    ...nicheRoomTorchAnchors,
+    ...finalCorridorTorchAnchors
+];
+const nicheHazards = [
+    ...(gameState.hazardPlan?.traps || []),
+    ...(gameState.pitPlan?.traps || [])
+];
 const dungeonNichePlan = dungeonNiches.createPlan({
     upperWallSegments,
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x4e494348) >>> 0,
     targetRatio: 0.2,
-    torchAnchors: [...nicheRoomTorchAnchors, ...finalCorridorTorchAnchors],
-    hazards: [
-        ...(gameState.hazardPlan?.traps || []),
-        ...(gameState.pitPlan?.traps || [])
-    ]
+    torchAnchors: nicheTorchAnchors,
+    hazards: nicheHazards
 });
-// Beam placements are intentionally not reservations: their existing render
-// layer remains above the niches and may cover them naturally.
+const dungeonBlockedArchPlan = dungeonNiches.createBlockedArchPlan({
+    upperWallSegments,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x424c4f43) >>> 0,
+    targetRatio: 0.1,
+    torchAnchors: nicheTorchAnchors,
+    hazards: nicheHazards,
+    reservedPlacements: dungeonNichePlan.placements
+});
+// Doorway arches are additive: existing window niches keep their own plan and
+// positions. Both types share one wall-hole renderer and the same stone craft.
 const nichesByWallRun = new Map();
-for (const niche of dungeonNichePlan.placements) {
+for (const niche of [
+    ...dungeonNichePlan.placements,
+    ...dungeonBlockedArchPlan.placements
+]) {
     const key = niche.line + ':' + niche.startTile + ':' + niche.endTile;
     if (!nichesByWallRun.has(key)) nichesByWallRun.set(key, []);
     nichesByWallRun.get(key).push(niche);
 }
+// Beam placements are intentionally not reservations: their existing render
+// layer remains above the wall recesses and may cover them naturally.
 console.info('[Black Knight] Upper-wall niche plan:', {
     suitableWalls: dungeonNichePlan.eligibleCount,
     target: dungeonNichePlan.targetCount,
     placed: dungeonNichePlan.placements.length
+});
+console.info('[Black Knight] Blocked doorway arch plan:', {
+    target: dungeonBlockedArchPlan.targetCount,
+    placed: dungeonBlockedArchPlan.placements.length
 });
 console.info('[Black Knight] Falling-floor plan:', {
     eligibleRooms: gameState.pitPlan.eligibleRoomCount,
@@ -1983,6 +2007,7 @@ function createNicheWallFaceGeometry(width, depth, niches) {
 }
 
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
+    const isBlockedArch = niche.kind === 'blocked-arch';
     const reliefLayout = dungeonNiches.createReliefLayout(niche, WALL_DIVIDER_LIFT);
     if (!reliefLayout) return;
 
@@ -2009,18 +2034,20 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         color: 0x252a2d,
         side: THREE.DoubleSide
     }));
-    underlay.name = 'Dark shadow bed behind mortarless niche masonry';
+    underlay.name = 'Dark shadow bed behind mortarless niche masonry' +
+        (isBlockedArch ? ' / blocked doorway arch' : '');
     underlay.position.set(centerX, reliefLayout.frameBaseY - 0.002, wallCenterZ);
     underlay.renderOrder = 0.16;
     underlay.userData.dungeonNiche = niche.id;
+    underlay.userData.dungeonBlockedArch = isBlockedArch;
     scene.add(underlay);
 
     const masonry = dungeonNiches.createMasonryBlockLayout(niche, {
-        jointGap: 0.56,
+        jointGap: isBlockedArch ? 0.48 : 0.56,
         rimOverlap,
-        archSegments: 4,
-        jambCourses: 2,
-        sillBlocks: 3
+        archSegments: isBlockedArch ? 5 : 4,
+        jambCourses: isBlockedArch ? 3 : 2,
+        sillBlocks: isBlockedArch ? 2 : 3
     });
     if (!masonry.blocks.length) return;
 
@@ -2093,7 +2120,8 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
             normalMapped: [frontRelief, revealRelief]
         };
         const brick = new THREE.Mesh(geometry, materials.normalMapped);
-        brick.name = 'Mortarless niche masonry ' + block.kind + ' ' + block.id;
+        brick.name = 'Mortarless niche masonry ' + block.kind + ' ' + block.id +
+            (isBlockedArch ? ' / blocked doorway arch' : '');
         brick.position.set(
             centerX,
             reliefLayout.frameBaseY + bevelThickness,
@@ -2101,6 +2129,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         );
         brick.renderOrder = 0.21 + index * 0.0001;
         brick.userData.dungeonNiche = niche.id;
+        brick.userData.dungeonBlockedArch = isBlockedArch;
         brick.userData.nicheStoneBlock = block.id;
         registerDungeonReliefMesh(brick, materials);
         scene.add(brick);
@@ -2136,10 +2165,12 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         { normalStrength: 3.0, normalUvMapping: openingNormalUvMapping }
     );
     const backing = new THREE.Mesh(backingGeometry, backingMaterials.normalMapped);
-    backing.name = 'Recessed niche backing with strengthened carved-edge normals';
+    backing.name = 'Recessed niche backing with strengthened carved-edge normals' +
+        (isBlockedArch ? ' / blocked doorway infill' : '');
     backing.position.set(centerX, reliefLayout.backingY, wallCenterZ);
     backing.renderOrder = 0.15;
     backing.userData.dungeonNiche = niche.id;
+    backing.userData.dungeonBlockedArch = isBlockedArch;
     registerDungeonReliefMesh(backing, backingMaterials);
     scene.add(backing);
 
@@ -2157,10 +2188,12 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
             depthWrite: false
         })
     );
-    contour.name = 'Wall-mortar colored outline around niche masonry';
+    contour.name = 'Wall-mortar colored outline around niche masonry' +
+        (isBlockedArch ? ' / blocked doorway arch' : '');
     contour.position.set(centerX, reliefLayout.frameTopY + 0.0015, wallCenterZ);
     contour.renderOrder = 0.24;
     contour.userData.dungeonNiche = niche.id;
+    contour.userData.dungeonBlockedArch = isBlockedArch;
     scene.add(contour);
 }
 

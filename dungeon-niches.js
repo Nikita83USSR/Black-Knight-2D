@@ -234,6 +234,8 @@
     }
 
     function createPlan(options = {}) {
+        const isBlockedArch = options.variant === 'blocked-arch';
+        const variantSalt = isBlockedArch ? 0x41524348 : 0x4e494348;
         const segments = Array.isArray(options.upperWallSegments)
             ? options.upperWallSegments : [];
         const tileSize = Number(options.tileSize) > 0
@@ -241,10 +243,12 @@
         const seed = (Number(options.seed) || 0) >>> 0;
         const requestedRatio = Number.isFinite(options.targetRatio)
             ? Math.max(0, Math.min(1, options.targetRatio))
-            : 0.2;
+            : isBlockedArch ? 0.1 : 0.2;
         const torchAnchors = Array.isArray(options.torchAnchors)
             ? options.torchAnchors : [];
         const hazards = Array.isArray(options.hazards) ? options.hazards : [];
+        const reservedPlacements = Array.isArray(options.reservedPlacements)
+            ? options.reservedPlacements : [];
         const eligible = segments.filter(segment =>
             segment?.side === 'top' &&
             segment?.style !== 'gothic-arch' &&
@@ -272,7 +276,7 @@
             const rank = hash32(
                 Number(segment.line) | 0,
                 (Number(segment.startTile) | 0) ^ (Number(segment.endTile) << 8),
-                seed ^ 0x4e494348
+                seed ^ variantSalt
             );
             return { segment, rank };
         }).sort((a, b) => a.rank - b.rank);
@@ -283,27 +287,39 @@
             const runRandom = createRandom(hash32(
                 Number(segment.line) | 0,
                 Number(segment.startTile) | 0,
-                seed ^ 0x91e10da5
+                seed ^ (isBlockedArch ? 0x424c4f43 : 0x91e10da5)
             ));
-            const halfWidth = tileSize * (0.315 + runRandom() * 0.035);
+            // Door arches are taller and narrower than the existing window-like
+            // recesses. Keep both silhouettes on the same upper-wall plane.
+            const halfWidth = tileSize * (isBlockedArch
+                ? 0.235 + runRandom() * 0.025
+                : 0.315 + runRandom() * 0.035);
             const halfHeight = Math.min(
-                segment.wallDepth * 0.30,
-                tileSize * (0.405 + runRandom() * 0.035)
+                segment.wallDepth * (isBlockedArch ? 0.40 : 0.30),
+                tileSize * (isBlockedArch
+                    ? 0.49 + runRandom() * 0.045
+                    : 0.405 + runRandom() * 0.035)
             );
-            const frameWidth = tileSize * (0.09 + runRandom() * 0.025);
-            const xMargin = halfWidth + tileSize * 0.22;
+            const frameWidth = tileSize * (isBlockedArch
+                ? 0.09 + runRandom() * 0.018
+                : 0.09 + runRandom() * 0.025);
+            const xMargin = halfWidth + tileSize * (isBlockedArch ? 0.27 : 0.22);
             const minCenterX = segment.startTile * tileSize + xMargin;
             const maxCenterX = segment.endTile * tileSize - xMargin;
             if (maxCenterX <= minCenterX) continue;
 
             const centerZ = segment.wallStart + segment.wallDepth *
-                (0.485 + runRandom() * 0.045);
+                (isBlockedArch
+                    ? 0.49 + runRandom() * 0.025
+                    : 0.485 + runRandom() * 0.045);
             const wallCenterZ = segment.wallStart + segment.wallDepth * 0.5;
             const centerLocalY = wallCenterZ - centerZ;
             const topY = centerLocalY + halfHeight;
             const bottomY = centerLocalY - halfHeight;
-            const springY = centerLocalY + halfHeight * (0.12 + runRandom() * 0.06);
-            const apexOffsetX = (runRandom() - 0.5) * frameWidth * 0.8;
+            const springY = centerLocalY + halfHeight *
+                (isBlockedArch ? 0.10 + runRandom() * 0.06 : 0.12 + runRandom() * 0.06);
+            const apexOffsetX = (runRandom() - 0.5) * frameWidth *
+                (isBlockedArch ? 1.0 : 0.8);
             const innerHalfWidth = halfWidth - frameWidth;
             const innerTopY = topY - frameWidth * 0.72;
             const innerBottomY = bottomY + frameWidth * 0.72;
@@ -317,7 +333,8 @@
                 const blockedByTorch = torchPoints.some(point =>
                     overlapsReservedPoint(
                         centerX, centerZ, halfWidth, halfHeight, point,
-                        tileSize * 0.22, tileSize * 0.20
+                        tileSize * (isBlockedArch ? 0.30 : 0.22),
+                        tileSize * 0.20
                     )
                 );
                 if (blockedByTorch) continue;
@@ -330,19 +347,21 @@
                 );
                 if (blockedByTrap) continue;
 
-                const overlapsAnotherNiche = placements.some(previous =>
+                const openingReservations = [...placements, ...reservedPlacements];
+                const overlapsAnotherOpening = openingReservations.some(previous =>
                     overlapsReservedPoint(
                         centerX, centerZ, halfWidth, halfHeight,
                         { x: previous.centerX, z: previous.centerZ },
-                        previous.halfWidth + tileSize * 0.24,
-                        previous.halfHeight + tileSize * 0.16
+                        previous.halfWidth + tileSize * (isBlockedArch ? 0.28 : 0.24),
+                        previous.halfHeight + tileSize * (isBlockedArch ? 0.18 : 0.16)
                     )
                 );
-                if (overlapsAnotherNiche) continue;
+                if (overlapsAnotherOpening) continue;
 
                 placement = {
-                    id: 'niche-' + segment.line + '-' +
-                        segment.startTile + '-' + segment.endTile,
+                    id: (isBlockedArch ? 'blocked-arch-' : 'niche-') +
+                        segment.line + '-' + segment.startTile + '-' + segment.endTile,
+                    ...(isBlockedArch ? { kind: 'blocked-arch' } : {}),
                     line: segment.line,
                     startTile: segment.startTile,
                     endTile: segment.endTile,
@@ -364,7 +383,9 @@
                     apexOffsetX,
                     innerApexOffsetX,
                     frameWidth,
-                    recessDepth: tileSize * (0.18 + runRandom() * 0.06),
+                    recessDepth: tileSize * (isBlockedArch
+                        ? 0.15 + runRandom() * 0.05
+                        : 0.18 + runRandom() * 0.06),
                     wallStart: segment.wallStart,
                     wallDepth: segment.wallDepth
                 };
@@ -383,6 +404,9 @@
         };
     }
 
+    function createBlockedArchPlan(options = {}) {
+        return createPlan({ ...options, variant: 'blocked-arch' });
+    }
 
     function cubicPoint(curve, t) {
         const inverse = 1 - t;
@@ -571,6 +595,7 @@
 
     const api = Object.freeze({
         createPlan,
+        createBlockedArchPlan,
         createReliefLayout,
         createOpeningNormalMapData,
         createNicheStoneMaterialMapData,
