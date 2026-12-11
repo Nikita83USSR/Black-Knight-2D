@@ -2110,8 +2110,8 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
     const damage = crackGenerator(block.points, blockSeed, pixelsPerWorldUnit);
     if (!damage?.paths?.length) return;
 
-    const coreWidth = damage.type === 'fracture' ? 0.42 : 0.30;
-    const highlightWidth = damage.type === 'fracture' ? 0.16 : 0.12;
+    const coreWidth = damage.type === 'fracture' ? 0.22 : 0.16;
+    const highlightWidth = 0.08;
     const highlightSide = (blockSeed & 1) === 0 ? 1 : -1;
     const coreGeometry = createNicheCrackRibbonGeometry(
         damage.paths, centerX, wallCenterZ, surfaceY + 0.0025,
