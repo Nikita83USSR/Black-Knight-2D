@@ -1389,6 +1389,8 @@ const dungeonSlenderArchPlan = dungeonNiches.createSlenderArchPlan({
     targetRatio: 0.18,
     torchAnchors: nicheTorchAnchors,
     hazards: nicheHazards,
+    upperPlinthInset: WALL_DIVIDER_DEPTH / 2 + WALL_EDGE_BAND_WIDTH,
+    lowerPlinthInset: WALL_EDGE_BAND_WIDTH,
     reservedPlacements: [...dungeonNichePlan.placements, ...dungeonBlockedArchPlan.placements]
 });
 // The three decorative plans are independent; their wall cutouts and stonework share one renderer.
@@ -2027,7 +2029,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const reliefLayout = dungeonNiches.createReliefLayout(niche, WALL_DIVIDER_LIFT);
     if (!reliefLayout) return;
 
-    // The slender-arch frame terminates exactly on both wall plinth lines.
+    // The slender-arch frame terminates at the inner edges of both textured plinth courses.
     const rimOverlap = isSlenderArch ? 0 : 1.6;
     const frameShape = createNicheArchShape(
         niche.centerOffsetX,
