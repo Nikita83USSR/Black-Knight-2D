@@ -2322,7 +2322,12 @@ function addUpperWallColumnMesh(placement) {
     const frontBase = new THREE.MeshBasicMaterial({
         map: stoneMaps.albedo,
         color: 0xffffff,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        // The wall is a floor-projected facade. Draw its pilaster relief as a
+        // wall overlay instead of allowing the underlying floor/wall depth to
+        // discard the geometry at the artificial projection boundary.
+        depthTest: false,
+        depthWrite: false
     });
     const frontMaterials = createDungeonReliefMaterialPair(
         frontBase,
@@ -2334,7 +2339,9 @@ function addUpperWallColumnMesh(placement) {
     const revealBase = new THREE.MeshBasicMaterial({
         map: stoneMaps.albedo,
         color: 0xffffff,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        depthTest: false,
+        depthWrite: false
     });
     const revealMaterials = createDungeonReliefMaterialPair(
         revealBase,
@@ -2360,7 +2367,7 @@ function addUpperWallColumnMesh(placement) {
         WALL_DIVIDER_LIFT + 0.004 + bevelThickness,
         placement.centerZ
     );
-    column.renderOrder = 0.19;
+    column.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.35;
     column.castShadow = true;
     column.receiveShadow = true;
     column.userData.dungeonColumn = true;
