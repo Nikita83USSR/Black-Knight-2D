@@ -589,7 +589,10 @@ assert.match(main, /dividerUvMapping = createDividerRunUvMapping\(run\)/);
 assert.match(main, /contour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
 assert.match(main, /contour\.position\.set\(centerX, WALL_DIVIDER_LIFT, wallStartZ\)/);
 assert.match(main, /vMapUv = \(masonryWorldAxes - uReliefWorldUvOffset\) \/ uReliefWorldUvRepeat/);
-assert.match(main, /texture2D\(uReliefNormalMap, vMapUv\)/, 'normal and albedo maps must share the world-space UV');
+assert.match(main, /texture2D\(uReliefNormalMap, '\s*\+\s*\(normalUvMapping \? 'vReliefNormalUv' : 'vMapUv'\)/,
+    'existing surfaces keep world UVs while niche backing uses its local opening UV');
+assert.match(main, /texture2D\(uReliefRoughnessMap, vMapUv\)/,
+    'roughness and albedo maps must continue sharing the world-space UV');
 assert.match(main, /texture2D\(uReliefRoughnessMap, vMapUv\)/, 'roughness and albedo maps must share the world-space UV');
 assert.match(main, /uWaterFloorWorldRepeat: \{ value: new THREE\.Vector2\(TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE, TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE\) \}/);
 assert.match(main, /floor: new THREE\.Vector2\(TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE, TILE_SIZE \* 8 \* FLOOR_MATERIAL_SCALE\)/);

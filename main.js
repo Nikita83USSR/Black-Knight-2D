@@ -1524,7 +1524,7 @@ function createDungeonReliefMaterialPair(
                         'uniform vec2 uReliefNormalUvOffset;',
                         'uniform vec2 uReliefNormalUvRepeat;'
                     ] : [])
-                ].join('\\n')
+                ].join('\n')
             )
             .replace(
                 '#include <project_vertex>',
