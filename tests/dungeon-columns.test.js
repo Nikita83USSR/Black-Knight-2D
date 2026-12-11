@@ -126,6 +126,24 @@ const blockedByOpening = createPlan({
 assert.equal(blockedByOpening.placements.length, 0,
     'window, door and arch reservations must keep columns out of occupied wall space');
 
+const blockedByReservedWall = createPlan({
+    upperWallSegments: [wall(12, 2, 5)],
+    tileSize: TILE,
+    seed: 12345,
+    targetRatio: 1,
+    reservedPlacements: [{
+        line: 12,
+        startTile: 2,
+        endTile: 5,
+        centerX: firstColumn.centerX + TILE * 2,
+        centerZ: firstColumn.centerZ,
+        halfWidth: TILE * 0.1,
+        halfHeight: TILE * 0.1
+    }]
+});
+assert.equal(blockedByReservedWall.eligibleCount, 0,
+    'a wall run already used by an arch or niche must remain reserved as a whole');
+
 const blockedByTorch = createPlan({
     upperWallSegments: [wall(12, 2, 5)],
     tileSize: TILE,
