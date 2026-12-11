@@ -2345,14 +2345,8 @@ function addUpperWallColumnMesh(placement) {
 
     const shade = placement.condition === 'chipped' ? 0.94 : 1;
     const materials = {
-        legacy: [
-            frontMaterials.legacy.clone(),
-            revealMaterials.legacy.clone()
-        ],
-        normalMapped: [
-            frontMaterials.normalMapped.clone(),
-            revealMaterials.normalMapped.clone()
-        ]
+        legacy: [frontMaterials.legacy, revealMaterials.legacy],
+        normalMapped: [frontMaterials.normalMapped, revealMaterials.normalMapped]
     };
     for (const material of [...materials.legacy, ...materials.normalMapped]) {
         material.color.multiplyScalar(shade);
