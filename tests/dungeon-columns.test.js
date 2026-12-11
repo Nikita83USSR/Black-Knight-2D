@@ -32,6 +32,16 @@ assert.equal(plan.placedWallCount, 3,
 assert.equal(plan.targetCount, 6,
     'six-tile wall runs should plan two pilasters each');
 assert.equal(plan.placements.length, 6);
+
+const tinyLevelPlan = createPlan({
+    upperWallSegments: [wall(4)],
+    tileSize: TILE,
+    seed: 0x1234,
+    targetRatio: 0.27
+});
+assert.equal(tinyLevelPlan.targetWallCount, 0,
+    'a single eligible wall should not be forced to carry a column');
+
 assert.deepEqual(
     plan.placements,
     createPlan({
