@@ -23,6 +23,7 @@ const {
     createCornerMaterialMaps,
     sampleWorldWetness,
     getStoneFeatureLayout,
+    createStonePolygonDamage,
     createDungeonTextures,
     floorPattern,
     wallPattern,
@@ -270,6 +271,77 @@ assert.deepEqual(wallHeight.data, createWallHeightPixels(12345).data);
 assert.notDeepEqual(wallHeight.data, createWallHeightPixels(54321).data);
 assert.deepEqual(wallNormal.data, createWallNormalPixels(12345).data);
 assert.notDeepEqual(wallNormal.data, createWallNormalPixels(54321).data);
+
+const nicheStonePolygon = [
+    { x: 0, y: 0 },
+    { x: 34, y: 0 },
+    { x: 34, y: 30 },
+    { x: 0, y: 30 }
+];
+const nicheStoneDamageA = createStonePolygonDamage(nicheStonePolygon, 0x12345678);
+assert.deepEqual(
+    nicheStoneDamageA,
+    createStonePolygonDamage(nicheStonePolygon, 0x12345678),
+    'polygonal niche-stone damage must be deterministic'
+);
+assert.notDeepEqual(
+    nicheStoneDamageA,
+    createStonePolygonDamage(nicheStonePolygon, 0x87654321),
+    'different dungeon seeds should produce different niche-stone damage'
+);
+const scaledNicheDamage = createStonePolygonDamage(
+    nicheStonePolygon.map(point => ({ x: point.x / 8, y: point.y / 8 })),
+    0x12345678,
+    512 / 48
+);
+assert.deepEqual(
+    nicheStoneDamageA,
+    createStonePolygonDamage(nicheStonePolygon, 0x12345678),
+    'world-to-texture scaling must not affect repeatability'
+);
+assert.equal(scaledNicheDamage.type, nicheStoneDamageA.type,
+    'texture-space scaling should preserve the same stone damage roll');
+assert.equal(createStonePolygonDamage([
+    { x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 0.5 }, { x: 0, y: 0.5 }
+], 123, 512 / 48).paths.length, 0,
+'stones smaller than the wall-texture crack threshold should stay intact');
+let nichePolygonFractures = 0;
+let nichePolygonCracks = 0;
+const nicheDamageSignatures = new Set();
+const nicheWallEdge = point => Math.min(
+    Math.abs(point.x),
+    Math.abs(point.x - 34),
+    Math.abs(point.y),
+    Math.abs(point.y - 30)
+);
+for (let index = 0; index < 6000; index++) {
+    const sampleHash = Math.imul(index + 1, 0x9e3779b1) >>> 0;
+    const damage = createStonePolygonDamage(nicheStonePolygon, sampleHash);
+    if (damage.type === 'fracture') nichePolygonFractures++;
+    if (damage.type === 'crack') nichePolygonCracks++;
+    for (const path of damage.paths) {
+        assert.ok(path.length >= 2, 'every niche crack must contain a drawable path');
+        for (const point of path) {
+            assert.ok(point.x >= -0.9 && point.x <= 34.9 &&
+                point.y >= -0.9 && point.y <= 30.9,
+            'niche cracks must remain clipped to their own stone polygon');
+        }
+    }
+    if (damage.paths.length) {
+        nicheDamageSignatures.add(damage.paths.map(path =>
+            path.map(point => String(point.x.toFixed(2)) + ',' +
+                String(point.y.toFixed(2))).join(';')
+        ).join('|'));
+    }
+}
+assert.ok(nichePolygonFractures / 6000 > 0.016 &&
+    nichePolygonFractures / 6000 < 0.028,
+'niche masonry must keep the same rare major-fracture rate as wall masonry');
+assert.ok(nichePolygonCracks / 6000 > 0.036 &&
+    nichePolygonCracks / 6000 < 0.054,
+'niche masonry must keep the same uncommon short-crack rate as wall masonry');
+assert.ok(nicheDamageSignatures.size > 250,
+'niche cracks must vary naturally instead of reusing a fixed drawing');
 
 const damageSampleCount = 6000;
 let fractureCount = 0;
