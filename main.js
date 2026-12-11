@@ -2017,7 +2017,7 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         niche.outerHalfWidth + rimOverlap,
         niche.topY + rimOverlap,
         niche.springY + rimOverlap * 0.45,
-        niche.bottomY - rimOverlap,
+        isBlockedArch ? niche.bottomY : niche.bottomY - rimOverlap,
         niche.apexOffsetX
     );
     frameShape.holes.push(createNicheArchHolePath(
@@ -2047,7 +2047,8 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
         rimOverlap,
         archSegments: isBlockedArch ? 5 : 4,
         jambCourses: isBlockedArch ? 3 : 2,
-        sillBlocks: isBlockedArch ? 2 : 3
+        sillBlocks: isBlockedArch ? 0 : 3,
+        baseFlush: isBlockedArch
     });
     if (!masonry.blocks.length) return;
 

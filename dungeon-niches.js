@@ -292,7 +292,7 @@
             // Door arches are taller and narrower than the existing window-like
             // recesses. Keep both silhouettes on the same upper-wall plane.
             const halfWidth = tileSize * (isBlockedArch
-                ? 0.235 + runRandom() * 0.025
+                ? 0.36 + runRandom() * 0.02
                 : 0.315 + runRandom() * 0.035);
             const halfHeight = Math.min(
                 segment.wallDepth * (isBlockedArch ? 0.40 : 0.30),
@@ -308,10 +308,13 @@
             const maxCenterX = segment.endTile * tileSize - xMargin;
             if (maxCenterX <= minCenterX) continue;
 
-            const centerZ = segment.wallStart + segment.wallDepth *
-                (isBlockedArch
-                    ? 0.49 + runRandom() * 0.025
-                    : 0.485 + runRandom() * 0.045);
+            const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
+                ? segment.wallFaceEnd
+                : segment.wallStart + segment.wallDepth;
+            const centerZ = isBlockedArch
+                ? wallFaceEnd - halfHeight
+                : segment.wallStart + segment.wallDepth *
+                    (0.485 + runRandom() * 0.045);
             const wallCenterZ = segment.wallStart + segment.wallDepth * 0.5;
             const centerLocalY = wallCenterZ - centerZ;
             const topY = centerLocalY + halfHeight;
@@ -322,7 +325,9 @@
                 (isBlockedArch ? 1.0 : 0.8);
             const innerHalfWidth = halfWidth - frameWidth;
             const innerTopY = topY - frameWidth * 0.72;
-            const innerBottomY = bottomY + frameWidth * 0.72;
+            const innerBottomY = isBlockedArch
+                ? bottomY
+                : bottomY + frameWidth * 0.72;
             const innerSpringY = springY - frameWidth * 0.24;
             const innerApexOffsetX = apexOffsetX * 0.82;
             const attempts = 14;
@@ -361,7 +366,10 @@
                 placement = {
                     id: (isBlockedArch ? 'blocked-arch-' : 'niche-') +
                         segment.line + '-' + segment.startTile + '-' + segment.endTile,
-                    ...(isBlockedArch ? { kind: 'blocked-arch' } : {}),
+                    ...(isBlockedArch ? {
+                        kind: 'blocked-arch',
+                        baseWorldZ: wallFaceEnd
+                    } : {}),
                     line: segment.line,
                     startTile: segment.startTile,
                     endTile: segment.endTile,
@@ -467,13 +475,18 @@
             Math.floor(Number(options.archSegments) || 4)));
         const jambCourses = Math.max(1, Math.min(4,
             Math.floor(Number(options.jambCourses) || 2)));
-        const sillBlocks = Math.max(2, Math.min(5,
-            Math.floor(Number(options.sillBlocks) || 3)));
+        const requestedSillBlocks = Number(options.sillBlocks);
+        const sillBlocks = Number.isFinite(requestedSillBlocks)
+            ? Math.max(0, Math.min(5, Math.floor(requestedSillBlocks)))
+            : 3;
+        const baseFlush = options.baseFlush === true;
 
         const outerHalfWidth = niche.outerHalfWidth + rimOverlap;
         const outerTopY = niche.topY + rimOverlap;
         const outerSpringY = niche.springY + rimOverlap * 0.45;
-        const outerBottomY = niche.bottomY - rimOverlap;
+        const outerBottomY = baseFlush
+            ? niche.bottomY
+            : niche.bottomY - rimOverlap;
         const centerX = Number(niche.centerOffsetX) || 0;
         const blocks = [];
         const seed = hash32(Number(niche.line) | 0,
@@ -544,47 +557,59 @@
             for (let course = 0; course < jambCourses; course++) {
                 const gapOuter = gap * 0.5 / Math.max(1, outerHeight);
                 const gapInner = gap * 0.5 / Math.max(1, innerHeight);
-                const t0 = course / jambCourses + gapOuter;
-                const t1 = (course + 1) / jambCourses - gapOuter;
+                const t0 = baseFlush && course === 0
+                    ? 0
+                    : course / jambCourses + gapOuter;
+                const t1 = baseFlush && course === jambCourses - 1
+                    ? 1
+                    : (course + 1) / jambCourses - gapOuter;
+                const innerT0 = baseFlush && course === 0
+                    ? 0
+                    : t0 + gapInner - gapOuter;
+                const innerT1 = baseFlush && course === jambCourses - 1
+                    ? 1
+                    : t1 - gapInner + gapOuter;
                 if (t1 <= t0) continue;
                 const outerAt = t => outerBottomY + outerHeight * t;
                 const innerAt = t => niche.innerBottomY + innerHeight * t;
                 const points = side === 'left'
                     ? [
                         { x: outerX, y: outerAt(t0) },
-                        { x: innerX, y: innerAt(t0 + gapInner - gapOuter) },
-                        { x: innerX, y: innerAt(t1 - gapInner + gapOuter) },
+                        { x: innerX, y: innerAt(innerT0) },
+                        { x: innerX, y: innerAt(innerT1) },
                         { x: outerX, y: outerAt(t1) }
                     ]
                     : [
-                        { x: innerX, y: innerAt(t0 + gapInner - gapOuter) },
+                        { x: innerX, y: innerAt(innerT0) },
                         { x: outerX, y: outerAt(t0) },
                         { x: outerX, y: outerAt(t1) },
-                        { x: innerX, y: innerAt(t1 - gapInner + gapOuter) }
+                        { x: innerX, y: innerAt(innerT1) }
                     ];
                 pushBlock('jamb', (side === 'left' ? 0 : jambCourses) + course, points);
             }
         }
 
-        const outerLeft = centerX - outerHalfWidth;
-        const outerRight = centerX + outerHalfWidth;
-        const sillWidth = outerRight - outerLeft;
-        const innerLeft = centerX - niche.innerHalfWidth;
-        const innerWidth = niche.innerHalfWidth * 2;
-        const sillGapT = gap * 0.5 / Math.max(1, Math.min(sillWidth, innerWidth));
-        for (let index = 0; index < sillBlocks; index++) {
-            const t0 = index / sillBlocks + sillGapT;
-            const t1 = (index + 1) / sillBlocks - sillGapT;
-            const outerX0 = outerLeft + sillWidth * t0;
-            const outerX1 = outerLeft + sillWidth * t1;
-            const innerX0 = innerLeft + innerWidth * t0;
-            const innerX1 = innerLeft + innerWidth * t1;
-            pushBlock('sill', index, [
-                { x: outerX0, y: outerBottomY },
-                { x: outerX1, y: outerBottomY },
-                { x: innerX1, y: niche.innerBottomY },
-                { x: innerX0, y: niche.innerBottomY }
-            ]);
+        if (sillBlocks > 0) {
+            const outerLeft = centerX - outerHalfWidth;
+            const outerRight = centerX + outerHalfWidth;
+            const sillWidth = outerRight - outerLeft;
+            const innerLeft = centerX - niche.innerHalfWidth;
+            const innerWidth = niche.innerHalfWidth * 2;
+            const sillGapT = gap * 0.5 / Math.max(1, Math.min(sillWidth, innerWidth));
+            for (let index = 0; index < sillBlocks; index++) {
+                const t0 = index / sillBlocks + sillGapT;
+                const t1 = (index + 1) / sillBlocks - sillGapT;
+                const outerX0 = outerLeft + sillWidth * t0;
+                const outerX1 = outerLeft + sillWidth * t1;
+                const innerX0 = innerLeft + innerWidth * t0;
+                const innerX1 = innerLeft + innerWidth * t1;
+                pushBlock('sill', index, [
+                    { x: outerX0, y: outerBottomY },
+                    { x: outerX1, y: outerBottomY },
+                    { x: innerX1, y: niche.innerBottomY },
+                    { x: innerX0, y: niche.innerBottomY }
+                ]);
+            }
         }
 
         return Object.freeze({

@@ -61,13 +61,16 @@ assert.equal(blockedArchPlan.placements.length, 1,
     'an available upper wall should receive a blocked doorway arch');
 assert.ok(blockedArchPlan.placements.every(item =>
     item.kind === 'blocked-arch' &&
-    item.halfWidth < TILE * 0.27 &&
+    item.halfWidth > Math.max(...plan.placements.map(niche => niche.halfWidth)) &&
     item.halfHeight > TILE * 0.48 &&
     item.topY > item.springY &&
     item.springY > item.bottomY &&
+    item.innerBottomY === item.bottomY &&
+    Math.abs(item.centerZ + item.halfHeight - item.baseWorldZ) < 1e-9 &&
+    Math.abs(item.baseWorldZ - (item.wallStart + item.wallDepth)) < 1e-9 &&
     item.recessDepth >= TILE * 0.15 &&
     item.recessDepth <= TILE * 0.20
-), 'blocked doorway arches should be taller and narrower than window niches');
+), 'blocked doors must be wider than windows and reach the baseboard without a lower inset');
 assert.deepEqual(
     blockedArchPlan.placements,
     createBlockedArchPlan({
@@ -89,10 +92,18 @@ assert.ok(blockedArchPlan.placements.every(arch =>
 ), 'doorway arches must reserve clear space around existing window niches');
 const blockedArchMasonry = createMasonryBlockLayout(blockedArchPlan.placements[0], {
     jointGap: 0.48, rimOverlap: 1.6,
-    archSegments: 5, jambCourses: 3, sillBlocks: 2
+    archSegments: 5, jambCourses: 3, sillBlocks: 0, baseFlush: true
 });
-assert.equal(blockedArchMasonry.blocks.length, 18,
-    'blocked door arches should use a slightly denser arch, longer jambs and a two-stone threshold');
+assert.equal(blockedArchMasonry.blocks.length, 16,
+    'blocked door arches should use a denser crown and full-height jambs without a threshold');
+assert.equal(blockedArchMasonry.blocks.filter(block => block.kind === 'sill').length, 0,
+    'blocked doorways must not have a stone threshold at the baseboard');
+const baseTouchingJambs = blockedArchMasonry.blocks.filter(block =>
+    block.kind === 'jamb' &&
+    Math.min(...block.points.map(point => point.y)) === blockedArchPlan.placements[0].bottomY
+);
+assert.equal(baseTouchingJambs.length, 2,
+    'the bottom course of both doorway jambs must touch the baseboard exactly');
 for (const niche of plan.placements) {
     const relief = createReliefLayout(niche, 0.1);
     assert.ok(relief, 'valid niches must produce a renderable relief layout');
