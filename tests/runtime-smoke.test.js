@@ -68,8 +68,8 @@ assert.match(main, /columnRoot\.userData\.columnLength = placement\.length/);
 
 assert.match(main, /function addUpperWallColumnMesh\(placement\)/);
 assert.match(main, /function createUpperWallColumnBandGeometry\(/);
-assert.match(main, /function addUpperWallColumnEndCollars\\(placement, columnRoot, materials\\)/);
-assert.match(main, /new THREE\\.BoxGeometry\\(/);
+assert.ok(main.includes('function addUpperWallColumnEndCollars(placement, columnRoot, materials)'));
+assert.ok(main.includes('new THREE.BoxGeometry('));
 assert.match(main, /normalStrength: 0, geometryNormalLighting: true/);
 assert.match(main, /flatColumnEnd = true/);
 assert.match(main, /columnPart = direction < 0 \\? 'upper-flat-collar' : 'lower-flat-collar'/);
