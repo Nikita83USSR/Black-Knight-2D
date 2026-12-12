@@ -595,7 +595,7 @@
         }
 
         function drawVerticalWallColumnShadow(
-            caster, anchor, source, flicker, distanceProgress,
+            caster, anchor, source, distanceProgress,
             strength, width, height
         ) {
             const profile = caster.userData?.shadowColumnProfile;
@@ -606,10 +606,12 @@
             // The upper-wall surface is the XZ plane. The half-cylinder's
             // cross-section is X/Y and its long axis follows Z.
             const baseY = anchor.y;
-            const pulse = Math.max(-0.4, Math.min(0.4, (flicker - 1) * 10));
-            const lightX = light.x + pulse * 1.8;
-            const lightY = light.y + pulse * 4.0;
-            const lightZ = light.z - pulse * 5.5;
+            // Flicker changes only shadow opacity in the caller. Moving the
+            // source itself makes the tangent cross-section jump between
+            // sampled faces and causes the shadow to blink at certain angles.
+            const lightX = light.x;
+            const lightY = light.y;
+            const lightZ = light.z;
             if (lightY <= baseY + 0.5) return;
 
             const columnCenterX = anchor.x;
@@ -641,8 +643,7 @@
                     caster.userData.shadowProjectionHeightScale
                 ))
                 : 0.32;
-            const effectiveProjectionHeightScale = configuredHeightScale *
-                (1 + pulse * 0.10);
+            const effectiveProjectionHeightScale = configuredHeightScale;
 
             const pushProjected = (target, worldX, worldY, worldZ) => {
                 shadowCasterProjected.set(worldX, worldY, worldZ).project(camera);
@@ -702,93 +703,82 @@
                 }
             }
 
-            // Begin the wall shadow at the actual nearest contact with the
-            // projected column silhouette. The old single middle-ring anchor
-            // could sit several pixels away from the cut-out, leaving a visible
-            // unshadowed gap between the stone and its cast shadow.
+            // Start at the FAR contact: the column silhouette support point
+            // on the side opposite the torch. The nearest polygon pair can be a
+            // different, unrelated corner and leaves the visible tangent gap.
             const initialHull = buildShadowConvexHull(shadowPoints);
             const columnHull = buildShadowConvexHull(columnScreenPoints);
             if (initialHull.length < 3 || columnHull.length < 3) return;
 
-            const closestPointOnSegment = (point, start, end) => {
-                const dx = end.x - start.x;
-                const dy = end.y - start.y;
-                const lengthSquared = dx * dx + dy * dy;
-                const t = lengthSquared > 0
-                    ? Math.max(0, Math.min(1,
-                        ((point.x - start.x) * dx + (point.y - start.y) * dy) /
-                        lengthSquared
-                    ))
-                    : 0;
-                return { x: start.x + dx * t, y: start.y + dy * t };
+            shadowCasterProjected.set(lightX, baseY, lightZ).project(camera);
+            const lightScreenPoint = {
+                x: (shadowCasterProjected.x * 0.5 + 0.5) * width,
+                y: (0.5 - shadowCasterProjected.y * 0.5) * height
             };
-            let closestPair = null;
-            let closestDistanceSquared = Infinity;
-            const considerClosestPair = (shadowPoint, columnPoint) => {
-                const dx = shadowPoint.x - columnPoint.x;
-                const dy = shadowPoint.y - columnPoint.y;
-                const distanceSquared = dx * dx + dy * dy;
-                if (distanceSquared >= closestDistanceSquared) return;
-                closestDistanceSquared = distanceSquared;
-                closestPair = { shadow: shadowPoint, column: columnPoint };
+            shadowCasterProjected.set(columnCenterX, baseY, columnCenterZ).project(camera);
+            const columnBaseScreenPoint = {
+                x: (shadowCasterProjected.x * 0.5 + 0.5) * width,
+                y: (0.5 - shadowCasterProjected.y * 0.5) * height
+            };
+            let shadowDirectionX = columnBaseScreenPoint.x - lightScreenPoint.x;
+            let shadowDirectionY = columnBaseScreenPoint.y - lightScreenPoint.y;
+            let shadowDirectionLength = Math.hypot(shadowDirectionX, shadowDirectionY);
+            if (shadowDirectionLength < 0.001) {
+                // A torch directly above the column has no preferred planar
+                // direction. Use a deterministic axis rather than toggling out.
+                shadowDirectionX = 0;
+                shadowDirectionY = 1;
+                shadowDirectionLength = 1;
+            }
+            shadowDirectionX /= shadowDirectionLength;
+            shadowDirectionY /= shadowDirectionLength;
+
+            const findSupportPoint = (points, maximize) => {
+                let support = points[0];
+                let supportProjection = support.x * shadowDirectionX +
+                    support.y * shadowDirectionY;
+                for (let index = 1; index < points.length; index++) {
+                    const point = points[index];
+                    const projection = point.x * shadowDirectionX +
+                        point.y * shadowDirectionY;
+                    if ((maximize && projection > supportProjection) ||
+                        (!maximize && projection < supportProjection)) {
+                        support = point;
+                        supportProjection = projection;
+                    }
+                }
+                return support;
             };
 
-            // Compare both polygons' vertices against the opposite polygon's
-            // edges so the contact is found even when their nearest points lie
-            // in the middle of long, almost-parallel sides.
-            for (let index = 0; index < initialHull.length; index++) {
-                const shadowPoint = initialHull[index];
-                for (let edge = 0; edge < columnHull.length; edge++) {
-                    const start = columnHull[edge];
-                    const end = columnHull[(edge + 1) % columnHull.length];
-                    considerClosestPair(
-                        shadowPoint,
-                        closestPointOnSegment(shadowPoint, start, end)
-                    );
-                }
-            }
-            for (let index = 0; index < columnHull.length; index++) {
-                const columnPoint = columnHull[index];
-                for (let edge = 0; edge < initialHull.length; edge++) {
-                    const start = initialHull[edge];
-                    const end = initialHull[(edge + 1) % initialHull.length];
-                    considerClosestPair(
-                        closestPointOnSegment(columnPoint, start, end),
-                        columnPoint
-                    );
-                }
-            }
-            if (!closestPair) return;
-
-            const contactDx = closestPair.shadow.x - closestPair.column.x;
-            const contactDy = closestPair.shadow.y - closestPair.column.y;
-            const contactDistance = Math.hypot(contactDx, contactDy);
-            // Extend just beyond the silhouette edge to eliminate antialiased
-            // hairline gaps; the even-odd cut-out still protects the column face.
-            const contactExtension = Math.min(1.35, contactDistance);
-            const contactPoint = contactDistance > 0.001
-                ? {
-                    x: closestPair.column.x + contactDx / contactDistance * contactExtension,
-                    y: closestPair.column.y + contactDy / contactDistance * contactExtension
-                }
-                : { x: closestPair.column.x, y: closestPair.column.y };
+            // The far column edge is the actual shadow origin. Compare it with
+            // the shadow hull's entry edge along the same cast direction and
+            // bridge only a tiny rasterisation gap.
+            const farColumnContact = findSupportPoint(columnHull, true);
+            const shadowEntryContact = findSupportPoint(initialHull, false);
+            const contactGap =
+                (shadowEntryContact.x - farColumnContact.x) * shadowDirectionX +
+                (shadowEntryContact.y - farColumnContact.y) * shadowDirectionY;
+            const contactExtension = Math.min(1.35, Math.max(0, contactGap));
+            const contactPoint = {
+                x: farColumnContact.x + shadowDirectionX * contactExtension,
+                y: farColumnContact.y + shadowDirectionY * contactExtension
+            };
             shadowPoints.push(contactPoint);
 
-            // Adding this contact point joins the shadow hull to the column
-            // silhouette before the silhouette is subtracted from the fill.
+            // Add the far contact before subtracting the stone silhouette.
             const hull = buildShadowConvexHull(shadowPoints);
             if (hull.length < 3) return;
             const originX = contactPoint.x;
             const originScreenY = contactPoint.y;
 
             let farPoint = hull[0];
-            let farDistanceSquared = -1;
+            let farProjection = -Infinity;
             for (const point of hull) {
-                const dx = point.x - originX;
-                const dy = point.y - originScreenY;
-                const distanceSquared = dx * dx + dy * dy;
-                if (distanceSquared > farDistanceSquared) {
-                    farDistanceSquared = distanceSquared;
+                const projection =
+                    (point.x - originX) * shadowDirectionX +
+                    (point.y - originScreenY) * shadowDirectionY;
+                if (projection > farProjection) {
+                    farProjection = projection;
                     farPoint = point;
                 }
             }
@@ -911,7 +901,7 @@
 
                     if (isVerticalWallColumn) {
                         drawVerticalWallColumnShadow(
-                            caster, anchor, source, flicker,
+                            caster, anchor, source,
                             distanceProgress, strength, width, height
                         );
                         continue;
