@@ -7639,9 +7639,14 @@ if (BLOOD_TEST_ENABLED) {
             if (!placement) return false;
             gameState.player.x = placement.centerX - gameState.player.width / 2;
             gameState.player.y = placement.centerZ - gameState.player.height / 2;
+            // Freeze simulation before hiding billboards; otherwise the next
+            // gameplay update immediately makes the player visible over the test column.
+            gamePaused = true;
+            gameState.running = false;
             for (const entry of characterDepthEntries) entry.sprite.visible = false;
             updateCamera();
             camera.updateMatrixWorld(true);
+            renderer.render(scene, camera);
             return placement.id;
         },
         getWaterReflectionProbe: () => ({

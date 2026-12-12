@@ -86,6 +86,9 @@ try {
                 () => window.__BlackKnightBloodTest.getColumnDiagnostics()
             );
             const target = focusedDiagnostics.meshes.find(mesh => mesh.name.includes(focused));
+            process.stdout.write('COLUMN_FOCUSED=' + JSON.stringify({
+                seed, plan: focusedDiagnostics.plan, scenePilasterCount: focusedDiagnostics.scenePilasterCount, target
+            }) + '\\n');
             assert.ok(target, 'focused pilaster mesh must remain in the scene');
             assert.equal(target.visible, true);
             assert.ok(target.boundsSize.every(value => value > 0),
