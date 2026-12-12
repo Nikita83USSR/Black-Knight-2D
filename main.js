@@ -2209,26 +2209,16 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
 function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.45 : 0;
     const halfLength = placement.halfDepth + embedDepth;
-    const outer = placement.outerHalfWidth;
     const shaft = placement.shaftHalfWidth;
     const radiusY = placement.reliefHeight;
-    const endBlendLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22);
 
-    // The column ends are blunt architectural terminations, not pointed
-    // tenons. A short, rounded collar sits beneath each horizontal joint-stone
-    // course; the full semicircular end face stays substantial and is hidden
-    // naturally behind the masonry overlap.
+    // Pure side elevation: one constant half-cylinder along the wall run.
+    // The open ends continue underneath the horizontal joint-stone courses,
+    // so the camera never sees angled end faces or bevels turned toward it.
     return [
-        { z: -halfLength, radiusX: outer * 0.90, radiusY: radiusY * 0.92 },
-        { z: -halfLength + endBlendLength * 0.20, radiusX: outer, radiusY: radiusY * 1.015 },
-        { z: -halfLength + endBlendLength * 0.48, radiusX: outer * 0.98, radiusY: radiusY },
-        { z: -halfLength + endBlendLength, radiusX: shaft * 1.06, radiusY: radiusY * 1.015 },
-        { z: -halfLength + endBlendLength * 1.24, radiusX: shaft, radiusY },
-        { z: halfLength - endBlendLength * 1.24, radiusX: shaft, radiusY },
-        { z: halfLength - endBlendLength, radiusX: shaft * 1.06, radiusY: radiusY * 1.015 },
-        { z: halfLength - endBlendLength * 0.48, radiusX: outer * 0.98, radiusY: radiusY },
-        { z: halfLength - endBlendLength * 0.20, radiusX: outer, radiusY: radiusY * 1.015 },
-        { z: halfLength, radiusX: outer * 0.90, radiusY: radiusY * 0.92 }
+        { z: -halfLength, radiusX: shaft, radiusY },
+        { z: 0, radiusX: shaft, radiusY },
+        { z: halfLength, radiusX: shaft, radiusY }
     ];
 }
 function createUpperWallColumnBandGeometry(placement) {
@@ -2263,41 +2253,13 @@ function createUpperWallColumnBandGeometry(placement) {
             indices.push(a, b, c, a, c, d);
         }
     }
-    const curvedIndexCount = indices.length;
-
-    // Close the base and capital ends with flat stone faces. Their normals are
-    // kept separate from the curved shaft so the end mouldings catch light crisply.
-    const addEndCap = (ringIndex, isStart) => {
-        const ring = profile[ringIndex];
-        const centerIndex = positions.length / 3;
-        positions.push(0, 0, ring.z);
-        uvs.push(ring.z + halfLength, 0);
-        const capRingStart = positions.length / 3;
-        for (let segment = 0; segment <= radialSegments; segment++) {
-            const angle = -Math.PI / 2 + Math.PI * segment / radialSegments;
-            positions.push(
-                ring.radiusX * Math.sin(angle),
-                ring.radiusY * Math.cos(angle),
-                ring.z
-            );
-            uvs.push(ring.z + halfLength, angle * (ring.radiusX + ring.radiusY) * 0.5);
-        }
-        for (let segment = 0; segment < radialSegments; segment++) {
-            const a = capRingStart + segment;
-            const b = a + 1;
-            if (isStart) indices.push(centerIndex, a, b);
-            else indices.push(centerIndex, b, a);
-        }
-    };
-    addEndCap(0, true);
-    addEndCap(profile.length - 1, false);
-
+    // Keep only the continuous curved side surface. End faces are omitted:
+    // both ends are buried beneath the horizontal masonry courses.
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
-    geometry.addGroup(0, curvedIndexCount, 0);
-    geometry.addGroup(curvedIndexCount, indices.length - curvedIndexCount, 1);
+    geometry.addGroup(0, indices.length, 0);
     geometry.computeVertexNormals();
     geometry.setAttribute('reliefColumnNormal', geometry.attributes.normal.clone());
     geometry.computeBoundingSphere();
@@ -2452,7 +2414,7 @@ function addUpperWallColumnMesh(placement) {
     addUpperWallColumnContactShadow(placement, columnRoot);
 
     const band = new THREE.Mesh(geometry, materials.normalMapped);
-    band.name = columnRoot.name + ' / rounded continuous shaft, base and capital';
+    band.name = columnRoot.name + ' / straight side-elevation half-cylinder';
     band.renderOrder = columnRoot.renderOrder;
     band.castShadow = true;
     band.receiveShadow = true;
