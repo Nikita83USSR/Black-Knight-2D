@@ -2207,9 +2207,12 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
 }
 
 function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
-    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.45 : 0;
+    // The two actual plinth strips are each one brick wide. Bury the whole
+    // shortened end moulding inside that strip instead of leaving most of it
+    // exposed beyond the inner edge.
+    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.94 : 0;
     const halfLength = placement.halfDepth + embedDepth;
-    const collarLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
+    const collarLength = Math.min(TILE_SIZE * 0.085, halfLength * 0.22) * 1.08;
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const radiusY = Math.max(8.25, placement.reliefHeight);
@@ -2223,9 +2226,12 @@ function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     ];
 }
 function createUpperWallColumnEndProfile(placement, direction, embedIntoJointStones = true) {
-    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.45 : 0;
+    // The two actual plinth strips are each one brick wide. Bury the whole
+    // shortened end moulding inside that strip instead of leaving most of it
+    // exposed beyond the inner edge.
+    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.94 : 0;
     const halfLength = placement.halfDepth + embedDepth;
-    const collarLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
+    const collarLength = Math.min(TILE_SIZE * 0.085, halfLength * 0.22) * 1.08;
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const outer = Math.max(shaft, placement.outerHalfWidth);
@@ -2255,12 +2261,12 @@ function createUpperWallColumnEndProfile(placement, direction, embedIntoJointSto
         {
             distance: collarLength * 0.9,
             radiusX: outer * 0.97,
-            radiusY: radiusY * 0.74
+            radiusY: radiusY * 0.54
         },
         {
             distance: collarLength,
             radiusX: outer * 0.9,
-            radiusY: radiusY * 0.72
+            radiusY: radiusY * 0.18
         }
     ];
     const profile = stations.map(station => ({
@@ -3186,6 +3192,11 @@ async function buildDungeonScene() {
                     bandWidth: WALL_EDGE_BAND_WIDTH
                 };
                 registerDungeonReliefMesh(edgeRow, edgeMaterials);
+                // registerDungeonReliefMesh installs the cloned normal-mapped
+                // material, so enforce foreground depth state on that exact
+                // active material after registration.
+                edgeRow.material.depthTest = false;
+                edgeRow.material.depthWrite = false;
                 scene.add(edgeRow);
             };
 
