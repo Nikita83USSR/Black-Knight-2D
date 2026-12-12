@@ -603,10 +603,8 @@
             const light = source.glowPosition;
             if (!light || !Number.isFinite(light.y)) return;
 
-            // The upper-wall surface is the XZ plane. The column rises along
-            // world Y, so its complete 3D silhouette must be ray-projected from
-            // the actual flame onto that plane. Never flatten the flame to the
-            // column's centre before calculating its cast shadow.
+            // The upper-wall surface is the XZ plane. The half-cylinder's
+            // cross-section is X/Y and its long axis follows Z.
             const baseY = anchor.y;
             const pulse = Math.max(-0.4, Math.min(0.4, (flicker - 1) * 10));
             const lightX = light.x + pulse * 1.8;
@@ -616,9 +614,35 @@
 
             const columnCenterX = anchor.x;
             const columnCenterZ = anchor.z;
+            const middleRing = profile[Math.floor(profile.length / 2)];
+            if (!middleRing || middleRing.radiusX <= 0 || middleRing.radiusY <= 0) return;
+
+            // A cylinder is split into a lit and an unlit half by the surface
+            // normal. For a side torch, this boundary crosses the centreline
+            // of the circular section (angle 0 for a purely lateral light).
+            // Only the unlit half is allowed to cast this column's wall shadow.
+            const columnLightDirectionX = lightX - columnCenterX;
+            const columnLightDirectionY = lightY - baseY;
+            const normalLightX = columnLightDirectionX / middleRing.radiusX;
+            const normalLightY = columnLightDirectionY / middleRing.radiusY;
+            if (Math.hypot(normalLightX, normalLightY) < 0.0001) return;
+
+            let boundaryAngle = Math.atan2(-normalLightY, normalLightX);
+            if (boundaryAngle > Math.PI / 2) boundaryAngle -= Math.PI;
+            if (boundaryAngle < -Math.PI / 2) boundaryAngle += Math.PI;
+
             const shadowPoints = [];
             const columnScreenPoints = [];
-            const angleSegments = 16;
+            const angleSegments = 32;
+            const configuredHeightScale = Number.isFinite(
+                caster.userData?.shadowProjectionHeightScale
+            )
+                ? Math.max(0.18, Math.min(0.62,
+                    caster.userData.shadowProjectionHeightScale
+                ))
+                : 0.32;
+            const effectiveProjectionHeightScale = configuredHeightScale *
+                (1 + pulse * 0.10);
 
             const pushProjected = (target, worldX, worldY, worldZ) => {
                 shadowCasterProjected.set(worldX, worldY, worldZ).project(camera);
@@ -629,64 +653,81 @@
                 });
             };
 
+            const projectCylinderSurfaceToWall = (ring, angle) => {
+                const objectX = columnCenterX + ring.radiusX * Math.sin(angle);
+                const objectY = baseY + ring.radiusY * Math.cos(angle);
+                const shadowObjectY = baseY +
+                    (objectY - baseY) * effectiveProjectionHeightScale;
+                const verticalSpan = lightY - shadowObjectY;
+                if (verticalSpan <= 0.05) return null;
+                const rayScale = (lightY - baseY) / verticalSpan;
+                if (!Number.isFinite(rayScale) || rayScale < 1) return null;
+                return {
+                    x: lightX + (objectX - lightX) * rayScale,
+                    z: lightZ + (ring.z + columnCenterZ - light.z) * rayScale
+                };
+            };
+
+            const angles = Array.from(
+                { length: angleSegments + 1 },
+                (_, index) => -Math.PI / 2 + Math.PI * index / angleSegments
+            );
+            angles.push(boundaryAngle);
+            angles.sort((a, b) => a - b);
+
             for (const ring of profile) {
-                for (let segment = 0; segment <= angleSegments; segment++) {
-                    const angle = -Math.PI / 2 + Math.PI * segment / angleSegments;
-                    const objectX = columnCenterX + ring.radiusX * Math.sin(angle);
-                    const objectY = baseY + ring.radiusY * Math.cos(angle);
+                for (let index = 0; index < angles.length; index++) {
+                    const angle = angles[index];
+                    if (index > 0 && Math.abs(angle - angles[index - 1]) < 1e-6) continue;
+                    const sinAngle = Math.sin(angle);
+                    const cosAngle = Math.cos(angle);
+                    const objectX = columnCenterX + ring.radiusX * sinAngle;
+                    const objectY = baseY + ring.radiusY * cosAngle;
                     const objectZ = columnCenterZ + ring.z;
 
-                    // Preserve the raised object's on-screen footprint as a
-                    // cut-out so the wall shadow cannot paint over the column.
+                    // Keep the full visible cylinder silhouette as a cut-out.
                     pushProjected(columnScreenPoints, objectX, objectY, objectZ);
 
-                    // Keep the real, full-height silhouette for the column cut-out,
-                    // but use a lower effective relief for its cast shadow. This
-                    // compresses the actual ray-projected shadow geometry toward
-                    // the column; nothing is clipped at an arbitrary distance.
-                    const configuredHeightScale = Number.isFinite(
-                        caster.userData?.shadowProjectionHeightScale
-                    )
-                        ? Math.max(0.18, Math.min(0.62,
-                            caster.userData.shadowProjectionHeightScale
-                        ))
-                        : 0.32;
-                    const effectiveProjectionHeightScale = configuredHeightScale *
-                        (1 + pulse * 0.10);
-                    const shadowObjectY = baseY +
-                        (objectY - baseY) * effectiveProjectionHeightScale;
-                    const verticalSpan = lightY - shadowObjectY;
-                    if (verticalSpan <= 0.05) continue;
-                    const rayScale = (lightY - baseY) / verticalSpan;
-                    if (!Number.isFinite(rayScale) || rayScale < 1) continue;
-                    const shadowX = lightX + (objectX - lightX) * rayScale;
-                    const shadowZ = lightZ + (objectZ - lightZ) * rayScale;
-                    pushProjected(shadowPoints, shadowX, baseY, shadowZ);
+                    // Surface normal of the elliptical half-cylinder section.
+                    // Positive dot means lit: it must not contribute to shadow.
+                    const facingDot =
+                        sinAngle * columnLightDirectionX / ring.radiusX +
+                        cosAngle * columnLightDirectionY / ring.radiusY;
+                    if (facingDot > 0.0001) continue;
+
+                    const wallPoint = projectCylinderSurfaceToWall(ring, angle);
+                    if (wallPoint) {
+                        pushProjected(shadowPoints, wallPoint.x, baseY, wallPoint.z);
+                    }
                 }
             }
+
+            // The shadow gradient starts exactly at the lit/unlit boundary
+            // on the cylinder's middle cross-section, not at its base.
+            const shadowOriginPoint = projectCylinderSurfaceToWall(
+                middleRing, boundaryAngle
+            );
+            if (!shadowOriginPoint) return;
+            pushProjected(
+                shadowPoints, shadowOriginPoint.x, baseY, shadowOriginPoint.z
+            );
 
             const hull = buildShadowConvexHull(shadowPoints);
             const columnHull = buildShadowConvexHull(columnScreenPoints);
             if (hull.length < 3 || columnHull.length < 3) return;
 
-            // Start the visible shadow gradient at the column's vertical
-            // midline, not at the wall-contact plane or the foot of the relief.
-            const columnVerticalRadius = Math.max(
-                ...profile.map(ring => Math.max(0, ring.radiusY))
-            );
-            const shadowOriginY = baseY + columnVerticalRadius * 0.5;
-            const shadowOriginProjected = shadowCasterProjected
-                .set(columnCenterX, shadowOriginY, columnCenterZ)
+            const originProjected = shadowCasterProjected
+                .set(shadowOriginPoint.x, baseY, shadowOriginPoint.z)
                 .project(camera);
-            if (shadowOriginProjected.z < -1 || shadowOriginProjected.z > 1) return;
-            const baseX = (shadowOriginProjected.x * 0.5 + 0.5) * width;
-            const baseScreenY = (0.5 - shadowOriginProjected.y * 0.5) * height;
+            if (originProjected.z < -1 || originProjected.z > 1) return;
+            const originX = (originProjected.x * 0.5 + 0.5) * width;
+            const originScreenY = (0.5 - originProjected.y * 0.5) * height;
 
             let farPoint = hull[0];
             let farDistanceSquared = -1;
             for (const point of hull) {
-                const dx = point.x - baseX;
-                const dy = point.y - baseScreenY;
+                const dx = point.x - originX;
+                const dy = point.y - originScreenY;
                 const distanceSquared = dx * dx + dy * dy;
                 if (distanceSquared > farDistanceSquared) {
                     farDistanceSquared = distanceSquared;
@@ -713,7 +754,7 @@
             context.shadowBlur = Math.max(3, Math.min(8, radius * 0.025));
 
             const gradient = context.createLinearGradient(
-                baseX, baseScreenY, farPoint.x, farPoint.y
+                originX, originScreenY, farPoint.x, farPoint.y
             );
             gradient.addColorStop(0, 'rgba(0,0,0,' + (alpha * 0.66) + ')');
             gradient.addColorStop(0.32, 'rgba(0,0,0,' + (alpha * 0.48) + ')');
@@ -721,8 +762,8 @@
             gradient.addColorStop(1, 'rgba(0,0,0,0.008)');
             context.fillStyle = gradient;
 
-            // Even-odd fill subtracts the real elevated column silhouette from
-            // the wall shadow. Its near edge can meet the stone without covering it.
+            // Subtract the real cylinder silhouette so the wall shadow begins
+            // at its unlit tangent line without painting over the stone itself.
             context.beginPath();
             for (let index = 0; index < hull.length; index++) {
                 const point = hull[index];
@@ -739,7 +780,6 @@
             context.fill('evenodd');
             context.restore();
         }
-
         function drawCharacterShadows(elapsedMs, viewWidth, viewHeight) {
             const width = shadowMaskCanvas.width;
             const height = shadowMaskCanvas.height;
