@@ -152,8 +152,13 @@ assert.ok(verticalColumnShadowStart >= 0 && verticalColumnShadowEnd > verticalCo
 assert.ok(verticalColumnShadowBlock.includes('const lightY = light.y + pulse * 4.0;'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowObjectY = baseY +'));
 assert.ok(verticalColumnShadowBlock.includes('effectiveProjectionHeightScale'));
-assert.ok(verticalColumnShadowBlock.includes('const shadowOriginY = baseY + columnVerticalRadius * 0.5;'));
-assert.ok(verticalColumnShadowBlock.includes('.set(columnCenterX, shadowOriginY, columnCenterZ)'));
+assert.ok(verticalColumnShadowBlock.includes('const columnLightDirectionX = lightX - columnCenterX;'));
+assert.ok(verticalColumnShadowBlock.includes('const columnLightDirectionY = lightY - baseY;'));
+assert.ok(verticalColumnShadowBlock.includes('let boundaryAngle = Math.atan2(-normalLightY, normalLightX);'));
+assert.ok(verticalColumnShadowBlock.includes('const facingDot ='));
+assert.ok(verticalColumnShadowBlock.includes('if (facingDot > 0.0001) continue;'));
+assert.ok(verticalColumnShadowBlock.includes('const shadowOriginPoint = projectCylinderSurfaceToWall('));
+assert.ok(verticalColumnShadowBlock.includes('middleRing, boundaryAngle'));
 assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - shadowObjectY;'));
 assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowX = lightX + (objectX - lightX) * rayScale;'));
