@@ -669,12 +669,18 @@
             const columnHull = buildShadowConvexHull(columnScreenPoints);
             if (hull.length < 3 || columnHull.length < 3) return;
 
-            const baseProjected = shadowCasterProjected
-                .set(columnCenterX, baseY, columnCenterZ)
+            // Start the visible shadow gradient at the column's vertical
+            // midline, not at the wall-contact plane or the foot of the relief.
+            const columnVerticalRadius = Math.max(
+                ...profile.map(ring => Math.max(0, ring.radiusY))
+            );
+            const shadowOriginY = baseY + columnVerticalRadius * 0.5;
+            const shadowOriginProjected = shadowCasterProjected
+                .set(columnCenterX, shadowOriginY, columnCenterZ)
                 .project(camera);
-            if (baseProjected.z < -1 || baseProjected.z > 1) return;
-            const baseX = (baseProjected.x * 0.5 + 0.5) * width;
-            const baseScreenY = (0.5 - baseProjected.y * 0.5) * height;
+            if (shadowOriginProjected.z < -1 || shadowOriginProjected.z > 1) return;
+            const baseX = (shadowOriginProjected.x * 0.5 + 0.5) * width;
+            const baseScreenY = (0.5 - shadowOriginProjected.y * 0.5) * height;
 
             let farPoint = hull[0];
             let farDistanceSquared = -1;
