@@ -610,7 +610,7 @@ assert.match(lightingSource, /function unregisterShadowCaster\(caster\)/);
 assert.match(lightingSource, /const registeredShadowCasters = new Set\(\)/);
 assert.match(lightingSource, /shadowCenterAnchored === true/);
 assert.match(lightingSource, /shadowTorchOnly === true/);
-assert.match(lightingSource, /shadowProjectedHeightScale/);
+assert.doesNotMatch(lightingSource, /shadowProjectedHeightScale/);
 assert.match(lightingSource, /context\.imageSmoothingEnabled = true/);
 assert.match(lightingSource, /const flicker = flickerFor\(source, elapsedMs\)/);
 assert.match(lightingSource, /const animatedShadowLength = shadowLength \* \(1 \+ pulse \* 0\.14\)/);
