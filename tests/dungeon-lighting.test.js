@@ -149,7 +149,7 @@ assert.ok(source.includes('shadowSourceFloor.set(light.x, anchor.y, light.z)'));
 assert.ok(source.includes('const distanceProgress = Math.min(1, distance / radius)'));
 assert.ok(source.includes('CONFIG.SHADOW_FULL_STRENGTH_RANGE'));
 assert.ok(source.includes('const sourceShadowStrength = Number.isFinite(source.shadowStrength)'));
-assert.ok(source.includes('fadeCurve * flickerFor(source, elapsedMs) *'));
+assert.ok(source.includes('fadeCurve * flicker *'));
 assert.ok(source.includes('CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength'));
 assert.ok(source.includes('source.lightStrength'));
 assert.ok(source.includes('source.steady === true'));
