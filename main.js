@@ -2210,9 +2210,13 @@ function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     // The two actual plinth strips are each one brick wide. Bury the whole
     // shortened end moulding inside that strip instead of leaving most of it
     // exposed beyond the inner edge.
-    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.94 : 0;
+    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.99 : 0;
     const halfLength = placement.halfDepth + embedDepth;
-    const collarLength = Math.min(TILE_SIZE * 0.085, halfLength * 0.22) * 1.08;
+    // Start the collar just inside the wall panel, then flatten its relief
+    // before it reaches the actual plinth strip.
+    const collarLength = embedIntoJointStones
+        ? WALL_EDGE_BAND_WIDTH * 1.28
+        : Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const radiusY = Math.max(8.25, placement.reliefHeight);
@@ -2229,44 +2233,54 @@ function createUpperWallColumnEndProfile(placement, direction, embedIntoJointSto
     // The two actual plinth strips are each one brick wide. Bury the whole
     // shortened end moulding inside that strip instead of leaving most of it
     // exposed beyond the inner edge.
-    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.94 : 0;
+    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.99 : 0;
     const halfLength = placement.halfDepth + embedDepth;
-    const collarLength = Math.min(TILE_SIZE * 0.085, halfLength * 0.22) * 1.08;
+    // Start the collar just inside the wall panel, then flatten its relief
+    // before it reaches the actual plinth strip.
+    const collarLength = embedIntoJointStones
+        ? WALL_EDGE_BAND_WIDTH * 1.28
+        : Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const outer = Math.max(shaft, placement.outerHalfWidth);
     const radiusY = Math.max(8.25, placement.reliefHeight);
     const sign = direction < 0 ? -1 : 1;
 
-    // Each end is a short swept half-elliptical stone moulding. The radius
-    // grows out from the round shaft, then eases back before the final planar
-    // cut, which disappears beneath the horizontal wall course.
+    // Each end is a swept half-elliptical moulding. It grows outward while
+    // tapering its relief quickly to the wall plane. By the inner edge of the
+    // one-course plinth the profile is effectively flush, so the brick course
+    // can genuinely pass in front of the column instead of being covered by it.
     const stations = [
         { distance: 0, radiusX: shaft, radiusY },
         {
-            distance: collarLength * 0.16,
-            radiusX: shaft + (outer - shaft) * 0.28,
-            radiusY: radiusY * 0.995
-        },
-        {
-            distance: collarLength * 0.43,
-            radiusX: shaft + (outer - shaft) * 0.78,
-            radiusY: radiusY * 0.93
-        },
-        {
-            distance: collarLength * 0.72,
-            radiusX: outer,
+            distance: collarLength * 0.08,
+            radiusX: shaft + (outer - shaft) * 0.20,
             radiusY: radiusY * 0.82
         },
         {
-            distance: collarLength * 0.9,
-            radiusX: outer * 0.97,
-            radiusY: radiusY * 0.54
+            distance: collarLength * 0.18,
+            radiusX: shaft + (outer - shaft) * 0.55,
+            radiusY: radiusY * 0.22
+        },
+        {
+            distance: collarLength * 0.24,
+            radiusX: shaft + (outer - shaft) * 0.82,
+            radiusY: radiusY * 0.02
+        },
+        {
+            distance: collarLength * 0.48,
+            radiusX: outer,
+            radiusY: radiusY * 0.012
+        },
+        {
+            distance: collarLength * 0.75,
+            radiusX: outer * 0.98,
+            radiusY: radiusY * 0.01
         },
         {
             distance: collarLength,
             radiusX: outer * 0.9,
-            radiusY: radiusY * 0.18
+            radiusY: radiusY * 0.008
         }
     ];
     const profile = stations.map(station => ({
