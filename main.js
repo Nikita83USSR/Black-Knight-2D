@@ -2335,13 +2335,15 @@ function addUpperWallColumnContactShadow(placement, columnRoot) {
     context.shadowBlur = 5;
     context.fillStyle = '#ffffff';
     context.beginPath();
-    context.moveTo(outline[0].x, outline[0].y);
-    for (let index = 1; index < outline.length; index++) {
-        const previous = outline[index - 1];
+    const last = outline[outline.length - 1];
+    const first = outline[0];
+    context.moveTo((last.x + first.x) * 0.5, (last.y + first.y) * 0.5);
+    for (let index = 0; index < outline.length; index++) {
         const point = outline[index];
-        const midX = (previous.x + point.x) * 0.5;
-        const midY = (previous.y + point.y) * 0.5;
-        context.quadraticCurveTo(previous.x, previous.y, midX, midY);
+        const nextPoint = outline[(index + 1) % outline.length];
+        const midX = (point.x + nextPoint.x) * 0.5;
+        const midY = (point.y + nextPoint.y) * 0.5;
+        context.quadraticCurveTo(point.x, point.y, midX, midY);
     }
     context.closePath();
     context.fill();
@@ -2380,6 +2382,7 @@ function addUpperWallColumnContactShadow(placement, columnRoot) {
         placement.centerZ
     );
     shadowProxy.userData.shadowCenterAnchored = true;
+    shadowProxy.userData.shadowTorchOnly = true;
     shadowProxy.userData.shadowLengthMin = 0.32;
     shadowProxy.userData.shadowLengthMax = 0.76;
     shadowProxy.userData.shadowWidthScale = 0.84;
