@@ -75,14 +75,14 @@ assert.match(main, /map: stoneMaps\.albedo/);
 const columnMaterialBlock = main.match(/function addUpperWallColumnMesh\(placement\)[\s\S]*?\n\}/)?.[0] || '';
 assert.doesNotMatch(columnMaterialBlock, /map: wallTexture/);
 assert.match(main, /function addUpperWallColumnContactShadow\(/);
-assert.match(main, /uColumnLights: \\{ value: floorNormalLightVectors \\}/);
+assert.match(main, /uColumnLights: \{ value: floorNormalLightVectors \}/);
 assert.match(main, /uColumnLightCount: floorNormalLightCount/);
 assert.match(main, /Live torch-cast wall shadow from engaged column/);
-assert.match(main, /function addUpperWallColumnContours\\(/);
+assert.match(main, /function addUpperWallColumnContours\(/);
 assert.match(main, /Fine dark cylinder silhouette contour/);
 assert.match(main, /Soft stone crown highlight contour/);
 assert.match(main, /columnVolumeLighting: true/);
-assert.match(main, /float columnVolumeShade = mix\\(0\\.43, 1\\.16, columnKey\\)/);
+assert.match(main, /float columnVolumeShade = mix\(0\.43, 1\.16, columnKey\)/);
 
 assert.match(main, /dynamicTorchShadow = true/);
 assert.match(main, /uColumnWallBounds/);
