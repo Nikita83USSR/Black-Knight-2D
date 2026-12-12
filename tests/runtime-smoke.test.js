@@ -88,7 +88,7 @@ assert.match(lightingSource, /effectiveProjectionHeightScale/);
 assert.match(lightingSource, /rayScale = \(lightY - baseY\) \/ verticalSpan/);
 assert.match(lightingSource, /shadowZ = lightZ \+ \(objectZ - lightZ\) \* rayScale/);
 assert.match(lightingSource, /context\.fill\('evenodd'\)/);
-assert.match(main, /radiusX: outer \\* 0\\.90, radiusY: radiusY \\* 0\\.92/);
+assert.match(main, /radiusX: outer \* 0\.90, radiusY: radiusY \* 0\.92/);
 assert.match(main, /embedIntoJointStones = false/);
 assert.match(main, /WALL_EDGE_BAND_WIDTH \* 0\.45/);
 assert.match(main, /createUpperWallColumnProfile\(placement, true\)/);
