@@ -406,7 +406,7 @@ assert.match(main, /dungeonLighting\.registerCharacter\(sprite\)/);
 assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
-assert.match(html, /dungeon-lighting\.js\?v=column-soft-shadow-proxy-02/);
+assert.match(html, /dungeon-lighting\.js\?v=column-soft-shadow-proxy-03/);
 assert.match(html, /monster-spawning\.js\?v=room-density-02/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
@@ -610,6 +610,11 @@ assert.match(lightingSource, /shadowCenterAnchored === true/);
 assert.match(lightingSource, /shadowTorchOnly === true/);
 assert.match(lightingSource, /shadowProjectedHeightScale/);
 assert.match(lightingSource, /context\.imageSmoothingEnabled = true/);
+assert.match(lightingSource, /const flicker = flickerFor\(source, elapsedMs\)/);
+assert.match(lightingSource, /const animatedShadowLength = shadowLength \* \(1 \+ pulse \* 0\.14\)/);
+assert.match(lightingSource, /const animatedShadowWidth = shadowWidth \* \(1 \+ pulse \* 0\.08\)/);
+assert.match(lightingSource, /const lateralSway = pulse \* 4\.5/);
+
 
 assert.match(lightingSource, /darknessMesh\.userData\.excludeFromBloodReflection = true/);
 assert.match(lightingSource, /shadowMesh\.userData\.excludeFromBloodReflection = true/);
