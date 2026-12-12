@@ -106,7 +106,7 @@ assert.match(lightingSource, /context\.fill\('evenodd'\)/);
 assert.match(main, /shaftHalfLength/);
 assert.match(main, /embedIntoJointStones = false/);
 assert.match(main, /WALL_EDGE_BAND_WIDTH \* 0\.45/);
-assert.match(main, /createUpperWallColumnProfile\(placement, true\)/);
+assert.match(main, /createUpperWallColumnFullProfile\(placement, true\)/);
 assert.match(main, /columnRoot\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 0\.02/);
 assert.doesNotMatch(main, /addEndCap\(/);
 assert.doesNotMatch(main, /uColumnLights|rayIntersectsUpperWallColumn/);
