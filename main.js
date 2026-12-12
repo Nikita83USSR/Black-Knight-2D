@@ -7578,6 +7578,72 @@ if (BLOOD_TEST_ENABLED) {
             waterReflectionOverlayVisible: waterReflectionOverlay.mesh.visible,
             monsterCount: gameState.monsters.length
         }),
+        getColumnDiagnostics: () => {
+            camera.updateMatrixWorld(true);
+            const viewProjection = new THREE.Matrix4().multiplyMatrices(
+                camera.projectionMatrix,
+                camera.matrixWorldInverse
+            );
+            const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
+            const meshes = [];
+            scene.traverse(object => {
+                if (!object.isMesh ||
+                    !object.name?.startsWith('Upper wall stone pilaster ')) return;
+                object.updateWorldMatrix(true, false);
+                object.geometry.computeBoundingBox();
+                const bounds = new THREE.Box3().setFromObject(object);
+                const center = bounds.getCenter(new THREE.Vector3());
+                const projected = center.clone().project(camera);
+                const materials = Array.isArray(object.material)
+                    ? object.material
+                    : [object.material];
+                meshes.push({
+                    name: object.name,
+                    visible: object.visible,
+                    renderOrder: object.renderOrder,
+                    worldCenter: center.toArray(),
+                    boundsSize: bounds.getSize(new THREE.Vector3()).toArray(),
+                    screenCenter: [
+                        (projected.x + 1) * 0.5 * gameViewportWidth,
+                        (1 - projected.y) * 0.5 * gameViewportHeight
+                    ],
+                    inViewport: projected.x >= -1 && projected.x <= 1 &&
+                        projected.y >= -1 && projected.y <= 1 &&
+                        projected.z >= -1 && projected.z <= 1,
+                    intersectsFrustum: frustum.intersectsBox(bounds),
+                    materials: materials.map(material => ({
+                        depthTest: material.depthTest,
+                        depthWrite: material.depthWrite,
+                        map: Boolean(material.map),
+                        side: material.side
+                    }))
+                });
+            });
+            return {
+                seed: gameState.dungeonSeed,
+                plan: {
+                    eligibleWalls: dungeonColumnPlan.eligibleCount,
+                    targetWalls: dungeonColumnPlan.targetWallCount,
+                    placedWalls: dungeonColumnPlan.placedWallCount,
+                    targetColumns: dungeonColumnPlan.targetCount,
+                    placedColumns: dungeonColumnPlan.placements.length
+                },
+                scenePilasterCount: meshes.length,
+                meshes
+            };
+        },
+        focusColumn: (index = 0) => {
+            const placement = dungeonColumnPlan.placements[
+                Math.max(0, Math.min(dungeonColumnPlan.placements.length - 1, Number(index) || 0))
+            ];
+            if (!placement) return false;
+            gameState.player.x = placement.centerX - gameState.player.width / 2;
+            gameState.player.y = placement.centerZ - gameState.player.height / 2;
+            for (const entry of characterDepthEntries) entry.sprite.visible = false;
+            updateCamera();
+            camera.updateMatrixWorld(true);
+            return placement.id;
+        },
         getWaterReflectionProbe: () => ({
             enabled: waterReflectionsEnabled,
             renderOrder: waterReflectionOverlay.mesh.renderOrder,

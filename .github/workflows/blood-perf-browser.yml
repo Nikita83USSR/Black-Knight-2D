@@ -34,3 +34,13 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run one-versus-two monster benchmark
         run: node tests/blood-perf-browser.mjs
+      - name: Probe upper-wall pilasters in real WebGL scene
+        if: always()
+        run: node tests/columns-visual-browser.mjs
+      - name: Upload upper-wall pilaster screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upper-wall-pilaster-visuals-${{ github.run_id }}
+          path: artifacts/upper-wall-pilasters/*.png
+          if-no-files-found: warn
