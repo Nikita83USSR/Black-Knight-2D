@@ -664,7 +664,7 @@
                 if (!Number.isFinite(rayScale) || rayScale < 1) return null;
                 return {
                     x: lightX + (objectX - lightX) * rayScale,
-                    z: lightZ + (ring.z + columnCenterZ - light.z) * rayScale
+                    z: lightZ + (ring.z + columnCenterZ - lightZ) * rayScale
                 };
             };
 
