@@ -61,9 +61,13 @@ assert.match(main, /dungeon-texture-worker\.js\?v=texture-worker-01/);
 assert.match(main, /const dungeonColumnPlan = dungeonColumns\.createPlan/);
 assert.match(main, /function createUpperWallColumnProfile\(/);
 assert.match(main, /function addUpperWallColumnMesh\(/);
-assert.match(main, /reliefHeight \* 0\.12/);
-assert.match(main, /Math\.min\(4\.0, reliefHeight \* 0\.12\)/);
-assert.match(main, /Math\.min\(placement\.outerHalfWidth \* 0\.22, 2\.6\)/);
+assert.match(main, /function createUpperWallColumnBandGeometry\(/);
+assert.match(main, /const columnLayers = \[/);
+assert.match(main, /columnRoot\.userData\.dungeonColumnRoot = true/);
+assert.match(main, /band\.renderOrder = columnRoot\.renderOrder \+ index \* 0\.01/);
+
+
+
 assert.match(main, /function addUpperWallColumnCracks\(/);
 assert.match(main, /normalStrength: 3\.0/);
 assert.match(main, /geometryNormalLighting: true/);
@@ -71,7 +75,7 @@ assert.match(main, /attribute vec3 reliefColumnNormal/);
 assert.match(main, /geometry\.setAttribute\('reliefColumnNormal', geometry\.attributes\.normal\)/);
 assert.match(main, /depthTest: false,/);
 assert.match(main, /depthWrite: false/);
-assert.match(main, /column\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 0\.35/);
+
 assert.match(main, /for \(const column of wallColumns\)/);
 assert.match(main, /createStonePolygonDamage/);
 assert.match(main, /await renderer\.compileAsync\(scene, camera\)/);
@@ -131,7 +135,7 @@ assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(html, /dungeon-niches\.js\?v=upper-wall-plinth-separated-decor-01/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
-assert.match(html, /main\.js\?v=upper-wall-columns-07/);
+assert.match(html, /main\.js\?v=upper-wall-columns-08/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
@@ -1191,8 +1195,8 @@ assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
-assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-04/);
-assert.match(html, /main\.js\?v=upper-wall-columns-07/);
+assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-05/);
+assert.match(html, /main\.js\?v=upper-wall-columns-08/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);

@@ -2194,51 +2194,42 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
     }
 }
 
-function createUpperWallColumnProfile(placement) {
-    const outer = placement.outerHalfWidth;
-    const shaft = placement.shaftHalfWidth;
-    const halfDepth = placement.halfDepth;
-    const lowerShoulder = -halfDepth * 0.68;
-    const upperShoulder = halfDepth * 0.64;
-    const shaftBottom = -halfDepth * 0.54;
-    const shaftTop = halfDepth * 0.52;
-    const points = [
-        { x: -outer, y: -halfDepth },
-        { x: outer, y: -halfDepth },
-        { x: outer, y: lowerShoulder },
-        { x: shaft, y: shaftBottom },
-        { x: shaft, y: shaftTop },
-        { x: outer, y: upperShoulder },
-        { x: outer, y: halfDepth }
+function createUpperWallColumnProfile(placement, halfWidth = placement.outerHalfWidth, halfDepth = placement.halfDepth) {
+    const chamfer = Math.min(halfWidth, halfDepth) * 0.22;
+    return [
+        { x: -halfWidth + chamfer, y: -halfDepth },
+        { x: halfWidth - chamfer, y: -halfDepth },
+        { x: halfWidth, y: -halfDepth + chamfer },
+        { x: halfWidth, y: halfDepth - chamfer },
+        { x: halfWidth - chamfer, y: halfDepth },
+        { x: -halfWidth + chamfer, y: halfDepth },
+        { x: -halfWidth, y: halfDepth - chamfer },
+        { x: -halfWidth, y: -halfDepth + chamfer }
     ];
+}
 
-    if (placement.condition === 'chipped') {
-        // The broken crown is a small irregular stone edge, not a flat painted mask.
-        for (let index = 1; index < 8; index++) {
-            let value = (
-                (placement.seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0
-            );
-            value = Math.imul(value ^ (value >>> 16), 0x7feb352d) >>> 0;
-            value = Math.imul(value ^ (value >>> 15), 0x846ca68b) >>> 0;
-            value ^= value >>> 16;
-            const random = (value >>> 0) / 4294967295;
-            const fraction = index / 8;
-            const x = outer * (1 - fraction * 2);
-            const depthLoss = halfDepth * (0.025 + random * 0.14);
-            points.push({ x, y: halfDepth - depthLoss });
-        }
-        points.push({ x: -outer, y: halfDepth });
-    } else {
-        points.push({ x: -outer, y: halfDepth });
-    }
-
-    points.push(
-        { x: -outer, y: upperShoulder },
-        { x: -shaft, y: shaftTop },
-        { x: -shaft, y: shaftBottom },
-        { x: -outer, y: lowerShoulder }
+function createUpperWallColumnBandGeometry(halfWidth, halfDepth, height) {
+    const points = createUpperWallColumnProfile(
+        { outerHalfWidth: halfWidth, halfDepth },
+        halfWidth,
+        halfDepth
     );
-    return points;
+    const shape = new THREE.Shape();
+    shape.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index++) {
+        shape.lineTo(points[index].x, points[index].y);
+    }
+    shape.closePath();
+
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+        depth: Math.max(0.06, height),
+        bevelEnabled: false,
+        steps: 1,
+        curveSegments: 1
+    });
+    geometry.rotateX(-Math.PI / 2);
+    geometry.setAttribute('reliefColumnNormal', geometry.attributes.normal);
+    return geometry;
 }
 
 function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
@@ -2291,41 +2282,26 @@ function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
 }
 
 function addUpperWallColumnMesh(placement) {
-    const points = createUpperWallColumnProfile(placement);
-    if (!Array.isArray(points) || points.length < 6) return;
-
-    const shape = new THREE.Shape();
-    shape.moveTo(points[0].x, points[0].y);
-    for (let index = 1; index < points.length; index++) {
-        shape.lineTo(points[index].x, points[index].y);
-    }
-    shape.closePath();
-
     const reliefHeight = placement.reliefHeight;
-    // A full-size bevel gives the carved profile a visible silhouette at 2x camera scale.
-    const bevelThickness = Math.min(4.0, reliefHeight * 0.12);
-    const bevelSize = Math.min(placement.outerHalfWidth * 0.22, 2.6);
-    const extrusionDepth = Math.max(0.06, reliefHeight - bevelThickness * 2);
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-        depth: extrusionDepth,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        bevelThickness,
-        bevelSize,
-        steps: 1,
-        curveSegments: 4
-    });
-    geometry.rotateX(-Math.PI / 2);
-    geometry.setAttribute('reliefColumnNormal', geometry.attributes.normal);
+    const outerHalfWidth = placement.outerHalfWidth;
+    const halfDepth = placement.halfDepth;
+    const shaftHalfWidth = placement.shaftHalfWidth;
+    const shaftHalfDepth = halfDepth * 0.58;
+
+    // Five physical courses give the pilaster a recognisable foot, shaft and capital.
+    const columnLayers = [
+        { name: 'foot', halfWidth: outerHalfWidth, halfDepth, start: 0, height: reliefHeight * 0.13 },
+        { name: 'foot-moulding', halfWidth: outerHalfWidth * 0.88, halfDepth: halfDepth * 0.88, start: reliefHeight * 0.13, height: reliefHeight * 0.07 },
+        { name: 'shaft', halfWidth: shaftHalfWidth, halfDepth: shaftHalfDepth, start: reliefHeight * 0.20, height: reliefHeight * 0.58 },
+        { name: 'capital-collar', halfWidth: shaftHalfWidth * 1.28, halfDepth: shaftHalfDepth * 1.28, start: reliefHeight * 0.78, height: reliefHeight * 0.07 },
+        { name: 'capital', halfWidth: outerHalfWidth * 0.96, halfDepth: halfDepth * 0.96, start: reliefHeight * 0.85, height: reliefHeight * 0.15 }
+    ];
 
     const stoneMaps = getNicheStoneMaps();
     const frontBase = new THREE.MeshBasicMaterial({
         map: stoneMaps.albedo,
         color: 0xffffff,
         side: THREE.DoubleSide,
-        // The wall is a floor-projected facade. Draw its pilaster relief as a
-        // wall overlay instead of allowing the underlying floor/wall depth to
-        // discard the geometry at the artificial projection boundary.
         depthTest: false,
         depthWrite: false
     });
@@ -2351,45 +2327,59 @@ function addUpperWallColumnMesh(placement) {
         { normalStrength: 3.0, geometryNormalLighting: true }
     );
 
-    // The side faces must read as real projecting stone, not a flat albedo patch.
-    // Keep the cap at the wall's normal tone and shade the exposed reveals separately.
-    const revealShade = 0.46;
+    const revealShade = placement.condition === 'chipped' ? 0.48 : 0.52;
     for (const material of [revealMaterials.legacy, revealMaterials.normalMapped]) {
         material.color.multiplyScalar(revealShade);
     }
-    const shade = placement.condition === 'chipped' ? 0.94 : 1;
     const materials = {
         legacy: [frontMaterials.legacy, revealMaterials.legacy],
         normalMapped: [frontMaterials.normalMapped, revealMaterials.normalMapped]
     };
-    for (const material of [...materials.legacy, ...materials.normalMapped]) {
-        material.color.multiplyScalar(shade);
-    }
 
-    const column = new THREE.Mesh(geometry, materials.normalMapped);
-    column.name = 'Upper wall stone pilaster ' + placement.condition + ' ' + placement.id;
-    column.position.set(
+    const columnRoot = new THREE.Group();
+    columnRoot.name = 'Upper wall stone pilaster ' + placement.condition + ' ' + placement.id;
+    columnRoot.position.set(
         placement.centerX,
-        WALL_DIVIDER_LIFT + 0.004 + bevelThickness,
+        WALL_DIVIDER_LIFT + 0.004,
         placement.centerZ
     );
-    column.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.35;
-    column.castShadow = true;
-    column.receiveShadow = true;
-    column.userData.dungeonColumn = true;
-    column.userData.columnId = placement.id;
-    column.userData.columnCondition = placement.condition;
-    column.userData.reliefHeight = reliefHeight;
-    registerDungeonReliefMesh(column, materials);
-    scene.add(column);
+    columnRoot.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.35;
+    columnRoot.userData.dungeonColumn = true;
+    columnRoot.userData.dungeonColumnRoot = true;
+    columnRoot.userData.columnId = placement.id;
+    columnRoot.userData.columnCondition = placement.condition;
+    columnRoot.userData.reliefHeight = reliefHeight;
+
+    columnLayers.forEach((layer, index) => {
+        const geometry = createUpperWallColumnBandGeometry(
+            layer.halfWidth,
+            layer.halfDepth,
+            layer.height
+        );
+        const band = new THREE.Mesh(geometry, materials.normalMapped);
+        band.name = columnRoot.name + ' / ' + layer.name;
+        band.position.y = layer.start;
+        band.renderOrder = columnRoot.renderOrder + index * 0.01;
+        band.castShadow = true;
+        band.receiveShadow = true;
+        band.userData.dungeonColumn = true;
+        band.userData.columnId = placement.id;
+        band.userData.columnPart = layer.name;
+        band.userData.reliefHeight = reliefHeight;
+        registerDungeonReliefMesh(band, materials);
+        columnRoot.add(band);
+    });
+
+    scene.add(columnRoot);
 
     addUpperWallColumnCracks(
         placement,
-        points,
+        createUpperWallColumnProfile(placement),
         WALL_DIVIDER_LIFT + 0.004 + reliefHeight,
-        column.renderOrder
+        columnRoot.renderOrder + columnLayers.length * 0.01
     );
 }
+
 
 function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const isBlockedArch = niche.kind === 'blocked-arch';
@@ -7593,20 +7583,20 @@ if (BLOOD_TEST_ENABLED) {
             const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
             const meshes = [];
             scene.traverse(object => {
-                if (!object.isMesh ||
-                    !object.name?.startsWith('Upper wall stone pilaster ')) return;
-                object.updateWorldMatrix(true, false);
-                object.geometry.computeBoundingBox();
+                if (!object.isGroup || object.userData?.dungeonColumnRoot !== true) return;
+                object.updateWorldMatrix(true, true);
                 const bounds = new THREE.Box3().setFromObject(object);
                 const center = bounds.getCenter(new THREE.Vector3());
                 const projected = center.clone().project(camera);
-                const materials = Array.isArray(object.material)
-                    ? object.material
-                    : [object.material];
+                const bandMeshes = object.children.filter(child => child.isMesh);
+                const materials = bandMeshes.flatMap(child =>
+                    Array.isArray(child.material) ? child.material : [child.material]
+                );
                 meshes.push({
                     name: object.name,
-                    visible: object.visible,
-                    renderOrder: object.renderOrder,
+                    visible: object.visible && bandMeshes.every(child => child.visible),
+                    renderOrder: Math.max(0, ...bandMeshes.map(child => child.renderOrder)),
+                    partCount: bandMeshes.length,
                     worldCenter: center.toArray(),
                     boundsSize: bounds.getSize(new THREE.Vector3()).toArray(),
                     screenCenter: [
