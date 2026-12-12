@@ -792,7 +792,9 @@
             const alpha = Math.max(0, Math.min(0.72,
                 strength * strengthScale * lengthFade
             ));
-            if (alpha < 0.008) return;
+            // Keep only a low numerical floor; flicker must never cross a hard
+            // alpha cutoff and switch a column shadow off for a frame.
+            if (alpha < 0.0005) return;
 
             const context = shadowMaskContext;
             context.save();
@@ -893,12 +895,17 @@
                         ? Math.max(0, Math.min(1, source.shadowStrength))
                         : 1;
                     const flicker = flickerFor(source, elapsedMs);
+                    const unmodulatedStrength = Math.min(
+                        CONFIG.SHADOW_MAX_STRENGTH,
+                        fadeCurve * CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
+                    );
                     const strength = Math.min(
                         CONFIG.SHADOW_MAX_STRENGTH,
-                        fadeCurve * flicker *
-                            CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
+                        unmodulatedStrength * flicker
                     );
-                    if (strength < 0.012) continue;
+                    // A column shadow's existence is governed by stable light
+                    // falloff, never by the current flame-flicker sample.
+                    if ((isVerticalWallColumn ? unmodulatedStrength : strength) < 0.012) continue;
 
                     if (isVerticalWallColumn) {
                         drawVerticalWallColumnShadow(
