@@ -2306,91 +2306,24 @@ function createUpperWallColumnBandGeometry(placement) {
 }
 
 function addUpperWallColumnContactShadow(placement, columnRoot) {
-    const maskHeight = 256;
-    const maskWidth = Math.max(64, Math.min(160, Math.round(
-        maskHeight * placement.outerHalfWidth / Math.max(placement.halfDepth, 1)
-    )));
-    const maskCanvas = document.createElement('canvas');
-    maskCanvas.width = maskWidth;
-    maskCanvas.height = maskHeight;
-    const context = maskCanvas.getContext('2d');
-    if (!context) return null;
-
-    const profile = createUpperWallColumnProfile(placement);
-    const centerX = maskWidth * 0.5;
-    const halfWidth = Math.max(1, centerX - 5);
-    const top = 7;
-    const usableHeight = maskHeight - top * 2;
-    const pointFor = (ring, side) => ({
-        x: centerX + side * (ring.radiusX / placement.outerHalfWidth) * halfWidth,
-        y: top + ((ring.z + placement.halfDepth) / (placement.halfDepth * 2)) * usableHeight
-    });
-    const right = profile.map(ring => pointFor(ring, 1));
-    const left = profile.slice().reverse().map(ring => pointFor(ring, -1));
-    const outline = [...right, ...left];
-
-    // Bake a small feather into the actual column silhouette. The shared
-    // character-shadow pass then applies its long fade and per-torch opacity.
-    context.save();
-    context.shadowColor = 'rgba(255,255,255,0.72)';
-    context.shadowBlur = 5;
-    context.fillStyle = '#ffffff';
-    context.beginPath();
-    const last = outline[outline.length - 1];
-    const first = outline[0];
-    context.moveTo((last.x + first.x) * 0.5, (last.y + first.y) * 0.5);
-    for (let index = 0; index < outline.length; index++) {
-        const point = outline[index];
-        const nextPoint = outline[(index + 1) % outline.length];
-        const midX = (point.x + nextPoint.x) * 0.5;
-        const midY = (point.y + nextPoint.y) * 0.5;
-        context.quadraticCurveTo(point.x, point.y, midX, midY);
-    }
-    context.closePath();
-    context.fill();
-    context.shadowBlur = 0;
-    context.globalAlpha = 0.86;
-    context.fill();
-    context.restore();
-
-    const texture = new THREE.CanvasTexture(maskCanvas);
-    texture.generateMipmaps = false;
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.colorSpace = THREE.NoColorSpace;
-
-    // This proxy is intentionally not added to the scene: it only supplies
-    // the column silhouette to the exact same soft screen-space shadow pass
-    // used by the knight and monsters.
-    const geometry = new THREE.PlaneGeometry(
-        placement.outerHalfWidth * 2,
-        placement.halfDepth * 2
-    );
-    const material = new THREE.MeshBasicMaterial({
-        map: texture,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false
-    });
-    const shadowProxy = new THREE.Mesh(geometry, material);
-    shadowProxy.name = 'Character-style soft shadow proxy for wall column ' + placement.id;
-    shadowProxy.userData.shadowFrame = {
-        x: 0, y: 0, w: maskWidth, h: maskHeight
+    // The column is a raised half-cylinder above the upper-wall surface. Keep
+    // its actual vertical cross-sections so DungeonLighting can project every
+    // part of the 3D silhouette from each flame onto the XZ wall plane.
+    const shadowProxy = {
+        name: 'Vertical 3D wall-column shadow caster ' + placement.id,
+        userData: {
+            shadowProjectionMode: 'vertical-wall-column',
+            shadowAnchor: new THREE.Vector3(
+                placement.centerX,
+                WALL_DIVIDER_LIFT + 0.003,
+                placement.centerZ
+            ),
+            shadowColumnProfile: createUpperWallColumnProfile(placement, true),
+            shadowStrengthScale: 0.64,
+            shadowTorchOnly: true,
+            columnId: placement.id
+        }
     };
-    shadowProxy.userData.shadowAnchor = new THREE.Vector3(
-        placement.centerX,
-        WALL_DIVIDER_LIFT + 0.003,
-        placement.centerZ
-    );
-    shadowProxy.userData.shadowCenterAnchored = true;
-    shadowProxy.userData.shadowProjectedHeightScale = CAMERA_COS_PITCH;
-    shadowProxy.userData.shadowTorchOnly = true;
-    shadowProxy.userData.shadowLengthMin = 0.32;
-    shadowProxy.userData.shadowLengthMax = 0.76;
-    shadowProxy.userData.shadowWidthScale = 0.84;
-    shadowProxy.userData.shadowStrengthScale = 0.72;
-    shadowProxy.userData.dungeonColumnShadowCaster = true;
-    shadowProxy.userData.columnId = placement.id;
     dungeonLighting.registerShadowCaster(shadowProxy);
     columnRoot.userData.columnShadowProxy = shadowProxy;
     return shadowProxy;
