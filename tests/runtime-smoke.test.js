@@ -1276,7 +1276,7 @@ assert.match(html, /main\.js\?v=upper-wall-columns-18-embedded-joint-stones-char
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
-assert.match(html, /dungeon-lighting\.js\?v=wooden-structure-shared-lighting-01/);
+assert.match(html, /dungeon-lighting\.js\?v=column-soft-shadow-proxy-03/);
 assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.doesNotMatch(html, /menu-renderer\.js/);
 assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
