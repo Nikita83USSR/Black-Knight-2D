@@ -763,10 +763,11 @@
                 x: farColumnContact.x + shadowDirectionX * contactExtension,
                 y: farColumnContact.y + shadowDirectionY * contactExtension
             };
-            shadowPoints.push(contactPoint);
-
-            // Add the far contact before subtracting the stone silhouette.
-            const hull = buildShadowConvexHull(shadowPoints);
+            // Include every point of the projected stone silhouette in the
+            // outer hull before subtracting it. This guarantees the cut-out is
+            // fully enclosed and the gradient joins the far tangent continuously.
+            const hullPoints = [...shadowPoints, ...columnHull, contactPoint];
+            const hull = buildShadowConvexHull(hullPoints);
             if (hull.length < 3) return;
             const originX = contactPoint.x;
             const originScreenY = contactPoint.y;
