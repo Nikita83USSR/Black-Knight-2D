@@ -702,26 +702,84 @@
                 }
             }
 
-            // The shadow gradient starts exactly at the lit/unlit boundary
-            // on the cylinder's middle cross-section, not at its base.
-            const shadowOriginPoint = projectCylinderSurfaceToWall(
-                middleRing, boundaryAngle
-            );
-            if (!shadowOriginPoint) return;
-            pushProjected(
-                shadowPoints, shadowOriginPoint.x, baseY, shadowOriginPoint.z
-            );
-
-            const hull = buildShadowConvexHull(shadowPoints);
+            // Begin the wall shadow at the actual nearest contact with the
+            // projected column silhouette. The old single middle-ring anchor
+            // could sit several pixels away from the cut-out, leaving a visible
+            // unshadowed gap between the stone and its cast shadow.
+            const initialHull = buildShadowConvexHull(shadowPoints);
             const columnHull = buildShadowConvexHull(columnScreenPoints);
-            if (hull.length < 3 || columnHull.length < 3) return;
+            if (initialHull.length < 3 || columnHull.length < 3) return;
 
-            const originProjected = shadowCasterProjected
-                .set(shadowOriginPoint.x, baseY, shadowOriginPoint.z)
-                .project(camera);
-            if (originProjected.z < -1 || originProjected.z > 1) return;
-            const originX = (originProjected.x * 0.5 + 0.5) * width;
-            const originScreenY = (0.5 - originProjected.y * 0.5) * height;
+            const closestPointOnSegment = (point, start, end) => {
+                const dx = end.x - start.x;
+                const dy = end.y - start.y;
+                const lengthSquared = dx * dx + dy * dy;
+                const t = lengthSquared > 0
+                    ? Math.max(0, Math.min(1,
+                        ((point.x - start.x) * dx + (point.y - start.y) * dy) /
+                        lengthSquared
+                    ))
+                    : 0;
+                return { x: start.x + dx * t, y: start.y + dy * t };
+            };
+            let closestPair = null;
+            let closestDistanceSquared = Infinity;
+            const considerClosestPair = (shadowPoint, columnPoint) => {
+                const dx = shadowPoint.x - columnPoint.x;
+                const dy = shadowPoint.y - columnPoint.y;
+                const distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared >= closestDistanceSquared) return;
+                closestDistanceSquared = distanceSquared;
+                closestPair = { shadow: shadowPoint, column: columnPoint };
+            };
+
+            // Compare both polygons' vertices against the opposite polygon's
+            // edges so the contact is found even when their nearest points lie
+            // in the middle of long, almost-parallel sides.
+            for (let index = 0; index < initialHull.length; index++) {
+                const shadowPoint = initialHull[index];
+                for (let edge = 0; edge < columnHull.length; edge++) {
+                    const start = columnHull[edge];
+                    const end = columnHull[(edge + 1) % columnHull.length];
+                    considerClosestPair(
+                        shadowPoint,
+                        closestPointOnSegment(shadowPoint, start, end)
+                    );
+                }
+            }
+            for (let index = 0; index < columnHull.length; index++) {
+                const columnPoint = columnHull[index];
+                for (let edge = 0; edge < initialHull.length; edge++) {
+                    const start = initialHull[edge];
+                    const end = initialHull[(edge + 1) % initialHull.length];
+                    considerClosestPair(
+                        closestPointOnSegment(columnPoint, start, end),
+                        columnPoint
+                    );
+                }
+            }
+            if (!closestPair) return;
+
+            const contactDx = closestPair.shadow.x - closestPair.column.x;
+            const contactDy = closestPair.shadow.y - closestPair.column.y;
+            const contactDistance = Math.hypot(contactDx, contactDy);
+            // Extend just beyond the silhouette edge to eliminate antialiased
+            // hairline gaps; the even-odd cut-out still protects the column face.
+            const contactExtension = Math.min(1.35, contactDistance);
+            const contactPoint = contactDistance > 0.001
+                ? {
+                    x: closestPair.column.x + contactDx / contactDistance * contactExtension,
+                    y: closestPair.column.y + contactDy / contactDistance * contactExtension
+                }
+                : { x: closestPair.column.x, y: closestPair.column.y };
+            shadowPoints.push(contactPoint);
+
+            // Adding this contact point joins the shadow hull to the column
+            // silhouette before the silhouette is subtracted from the fill.
+            const hull = buildShadowConvexHull(shadowPoints);
+            if (hull.length < 3) return;
+            const originX = contactPoint.x;
+            const originScreenY = contactPoint.y;
 
             let farPoint = hull[0];
             let farDistanceSquared = -1;
