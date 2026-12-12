@@ -157,8 +157,11 @@ assert.ok(verticalColumnShadowBlock.includes('const columnLightDirectionY = ligh
 assert.ok(verticalColumnShadowBlock.includes('let boundaryAngle = Math.atan2(-normalLightY, normalLightX);'));
 assert.ok(verticalColumnShadowBlock.includes('const facingDot ='));
 assert.ok(verticalColumnShadowBlock.includes('if (facingDot > 0.0001) continue;'));
-assert.ok(verticalColumnShadowBlock.includes('const shadowOriginPoint = projectCylinderSurfaceToWall('));
-assert.ok(verticalColumnShadowBlock.includes('middleRing, boundaryAngle'));
+assert.ok(verticalColumnShadowBlock.includes('const closestPointOnSegment = (point, start, end) =>'));
+assert.ok(verticalColumnShadowBlock.includes('const considerClosestPair = (shadowPoint, columnPoint) =>'));
+assert.ok(verticalColumnShadowBlock.includes('const contactPoint = contactDistance > 0.001'));
+assert.ok(verticalColumnShadowBlock.includes('shadowPoints.push(contactPoint)'));
+assert.ok(verticalColumnShadowBlock.includes('const originX = contactPoint.x'));
 assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - shadowObjectY;'));
 assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
 assert.ok(verticalColumnShadowBlock.includes('x: lightX + (objectX - lightX) * rayScale,'));
