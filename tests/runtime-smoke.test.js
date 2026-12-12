@@ -63,7 +63,7 @@ assert.match(main, /function createUpperWallColumnProfile\(/);
 assert.match(main, /Pure side elevation: one constant half-cylinder/);
 assert.match(main, /const shaft = placement\.shaftHalfWidth/);
 assert.match(main, /radiusX: shaft/);
-assert.match(main, /radiusY \\}/);
+assert.ok(main.includes('radiusY },'));
 assert.match(main, /columnRoot\.userData\.columnLength = placement\.length/);
 
 assert.match(main, /function addUpperWallColumnMesh\(placement\)/);
