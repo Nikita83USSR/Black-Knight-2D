@@ -51,6 +51,13 @@ assert.match(source, /shadowLengthMin/);
 assert.match(source, /shadowLengthMax/);
 assert.match(source, /shadowTorchOnly === true/);
 assert.match(source, /context\.imageSmoothingEnabled = true/);
+assert.match(source, /const flicker = flickerFor\(source, elapsedMs\)/);
+assert.match(source, /\(flicker - 1\) \* 8/);
+assert.match(source, /const animatedShadowLength = shadowLength \* \(1 \+ pulse \* 0\.14\)/);
+assert.match(source, /const animatedShadowWidth = shadowWidth \* \(1 \+ pulse \* 0\.08\)/);
+assert.match(source, /const lateralSway = pulse \* 4\.5/);
+assert.match(source, /context\.rotate\(angle \+ pulse \* 0\.12\)/);
+
 
 assert.match(source, /function registerSource\(source\)/);
 assert.match(source, /function unregisterSource\(source\)/);
