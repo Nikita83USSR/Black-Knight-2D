@@ -655,9 +655,10 @@
                     const sourceShadowStrength = Number.isFinite(source.shadowStrength)
                         ? Math.max(0, Math.min(1, source.shadowStrength))
                         : 1;
+                    const flicker = flickerFor(source, elapsedMs);
                     const strength = Math.min(
                         CONFIG.SHADOW_MAX_STRENGTH,
-                        fadeCurve * flickerFor(source, elapsedMs) *
+                        fadeCurve * flicker *
                             CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
                     );
                     if (strength < 0.012) continue;
@@ -679,25 +680,35 @@
                     const shadowLength = spriteHeight * distanceScale;
                     const shadowWidth = spriteWidth * widthScale;
                     const angle = Math.atan2(directionX, -directionY);
+                    const pulse = shadowProfile.shadowCenterAnchored === true
+                        ? Math.max(-0.3, Math.min(0.3, (flicker - 1) * 8))
+                        : 0;
+                    const animatedShadowLength = shadowLength * (1 + pulse * 0.14);
+                    const animatedShadowWidth = shadowWidth * (1 + pulse * 0.08);
 
                     context.save();
                     context.globalAlpha = strength * strengthScale;
                     if (shadowProfile.shadowCenterAnchored === true) {
                         context.imageSmoothingEnabled = true;
-                        // Column projections begin at the whole shaft's contact
-                        // centre and extend away from the torch, fading at the tip.
+                        // Shadow direction and dimensions breathe with this torch's
+                        // exact flicker phase, not with an unrelated random timer.
                         const directionLength = Math.max(0.001, Math.hypot(directionX, directionY));
+                        const directionUnitX = directionX / directionLength;
+                        const directionUnitY = directionY / directionLength;
+                        const perpendicularX = -directionUnitY;
+                        const perpendicularY = directionUnitX;
+                        const lateralSway = pulse * 4.5;
                         context.translate(
-                            anchorX + directionX / directionLength * shadowLength * 0.5,
-                            anchorY + directionY / directionLength * shadowLength * 0.5
+                            anchorX + directionUnitX * animatedShadowLength * 0.5 + perpendicularX * lateralSway,
+                            anchorY + directionUnitY * animatedShadowLength * 0.5 + perpendicularY * lateralSway
                         );
-                        context.rotate(angle);
+                        context.rotate(angle + pulse * 0.12);
                         context.drawImage(
                             silhouette.canvas,
-                            -shadowWidth / 2,
-                            -shadowLength / 2,
-                            shadowWidth,
-                            shadowLength
+                            -animatedShadowWidth / 2,
+                            -animatedShadowLength / 2,
+                            animatedShadowWidth,
+                            animatedShadowLength
                         );
                     } else {
                         // Character shadows remain foot-anchored as before.
