@@ -2212,7 +2212,7 @@ function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     const collarLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
-    const radiusY = placement.reliefHeight;
+    const radiusY = Math.max(8.25, placement.reliefHeight);
 
     // Keep the shaft as a true half-cylinder. Its ends meet the rounded
     // capital/base mouldings at two clean, horizontal cut planes.
@@ -2229,7 +2229,7 @@ function createUpperWallColumnEndProfile(placement, direction, embedIntoJointSto
     const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const outer = Math.max(shaft, placement.outerHalfWidth);
-    const radiusY = placement.reliefHeight;
+    const radiusY = Math.max(8.25, placement.reliefHeight);
     const sign = direction < 0 ? -1 : 1;
 
     // Each end is a short swept half-elliptical stone moulding. The radius
