@@ -62,7 +62,7 @@ assert.match(main, /const dungeonColumnPlan = dungeonColumns\.createPlan/);
 assert.match(main, /function createUpperWallColumnProfile\(/);
 assert.match(main, /The shaft runs continuously between the two plinth courses/);
 assert.match(main, /const shaft = placement.shaftHalfWidth/);
-assert.match(main, /const bevelThickness = Math.min(1.2, reliefHeight * 0.13)/);
+assert.match(main, /const bevelThickness = Math\.min\(1\.2, reliefHeight \* 0\.13\)/);
 assert.match(main, /columnRoot.userData.dungeonColumnRoot = true/);
 
 assert.match(main, /function addUpperWallColumnMesh\(/);
