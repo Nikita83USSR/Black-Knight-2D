@@ -2358,6 +2358,7 @@ function addUpperWallColumnContactShadow(placement, renderOrder) {
             '        if (lightDistance < 1.0 || lightDistance >= light.w) continue;',
             '        vec2 shadowDirection = awayFromTorch / lightDistance;',
             '        vec2 sideDirection = vec2(-shadowDirection.y, shadowDirection.x);',
+            '        if (length(fromColumn) <= uColumnHalfWidth * 1.18) continue;',
             '        float along = dot(fromColumn, shadowDirection);',
             '        if (along <= -uColumnHeight * 0.22) continue;',
             '        float lightHeight = max(light.y - ' + WALL_DIVIDER_LIFT.toFixed(4) + ', 3.0);',
@@ -2384,7 +2385,8 @@ function addUpperWallColumnContactShadow(placement, renderOrder) {
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
     shadow.name = 'Live torch-cast wall shadow from engaged column ' + placement.id;
     shadow.position.set((minX + maxX) * 0.5, WALL_DIVIDER_LIFT + 0.0014, (minZ + maxZ) * 0.5);
-    shadow.renderOrder = renderOrder - 0.12;
+    // Keep the cast shadow visible over the torch glow without painting over the column.
+    shadow.renderOrder = Math.max(renderOrder + 0.1, 9.12);
     shadow.userData.dungeonColumn = true;
     shadow.userData.dungeonColumnShadow = true;
     shadow.userData.dynamicTorchShadow = true;
