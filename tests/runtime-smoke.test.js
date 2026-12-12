@@ -84,7 +84,8 @@ assert.match(main, /Soft stone crown highlight contour/);
 assert.match(main, /columnVolumeLighting: true/);
 assert.match(main, /float columnVolumeShade = mix\\(0\\.43, 1\\.16, columnKey\\)/);
 
-assert.match(main, /function getUpperWallColumnShadowTexture\(/);
+assert.match(main, /dynamicTorchShadow = true/);
+assert.match(main, /uColumnWallBounds/);
 assert.match(main, /band\.renderOrder = columnRoot\.renderOrder/);
 assert.match(main, /normalStrength: 3\.0/);
 assert.match(main, /geometryNormalLighting: true/);
@@ -108,6 +109,10 @@ for (const placement of longColumnPlan.placements) {
         'each column shaft must span the complete panel between plinths');
     assert.equal(placement.centerZ,
         (placement.upperPlinthZ + placement.lowerPlinthZ) / 2);
+    assert.equal(placement.wallStart, 0);
+    assert.equal(placement.wallFaceEnd, 256);
+    assert.equal(placement.wallLeftX, placement.startTile * 64);
+    assert.equal(placement.wallRightX, placement.endTile * 64);
 }
 const shortColumnPlan = dungeonColumns.createPlan({
     upperWallSegments: [{
