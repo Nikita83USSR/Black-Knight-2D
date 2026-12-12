@@ -361,7 +361,8 @@ assert.match(reflectionSource, /function inspectCategoryCapture\(kind\)/);
 assert.match(reflectionSource, /vBloodReflectionMask/);
 assert.match(reflectionSource, /maskAttribute/);
 
-assert.doesNotMatch(main, /bloodStainShapes|new THREE\.CanvasTexture|context\.globalCompositeOperation|stain\.material/);
+assert.doesNotMatch(main, /bloodStainShapes|context\.globalCompositeOperation|stain\.material/);
+assert.match(main, /new THREE\.CanvasTexture\(maskCanvas\)/);
 assert.ok(main.includes('bloodReflectionSystem.registerObject(playerSprite, {'));
 assert.match(reflectionSource, /reflection\.position\.set\([\s\S]*?anchor\.y - offsetY/);
 assert.match(reflectionSource, /reflection\.scale\.y \*= -1/);
