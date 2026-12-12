@@ -1072,7 +1072,7 @@
                         unmodulatedStrength * flicker
                     );
                     // Keep the normal character-shadow cutoff, but never hard-cut
-                    // a column shadow at a strength threshold: its alpha already
+                    // a wall-relief shadow at a strength threshold: its alpha already
                     // eases smoothly to zero through the torch's distance falloff.
                     if (!isVerticalWallColumn && !isVerticalWallShape &&
                         strength < 0.012) continue;

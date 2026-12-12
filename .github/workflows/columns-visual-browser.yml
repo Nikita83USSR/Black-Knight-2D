@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - main.js
+      - dungeon-lighting.js
       - tests/columns-visual-browser.mjs
       - .github/workflows/columns-visual-browser.yml
   workflow_dispatch:
