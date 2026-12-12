@@ -115,12 +115,8 @@
 
         const reservedPlacements = Array.isArray(options.reservedPlacements)
             ? options.reservedPlacements : [];
-        const reservedWallKeys = new Set(
-            reservedPlacements.map(getWallRunKey).filter(key => key !== null)
-        );
         const eligible = segments.filter(segment => {
-            if (reservedWallKeys.has(getWallRunKey(segment)) ||
-                segment?.side !== 'top' || segment?.style === 'gothic-arch' ||
+            if (segment?.side !== 'top' || segment?.style === 'gothic-arch' ||
                 !Number.isFinite(segment.startTile) ||
                 !Number.isFinite(segment.endTile) ||
                 segment.endTile <= segment.startTile ||
@@ -176,11 +172,17 @@
                 seed ^ 0x50494c41
             ));
             const spanTiles = segment.endTile - segment.startTile;
-            const fractions = spanTiles >= 7
-                ? [0.20, 0.50, 0.80]
-                : spanTiles >= 4.6
-                    ? [0.29, 0.71]
-                    : [0.50];
+            // A longer clear wall bay can carry more columns, but every group
+            // remains irregular and bounded to one through five columns.
+            const maxColumnCount = Math.min(5, Math.max(1, Math.floor(spanTiles / 2.25)));
+            const minColumnCount = Math.max(1, Math.ceil(maxColumnCount * 0.55));
+            const columnCount = minColumnCount + Math.floor(
+                runRandom() * (maxColumnCount - minColumnCount + 1)
+            );
+            const fractions = Array.from(
+                { length: columnCount },
+                (_, index) => (index + 1) / (columnCount + 1)
+            );
             const wallFaceEnd = Number.isFinite(segment.wallFaceEnd)
                 ? segment.wallFaceEnd
                 : segment.wallStart + segment.wallDepth;
@@ -189,7 +191,9 @@
             const usableDepth = lowerPlinthZ - upperPlinthZ;
             if (usableDepth <= tileSize * 0.24) continue;
             const centerZ = (upperPlinthZ + lowerPlinthZ) * 0.5;
-            const halfDepth = Math.min(usableDepth * 0.47, tileSize * 0.62);
+            // The column spans the complete wall panel between the two plinths.
+            // No fixed maximum depth: the shaft must reach both architectural ends.
+            const halfDepth = usableDepth * 0.5;
             const startX = segment.startTile * tileSize;
             const endX = segment.endTile * tileSize;
             const minX = startX + tileSize * 0.32;
@@ -203,14 +207,14 @@
                     seed ^ 0x43415049
                 );
                 const random = createRandom(placementSeed);
-                const jitter = (random() - 0.5) * tileSize * 0.075;
+                const jitter = (random() - 0.5) * tileSize * 0.045;
                 const centerX = Math.max(minX, Math.min(
                     maxX,
                     startX + (endX - startX) * fraction + jitter
                 ));
-                const outerHalfWidth = tileSize * (0.14 + random() * 0.015);
-                const shaftHalfWidth = outerHalfWidth * (0.66 + random() * 0.06);
-                const columnHalfDepth = halfDepth * (0.98 + random() * 0.015);
+                const outerHalfWidth = tileSize * (0.145 + random() * 0.02);
+                const shaftHalfWidth = outerHalfWidth * (0.70 + random() * 0.06);
+                const columnHalfDepth = halfDepth;
                 const clearanceX = tileSize * 0.08;
                 const clearanceZ = tileSize * 0.07;
                 const blocked = obstacles.some(obstacle =>
@@ -225,7 +229,7 @@
                 const placement = Object.freeze({
                     id: 'wall-column-' + segment.line + '-' +
                         segment.startTile + '-' + segment.endTile + '-' + index,
-                    kind: 'wall-pilaster',
+                    kind: 'wall-engaged-column',
                     condition,
                     line: segment.line,
                     startTile: segment.startTile,
@@ -236,11 +240,12 @@
                     outerHalfWidth,
                     shaftHalfWidth,
                     halfDepth: columnHalfDepth,
+                    length: usableDepth,
                     upperPlinthZ,
                     lowerPlinthZ,
                     // The relief must survive the camera's 2x world scale:
                     // sub-unit extrusion disappears to less than one screen pixel.
-                    reliefHeight: tileSize * (0.14 + random() * 0.035),
+                    reliefHeight: tileSize * (0.115 + random() * 0.025),
                     seed: placementSeed
                 });
                 placements.push(placement);
