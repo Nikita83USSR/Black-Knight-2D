@@ -42,6 +42,16 @@ assert.match(source, /function applyCharacterLightingMaterial\(material\)/);
 assert.match(source, /applyMaterialLighting: applyCharacterLightingMaterial/);
 assert.match(source, /function registerCharacter\(character\)/);
 assert.match(source, /function unregisterCharacter\(character\)/);
+assert.match(source, /const registeredShadowCasters = new Set\(\)/);
+assert.match(source, /function registerShadowCaster\(caster\)/);
+assert.match(source, /function unregisterShadowCaster\(caster\)/);
+assert.match(source, /for \(const caster of registeredShadowCasters\)/);
+assert.match(source, /shadowCenterAnchored === true/);
+assert.match(source, /shadowLengthMin/);
+assert.match(source, /shadowLengthMax/);
+assert.match(source, /shadowTorchOnly === true/);
+assert.match(source, /context\.imageSmoothingEnabled = true/);
+
 assert.match(source, /function registerSource\(source\)/);
 assert.match(source, /function unregisterSource\(source\)/);
 assert.match(source, /registeredCharacters\.set\(character, meshes\)/);
@@ -154,6 +164,11 @@ assert.ok(source.includes('shadowMesh.userData.excludeFromBloodReflection = true
 assert.ok(source.includes('glowMesh.userData.excludeFromBloodReflection = true'));
 assert.ok(source.includes('function registerCharacter(character)'));
 assert.ok(source.includes('function unregisterCharacter(character)'));
+assert.ok(source.includes('function registerShadowCaster(caster)'));
+assert.ok(source.includes('function unregisterShadowCaster(caster)'));
+assert.ok(source.includes('registerShadowCaster,'));
+assert.ok(source.includes('unregisterShadowCaster,'));
+
 assert.ok(source.includes('shadowMaskTexture.dispose()'));
 
 assert.doesNotMatch(source, /drawGodRayMask|rayMaskCanvas|rayMaterial|rayMesh|RAY_STRENGTH|occlusionCanvas|rayOcclusion/);
