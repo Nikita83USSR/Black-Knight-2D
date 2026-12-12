@@ -157,6 +157,7 @@ assert.ok(verticalColumnShadowBlock.includes('const findSupportPoint = (points, 
 assert.ok(verticalColumnShadowBlock.includes('const farColumnContact = findSupportPoint(columnHull, true);'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowEntryContact = findSupportPoint(initialHull, false);'));
 assert.ok(verticalColumnShadowBlock.includes('const contactGap ='));
+assert.ok(verticalColumnShadowBlock.includes('const hullPoints = [...shadowPoints, ...columnHull, contactPoint];'));
 assert.ok(verticalColumnShadowBlock.includes('const originX = contactPoint.x'));
 assert.ok(verticalColumnShadowBlock.includes('let farProjection = -Infinity'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowObjectY = baseY +'));
