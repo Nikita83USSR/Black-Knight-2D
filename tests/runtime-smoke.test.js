@@ -60,29 +60,55 @@ assert.match(main, /function createDungeonTexturesAsync\(THREE, seed\)/);
 assert.match(main, /dungeon-texture-worker\.js\?v=texture-worker-01/);
 assert.match(main, /const dungeonColumnPlan = dungeonColumns\.createPlan/);
 assert.match(main, /function createUpperWallColumnProfile\(/);
-assert.match(main, /The shaft runs continuously between the two plinth courses/);
-assert.match(main, /const shaft = placement.shaftHalfWidth/);
-assert.match(main, /const bevelThickness = Math\.min\(1\.2, reliefHeight \* 0\.13\)/);
-assert.match(main, /columnRoot.userData.dungeonColumnRoot = true/);
+assert.match(main, /The shaft occupies the entire wall panel/);
+assert.match(main, /const shaft = placement\.shaftHalfWidth/);
+assert.match(main, /radiusX: shaft/);
+assert.match(main, /radiusY: radiusY/);
+assert.match(main, /columnRoot\.userData\.columnLength = placement\.length/);
 
-assert.match(main, /function addUpperWallColumnMesh\(/);
-assert.match(main, /function addUpperWallColumnMesh\(placement, wallTexture\)/);
-assert.match(main, /map: wallTexture/);
-assert.match(main, /const columnTints = \[0xf7f4ee, 0xf1f3f3, 0xf4f1e9, 0xf0f2f4\]/);
+assert.match(main, /function addUpperWallColumnMesh\(placement\)/);
 assert.match(main, /function createUpperWallColumnBandGeometry\(/);
-assert.match(main, /const capitalDepth = Math\.min\(halfDepth \* 0\.22, TILE_SIZE \* 0\.14\)/);
-
+assert.match(main, /A semicircular stone shaft sits directly against the wall/);
+assert.match(main, /geometry\.computeVertexNormals\(\)/);
+assert.match(main, /geometry\.setAttribute\('reliefColumnNormal', geometry\.attributes\.normal\.clone\(\)\)/);
+assert.match(main, /map: stoneMaps\.albedo/);
+assert.doesNotMatch(main.match(/function addUpperWallColumnMesh\(placement\)[\\s\\S]*?\\n\\}/)?.[0] || '', /map: wallTexture/);
+assert.match(main, /function addUpperWallColumnContactShadow\(/);
+assert.match(main, /function getUpperWallColumnShadowTexture\(/);
 assert.match(main, /band\.renderOrder = columnRoot\.renderOrder/);
-
-
-
-assert.match(main, /function addUpperWallColumnCracks\(/);
 assert.match(main, /normalStrength: 3\.0/);
 assert.match(main, /geometryNormalLighting: true/);
 assert.match(main, /attribute vec3 reliefColumnNormal/);
-assert.match(main, /geometry\.setAttribute\('reliefColumnNormal', geometry\.attributes\.normal\)/);
 assert.match(main, /depthTest: false,/);
 assert.match(main, /depthWrite: false/);
+
+const longColumnPlan = dungeonColumns.createPlan({
+    upperWallSegments: [{
+        side: 'top', line: 1, startTile: 0, endTile: 12,
+        wallStart: 0, wallDepth: 256, wallFaceEnd: 256
+    }],
+    tileSize: 64, seed: 12345, targetRatio: 1,
+    upperPlinthInset: 14, lowerPlinthInset: 8
+});
+assert.ok(longColumnPlan.placements.length >= 3 && longColumnPlan.placements.length <= 5,
+    'long wall runs must receive a randomized group of 3–5 columns');
+for (const placement of longColumnPlan.placements) {
+    assert.equal(placement.length, placement.lowerPlinthZ - placement.upperPlinthZ);
+    assert.equal(placement.halfDepth, placement.length / 2,
+        'each column shaft must span the complete panel between plinths');
+    assert.equal(placement.centerZ,
+        (placement.upperPlinthZ + placement.lowerPlinthZ) / 2);
+}
+const shortColumnPlan = dungeonColumns.createPlan({
+    upperWallSegments: [{
+        side: 'top', line: 2, startTile: 0, endTile: 4,
+        wallStart: 0, wallDepth: 256, wallFaceEnd: 256
+    }],
+    tileSize: 64, seed: 54321, targetRatio: 1,
+    upperPlinthInset: 14, lowerPlinthInset: 8
+});
+assert.equal(shortColumnPlan.placements.length, 1,
+    'short wall runs must use one full-height column rather than a compressed group');
 
 assert.match(main, /for \(const column of wallColumns\)/);
 assert.match(main, /createStonePolygonDamage/);
