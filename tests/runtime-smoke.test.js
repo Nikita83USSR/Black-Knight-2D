@@ -78,7 +78,7 @@ assert.match(columnEndBlock, /radialSegments = 28/);
 assert.match(columnEndBlock, /geometry\.addGroup\(sideIndexCount, capIndexCount, 1\)/);
 assert.match(columnEndBlock, /geometry\.computeVertexNormals\(\)/);
 assert.match(main, /flatColumnEnd = true/);
-assert.ok(main.includes("direction < 0 ? 'upper-rounded-flat-cut-end' : 'lower-rounded-flat-cut-end'"));
+assert.match(main, /collar\.userData\.columnPart = direction < 0[\s\S]*?'upper-rounded-flat-cut-end'[\s\S]*?'lower-rounded-flat-cut-end'/);
 assert.match(main, /geometry\.computeVertexNormals\(\)/);
 assert.match(main, /geometry\.setAttribute\('reliefColumnNormal', geometry\.attributes\.normal\.clone\(\)\)/);
 assert.match(main, /map: stoneMaps\.albedo/);
