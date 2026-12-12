@@ -595,8 +595,11 @@
                     : 1;
                 const spriteWidth = (geometry.width || silhouette.canvas.width) *
                     casterScaleX * pixelsPerWorldX;
+                const projectedHeightScale = Number.isFinite(caster.userData?.shadowProjectedHeightScale)
+                    ? Math.max(0.1, Math.min(1, caster.userData.shadowProjectedHeightScale))
+                    : 1;
                 const spriteHeight = (geometry.height || silhouette.canvas.height) *
-                    casterScaleY * pixelsPerWorldY;
+                    casterScaleY * pixelsPerWorldY * projectedHeightScale;
                 if (spriteWidth <= 0 || spriteHeight <= 0) continue;
 
                 for (const source of sources) {
