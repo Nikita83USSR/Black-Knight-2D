@@ -63,7 +63,7 @@ assert.match(main, /function createUpperWallColumnProfile\(/);
 assert.match(main, /Pure side elevation: one constant half-cylinder/);
 assert.match(main, /const shaft = placement\.shaftHalfWidth/);
 assert.match(main, /radiusX: shaft/);
-assert.match(main, /radiusY,/);
+assert.match(main, /radiusY \\}/);
 assert.match(main, /columnRoot\.userData\.columnLength = placement\.length/);
 
 assert.match(main, /function addUpperWallColumnMesh\(placement\)/);
@@ -85,6 +85,10 @@ assert.doesNotMatch(columnShadowBlock, /shadowCenterAnchored|shadowFrame|shadowP
 assert.match(lightingSource, /function drawVerticalWallColumnShadow\(/);
 assert.match(lightingSource, /const shadowObjectY = baseY \+/);
 assert.match(lightingSource, /effectiveProjectionHeightScale/);
+assert.match(lightingSource, /columnLightDirectionX = lightX - columnCenterX/);
+assert.match(lightingSource, /boundaryAngle = Math\\.atan2\\(-normalLightY, normalLightX\\)/);
+assert.match(lightingSource, /facingDot > 0\\.0001/);
+assert.match(lightingSource, /middleRing, boundaryAngle/);
 assert.match(lightingSource, /rayScale = \(lightY - baseY\) \/ verticalSpan/);
 assert.match(lightingSource, /shadowZ = lightZ \+ \(objectZ - lightZ\) \* rayScale/);
 assert.match(lightingSource, /context\.fill\('evenodd'\)/);
