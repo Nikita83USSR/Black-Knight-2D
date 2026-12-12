@@ -2397,7 +2397,15 @@ function addUpperWallColumnContours(placement, columnRoot) {
         const curve = new THREE.CatmullRomCurve3(points, closed);
         const mesh = new THREE.Mesh(
             new THREE.TubeGeometry(curve, Math.max(48, points.length * 10), radius, 5, closed),
-            new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+            new THREE.MeshBasicMaterial({
+                color,
+                transparent: true,
+                opacity,
+                depthTest: true,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+                toneMapped: false
+            })
         );
         mesh.name = name + ' ' + placement.id;
         mesh.renderOrder = order;
@@ -2405,24 +2413,38 @@ function addUpperWallColumnContours(placement, columnRoot) {
         mesh.userData.columnId = placement.id;
         columnRoot.add(mesh);
     };
-    for (const side of [-1, 1]) {
-        const edgePoints = profile.map(ring => new THREE.Vector3(side * ring.radiusX * 0.99, Math.max(0.16, ring.radiusY * 0.018), ring.z));
-        makeTube(edgePoints, 0.72, 0x292725, 0.86, 'Fine dark cylinder silhouette contour', columnRoot.renderOrder + 0.012);
-    }
-    const crownPoints = profile.map(ring => new THREE.Vector3(0, ring.radiusY * 0.975, ring.z));
-    makeTube(crownPoints, 0.48, 0xc8bda9, 0.42, 'Soft stone crown highlight contour', columnRoot.renderOrder + 0.014);
-    for (const ringIndex of [5, 6]) {
-        const ring = profile[ringIndex];
-        const points = [];
-        for (let segment = 0; segment <= 28; segment++) {
-            const angle = -Math.PI / 2 + Math.PI * segment / 28;
-            points.push(new THREE.Vector3(ring.radiusX * Math.sin(angle), ring.radiusY * Math.cos(angle) + 0.08, ring.z + (ringIndex === 5 ? -0.08 : 0.08)));
-        }
-        points.push(points[0].clone());
-        makeTube(points, 0.52, 0x655b50, 0.58, 'Carved moulding seam on column', columnRoot.renderOrder + 0.013, true);
-    }
-}
 
+    // Fine silhouette accents stop reading as a hard outline; the tapered
+    // terminal profile carries them gently into the masonry at both ends.
+    for (const side of [-1, 1]) {
+        const edgePoints = profile.map(ring => new THREE.Vector3(
+            side * ring.radiusX * 0.985,
+            Math.max(0.10, ring.radiusY * 0.012),
+            ring.z
+        ));
+        makeTube(
+            edgePoints,
+            0.28,
+            0x292725,
+            0.54,
+            'Soft cylinder edge contour',
+            columnRoot.renderOrder + 0.012
+        );
+    }
+    const crownPoints = profile.map(ring => new THREE.Vector3(
+        0,
+        ring.radiusY * 0.98,
+        ring.z
+    ));
+    makeTube(
+        crownPoints,
+        0.22,
+        0xc8bda9,
+        0.24,
+        'Low-contrast stone crown highlight',
+        columnRoot.renderOrder + 0.014
+    );
+}
 function addUpperWallColumnMesh(placement) {
     const geometry = createUpperWallColumnBandGeometry(placement);
     const stoneMaps = getNicheStoneMaps();
@@ -2486,7 +2508,7 @@ function addUpperWallColumnMesh(placement) {
     columnRoot.userData.columnLength = placement.length;
     columnRoot.userData.reliefHeight = placement.reliefHeight;
 
-    addUpperWallColumnContactShadow(placement, columnRoot.renderOrder);
+    addUpperWallColumnContactShadow(placement, columnRoot);
 
     const band = new THREE.Mesh(geometry, materials.normalMapped);
     band.name = columnRoot.name + ' / rounded continuous shaft, base and capital';
