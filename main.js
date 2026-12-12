@@ -2206,8 +2206,9 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
     }
 }
 
-function createUpperWallColumnProfile(placement) {
-    const halfLength = placement.halfDepth;
+function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
+    const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.45 : 0;
+    const halfLength = placement.halfDepth + embedDepth;
     const outer = placement.outerHalfWidth;
     const shaft = placement.shaftHalfWidth;
     const radiusY = placement.reliefHeight;
@@ -2232,10 +2233,10 @@ function createUpperWallColumnProfile(placement) {
     ];
 }
 function createUpperWallColumnBandGeometry(placement) {
-    const profile = createUpperWallColumnProfile(placement);
+    const profile = createUpperWallColumnProfile(placement, true);
     const radialSegments = 28;
     const ringSize = radialSegments + 1;
-    const halfLength = placement.halfDepth;
+    const halfLength = Math.max(...profile.map(ring => Math.abs(ring.z)));
     const positions = [];
     const uvs = [];
     const indices = [];
@@ -2395,7 +2396,7 @@ function addUpperWallColumnContactShadow(placement, columnRoot) {
     return shadowProxy;
 }
 function addUpperWallColumnContours(placement, columnRoot) {
-    const profile = createUpperWallColumnProfile(placement);
+    const profile = createUpperWallColumnProfile(placement, true);
     const makeTube = (points, radius, color, opacity, name, order, closed = false) => {
         if (points.length < 2) return;
         const curve = new THREE.CatmullRomCurve3(points, closed);
@@ -2504,7 +2505,9 @@ function addUpperWallColumnMesh(placement) {
         WALL_DIVIDER_LIFT + 0.003,
         placement.centerZ
     );
-    columnRoot.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.35;
+    // Stay above the masonry face but below its joint-stone courses; the
+    // courses naturally overlap the tapered column tenons at both ends.
+    columnRoot.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.02;
     columnRoot.userData.dungeonColumn = true;
     columnRoot.userData.dungeonColumnRoot = true;
     columnRoot.userData.columnId = placement.id;
