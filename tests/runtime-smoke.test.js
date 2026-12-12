@@ -66,6 +66,9 @@ assert.match(main, /const bevelThickness = Math\.min\(1\.2, reliefHeight \* 0\.1
 assert.match(main, /columnRoot.userData.dungeonColumnRoot = true/);
 
 assert.match(main, /function addUpperWallColumnMesh\(/);
+assert.match(main, /function addUpperWallColumnMesh\(placement, wallTexture\)/);
+assert.match(main, /map: wallTexture/);
+assert.match(main, /const columnTints = \[0xf7f4ee, 0xf1f3f3, 0xf4f1e9, 0xf0f2f4\]/);
 assert.match(main, /function createUpperWallColumnBandGeometry\(/);
 assert.match(main, /const capitalDepth = Math\.min\(halfDepth \* 0\.22, TILE_SIZE \* 0\.14\)/);
 
