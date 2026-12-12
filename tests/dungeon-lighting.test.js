@@ -144,6 +144,20 @@ assert.ok(source.includes('cached.bottomPaddingRatio ='));
 assert.ok(source.includes('-shadowLength + silhouette.bottomPaddingRatio * shadowLength +'));
 assert.ok(source.includes('CONFIG.SHADOW_FOOT_OVERLAP_PX'));
 assert.ok(source.includes('function drawCharacterShadows(elapsedMs, viewWidth, viewHeight)'));
+
+const verticalColumnShadowStart = source.indexOf('function drawVerticalWallColumnShadow(');
+const verticalColumnShadowEnd = source.indexOf('function drawCharacterShadows(', verticalColumnShadowStart);
+const verticalColumnShadowBlock = source.slice(verticalColumnShadowStart, verticalColumnShadowEnd);
+assert.ok(verticalColumnShadowStart >= 0 && verticalColumnShadowEnd > verticalColumnShadowStart);
+assert.ok(verticalColumnShadowBlock.includes('const lightY = light.y + pulse * 4.0;'));
+assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - objectY;'));
+assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
+assert.ok(verticalColumnShadowBlock.includes('const shadowX = lightX + (objectX - lightX) * rayScale;'));
+assert.ok(verticalColumnShadowBlock.includes('const shadowZ = lightZ + (objectZ - lightZ) * rayScale;'));
+assert.ok(verticalColumnShadowBlock.includes("context.fill('evenodd')"));
+assert.ok(!verticalColumnShadowBlock.includes('shadowSourceFloor'));
+assert.ok(!verticalColumnShadowBlock.includes('shadowCenterAnchored'));
+
 assert.ok(source.includes('worldDx = anchor.x - light.x'));
 assert.ok(source.includes('shadowSourceFloor.set(light.x, anchor.y, light.z)'));
 assert.ok(source.includes('const distanceProgress = Math.min(1, distance / radius)'));
