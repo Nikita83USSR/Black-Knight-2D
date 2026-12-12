@@ -923,7 +923,7 @@ assert.match(main, /wallWetExponent = mix\(10\.0, 3\.0/);
 assert.match(main, /wallWetSpecular = pow\(wallHalfCosine, wallWetExponent\) \* surfaceWetness \* 0\.72/);
 assert.match(main, /floorWallWetBounce \+= wallFacingResponse \* surfaceWetness/);
 assert.match(main, /wallWetReflection = clamp\(floorWallWetBounce \* 0\.12, 0\.0, 0\.10\)/);
-assert.match(main, /highlightMask = clamp\(\(floorPositiveRelief \/ floorLightWeight\) \* 0\.9, 0\.0, 0\.275\)/);
+assert.match(main, /options\.columnVolumeLighting \? '0\.38' : '0\.275'/);
 
 
 
