@@ -2387,37 +2387,73 @@ function addUpperWallColumnContactShadow(placement, renderOrder) {
             '    for (int lightIndex = 0; lightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; lightIndex++) {',
             '        if (lightIndex >= uColumnLightCount) break;',
             '        vec4 light = uColumnLights[lightIndex];',
+            '        float flicker = uColumnLightFlickers[lightIndex];',
             '        if (light.w <= 0.0 || light.y <= uColumnBaseY + 1.0) continue;',
-            '        vec3 lightPosition = light.xyz;',
-            '        float lightDistance = length(lightPosition - vec3(uColumnCenter.x, uColumnBaseY + uColumnHeight * 0.45, uColumnCenter.y));',
+            '        // The same torch flicker that changes its glow also nudges the emitter and shadow.',
+            '        float pulse = clamp((flicker - 1.0) * 22.0, -0.85, 0.85);',
+            '        vec3 lightPosition = light.xyz + vec3(pulse * 2.0, pulse * 0.72, -pulse * 1.55);',
+            '        vec3 columnAim = vec3(uColumnCenter.x, uColumnBaseY + uColumnHeight * 0.48, uColumnCenter.y);',
+            '        float lightDistance = length(lightPosition - columnAim);',
             '        if (lightDistance >= light.w) continue;',
-            '        float emitterRadius = clamp(light.w * 0.006, 0.18, 0.72);',
-            '        float diagonal = emitterRadius * 0.70710678;',
-            '        float rayCoverage = rayIntersectsUpperWallColumn(lightPosition, wallPoint) ? 0.40 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(-diagonal, 0.0, -diagonal), wallPoint) ? 0.15 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(diagonal, 0.0, -diagonal), wallPoint) ? 0.15 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(-diagonal, 0.0, diagonal), wallPoint) ? 0.15 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(diagonal, 0.0, diagonal), wallPoint) ? 0.15 : 0.0;',
+            '        vec2 awayXZ = uColumnCenter - lightPosition.xz;',
+            '        float horizontalDistance = length(awayXZ);',
+            '        if (horizontalDistance < 0.5) continue;',
+            '        vec2 shadowDirection = awayXZ / horizontalDistance;',
+            '        float lightHeight = max(lightPosition.y - uColumnBaseY, 1.0);',
+            '        float estimatedLength = uColumnHeight * horizontalDistance / max(lightHeight - uColumnHeight * 0.55, uColumnHeight * 0.5);',
+            '        float shadowLength = clamp(estimatedLength, uColumnHeight * 0.8, ' + (TILE_SIZE * 1.5).toFixed(2) + ');',
+            '        float alongShadow = dot(fromColumn, shadowDirection);',
+            '        float shadowProgress = max(0.0, alongShadow) / max(shadowLength, 1.0);',
+            '        float longitudinalFade = 1.0 - smoothstep(0.48, 1.0, shadowProgress);',
+            '        float originFade = smoothstep(-uColumnHalfWidth * 0.72, uColumnHalfWidth * 0.5, alongShadow);',
+            '        float lightFade = 1.0 - smoothstep(light.w * 0.68, light.w, lightDistance);',
+            '        if (longitudinalFade <= 0.001 || lightFade <= 0.001) continue;',
+            '        // A finite flame is sampled across its area: the layered rings create a soft penumbra.',
+            '        vec3 rayAxis = normalize(columnAim - lightPosition);',
+            '        vec3 emitterTangent = cross(rayAxis, vec3(0.0, 0.0, 1.0));',
+            '        if (dot(emitterTangent, emitterTangent) < 0.0001) emitterTangent = cross(rayAxis, vec3(0.0, 1.0, 0.0));',
+            '        emitterTangent = normalize(emitterTangent);',
+            '        vec3 emitterBitangent = normalize(cross(rayAxis, emitterTangent));',
+            '        float emitterRadius = clamp(max(uColumnHalfWidth * 0.46, light.w * 0.014), 1.5, 4.8) * (1.0 + pulse * 0.18);',
+            '        float rayCoverage = rayIntersectsUpperWallColumn(lightPosition, wallPoint) ? 0.16 : 0.0;',
+            '        float innerRadius = emitterRadius * 0.46;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterTangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterTangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterBitangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterBitangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
+            '        float middleRadius = emitterRadius * 0.88;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterTangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterTangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterBitangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterBitangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
+            '        float outerRadius = emitterRadius * 1.28;',
+            '        vec3 diagonalA = normalize(emitterTangent + emitterBitangent) * outerRadius;',
+            '        vec3 diagonalB = normalize(emitterTangent - emitterBitangent) * outerRadius;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + diagonalA, wallPoint) ? 0.04 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - diagonalA, wallPoint) ? 0.04 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + diagonalB, wallPoint) ? 0.04 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - diagonalB, wallPoint) ? 0.04 : 0.0;',
             '        if (rayCoverage <= 0.0) continue;',
-            '        float lightFade = 1.0 - smoothstep(light.w * 0.58, light.w, lightDistance);',
-            '        float contribution = rayCoverage * lightFade * uColumnLightFlickers[lightIndex] * 0.76;',
-            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.72));',
+            '        float pulseStrength = clamp(1.0 + (flicker - 1.0) * 5.0, 0.82, 1.18);',
+            '        float contribution = rayCoverage * longitudinalFade * originFade * lightFade * pulseStrength * 0.52;',
+            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.56));',
             '    }',
-            '    if (shadowAlpha < 0.008) discard;',
+            '    if (shadowAlpha < 0.004) discard;',
             '    gl_FragColor = vec4(uColumnShadowTint, shadowAlpha);',
             '}'
         ].join('\n')
     });
-    shadowMaterial.customProgramCacheKey = () => 'black-knight-volume-raycast-wall-column-shadow-v2';
+    shadowMaterial.customProgramCacheKey = () => 'black-knight-volume-soft-pulsing-wall-column-shadow-v3';
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
-    shadow.name = 'Volume-projected live torch shadow from full engaged column';
+    shadow.name = 'Soft animated torch shadow from full engaged column';
     shadow.position.set((minX + maxX) * 0.5, WALL_DIVIDER_LIFT + 0.0014, (minZ + maxZ) * 0.5);
-    // The projected silhouette is cast from the complete raised cylinder, not from its center point.
     shadow.renderOrder = Math.max(renderOrder + 0.1, 9.12);
     shadow.userData.dungeonColumn = true;
     shadow.userData.dungeonColumnShadow = true;
     shadow.userData.dynamicTorchShadow = true;
     shadow.userData.volumeProjectedShadow = true;
+    shadow.userData.softPenumbra = true;
+    shadow.userData.pulsesWithTorch = true;
     shadow.userData.columnId = placement.id;
     scene.add(shadow);
 }
