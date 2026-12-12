@@ -360,8 +360,15 @@ assert.equal(blockedByHazard.placements.length, 0,
         assert.ok(actualPlan.placements.every(column =>
             column.reliefHeight >= TILE * 0.115 &&
             column.reliefHeight <= TILE * 0.14 &&
-            column.length === column.lowerPlinthZ - column.upperPlinthZ
-        ), 'generated engaged columns must keep their rounded relief and span the complete wall panel');
+            column.length === column.lowerPlinthZ - column.upperPlinthZ &&
+            column.wallStart === upperWallSegments.find(segment =>
+                segment.line === column.line &&
+                segment.startTile === column.startTile &&
+                segment.endTile === column.endTile
+            )?.wallStart &&
+            column.wallFaceEnd > column.wallStart &&
+            column.wallRightX > column.wallLeftX
+        ), 'generated engaged columns must span the wall and expose exact wall bounds for torch shadows');
     }
 }
 
