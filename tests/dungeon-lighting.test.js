@@ -162,7 +162,7 @@ assert.ok(verticalColumnShadowBlock.includes('middleRing, boundaryAngle'));
 assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - shadowObjectY;'));
 assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
 assert.ok(verticalColumnShadowBlock.includes('x: lightX + (objectX - lightX) * rayScale,'));
-assert.ok(verticalColumnShadowBlock.includes('z: lightZ + (ring.z + columnCenterZ - light.z) * rayScale'));
+assert.ok(verticalColumnShadowBlock.includes('z: lightZ + (ring.z + columnCenterZ - lightZ) * rayScale'));
 assert.ok(verticalColumnShadowBlock.includes("context.fill('evenodd')"));
 assert.ok(!verticalColumnShadowBlock.includes('shadowSourceFloor'));
 assert.ok(!verticalColumnShadowBlock.includes('shadowCenterAnchored'));
