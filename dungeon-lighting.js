@@ -607,6 +607,7 @@
                 for (const source of sources) {
                     const light = source.glowPosition;
                     if (!light) continue;
+                    if (caster.userData?.shadowTorchOnly === true && source.moonlight === true) continue;
 
                     const worldDx = anchor.x - light.x;
                     const worldDz = anchor.z - light.z;
@@ -664,8 +665,8 @@
 
                     context.save();
                     context.globalAlpha = strength * strengthScale;
-                    context.rotate(0);
                     if (shadowProfile.shadowCenterAnchored === true) {
+                        context.imageSmoothingEnabled = true;
                         // Column projections begin at the whole shaft's contact
                         // centre and extend away from the torch, fading at the tip.
                         const directionLength = Math.max(0.001, Math.hypot(directionX, directionY));
@@ -683,6 +684,7 @@
                         );
                     } else {
                         // Character shadows remain foot-anchored as before.
+                        context.imageSmoothingEnabled = false;
                         context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX);
                         context.rotate(angle);
                         context.drawImage(
