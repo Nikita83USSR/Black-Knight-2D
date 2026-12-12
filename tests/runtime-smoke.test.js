@@ -72,7 +72,7 @@ assert.ok(main.includes('function addUpperWallColumnEndCollars(placement, column
 assert.ok(main.includes('new THREE.BoxGeometry('));
 assert.match(main, /normalStrength: 0, geometryNormalLighting: true/);
 assert.match(main, /flatColumnEnd = true/);
-assert.match(main, /columnPart = direction < 0 \\? 'upper-flat-collar' : 'lower-flat-collar'/);
+assert.ok(main.includes("collar.userData.columnPart = direction < 0 ? 'upper-flat-collar' : 'lower-flat-collar'"));
 assert.match(main, /two separate, flat end/);
 assert.match(main, /geometry\.computeVertexNormals\(\)/);
 assert.match(main, /geometry\.setAttribute\('reliefColumnNormal', geometry\.attributes\.normal\.clone\(\)\)/);
