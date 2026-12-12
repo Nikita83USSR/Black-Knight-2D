@@ -2382,6 +2382,7 @@ function addUpperWallColumnContactShadow(placement, columnRoot) {
         placement.centerZ
     );
     shadowProxy.userData.shadowCenterAnchored = true;
+    shadowProxy.userData.shadowProjectedHeightScale = CAMERA_COS_PITCH;
     shadowProxy.userData.shadowTorchOnly = true;
     shadowProxy.userData.shadowLengthMin = 0.32;
     shadowProxy.userData.shadowLengthMax = 0.76;
