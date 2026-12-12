@@ -2211,27 +2211,26 @@ function createUpperWallColumnProfile(placement) {
     const outer = placement.outerHalfWidth;
     const shaft = placement.shaftHalfWidth;
     const radiusY = placement.reliefHeight;
-    const endMouldingLength = Math.min(TILE_SIZE * 0.23, halfLength * 0.30);
+    const endBlendLength = Math.min(TILE_SIZE * 0.30, halfLength * 0.34);
 
-    // The shaft occupies the entire wall panel. A restrained sequence of
-    // rounded shoulders at both ends creates a real base and capital without
-    // interrupting or thinning the central shaft.
+    // Both ends taper into the upper/lower joint-stone courses. The narrow
+    // buried tips replace the old flat, oversized end faces and avoid a
+    // visible cut-off at either end of the wall column.
     return [
-        { z: -halfLength, radiusX: outer * 0.94, radiusY: radiusY * 0.96 },
-        { z: -halfLength + endMouldingLength * 0.12, radiusX: outer * 1.04, radiusY: radiusY * 1.03 },
-        { z: -halfLength + endMouldingLength * 0.28, radiusX: outer * 1.08, radiusY: radiusY * 1.09 },
-        { z: -halfLength + endMouldingLength * 0.44, radiusX: outer * 1.01, radiusY: radiusY * 1.03 },
-        { z: -halfLength + endMouldingLength * 0.62, radiusX: shaft * 1.08, radiusY: radiusY * 1.02 },
-        { z: -halfLength + endMouldingLength, radiusX: shaft, radiusY },
-        { z: halfLength - endMouldingLength, radiusX: shaft, radiusY },
-        { z: halfLength - endMouldingLength * 0.62, radiusX: shaft * 1.08, radiusY: radiusY * 1.02 },
-        { z: halfLength - endMouldingLength * 0.44, radiusX: outer * 1.01, radiusY: radiusY * 1.03 },
-        { z: halfLength - endMouldingLength * 0.28, radiusX: outer * 1.08, radiusY: radiusY * 1.09 },
-        { z: halfLength - endMouldingLength * 0.12, radiusX: outer * 1.04, radiusY: radiusY * 1.03 },
-        { z: halfLength, radiusX: outer * 0.94, radiusY: radiusY * 0.96 }
+        { z: -halfLength, radiusX: outer * 0.10, radiusY: radiusY * 0.08 },
+        { z: -halfLength + endBlendLength * 0.14, radiusX: outer * 0.26, radiusY: radiusY * 0.20 },
+        { z: -halfLength + endBlendLength * 0.38, radiusX: outer * 0.62, radiusY: radiusY * 0.52 },
+        { z: -halfLength + endBlendLength * 0.70, radiusX: outer * 0.90, radiusY: radiusY * 0.82 },
+        { z: -halfLength + endBlendLength, radiusX: outer * 0.98, radiusY: radiusY * 0.94 },
+        { z: -halfLength + endBlendLength * 1.24, radiusX: shaft, radiusY },
+        { z: halfLength - endBlendLength * 1.24, radiusX: shaft, radiusY },
+        { z: halfLength - endBlendLength, radiusX: outer * 0.98, radiusY: radiusY * 0.94 },
+        { z: halfLength - endBlendLength * 0.70, radiusX: outer * 0.90, radiusY: radiusY * 0.82 },
+        { z: halfLength - endBlendLength * 0.38, radiusX: outer * 0.62, radiusY: radiusY * 0.52 },
+        { z: halfLength - endBlendLength * 0.14, radiusX: outer * 0.26, radiusY: radiusY * 0.20 },
+        { z: halfLength, radiusX: outer * 0.10, radiusY: radiusY * 0.08 }
     ];
 }
-
 function createUpperWallColumnBandGeometry(placement) {
     const profile = createUpperWallColumnProfile(placement);
     const radialSegments = 28;
@@ -2305,157 +2304,91 @@ function createUpperWallColumnBandGeometry(placement) {
     return geometry;
 }
 
-function addUpperWallColumnContactShadow(placement, renderOrder) {
-    const shadowReach = Math.min(TILE_SIZE * 1.8, Math.max(TILE_SIZE * 0.72, placement.reliefHeight * 4.4));
-    const minX = Math.max(placement.wallLeftX, placement.centerX - shadowReach);
-    const maxX = Math.min(placement.wallRightX, placement.centerX + shadowReach);
-    const minZ = Math.max(placement.wallStart, placement.centerZ - shadowReach);
-    const maxZ = Math.min(placement.wallFaceEnd, placement.centerZ + shadowReach);
-    if (maxX - minX < 1 || maxZ - minZ < 1) return;
-    const shadowGeometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ);
-    shadowGeometry.rotateX(-Math.PI / 2);
-    const shadowMaterial = new THREE.ShaderMaterial({
-        transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-        uniforms: {
-            uColumnLights: { value: floorNormalLightVectors },
-            uColumnLightFlickers: { value: floorNormalLightFlickers },
-            uColumnLightCount: floorNormalLightCount,
-            uColumnCenter: { value: new THREE.Vector2(placement.centerX, placement.centerZ) },
-            uColumnWallBounds: { value: new THREE.Vector4(placement.wallLeftX, placement.wallRightX, placement.wallStart, placement.wallFaceEnd) },
-            uColumnBaseY: { value: WALL_DIVIDER_LIFT + 0.003 },
-            uColumnHeight: { value: placement.reliefHeight },
-            uColumnHalfWidth: { value: placement.outerHalfWidth },
-            uColumnHalfLength: { value: placement.halfDepth },
-            uColumnShadowTint: { value: new THREE.Color(0x171412) }
-        },
-        vertexShader: [
-            'varying vec2 vColumnShadowWorldXZ;',
-            'void main() {',
-            '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
-            '    vColumnShadowWorldXZ = worldPosition.xz;',
-            '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
-            '}'
-        ].join('\n'),
-        fragmentShader: [
-            'uniform vec4 uColumnLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
-            'uniform float uColumnLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
-            'uniform int uColumnLightCount;',
-            'uniform vec2 uColumnCenter;',
-            'uniform vec4 uColumnWallBounds;',
-            'uniform float uColumnBaseY;',
-            'uniform float uColumnHeight;',
-            'uniform float uColumnHalfWidth;',
-            'uniform float uColumnHalfLength;',
-            'uniform vec3 uColumnShadowTint;',
-            'varying vec2 vColumnShadowWorldXZ;',
-            'bool rayIntersectsUpperWallColumn(vec3 rayOrigin, vec3 rayTarget) {',
-            '    vec3 ray = rayTarget - rayOrigin;',
-            '    vec2 radii = max(vec2(uColumnHalfWidth, uColumnHeight), vec2(0.001));',
-            '    vec2 originXY = (rayOrigin.xy - vec2(uColumnCenter.x, uColumnBaseY)) / radii;',
-            '    vec2 directionXY = ray.xy / radii;',
-            '    float a = dot(directionXY, directionXY);',
-            '    if (a < 0.000001) return false;',
-            '    float b = 2.0 * dot(originXY, directionXY);',
-            '    float c = dot(originXY, originXY) - 1.0;',
-            '    float discriminant = b * b - 4.0 * a * c;',
-            '    if (discriminant <= 0.0) return false;',
-            '    float root = sqrt(discriminant);',
-            '    float sideEnter = (-b - root) / (2.0 * a);',
-            '    float sideExit = (-b + root) / (2.0 * a);',
-            '    float axialEnter = 0.0;',
-            '    float axialExit = 1.0;',
-            '    float localZ = rayOrigin.z - uColumnCenter.y;',
-            '    if (abs(ray.z) < 0.00001) {',
-            '        if (abs(localZ) > uColumnHalfLength) return false;',
-            '    } else {',
-            '        float zA = (-uColumnHalfLength - localZ) / ray.z;',
-            '        float zB = (uColumnHalfLength - localZ) / ray.z;',
-            '        axialEnter = max(0.0, min(zA, zB));',
-            '        axialExit = min(1.0, max(zA, zB));',
-            '    }',
-            '    float hitEnter = max(max(sideEnter, 0.0), axialEnter);',
-            '    float hitExit = min(min(sideExit, 1.0), axialExit);',
-            '    return hitExit > hitEnter && hitEnter < 0.999;',
-            '}',
-            'void main() {',
-            '    vec2 worldXZ = vColumnShadowWorldXZ;',
-            '    if (worldXZ.x < uColumnWallBounds.x || worldXZ.x > uColumnWallBounds.y || worldXZ.y < uColumnWallBounds.z || worldXZ.y > uColumnWallBounds.w) discard;',
-            '    vec2 fromColumn = worldXZ - uColumnCenter;',
-            '    if (abs(fromColumn.x) <= uColumnHalfWidth * 1.08 && abs(fromColumn.y) <= uColumnHalfLength * 1.02) discard;',
-            '    vec3 wallPoint = vec3(worldXZ.x, uColumnBaseY, worldXZ.y);',
-            '    float shadowAlpha = 0.0;',
-            '    for (int lightIndex = 0; lightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; lightIndex++) {',
-            '        if (lightIndex >= uColumnLightCount) break;',
-            '        vec4 light = uColumnLights[lightIndex];',
-            '        float flicker = uColumnLightFlickers[lightIndex];',
-            '        if (light.w <= 0.0 || light.y <= uColumnBaseY + 1.0) continue;',
-            '        // The same torch flicker that changes its glow also nudges the emitter and shadow.',
-            '        float pulse = clamp((flicker - 1.0) * 22.0, -0.85, 0.85);',
-            '        vec3 lightPosition = light.xyz + vec3(pulse * 2.0, pulse * 0.72, -pulse * 1.55);',
-            '        vec3 columnAim = vec3(uColumnCenter.x, uColumnBaseY + uColumnHeight * 0.48, uColumnCenter.y);',
-            '        float lightDistance = length(lightPosition - columnAim);',
-            '        if (lightDistance >= light.w) continue;',
-            '        vec2 awayXZ = uColumnCenter - lightPosition.xz;',
-            '        float horizontalDistance = length(awayXZ);',
-            '        if (horizontalDistance < 0.5) continue;',
-            '        vec2 shadowDirection = awayXZ / horizontalDistance;',
-            '        float lightHeight = max(lightPosition.y - uColumnBaseY, 1.0);',
-            '        float estimatedLength = uColumnHeight * horizontalDistance / max(lightHeight - uColumnHeight * 0.55, uColumnHeight * 0.5);',
-            '        float shadowLength = clamp(estimatedLength, uColumnHeight * 0.8, ' + (TILE_SIZE * 1.5).toFixed(2) + ');',
-            '        float alongShadow = dot(fromColumn, shadowDirection);',
-            '        float shadowProgress = max(0.0, alongShadow) / max(shadowLength, 1.0);',
-            '        float longitudinalFade = 1.0 - smoothstep(0.48, 1.0, shadowProgress);',
-            '        float originFade = smoothstep(-uColumnHalfWidth * 0.72, uColumnHalfWidth * 0.5, alongShadow);',
-            '        float lightFade = 1.0 - smoothstep(light.w * 0.68, light.w, lightDistance);',
-            '        if (longitudinalFade <= 0.001 || lightFade <= 0.001) continue;',
-            '        // A finite flame is sampled across its area: the layered rings create a soft penumbra.',
-            '        vec3 rayAxis = normalize(columnAim - lightPosition);',
-            '        vec3 emitterTangent = cross(rayAxis, vec3(0.0, 0.0, 1.0));',
-            '        if (dot(emitterTangent, emitterTangent) < 0.0001) emitterTangent = cross(rayAxis, vec3(0.0, 1.0, 0.0));',
-            '        emitterTangent = normalize(emitterTangent);',
-            '        vec3 emitterBitangent = normalize(cross(rayAxis, emitterTangent));',
-            '        float emitterRadius = clamp(max(uColumnHalfWidth * 0.46, light.w * 0.014), 1.5, 4.8) * (1.0 + pulse * 0.18);',
-            '        float rayCoverage = rayIntersectsUpperWallColumn(lightPosition, wallPoint) ? 0.16 : 0.0;',
-            '        float innerRadius = emitterRadius * 0.46;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterTangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterTangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterBitangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterBitangent * innerRadius, wallPoint) ? 0.10 : 0.0;',
-            '        float middleRadius = emitterRadius * 0.88;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterTangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterTangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + emitterBitangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - emitterBitangent * middleRadius, wallPoint) ? 0.07 : 0.0;',
-            '        float outerRadius = emitterRadius * 1.28;',
-            '        vec3 diagonalA = normalize(emitterTangent + emitterBitangent) * outerRadius;',
-            '        vec3 diagonalB = normalize(emitterTangent - emitterBitangent) * outerRadius;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + diagonalA, wallPoint) ? 0.04 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - diagonalA, wallPoint) ? 0.04 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + diagonalB, wallPoint) ? 0.04 : 0.0;',
-            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition - diagonalB, wallPoint) ? 0.04 : 0.0;',
-            '        if (rayCoverage <= 0.0) continue;',
-            '        float pulseStrength = clamp(1.0 + (flicker - 1.0) * 5.0, 0.82, 1.18);',
-            '        float contribution = rayCoverage * longitudinalFade * originFade * lightFade * pulseStrength * 0.52;',
-            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.56));',
-            '    }',
-            '    if (shadowAlpha < 0.004) discard;',
-            '    gl_FragColor = vec4(uColumnShadowTint, shadowAlpha);',
-            '}'
-        ].join('\n')
+function addUpperWallColumnContactShadow(placement, columnRoot) {
+    const maskHeight = 256;
+    const maskWidth = Math.max(64, Math.min(160, Math.round(
+        maskHeight * placement.outerHalfWidth / Math.max(placement.halfDepth, 1)
+    )));
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = maskWidth;
+    maskCanvas.height = maskHeight;
+    const context = maskCanvas.getContext('2d');
+    if (!context) return null;
+
+    const profile = createUpperWallColumnProfile(placement);
+    const centerX = maskWidth * 0.5;
+    const halfWidth = Math.max(1, centerX - 5);
+    const top = 7;
+    const usableHeight = maskHeight - top * 2;
+    const pointFor = (ring, side) => ({
+        x: centerX + side * (ring.radiusX / placement.outerHalfWidth) * halfWidth,
+        y: top + ((ring.z + placement.halfDepth) / (placement.halfDepth * 2)) * usableHeight
     });
-    shadowMaterial.customProgramCacheKey = () => 'black-knight-volume-soft-pulsing-wall-column-shadow-v3';
-    const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
-    shadow.name = 'Soft animated torch shadow from full engaged column';
-    shadow.position.set((minX + maxX) * 0.5, WALL_DIVIDER_LIFT + 0.0014, (minZ + maxZ) * 0.5);
-    shadow.renderOrder = Math.max(renderOrder + 0.1, 9.12);
-    shadow.userData.dungeonColumn = true;
-    shadow.userData.dungeonColumnShadow = true;
-    shadow.userData.dynamicTorchShadow = true;
-    shadow.userData.volumeProjectedShadow = true;
-    shadow.userData.softPenumbra = true;
-    shadow.userData.pulsesWithTorch = true;
-    shadow.userData.columnId = placement.id;
-    scene.add(shadow);
+    const right = profile.map(ring => pointFor(ring, 1));
+    const left = profile.slice().reverse().map(ring => pointFor(ring, -1));
+    const outline = [...right, ...left];
+
+    // Bake a small feather into the actual column silhouette. The shared
+    // character-shadow pass then applies its long fade and per-torch opacity.
+    context.save();
+    context.shadowColor = 'rgba(255,255,255,0.72)';
+    context.shadowBlur = 5;
+    context.fillStyle = '#ffffff';
+    context.beginPath();
+    context.moveTo(outline[0].x, outline[0].y);
+    for (let index = 1; index < outline.length; index++) {
+        const previous = outline[index - 1];
+        const point = outline[index];
+        const midX = (previous.x + point.x) * 0.5;
+        const midY = (previous.y + point.y) * 0.5;
+        context.quadraticCurveTo(previous.x, previous.y, midX, midY);
+    }
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 0;
+    context.globalAlpha = 0.86;
+    context.fill();
+    context.restore();
+
+    const texture = new THREE.CanvasTexture(maskCanvas);
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.colorSpace = THREE.NoColorSpace;
+
+    // This proxy is intentionally not added to the scene: it only supplies
+    // the column silhouette to the exact same soft screen-space shadow pass
+    // used by the knight and monsters.
+    const geometry = new THREE.PlaneGeometry(
+        placement.outerHalfWidth * 2,
+        placement.halfDepth * 2
+    );
+    const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false
+    });
+    const shadowProxy = new THREE.Mesh(geometry, material);
+    shadowProxy.name = 'Character-style soft shadow proxy for wall column ' + placement.id;
+    shadowProxy.userData.shadowFrame = {
+        x: 0, y: 0, w: maskWidth, h: maskHeight
+    };
+    shadowProxy.userData.shadowAnchor = new THREE.Vector3(
+        placement.centerX,
+        WALL_DIVIDER_LIFT + 0.003,
+        placement.centerZ
+    );
+    shadowProxy.userData.shadowCenterAnchored = true;
+    shadowProxy.userData.shadowLengthMin = 0.32;
+    shadowProxy.userData.shadowLengthMax = 0.76;
+    shadowProxy.userData.shadowWidthScale = 0.84;
+    shadowProxy.userData.shadowStrengthScale = 0.72;
+    shadowProxy.userData.dungeonColumnShadowCaster = true;
+    shadowProxy.userData.columnId = placement.id;
+    dungeonLighting.registerShadowCaster(shadowProxy);
+    columnRoot.userData.columnShadowProxy = shadowProxy;
+    return shadowProxy;
 }
 function addUpperWallColumnContours(placement, columnRoot) {
     const profile = createUpperWallColumnProfile(placement);
