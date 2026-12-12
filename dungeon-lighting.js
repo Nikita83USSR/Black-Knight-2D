@@ -640,9 +640,22 @@
                     // cut-out so the wall shadow cannot paint over the column.
                     pushProjected(columnScreenPoints, objectX, objectY, objectZ);
 
-                    // Ray: flame -> each point on the vertical stone silhouette
-                    // -> wall plane. The intersection gives the true shadow edge.
-                    const verticalSpan = lightY - objectY;
+                    // Keep the real, full-height silhouette for the column cut-out,
+                    // but use a lower effective relief for its cast shadow. This
+                    // compresses the actual ray-projected shadow geometry toward
+                    // the column; nothing is clipped at an arbitrary distance.
+                    const configuredHeightScale = Number.isFinite(
+                        caster.userData?.shadowProjectionHeightScale
+                    )
+                        ? Math.max(0.18, Math.min(0.62,
+                            caster.userData.shadowProjectionHeightScale
+                        ))
+                        : 0.32;
+                    const effectiveProjectionHeightScale = configuredHeightScale *
+                        (1 + pulse * 0.10);
+                    const shadowObjectY = baseY +
+                        (objectY - baseY) * effectiveProjectionHeightScale;
+                    const verticalSpan = lightY - shadowObjectY;
                     if (verticalSpan <= 0.05) continue;
                     const rayScale = (lightY - baseY) / verticalSpan;
                     if (!Number.isFinite(rayScale) || rayScale < 1) continue;
