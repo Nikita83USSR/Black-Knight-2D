@@ -1504,6 +1504,42 @@ const dungeonLighting = globalThis.DungeonLighting.create(THREE, scene, camera, 
 // same 85% darkness and torch-light mask as the character materials.
 dungeonBeamRuntime.setLighting(dungeonLighting);
 
+const upperWallReliefShadowProxies = [];
+
+function addUpperWallReliefShapeShadow(name, centerX, centerZ, shadowWallShapes, strengthScale = 0.58) {
+    if (!Array.isArray(shadowWallShapes) || !shadowWallShapes.length) return null;
+    const shadowProxy = {
+        name: 'Upper-wall relief shadow ' + name,
+        userData: {
+            shadowProjectionMode: 'vertical-wall-shapes',
+            shadowAnchor: new THREE.Vector3(
+                centerX,
+                WALL_DIVIDER_LIFT + 0.003,
+                centerZ
+            ),
+            shadowWallShapes,
+            shadowStrengthScale: strengthScale,
+            shadowTorchOnly: true
+        }
+    };
+    dungeonLighting.registerShadowCaster(shadowProxy);
+    upperWallReliefShadowProxies.push(shadowProxy);
+    return shadowProxy;
+}
+
+function createUpperWallShadowContours(shape, runCenterX, wallCenterZ) {
+    const paths = [
+        shape.getPoints(64),
+        ...(Array.isArray(shape.holes)
+            ? shape.holes.map(hole => hole.getPoints(64))
+            : [])
+    ];
+    return paths.map(path => path.map(point => ({
+        x: runCenterX + point.x,
+        z: wallCenterZ - point.y
+    })));
+}
+
 function createInstances(geometry, material, entries, name) {
     if (!entries.length) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
@@ -2571,6 +2607,39 @@ function addUpperWallNicheMeshes(niche, centerX, wallCenterZ) {
     const blockDepth = Math.max(
         0.02, reliefLayout.extrusionDepth - bevelThickness * 2
     );
+    const wallShadowShapes = masonry.blocks.map(block => ({
+        surfaceY: reliefLayout.frameBaseY + bevelThickness + blockDepth,
+        shadowHeight: WALL_EDGE_BAND_WIDTH * 0.32,
+        contours: [block.points.map(point => ({
+            x: centerX + point.x,
+            z: wallCenterZ - point.y
+        }))]
+    }));
+    const wallShadowPoints = masonry.blocks.flatMap(block =>
+        block.points.map(point => ({
+            x: centerX + point.x,
+            z: wallCenterZ - point.y
+        }))
+    );
+    if (wallShadowPoints.length) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const point of wallShadowPoints) {
+            minX = Math.min(minX, point.x);
+            maxX = Math.max(maxX, point.x);
+            minZ = Math.min(minZ, point.z);
+            maxZ = Math.max(maxZ, point.z);
+        }
+        addUpperWallReliefShapeShadow(
+            niche.id,
+            (minX + maxX) * 0.5,
+            (minZ + maxZ) * 0.5,
+            wallShadowShapes,
+            0.58
+        );
+    }
 
     masonry.blocks.forEach((block, index) => {
         const blockShape = new THREE.Shape();
@@ -2745,7 +2814,7 @@ function createGothicWallFaceGeometry(width, depth, windows) {
     return geometry;
 }
 
-function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad) {
+function createGothicArchBandShape(window, wallDepth, outerPad, innerPad) {
     const outerHalfWidth = window.halfWidth + outerPad;
     const outerTop = wallDepth / 2 - Math.max(0, window.topInset - outerPad * 0.5);
     const outerSpring = wallDepth / 2 - Math.max(0, window.springInset - outerPad * 0.62);
@@ -2769,7 +2838,14 @@ function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad) {
         innerSpring,
         innerBottom
     ));
-    const geometry = new THREE.ShapeGeometry(shape, 64);
+    return shape;
+}
+
+function createGothicArchBandGeometry(window, wallDepth, outerPad, innerPad, shape = null) {
+    const geometry = new THREE.ShapeGeometry(
+        shape || createGothicArchBandShape(window, wallDepth, outerPad, innerPad),
+        64
+    );
     geometry.rotateX(-Math.PI / 2);
     return geometry;
 }
@@ -2803,8 +2879,13 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         };
         gothicWindowCutouts.push(cutout);
 
+        const outerBandShape = createGothicArchBandShape(
+            window, wallDepth, band * 1.7, band * 0.62
+        );
         const outerBand = new THREE.Mesh(
-            createGothicArchBandGeometry(window, wallDepth, band * 1.7, band * 0.62),
+            createGothicArchBandGeometry(
+                window, wallDepth, band * 1.7, band * 0.62, outerBandShape
+            ),
             materials.outer.normalMapped
         );
         outerBand.name = 'Gothic outer carved lancet frame';
@@ -2819,8 +2900,13 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         registerDungeonReliefMesh(outerBand, materials.outer);
         scene.add(outerBand);
 
+        const innerBandShape = createGothicArchBandShape(
+            window, wallDepth, band * 0.72, band * 0.10
+        );
         const innerBand = new THREE.Mesh(
-            createGothicArchBandGeometry(window, wallDepth, band * 0.72, band * 0.10),
+            createGothicArchBandGeometry(
+                window, wallDepth, band * 0.72, band * 0.10, innerBandShape
+            ),
             materials.inner.normalMapped
         );
         innerBand.name = 'Gothic inner smoothly rounded arch reveal';
@@ -2833,6 +2919,29 @@ function addGothicArchWallDetails(run, wallDepth, layout) {
         innerBand.userData.gothicWallDetail = true;
         registerDungeonReliefMesh(innerBand, materials.inner);
         scene.add(innerBand);
+
+        addUpperWallReliefShapeShadow(
+            'gothic window frame ' + run.line + ':' + window.index,
+            window.centerX,
+            wallCenterZ - window.centerDepth,
+            [
+                {
+                    surfaceY: WALL_DIVIDER_LIFT + 0.145,
+                    shadowHeight: WALL_EDGE_BAND_WIDTH * 0.32,
+                    contours: createUpperWallShadowContours(
+                        outerBandShape, layout.runCenterX, wallCenterZ
+                    )
+                },
+                {
+                    surfaceY: WALL_DIVIDER_LIFT + 0.17,
+                    shadowHeight: WALL_EDGE_BAND_WIDTH * 0.32,
+                    contours: createUpperWallShadowContours(
+                        innerBandShape, layout.runCenterX, wallCenterZ
+                    )
+                }
+            ],
+            0.58
+        );
 
         gothicMoonlightSources.push({
             key: 'gothic-moonlight:' + run.line + ':' + run.startTile + ':' + window.index,
@@ -5789,6 +5898,7 @@ function createTorchFixtures(anchors, atlasTexture, asset, rows, frameCount, fra
             anchor: fixtureAnchor,
             reflectionAnchor: torchReflectionAnchor,
             glowPosition: new THREE.Vector3(),
+            shadowFlicker: !glowOnly,
             glowSizeWorld: anchor.kind === 'room'
                 ? globalThis.DungeonLighting.CONFIG.ROOM_GLOW_SIZE_WORLD
                 : globalThis.DungeonLighting.CONFIG.CORRIDOR_GLOW_SIZE_WORLD,
@@ -7745,6 +7855,11 @@ if (BLOOD_TEST_ENABLED) {
                     placedColumns: dungeonColumnPlan.placements.length
                 },
                 scenePilasterCount: meshes.length,
+                upperWallReliefShadowCount: upperWallReliefShadowProxies.length,
+                upperWallReliefShadowShapeCount: upperWallReliefShadowProxies.reduce(
+                    (total, proxy) => total + proxy.userData.shadowWallShapes.length,
+                    0
+                ),
                 meshes
             };
         },

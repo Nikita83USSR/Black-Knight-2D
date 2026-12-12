@@ -833,6 +833,164 @@
             context.fill('evenodd');
             context.restore();
         }
+        function drawVerticalWallShapeShadow(
+            caster, anchor, source, flicker, distanceProgress,
+            strength, width, height
+        ) {
+            const shapes = caster.userData?.shadowWallShapes;
+            const light = source.glowPosition;
+            if (!Array.isArray(shapes) || !shapes.length ||
+                !light || !Number.isFinite(light.y)) return;
+
+            const baseY = anchor.y;
+            const pulse = Math.max(-0.4, Math.min(0.4, (flicker - 1) * 10));
+            const lightX = light.x + pulse * 1.8;
+            const lightY = light.y + pulse * 4.0;
+            const lightZ = light.z - pulse * 5.5;
+            if (light.y <= baseY + 0.5) return;
+
+            const projectScreenPoint = (worldX, worldY, worldZ) => {
+                shadowCasterProjected.set(worldX, worldY, worldZ).project(camera);
+                if (!Number.isFinite(shadowCasterProjected.x) ||
+                    !Number.isFinite(shadowCasterProjected.y) ||
+                    !Number.isFinite(shadowCasterProjected.z)) return null;
+                return {
+                    x: (shadowCasterProjected.x * 0.5 + 0.5) * width,
+                    y: (0.5 - shadowCasterProjected.y * 0.5) * height
+                };
+            };
+
+            const lightScreenPoint = projectScreenPoint(lightX, baseY, lightZ);
+            const anchorScreenPoint = projectScreenPoint(anchor.x, baseY, anchor.z);
+            if (!lightScreenPoint || !anchorScreenPoint) return;
+
+            let directionX = anchorScreenPoint.x - lightScreenPoint.x;
+            let directionY = anchorScreenPoint.y - lightScreenPoint.y;
+            let directionLength = Math.hypot(directionX, directionY);
+            if (directionLength < 0.001) {
+                directionX = 0;
+                directionY = 1;
+                directionLength = 1;
+            }
+            directionX /= directionLength;
+            directionY /= directionLength;
+
+            const radius = source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD;
+            const lengthFade = 1 - distanceProgress * 0.35;
+            const strengthScale = Number.isFinite(caster.userData.shadowStrengthScale)
+                ? Math.max(0, Math.min(1, caster.userData.shadowStrengthScale))
+                : 0.58;
+            const alpha = Math.max(0, Math.min(0.72,
+                strength * strengthScale * lengthFade
+            ));
+            if (alpha <= 0) return;
+
+            const context = shadowMaskContext;
+            for (const shape of shapes) {
+                if (!Array.isArray(shape?.contours) || !shape.contours.length) continue;
+                const surfaceY = Number.isFinite(shape.surfaceY) ? shape.surfaceY : baseY;
+                const shadowHeight = Number.isFinite(shape.shadowHeight)
+                    ? Math.max(0, shape.shadowHeight)
+                    : 0;
+                const projectionY = baseY + shadowHeight;
+                const verticalSpan = lightY - projectionY;
+                if (surfaceY < baseY - 0.05 || shadowHeight <= 0.001 ||
+                    verticalSpan <= 0.05) continue;
+
+                const rayScale = (lightY - baseY) / verticalSpan;
+                const sweptContours = [];
+                const objectContours = [];
+                let contactPoint = null;
+                let contactProjection = -Infinity;
+                let farPoint = null;
+                let farProjection = -Infinity;
+
+                for (const contour of shape.contours) {
+                    if (!Array.isArray(contour) || contour.length < 3) continue;
+                    const objectContour = [];
+                    const castContour = [];
+                    for (const point of contour) {
+                        if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) continue;
+                        const objectPoint = projectScreenPoint(point.x, surfaceY, point.z);
+                        const castPoint = projectScreenPoint(
+                            lightX + (point.x - lightX) * rayScale,
+                            baseY,
+                            lightZ + (point.z - lightZ) * rayScale
+                        );
+                        if (!objectPoint || !castPoint) continue;
+                        objectContour.push(objectPoint);
+                        castContour.push(castPoint);
+
+                        const objectProjection = objectPoint.x * directionX +
+                            objectPoint.y * directionY;
+                        if (objectProjection > contactProjection) {
+                            contactProjection = objectProjection;
+                            contactPoint = objectPoint;
+                        }
+                        const castProjection = castPoint.x * directionX +
+                            castPoint.y * directionY;
+                        if (castProjection > farProjection) {
+                            farProjection = castProjection;
+                            farPoint = castPoint;
+                        }
+                    }
+                    if (objectContour.length < 3 || castContour.length < 3) continue;
+                    const sweptHull = buildShadowConvexHull([
+                        ...objectContour, ...castContour
+                    ]);
+                    if (sweptHull.length >= 3) sweptContours.push(sweptHull);
+                    objectContours.push(objectContour);
+                }
+
+                if (!sweptContours.length || !objectContours.length ||
+                    !contactPoint || !farPoint ||
+                    Math.hypot(farPoint.x - contactPoint.x, farPoint.y - contactPoint.y) < 0.5) {
+                    continue;
+                }
+
+                const appendContours = contours => {
+                    for (const contour of contours) {
+                        if (!contour.length) continue;
+                        context.moveTo(contour[0].x, contour[0].y);
+                        for (let index = 1; index < contour.length; index++) {
+                            context.lineTo(contour[index].x, contour[index].y);
+                        }
+                        context.closePath();
+                    }
+                };
+
+                context.save();
+                context.globalAlpha = 1;
+                context.globalCompositeOperation = 'source-over';
+                context.imageSmoothingEnabled = true;
+                context.shadowColor = 'rgba(0,0,0,0.26)';
+                context.shadowBlur = Math.max(3, Math.min(8, radius * 0.025));
+                const gradient = context.createLinearGradient(
+                    contactPoint.x, contactPoint.y, farPoint.x, farPoint.y
+                );
+                gradient.addColorStop(0, 'rgba(0,0,0,' + (alpha * 0.66) + ')');
+                gradient.addColorStop(0.32, 'rgba(0,0,0,' + (alpha * 0.48) + ')');
+                gradient.addColorStop(0.70, 'rgba(0,0,0,' + (alpha * 0.19) + ')');
+                gradient.addColorStop(1, 'rgba(0,0,0,0.008)');
+
+                // Sweep the real frame/block outlines toward the light-ray projection.
+                // Even-odd filling preserves the empty centre of arched frames.
+                context.beginPath();
+                appendContours(sweptContours);
+                context.fillStyle = gradient;
+                context.fill('evenodd');
+
+                // Do not paint over the relief itself in the fullscreen shadow overlay.
+                context.globalCompositeOperation = 'destination-out';
+                context.shadowBlur = 0;
+                context.beginPath();
+                appendContours(objectContours);
+                context.fillStyle = '#ffffff';
+                context.fill('evenodd');
+                context.restore();
+            }
+        }
+
         function drawCharacterShadows(elapsedMs, viewWidth, viewHeight) {
             const width = shadowMaskCanvas.width;
             const height = shadowMaskCanvas.height;
@@ -854,7 +1012,10 @@
                 const anchor = caster?.userData?.shadowAnchor;
                 const isVerticalWallColumn =
                     caster?.userData?.shadowProjectionMode === 'vertical-wall-column';
-                const silhouette = isVerticalWallColumn ? null : getShadowSilhouette(caster);
+                const isVerticalWallShape =
+                    caster?.userData?.shadowProjectionMode === 'vertical-wall-shapes';
+                const usesWallProjection = isVerticalWallColumn || isVerticalWallShape;
+                const silhouette = usesWallProjection ? null : getShadowSilhouette(caster);
                 if (!anchor || (!isVerticalWallColumn && !silhouette)) continue;
 
                 const geometry = caster.geometry?.parameters || {};
@@ -864,20 +1025,21 @@
                 const casterScaleY = Number.isFinite(caster.scale?.y)
                     ? Math.abs(caster.scale.y)
                     : 1;
-                const spriteWidth = isVerticalWallColumn
+                const spriteWidth = usesWallProjection
                     ? 0
                     : (geometry.width || silhouette.canvas.width) *
                         casterScaleX * pixelsPerWorldX;
-                const spriteHeight = isVerticalWallColumn
+                const spriteHeight = usesWallProjection
                     ? 0
                     : (geometry.height || silhouette.canvas.height) *
                         casterScaleY * pixelsPerWorldY;
-                if (!isVerticalWallColumn && (spriteWidth <= 0 || spriteHeight <= 0)) continue;
+                if (!usesWallProjection && (spriteWidth <= 0 || spriteHeight <= 0)) continue;
 
                 for (const source of sources) {
                     const light = source.glowPosition;
                     if (!light) continue;
-                    if (caster.userData?.shadowTorchOnly === true && source.moonlight === true) continue;
+                    if (caster.userData?.shadowTorchOnly === true &&
+                        source.shadowFlicker !== true) continue;
 
                     const worldDx = anchor.x - light.x;
                     const worldDz = anchor.z - light.z;
@@ -896,7 +1058,11 @@
                     const sourceShadowStrength = Number.isFinite(source.shadowStrength)
                         ? Math.max(0, Math.min(1, source.shadowStrength))
                         : 1;
-                    const flicker = flickerFor(source, elapsedMs);
+                    // Character silhouette shape and foot anchor remain unchanged.
+                    // Only explicitly tagged flame sources animate their shadows.
+                    const flicker = source.shadowFlicker === true
+                        ? flickerFor(source, elapsedMs)
+                        : 1;
                     const unmodulatedStrength = Math.min(
                         CONFIG.SHADOW_MAX_STRENGTH,
                         fadeCurve * CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
@@ -908,10 +1074,18 @@
                     // Keep the normal character-shadow cutoff, but never hard-cut
                     // a column shadow at a strength threshold: its alpha already
                     // eases smoothly to zero through the torch's distance falloff.
-                    if (!isVerticalWallColumn && strength < 0.012) continue;
+                    if (!isVerticalWallColumn && !isVerticalWallShape &&
+                        strength < 0.012) continue;
 
                     if (isVerticalWallColumn) {
                         drawVerticalWallColumnShadow(
+                            caster, anchor, source, flicker,
+                            distanceProgress, strength, width, height
+                        );
+                        continue;
+                    }
+                    if (isVerticalWallShape) {
+                        drawVerticalWallShapeShadow(
                             caster, anchor, source, flicker,
                             distanceProgress, strength, width, height
                         );

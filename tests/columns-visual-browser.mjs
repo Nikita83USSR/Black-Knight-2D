@@ -75,6 +75,10 @@ try {
                 'planned pilasters must become real scene meshes for seed ' + seed);
             assert.equal(initial.scenePilasterCount, initial.plan.placedColumns,
                 'every planned pilaster must create one visible 3D mesh for seed ' + seed);
+            assert.ok(initial.upperWallReliefShadowCount > 0,
+                'windows, doorways and arches must register wall-relief shadow casters for seed ' + seed);
+            assert.ok(initial.upperWallReliefShadowShapeCount >= initial.upperWallReliefShadowCount,
+                'each wall-relief caster must expose at least one real contour for seed ' + seed);
 
             const focused = await page.evaluate(
                 () => window.__BlackKnightBloodTest.focusColumn(0)
