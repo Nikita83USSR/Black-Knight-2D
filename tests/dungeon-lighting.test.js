@@ -150,7 +150,9 @@ const verticalColumnShadowEnd = source.indexOf('function drawCharacterShadows(',
 const verticalColumnShadowBlock = source.slice(verticalColumnShadowStart, verticalColumnShadowEnd);
 assert.ok(verticalColumnShadowStart >= 0 && verticalColumnShadowEnd > verticalColumnShadowStart);
 assert.ok(verticalColumnShadowBlock.includes('const lightY = light.y + pulse * 4.0;'));
-assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - objectY;'));
+assert.ok(verticalColumnShadowBlock.includes('const shadowObjectY = baseY +'));
+assert.ok(verticalColumnShadowBlock.includes('effectiveProjectionHeightScale'));
+assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - shadowObjectY;'));
 assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowX = lightX + (objectX - lightX) * rayScale;'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowZ = lightZ + (objectZ - lightZ) * rayScale;'));
