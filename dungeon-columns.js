@@ -241,6 +241,10 @@
                     shaftHalfWidth,
                     halfDepth: columnHalfDepth,
                     length: usableDepth,
+                    wallStart: segment.wallStart,
+                    wallFaceEnd,
+                    wallLeftX: startX,
+                    wallRightX: endX,
                     upperPlinthZ,
                     lowerPlinthZ,
                     // The relief must survive the camera's 2x world scale:
