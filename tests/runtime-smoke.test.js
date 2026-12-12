@@ -79,7 +79,7 @@ assert.match(main, /shadowProjectionMode: 'vertical-wall-column'/);
 assert.match(main, /shadowColumnProfile: createUpperWallColumnProfile\(placement, true\)/);
 assert.match(main, /shadowAnchor: new THREE\.Vector3/);
 assert.match(main, /dungeonLighting\.registerShadowCaster\(shadowProxy\)/);
-const columnShadowBlock = main.match(/function addUpperWallColumnContactShadow\(placement, columnRoot\)[\\s\\S]*?\\n\}/)?.[0] || '';
+const columnShadowBlock = main.match(/function addUpperWallColumnContactShadow\(placement, columnRoot\)[\s\S]*?\n\}/)?.[0] || '';
 assert.doesNotMatch(columnShadowBlock, /shadowCenterAnchored|shadowFrame|shadowProjectedHeightScale|CanvasTexture/);
 assert.match(lightingSource, /function drawVerticalWallColumnShadow\(/);
 assert.match(lightingSource, /rayScale = \(lightY - baseY\) \/ verticalSpan/);
