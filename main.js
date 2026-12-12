@@ -2194,26 +2194,35 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
     }
 }
 
-function createUpperWallColumnProfile(placement, halfWidth = placement.outerHalfWidth, halfDepth = placement.halfDepth) {
-    const chamfer = Math.min(halfWidth, halfDepth) * 0.22;
+function createUpperWallColumnProfile(placement) {
+    const outer = placement.outerHalfWidth;
+    const shaft = placement.shaftHalfWidth;
+    const halfDepth = placement.halfDepth;
+    const capitalDepth = Math.min(halfDepth * 0.18, TILE_SIZE * 0.06);
+    const footDepth = capitalDepth * 1.04;
+    const capitalShoulder = halfDepth - capitalDepth * 0.58;
+    const footShoulder = halfDepth - footDepth * 0.58;
+
+    // In this top-down wall projection, the pilaster's long axis follows wall depth (Z).
+    // The shaft runs continuously between the two plinth courses; only its ends widen.
     return [
-        { x: -halfWidth + chamfer, y: -halfDepth },
-        { x: halfWidth - chamfer, y: -halfDepth },
-        { x: halfWidth, y: -halfDepth + chamfer },
-        { x: halfWidth, y: halfDepth - chamfer },
-        { x: halfWidth - chamfer, y: halfDepth },
-        { x: -halfWidth + chamfer, y: halfDepth },
-        { x: -halfWidth, y: halfDepth - chamfer },
-        { x: -halfWidth, y: -halfDepth + chamfer }
+        { x: -outer, y: -halfDepth },
+        { x: outer, y: -halfDepth },
+        { x: outer, y: -halfDepth + capitalDepth * 0.58 },
+        { x: shaft, y: -halfDepth + capitalDepth },
+        { x: shaft, y: halfDepth - footDepth },
+        { x: outer, y: footShoulder },
+        { x: outer, y: halfDepth },
+        { x: -outer, y: halfDepth },
+        { x: -outer, y: footShoulder },
+        { x: -shaft, y: halfDepth - footDepth },
+        { x: -shaft, y: -halfDepth + capitalDepth },
+        { x: -outer, y: -halfDepth + capitalDepth * 0.58 }
     ];
 }
 
-function createUpperWallColumnBandGeometry(halfWidth, halfDepth, height) {
-    const points = createUpperWallColumnProfile(
-        { outerHalfWidth: halfWidth, halfDepth },
-        halfWidth,
-        halfDepth
-    );
+function createUpperWallColumnBandGeometry(placement, bevelThickness, bevelSize) {
+    const points = createUpperWallColumnProfile(placement);
     const shape = new THREE.Shape();
     shape.moveTo(points[0].x, points[0].y);
     for (let index = 1; index < points.length; index++) {
@@ -2222,8 +2231,11 @@ function createUpperWallColumnBandGeometry(halfWidth, halfDepth, height) {
     shape.closePath();
 
     const geometry = new THREE.ExtrudeGeometry(shape, {
-        depth: Math.max(0.06, height),
-        bevelEnabled: false,
+        depth: placement.reliefHeight,
+        bevelEnabled: true,
+        bevelSegments: 1,
+        bevelThickness,
+        bevelSize,
         steps: 1,
         curveSegments: 1
     });
@@ -2283,19 +2295,14 @@ function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
 
 function addUpperWallColumnMesh(placement) {
     const reliefHeight = placement.reliefHeight;
-    const outerHalfWidth = placement.outerHalfWidth;
-    const halfDepth = placement.halfDepth;
-    const shaftHalfWidth = placement.shaftHalfWidth;
-    const shaftHalfDepth = halfDepth * 0.58;
-
-    // Five physical courses give the pilaster a recognisable foot, shaft and capital.
-    const columnLayers = [
-        { name: 'foot', halfWidth: outerHalfWidth, halfDepth, start: 0, height: reliefHeight * 0.13 },
-        { name: 'foot-moulding', halfWidth: outerHalfWidth * 0.88, halfDepth: halfDepth * 0.88, start: reliefHeight * 0.13, height: reliefHeight * 0.07 },
-        { name: 'shaft', halfWidth: shaftHalfWidth, halfDepth: shaftHalfDepth, start: reliefHeight * 0.20, height: reliefHeight * 0.58 },
-        { name: 'capital-collar', halfWidth: shaftHalfWidth * 1.28, halfDepth: shaftHalfDepth * 1.28, start: reliefHeight * 0.78, height: reliefHeight * 0.07 },
-        { name: 'capital', halfWidth: outerHalfWidth * 0.96, halfDepth: halfDepth * 0.96, start: reliefHeight * 0.85, height: reliefHeight * 0.15 }
-    ];
+    // The column is a shallow wall-mounted relief, not a free-standing vertical block.
+    const bevelThickness = Math.min(0.75, reliefHeight * 0.14);
+    const bevelSize = Math.min(0.65, placement.outerHalfWidth * 0.12);
+    const geometry = createUpperWallColumnBandGeometry(
+        placement,
+        bevelThickness,
+        bevelSize
+    );
 
     const stoneMaps = getNicheStoneMaps();
     const frontBase = new THREE.MeshBasicMaterial({
@@ -2327,7 +2334,7 @@ function addUpperWallColumnMesh(placement) {
         { normalStrength: 3.0, geometryNormalLighting: true }
     );
 
-    const revealShade = placement.condition === 'chipped' ? 0.48 : 0.52;
+    const revealShade = placement.condition === 'chipped' ? 0.62 : 0.68;
     for (const material of [revealMaterials.legacy, revealMaterials.normalMapped]) {
         material.color.multiplyScalar(revealShade);
     }
@@ -2340,7 +2347,7 @@ function addUpperWallColumnMesh(placement) {
     columnRoot.name = 'Upper wall stone pilaster ' + placement.condition + ' ' + placement.id;
     columnRoot.position.set(
         placement.centerX,
-        WALL_DIVIDER_LIFT + 0.004,
+        WALL_DIVIDER_LIFT + 0.004 + bevelThickness,
         placement.centerZ
     );
     columnRoot.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.35;
@@ -2350,33 +2357,25 @@ function addUpperWallColumnMesh(placement) {
     columnRoot.userData.columnCondition = placement.condition;
     columnRoot.userData.reliefHeight = reliefHeight;
 
-    columnLayers.forEach((layer, index) => {
-        const geometry = createUpperWallColumnBandGeometry(
-            layer.halfWidth,
-            layer.halfDepth,
-            layer.height
-        );
-        const band = new THREE.Mesh(geometry, materials.normalMapped);
-        band.name = columnRoot.name + ' / ' + layer.name;
-        band.position.y = layer.start;
-        band.renderOrder = columnRoot.renderOrder + index * 0.01;
-        band.castShadow = true;
-        band.receiveShadow = true;
-        band.userData.dungeonColumn = true;
-        band.userData.columnId = placement.id;
-        band.userData.columnPart = layer.name;
-        band.userData.reliefHeight = reliefHeight;
-        registerDungeonReliefMesh(band, materials);
-        columnRoot.add(band);
-    });
-
+    const band = new THREE.Mesh(geometry, materials.normalMapped);
+    band.name = columnRoot.name + ' / continuous shaft and end mouldings';
+    band.renderOrder = columnRoot.renderOrder;
+    band.castShadow = true;
+    band.receiveShadow = true;
+    band.userData.dungeonColumn = true;
+    band.userData.columnId = placement.id;
+    band.userData.columnPart = 'continuous-shaft';
+    band.userData.reliefHeight = reliefHeight;
+    registerDungeonReliefMesh(band, materials);
+    columnRoot.add(band);
     scene.add(columnRoot);
 
+    const surfaceY = WALL_DIVIDER_LIFT + 0.004 + reliefHeight + bevelThickness * 2;
     addUpperWallColumnCracks(
         placement,
         createUpperWallColumnProfile(placement),
-        WALL_DIVIDER_LIFT + 0.004 + reliefHeight,
-        columnRoot.renderOrder + columnLayers.length * 0.01
+        surfaceY,
+        columnRoot.renderOrder
     );
 }
 

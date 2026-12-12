@@ -63,13 +63,14 @@ assert.deepEqual(
 
 assert.ok(plan.placements.every(column =>
     column.kind === 'wall-pilaster' &&
-    column.outerHalfWidth >= TILE * 0.16 &&
-    column.outerHalfWidth <= TILE * 0.18 &&
+    column.outerHalfWidth >= TILE * 0.085 &&
+    column.outerHalfWidth <= TILE * 0.097 &&
     column.outerHalfWidth > column.shaftHalfWidth &&
-    column.shaftHalfWidth <= column.outerHalfWidth * 0.45 &&
+    column.shaftHalfWidth >= column.outerHalfWidth * 0.78 &&
+    column.shaftHalfWidth <= column.outerHalfWidth * 0.85 &&
     column.halfDepth > 0 &&
-    column.reliefHeight >= TILE * 0.65 &&
-    column.reliefHeight <= TILE * 0.75 &&
+    column.reliefHeight >= TILE * 0.085 &&
+    column.reliefHeight <= TILE * 0.105 &&
     ['intact', 'chipped'].includes(column.condition) &&
     column.centerZ - column.halfDepth > column.upperPlinthZ &&
     column.centerZ + column.halfDepth < column.lowerPlinthZ

@@ -93,10 +93,12 @@ try {
             assert.equal(target.visible, true);
             assert.ok(target.boundsSize.every(value => value > 0),
                 'pilaster mesh must have non-zero 3D bounds');
-            assert.equal(target.partCount, 5,
-                'each pilaster must contain five stacked architectural courses');
-            assert.ok(target.boundsSize[1] >= 38,
-                'pilaster relief must project as a clearly raised wall element, not a shallow patch');
+            assert.equal(target.partCount, 1,
+                'each pilaster must be one continuous wall-mounted relief mesh');
+            assert.ok(target.boundsSize[1] >= 4 && target.boundsSize[1] <= 10,
+                'pilaster relief must remain shallow against the wall plane');
+            assert.ok(target.boundsSize[2] >= 28 && target.boundsSize[2] > target.boundsSize[0] * 2,
+                'pilaster shaft must run along the wall depth from plinth to plinth');
             assert.ok(target.inViewport || target.intersectsFrustum,
                 'focused pilaster must be inside the camera view');
             await page.screenshot({
