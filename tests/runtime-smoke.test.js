@@ -97,7 +97,7 @@ assert.match(main, /Low-contrast stone crown highlight/);
 assert.match(main, /columnVolumeLighting: true/);
 assert.match(main, /float columnVolumeShade = mix\(0\.43, 1\.16, columnKey\)/);
 
-assert.match(main, /shadowProxy\.userData\.shadowProjectedHeightScale = CAMERA_COS_PITCH/);
+assert.doesNotMatch(main, /shadowProjectedHeightScale|shadowCenterAnchored/);
 assert.match(main, /addUpperWallColumnContactShadow\(placement, columnRoot\)/);
 assert.match(main, /band\.renderOrder = columnRoot\.renderOrder/);
 assert.match(main, /normalStrength: 3\.0/);
