@@ -170,7 +170,7 @@ assert.ok(verticalColumnShadowBlock.includes('if (facingDot > 0.0001) continue;'
 assert.ok(!verticalColumnShadowBlock.includes('closestPointOnSegment'));
 assert.ok(!verticalColumnShadowBlock.includes('closestPair'));
 assert.ok(!verticalColumnShadowBlock.includes('contactDistance'));
-assert.ok(verticalColumnShadowBlock.includes('shadowPoints.push(contactPoint)'));
+assert.ok(verticalColumnShadowBlock.includes('const hullPoints = [...shadowPoints, ...columnHull, contactPoint];'));
 assert.ok(verticalColumnShadowBlock.includes('const originX = contactPoint.x'));
 assert.ok(verticalColumnShadowBlock.includes('const verticalSpan = lightY - shadowObjectY;'));
 assert.ok(verticalColumnShadowBlock.includes('const rayScale = (lightY - baseY) / verticalSpan;'));
