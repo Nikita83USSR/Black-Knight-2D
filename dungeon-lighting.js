@@ -1016,7 +1016,7 @@
                     caster?.userData?.shadowProjectionMode === 'vertical-wall-shapes';
                 const usesWallProjection = isVerticalWallColumn || isVerticalWallShape;
                 const silhouette = usesWallProjection ? null : getShadowSilhouette(caster);
-                if (!anchor || (!isVerticalWallColumn && !silhouette)) continue;
+                if (!anchor || (!usesWallProjection && !silhouette)) continue;
 
                 const geometry = caster.geometry?.parameters || {};
                 const casterScaleX = Number.isFinite(caster.scale?.x)
