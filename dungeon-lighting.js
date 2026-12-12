@@ -564,6 +564,163 @@
             return cached;
         }
 
+        function buildShadowConvexHull(points) {
+            if (points.length < 3) return points;
+            const sorted = points.slice().sort((a, b) =>
+                a.x - b.x || a.y - b.y
+            );
+            const cross = (origin, a, b) =>
+                (a.x - origin.x) * (b.y - origin.y) -
+                (a.y - origin.y) * (b.x - origin.x);
+            const lower = [];
+            for (const point of sorted) {
+                while (lower.length >= 2 &&
+                    cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) {
+                    lower.pop();
+                }
+                lower.push(point);
+            }
+            const upper = [];
+            for (let index = sorted.length - 1; index >= 0; index--) {
+                const point = sorted[index];
+                while (upper.length >= 2 &&
+                    cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) {
+                    upper.pop();
+                }
+                upper.push(point);
+            }
+            lower.pop();
+            upper.pop();
+            return lower.concat(upper);
+        }
+
+        function drawVerticalWallColumnShadow(
+            caster, anchor, source, flicker, distanceProgress,
+            strength, width, height
+        ) {
+            const profile = caster.userData?.shadowColumnProfile;
+            if (!Array.isArray(profile) || profile.length < 2) return;
+            const light = source.glowPosition;
+            if (!light || !Number.isFinite(light.y)) return;
+
+            // The upper-wall surface is the XZ plane. The column rises along
+            // world Y, so its complete 3D silhouette must be ray-projected from
+            // the actual flame onto that plane. Never flatten the flame to the
+            // column's centre before calculating its cast shadow.
+            const baseY = anchor.y;
+            const pulse = Math.max(-0.4, Math.min(0.4, (flicker - 1) * 10));
+            const lightX = light.x + pulse * 1.8;
+            const lightY = light.y + pulse * 4.0;
+            const lightZ = light.z - pulse * 5.5;
+            if (lightY <= baseY + 0.5) return;
+
+            const columnCenterX = anchor.x;
+            const columnCenterZ = anchor.z;
+            const shadowPoints = [];
+            const columnScreenPoints = [];
+            const angleSegments = 16;
+
+            const pushProjected = (target, worldX, worldY, worldZ) => {
+                shadowCasterProjected.set(worldX, worldY, worldZ).project(camera);
+                if (shadowCasterProjected.z < -1 || shadowCasterProjected.z > 1) return;
+                target.push({
+                    x: (shadowCasterProjected.x * 0.5 + 0.5) * width,
+                    y: (0.5 - shadowCasterProjected.y * 0.5) * height
+                });
+            };
+
+            for (const ring of profile) {
+                for (let segment = 0; segment <= angleSegments; segment++) {
+                    const angle = -Math.PI / 2 + Math.PI * segment / angleSegments;
+                    const objectX = columnCenterX + ring.radiusX * Math.sin(angle);
+                    const objectY = baseY + ring.radiusY * Math.cos(angle);
+                    const objectZ = columnCenterZ + ring.z;
+
+                    // Preserve the raised object's on-screen footprint as a
+                    // cut-out so the wall shadow cannot paint over the column.
+                    pushProjected(columnScreenPoints, objectX, objectY, objectZ);
+
+                    // Ray: flame -> each point on the vertical stone silhouette
+                    // -> wall plane. The intersection gives the true shadow edge.
+                    const verticalSpan = lightY - objectY;
+                    if (verticalSpan <= 0.05) continue;
+                    const rayScale = (lightY - baseY) / verticalSpan;
+                    if (!Number.isFinite(rayScale) || rayScale < 1) continue;
+                    const shadowX = lightX + (objectX - lightX) * rayScale;
+                    const shadowZ = lightZ + (objectZ - lightZ) * rayScale;
+                    pushProjected(shadowPoints, shadowX, baseY, shadowZ);
+                }
+            }
+
+            const hull = buildShadowConvexHull(shadowPoints);
+            const columnHull = buildShadowConvexHull(columnScreenPoints);
+            if (hull.length < 3 || columnHull.length < 3) return;
+
+            const baseProjected = shadowCasterProjected
+                .set(columnCenterX, baseY, columnCenterZ)
+                .project(camera);
+            if (baseProjected.z < -1 || baseProjected.z > 1) return;
+            const baseX = (baseProjected.x * 0.5 + 0.5) * width;
+            const baseScreenY = (0.5 - baseProjected.y * 0.5) * height;
+
+            let farPoint = hull[0];
+            let farDistanceSquared = -1;
+            for (const point of hull) {
+                const dx = point.x - baseX;
+                const dy = point.y - baseScreenY;
+                const distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared > farDistanceSquared) {
+                    farDistanceSquared = distanceSquared;
+                    farPoint = point;
+                }
+            }
+
+            const radius = source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD;
+            const lengthFade = 1 - distanceProgress * 0.35;
+            const strengthScale = Number.isFinite(caster.userData.shadowStrengthScale)
+                ? Math.max(0, Math.min(1, caster.userData.shadowStrengthScale))
+                : 0.62;
+            const alpha = Math.max(0, Math.min(0.72,
+                strength * strengthScale * lengthFade
+            ));
+            if (alpha < 0.008) return;
+
+            const context = shadowMaskContext;
+            context.save();
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = 'source-over';
+            context.imageSmoothingEnabled = true;
+            context.shadowColor = 'rgba(0,0,0,0.26)';
+            context.shadowBlur = Math.max(3, Math.min(8, radius * 0.025));
+
+            const gradient = context.createLinearGradient(
+                baseX, baseScreenY, farPoint.x, farPoint.y
+            );
+            gradient.addColorStop(0, 'rgba(0,0,0,' + (alpha * 0.66) + ')');
+            gradient.addColorStop(0.32, 'rgba(0,0,0,' + (alpha * 0.48) + ')');
+            gradient.addColorStop(0.70, 'rgba(0,0,0,' + (alpha * 0.19) + ')');
+            gradient.addColorStop(1, 'rgba(0,0,0,0.008)');
+            context.fillStyle = gradient;
+
+            // Even-odd fill subtracts the real elevated column silhouette from
+            // the wall shadow. Its near edge can meet the stone without covering it.
+            context.beginPath();
+            for (let index = 0; index < hull.length; index++) {
+                const point = hull[index];
+                if (index === 0) context.moveTo(point.x, point.y);
+                else context.lineTo(point.x, point.y);
+            }
+            context.closePath();
+            for (let index = 0; index < columnHull.length; index++) {
+                const point = columnHull[index];
+                if (index === 0) context.moveTo(point.x, point.y);
+                else context.lineTo(point.x, point.y);
+            }
+            context.closePath();
+            context.fill('evenodd');
+            context.restore();
+        }
+
         function drawCharacterShadows(elapsedMs, viewWidth, viewHeight) {
             const width = shadowMaskCanvas.width;
             const height = shadowMaskCanvas.height;
@@ -583,8 +740,10 @@
             const pixelsPerWorldY = height / viewHeight;
             for (const caster of shadowCasters) {
                 const anchor = caster?.userData?.shadowAnchor;
-                const silhouette = getShadowSilhouette(caster);
-                if (!anchor || !silhouette) continue;
+                const isVerticalWallColumn =
+                    caster?.userData?.shadowProjectionMode === 'vertical-wall-column';
+                const silhouette = isVerticalWallColumn ? null : getShadowSilhouette(caster);
+                if (!anchor || (!isVerticalWallColumn && !silhouette)) continue;
 
                 const geometry = caster.geometry?.parameters || {};
                 const casterScaleX = Number.isFinite(caster.scale?.x)
@@ -593,14 +752,15 @@
                 const casterScaleY = Number.isFinite(caster.scale?.y)
                     ? Math.abs(caster.scale.y)
                     : 1;
-                const spriteWidth = (geometry.width || silhouette.canvas.width) *
-                    casterScaleX * pixelsPerWorldX;
-                const projectedHeightScale = Number.isFinite(caster.userData?.shadowProjectedHeightScale)
-                    ? Math.max(0.1, Math.min(1, caster.userData.shadowProjectedHeightScale))
-                    : 1;
-                const spriteHeight = (geometry.height || silhouette.canvas.height) *
-                    casterScaleY * pixelsPerWorldY * projectedHeightScale;
-                if (spriteWidth <= 0 || spriteHeight <= 0) continue;
+                const spriteWidth = isVerticalWallColumn
+                    ? 0
+                    : (geometry.width || silhouette.canvas.width) *
+                        casterScaleX * pixelsPerWorldX;
+                const spriteHeight = isVerticalWallColumn
+                    ? 0
+                    : (geometry.height || silhouette.canvas.height) *
+                        casterScaleY * pixelsPerWorldY;
+                if (!isVerticalWallColumn && (spriteWidth <= 0 || spriteHeight <= 0)) continue;
 
                 for (const source of sources) {
                     const light = source.glowPosition;
@@ -662,6 +822,14 @@
                             CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength
                     );
                     if (strength < 0.012) continue;
+
+                    if (isVerticalWallColumn) {
+                        drawVerticalWallColumnShadow(
+                            caster, anchor, source, flicker,
+                            distanceProgress, strength, width, height
+                        );
+                        continue;
+                    }
 
                     const shadowProfile = caster.userData || {};
                     const lengthMin = Number.isFinite(shadowProfile.shadowLengthMin)
