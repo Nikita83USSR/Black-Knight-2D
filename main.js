@@ -2209,16 +2209,18 @@ function addNicheStoneCracks(block, niche, blockIndex, centerX, wallCenterZ, sur
 function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     const embedDepth = embedIntoJointStones ? WALL_EDGE_BAND_WIDTH * 0.45 : 0;
     const halfLength = placement.halfDepth + embedDepth;
+    const collarLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
+    const shaftHalfLength = halfLength - collarLength;
     const shaft = placement.shaftHalfWidth;
     const radiusY = placement.reliefHeight;
 
-    // Pure side elevation: one constant half-cylinder along the wall run.
-    // The open ends continue underneath the horizontal joint-stone courses,
-    // so the camera never sees angled end faces or bevels turned toward it.
+    // The round shaft stops at the inner faces of two separate, flat end
+    // collars. This keeps the upper/lower projections, without rounding their
+    // front faces or turning their ends into angled cylinder caps.
     return [
-        { z: -halfLength, radiusX: shaft, radiusY },
+        { z: -shaftHalfLength, radiusX: shaft, radiusY },
         { z: 0, radiusX: shaft, radiusY },
-        { z: halfLength, radiusX: shaft, radiusY }
+        { z: shaftHalfLength, radiusX: shaft, radiusY }
     ];
 }
 function createUpperWallColumnBandGeometry(placement) {
@@ -2346,6 +2348,42 @@ function addUpperWallColumnContours(placement, columnRoot) {
         columnRoot.renderOrder + 0.014
     );
 }
+function addUpperWallColumnEndCollars(placement, columnRoot, materials) {
+    const embedDepth = WALL_EDGE_BAND_WIDTH * 0.45;
+    const halfLength = placement.halfDepth + embedDepth;
+    const collarLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22) * 1.24;
+    const collarHeight = placement.reliefHeight * 0.58;
+    const collarWidth = placement.outerHalfWidth * 2;
+
+    // These are deliberately shallow, flat-faced stone projections. They
+    // retain the capital/base shoulders while carrying no cylindrical
+    // volume shading or rounded end profile.
+    for (const direction of [-1, 1]) {
+        const geometry = new THREE.BoxGeometry(
+            collarWidth,
+            collarHeight,
+            collarLength
+        );
+        const collar = new THREE.Mesh(geometry, materials.normalMapped);
+        collar.position.set(
+            0,
+            collarHeight * 0.5,
+            direction * (halfLength - collarLength * 0.5)
+        );
+        collar.name = (direction < 0 ? 'Flat upper column collar ' : 'Flat lower column collar ') +
+            placement.id;
+        collar.renderOrder = columnRoot.renderOrder + 0.001;
+        collar.castShadow = true;
+        collar.receiveShadow = true;
+        collar.userData.dungeonColumn = true;
+        collar.userData.columnId = placement.id;
+        collar.userData.columnPart = direction < 0 ? 'upper-flat-collar' : 'lower-flat-collar';
+        collar.userData.flatColumnEnd = true;
+        registerDungeonReliefMesh(collar, materials);
+        columnRoot.add(collar);
+    }
+}
+
 function addUpperWallColumnMesh(placement) {
     const geometry = createUpperWallColumnBandGeometry(placement);
     const stoneMaps = getNicheStoneMaps();
@@ -2390,6 +2428,56 @@ function addUpperWallColumnMesh(placement) {
         material.color.multiplyScalar(placement.condition === 'chipped' ? 0.72 : 0.79);
     }
 
+    const collarFrontBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: columnTint,
+        side: THREE.DoubleSide
+    });
+    const collarFrontMaterials = createDungeonReliefMaterialPair(
+        collarFrontBase,
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'horizontal', 'wall', 'corner', null,
+        { normalStrength: 0, geometryNormalLighting: true }
+    );
+    const collarRevealBase = new THREE.MeshBasicMaterial({
+        map: stoneMaps.albedo,
+        color: columnTint,
+        side: THREE.DoubleSide
+    });
+    const collarRevealMaterials = createDungeonReliefMaterialPair(
+        collarRevealBase,
+        stoneMaps.normal,
+        stoneMaps.roughness,
+        'vertical', 'wall', 'corner', null,
+        { normalStrength: 0, geometryNormalLighting: true }
+    );
+    for (const material of [collarRevealMaterials.legacy, collarRevealMaterials.normalMapped]) {
+        material.color.multiplyScalar(placement.condition === 'chipped' ? 0.72 : 0.79);
+    }
+
+    // BoxGeometry groups are +X, -X, +Y, -Y, +Z, -Z. Only its broad
+    // front plane uses the front material; all narrow/end faces use the
+    // darker reveal material. No normal-map bump or fake cylinder lighting.
+    const collarMaterials = {
+        legacy: [
+            collarRevealMaterials.legacy,
+            collarRevealMaterials.legacy,
+            collarFrontMaterials.legacy,
+            collarRevealMaterials.legacy,
+            collarRevealMaterials.legacy,
+            collarRevealMaterials.legacy
+        ],
+        normalMapped: [
+            collarRevealMaterials.normalMapped,
+            collarRevealMaterials.normalMapped,
+            collarFrontMaterials.normalMapped,
+            collarRevealMaterials.normalMapped,
+            collarRevealMaterials.normalMapped,
+            collarRevealMaterials.normalMapped
+        ]
+    };
+
     const materials = {
         legacy: [frontMaterials.legacy, revealMaterials.legacy],
         normalMapped: [frontMaterials.normalMapped, revealMaterials.normalMapped]
@@ -2424,6 +2512,7 @@ function addUpperWallColumnMesh(placement) {
     band.userData.reliefHeight = placement.reliefHeight;
     registerDungeonReliefMesh(band, materials);
     columnRoot.add(band);
+    addUpperWallColumnEndCollars(placement, columnRoot, collarMaterials);
     addUpperWallColumnContours(placement, columnRoot);
     scene.add(columnRoot);
 }
