@@ -149,10 +149,10 @@ const verticalColumnShadowStart = source.indexOf('function drawVerticalWallColum
 const verticalColumnShadowEnd = source.indexOf('function drawCharacterShadows(', verticalColumnShadowStart);
 const verticalColumnShadowBlock = source.slice(verticalColumnShadowStart, verticalColumnShadowEnd);
 assert.ok(verticalColumnShadowStart >= 0 && verticalColumnShadowEnd > verticalColumnShadowStart);
-assert.ok(verticalColumnShadowBlock.includes('const lightY = light.y;'));
-assert.ok(verticalColumnShadowBlock.includes('const lightX = light.x;'));
-assert.ok(verticalColumnShadowBlock.includes('const lightZ = light.z;'));
-assert.ok(!verticalColumnShadowBlock.includes('pulse *'));
+assert.ok(verticalColumnShadowBlock.includes('const lightY = light.y + pulse * 4.0;'));
+assert.ok(verticalColumnShadowBlock.includes('const lightX = light.x + pulse * 1.8;'));
+assert.ok(verticalColumnShadowBlock.includes('const lightZ = light.z - pulse * 5.5;'));
+assert.ok(verticalColumnShadowBlock.includes('configuredHeightScale *\n                (1 + pulse * 0.10)'));
 assert.ok(verticalColumnShadowBlock.includes('const findSupportPoint = (points, maximize) =>'));
 assert.ok(verticalColumnShadowBlock.includes('const farColumnContact = findSupportPoint(columnHull, true);'));
 assert.ok(verticalColumnShadowBlock.includes('const shadowEntryContact = findSupportPoint(initialHull, false);'));
@@ -188,9 +188,10 @@ assert.ok(source.includes('const sourceShadowStrength = Number.isFinite(source.s
 assert.ok(source.includes('const unmodulatedStrength = Math.min('));
 assert.ok(source.includes('CONFIG.SHADOW_MAX_STRENGTH * sourceShadowStrength'));
 assert.ok(source.includes('unmodulatedStrength * flicker'));
-assert.ok(source.includes('isVerticalWallColumn ? unmodulatedStrength : strength'));
-assert.ok(!source.includes('if (strength < 0.012) continue;'));
-assert.ok(source.includes('if (alpha < 0.0005) return;'));
+assert.ok(source.includes('if (!isVerticalWallColumn && strength < 0.012) continue;'));
+assert.ok(!source.includes('isVerticalWallColumn ? unmodulatedStrength : strength'));
+assert.ok(!source.includes('if (alpha < 0.0005) return;'));
+assert.ok(source.includes('if (alpha <= 0) return;'));
 assert.ok(!source.includes('if (alpha < 0.008) return;'));
 assert.ok(source.includes('source.lightStrength'));
 assert.ok(source.includes('source.steady === true'));
