@@ -122,8 +122,8 @@ assert.match(plinthRowBlock, /depthTest: false/);
 assert.match(plinthRowBlock, /depthWrite: false/);
 assert.match(plinthRowBlock, /edgeRow\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 0\.08/);
 assert.match(plinthRowBlock, /edgeRow\.userData\.upperWallPlinthRow = true/);
-assert.match(plinthRowBlock, /contourSideBandStart =\s*wallStartZ \+ WALL_DIVIDER_DEPTH \/ 2/);
-assert.match(plinthRowBlock, /floorSideBandStart =\s*wallFaceEnd - WALL_EDGE_BAND_WIDTH/);
+assert.match(main, /const contourSideBandStart =\s*wallStartZ \+ WALL_DIVIDER_DEPTH \/ 2/);
+assert.match(main, /const floorSideBandStart =\s*wallFaceEnd - WALL_EDGE_BAND_WIDTH/);
 
 assert.match(main, /columnRoot\.renderOrder = WALL_CONTOUR_RENDER_ORDER \+ 0\.02/);
 assert.doesNotMatch(main, /addEndCap\(/);
