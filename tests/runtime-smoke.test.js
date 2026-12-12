@@ -72,11 +72,11 @@ assert.ok(main.includes('function createUpperWallColumnEndProfile(placement, dir
 assert.ok(main.includes('function createUpperWallColumnFullProfile(placement, embedIntoJointStones = true)'));
 assert.ok(main.includes('function createUpperWallColumnEndCollarGeometry(placement, direction)'));
 assert.ok(main.includes('function addUpperWallColumnEndCollars(placement, columnRoot, materials)'));
-const columnEndBlock = main.match(/function createUpperWallColumnEndCollarGeometry\\(placement, direction\\)[\\s\\S]*?\\n\\}/)?.[0] || '';
+const columnEndBlock = main.match(/function createUpperWallColumnEndCollarGeometry\(placement, direction\)[\s\S]*?\n\}/)?.[0] || '';
 assert.doesNotMatch(columnEndBlock, /BoxGeometry/);
 assert.match(columnEndBlock, /radialSegments = 28/);
-assert.match(columnEndBlock, /geometry.addGroup\\(sideIndexCount, capIndexCount, 1\\)/);
-assert.match(columnEndBlock, /geometry.computeVertexNormals\\(\\)/);
+assert.match(columnEndBlock, /geometry\.addGroup\(sideIndexCount, capIndexCount, 1\)/);
+assert.match(columnEndBlock, /geometry\.computeVertexNormals\(\)/);
 assert.match(main, /flatColumnEnd = true/);
 assert.ok(main.includes("direction < 0 ? 'upper-rounded-flat-cut-end' : 'lower-rounded-flat-cut-end'"));
 assert.match(main, /geometry\.computeVertexNormals\(\)/);
@@ -86,7 +86,7 @@ const columnMaterialBlock = main.match(/function addUpperWallColumnMesh\(placeme
 assert.doesNotMatch(columnMaterialBlock, /map: wallTexture/);
 assert.match(main, /function addUpperWallColumnContactShadow\(placement, columnRoot\)/);
 assert.match(main, /shadowProjectionMode: 'vertical-wall-column'/);
-assert.match(main, /shadowColumnProfile: createUpperWallColumnProfile\(placement, true\)/);
+assert.match(main, /shadowColumnProfile: createUpperWallColumnFullProfile\(placement, true\)/);
 assert.match(main, /shadowProjectionHeightScale: 0\.32/);
 assert.match(main, /shadowAnchor: new THREE\.Vector3/);
 assert.match(main, /dungeonLighting\.registerShadowCaster\(shadowProxy\)/);
