@@ -209,7 +209,7 @@
                     startX + (endX - startX) * fraction + jitter
                 ));
                 const outerHalfWidth = tileSize * (0.108 + random() * 0.012);
-                const shaftHalfWidth = outerHalfWidth * (0.64 + random() * 0.045);
+                const shaftHalfWidth = outerHalfWidth * (0.52 + random() * 0.04);
                 const columnHalfDepth = halfDepth * (0.94 + random() * 0.04);
                 const clearanceX = tileSize * 0.08;
                 const clearanceZ = tileSize * 0.07;
@@ -240,7 +240,7 @@
                     lowerPlinthZ,
                     // The relief must survive the camera's 2x world scale:
                     // sub-unit extrusion disappears to less than one screen pixel.
-                    reliefHeight: tileSize * (0.12 + random() * 0.035),
+                    reliefHeight: tileSize * (0.30 + random() * 0.05),
                     seed: placementSeed
                 });
                 placements.push(placement);
