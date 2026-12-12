@@ -62,19 +62,20 @@ assert.deepEqual(
 );
 
 assert.ok(plan.placements.every(column =>
-    column.kind === 'wall-pilaster' &&
-    column.outerHalfWidth >= TILE * 0.14 &&
-    column.outerHalfWidth <= TILE * 0.155 &&
+    column.kind === 'wall-engaged-column' &&
+    column.outerHalfWidth >= TILE * 0.145 &&
+    column.outerHalfWidth <= TILE * 0.165 &&
     column.outerHalfWidth > column.shaftHalfWidth &&
-    column.shaftHalfWidth >= column.outerHalfWidth * 0.66 &&
-    column.shaftHalfWidth <= column.outerHalfWidth * 0.72 &&
+    column.shaftHalfWidth >= column.outerHalfWidth * 0.70 &&
+    column.shaftHalfWidth <= column.outerHalfWidth * 0.76 &&
     column.halfDepth > 0 &&
-    column.reliefHeight >= TILE * 0.14 &&
-    column.reliefHeight <= TILE * 0.175 &&
+    column.length === column.lowerPlinthZ - column.upperPlinthZ &&
+    column.reliefHeight >= TILE * 0.115 &&
+    column.reliefHeight <= TILE * 0.14 &&
     ['intact', 'chipped'].includes(column.condition) &&
-    column.centerZ - column.halfDepth > column.upperPlinthZ &&
-    column.centerZ + column.halfDepth < column.lowerPlinthZ
-), 'pilasters must have a raised shaft, a defined condition and clear both plinth courses');
+    Math.abs(column.centerZ - column.halfDepth - column.upperPlinthZ) < 1e-8 &&
+    Math.abs(column.centerZ + column.halfDepth - column.lowerPlinthZ) < 1e-8
+), 'engaged stone columns must span the full panel and meet both plinth courses');
 
 for (let first = 0; first < plan.placements.length; first++) {
     for (let second = first + 1; second < plan.placements.length; second++) {
@@ -153,8 +154,8 @@ const blockedByReservedWall = createPlan({
         halfHeight: TILE * 0.1
     }]
 });
-assert.equal(blockedByReservedWall.eligibleCount, 0,
-    'a wall run already used by an arch or niche must remain reserved as a whole');
+assert.equal(blockedByReservedWall.placements.length, 1,
+    'a reserved opening elsewhere on the same wall must not suppress a column in a clear bay');
 
 const blockedByTorch = createPlan({
     upperWallSegments: [wall(12, 2, 5)],
@@ -357,9 +358,10 @@ assert.equal(blockedByHazard.placements.length, 0,
         assert.ok(actualPlan.placements.length >= 5,
             'normal generated levels must visibly receive pilasters; seed=' + seed);
         assert.ok(actualPlan.placements.every(column =>
-            column.reliefHeight >= TILE * 0.14 &&
-            column.reliefHeight <= TILE * 0.175
-        ), 'generated pilasters must rise far enough above the wall to be visible');
+            column.reliefHeight >= TILE * 0.115 &&
+            column.reliefHeight <= TILE * 0.14 &&
+            column.length === column.lowerPlinthZ - column.upperPlinthZ
+        ), 'generated engaged columns must keep their rounded relief and span the complete wall panel');
     }
 }
 
