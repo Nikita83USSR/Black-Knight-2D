@@ -357,8 +357,8 @@ assert.equal(blockedByHazard.placements.length, 0,
         assert.ok(actualPlan.placements.length >= 5,
             'normal generated levels must visibly receive pilasters; seed=' + seed);
         assert.ok(actualPlan.placements.every(column =>
-            column.reliefHeight >= TILE * 0.085 &&
-            column.reliefHeight <= TILE * 0.105
+            column.reliefHeight >= TILE * 0.14 &&
+            column.reliefHeight <= TILE * 0.175
         ), 'generated pilasters must rise far enough above the wall to be visible');
     }
 }
