@@ -95,9 +95,9 @@ try {
                 'pilaster mesh must have non-zero 3D bounds');
             assert.equal(target.partCount, 1,
                 'each pilaster must be one continuous wall-mounted relief mesh');
-            assert.ok(target.boundsSize[1] >= 4 && target.boundsSize[1] <= 10,
+            assert.ok(target.boundsSize[1] >= 8 && target.boundsSize[1] <= 16,
                 'pilaster relief must remain shallow against the wall plane');
-            assert.ok(target.boundsSize[2] >= 28 && target.boundsSize[2] > target.boundsSize[0] * 2,
+            assert.ok(target.boundsSize[2] >= 48 && target.boundsSize[2] > target.boundsSize[0] * 2.5,
                 'pilaster shaft must run along the wall depth from plinth to plinth');
             assert.ok(target.inViewport || target.intersectsFrustum,
                 'focused pilaster must be inside the camera view');

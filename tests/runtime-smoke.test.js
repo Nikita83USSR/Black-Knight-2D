@@ -62,12 +62,12 @@ assert.match(main, /const dungeonColumnPlan = dungeonColumns\.createPlan/);
 assert.match(main, /function createUpperWallColumnProfile\(/);
 assert.match(main, /The shaft runs continuously between the two plinth courses/);
 assert.match(main, /const shaft = placement.shaftHalfWidth/);
-assert.match(main, /const bevelThickness = Math.min(0.75, reliefHeight * 0.14)/);
+assert.match(main, /const bevelThickness = Math.min(1.2, reliefHeight * 0.13)/);
 assert.match(main, /columnRoot.userData.dungeonColumnRoot = true/);
 
 assert.match(main, /function addUpperWallColumnMesh\(/);
 assert.match(main, /function createUpperWallColumnBandGeometry\(/);
-assert.match(main, /const capitalDepth = Math\.min\(halfDepth \* 0\.18, TILE_SIZE \* 0\.06\)/);
+assert.match(main, /const capitalDepth = Math\.min\(halfDepth \* 0\.22, TILE_SIZE \* 0\.14\)/);
 
 assert.match(main, /band\.renderOrder = columnRoot\.renderOrder/);
 
@@ -140,7 +140,7 @@ assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(html, /dungeon-niches\.js\?v=upper-wall-plinth-separated-decor-01/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
-assert.match(html, /main\.js\?v=upper-wall-columns-09/);
+assert.match(html, /main\.js\?v=upper-wall-columns-10/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
@@ -1200,8 +1200,8 @@ assert.match(html, /id="menu-screen"[^>]*aria-hidden="true" inert/);
 assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
-assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-06/);
-assert.match(html, /main\.js\?v=upper-wall-columns-09/);
+assert.match(html, /dungeon-columns\.js\?v=upper-wall-pilasters-07/);
+assert.match(html, /main\.js\?v=upper-wall-columns-10/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);

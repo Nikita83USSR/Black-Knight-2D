@@ -2198,7 +2198,7 @@ function createUpperWallColumnProfile(placement) {
     const outer = placement.outerHalfWidth;
     const shaft = placement.shaftHalfWidth;
     const halfDepth = placement.halfDepth;
-    const capitalDepth = Math.min(halfDepth * 0.18, TILE_SIZE * 0.06);
+    const capitalDepth = Math.min(halfDepth * 0.22, TILE_SIZE * 0.14);
     const footDepth = capitalDepth * 1.04;
     const capitalShoulder = halfDepth - capitalDepth * 0.58;
     const footShoulder = halfDepth - footDepth * 0.58;
@@ -2296,8 +2296,8 @@ function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
 function addUpperWallColumnMesh(placement) {
     const reliefHeight = placement.reliefHeight;
     // The column is a shallow wall-mounted relief, not a free-standing vertical block.
-    const bevelThickness = Math.min(0.75, reliefHeight * 0.14);
-    const bevelSize = Math.min(0.65, placement.outerHalfWidth * 0.12);
+    const bevelThickness = Math.min(1.2, reliefHeight * 0.13);
+    const bevelSize = Math.min(1.0, placement.outerHalfWidth * 0.16);
     const geometry = createUpperWallColumnBandGeometry(
         placement,
         bevelThickness,
@@ -2334,7 +2334,7 @@ function addUpperWallColumnMesh(placement) {
         { normalStrength: 3.0, geometryNormalLighting: true }
     );
 
-    const revealShade = placement.condition === 'chipped' ? 0.62 : 0.68;
+    const revealShade = placement.condition === 'chipped' ? 0.56 : 0.60;
     for (const material of [revealMaterials.legacy, revealMaterials.normalMapped]) {
         material.color.multiplyScalar(revealShade);
     }
