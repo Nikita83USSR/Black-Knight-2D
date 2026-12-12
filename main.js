@@ -2306,7 +2306,7 @@ function createUpperWallColumnBandGeometry(placement) {
 }
 
 function addUpperWallColumnContactShadow(placement, renderOrder) {
-    const shadowReach = Math.min(TILE_SIZE * 1.35, Math.max(TILE_SIZE * 0.58, placement.reliefHeight * 3.2));
+    const shadowReach = Math.min(TILE_SIZE * 1.8, Math.max(TILE_SIZE * 0.72, placement.reliefHeight * 4.4));
     const minX = Math.max(placement.wallLeftX, placement.centerX - shadowReach);
     const maxX = Math.min(placement.wallRightX, placement.centerX + shadowReach);
     const minZ = Math.max(placement.wallStart, placement.centerZ - shadowReach);
@@ -2322,8 +2322,10 @@ function addUpperWallColumnContactShadow(placement, renderOrder) {
             uColumnLightCount: floorNormalLightCount,
             uColumnCenter: { value: new THREE.Vector2(placement.centerX, placement.centerZ) },
             uColumnWallBounds: { value: new THREE.Vector4(placement.wallLeftX, placement.wallRightX, placement.wallStart, placement.wallFaceEnd) },
+            uColumnBaseY: { value: WALL_DIVIDER_LIFT + 0.003 },
             uColumnHeight: { value: placement.reliefHeight },
             uColumnHalfWidth: { value: placement.outerHalfWidth },
+            uColumnHalfLength: { value: placement.halfDepth },
             uColumnShadowTint: { value: new THREE.Color(0x171412) }
         },
         vertexShader: [
@@ -2340,60 +2342,85 @@ function addUpperWallColumnContactShadow(placement, renderOrder) {
             'uniform int uColumnLightCount;',
             'uniform vec2 uColumnCenter;',
             'uniform vec4 uColumnWallBounds;',
+            'uniform float uColumnBaseY;',
             'uniform float uColumnHeight;',
             'uniform float uColumnHalfWidth;',
+            'uniform float uColumnHalfLength;',
             'uniform vec3 uColumnShadowTint;',
             'varying vec2 vColumnShadowWorldXZ;',
+            'bool rayIntersectsUpperWallColumn(vec3 rayOrigin, vec3 rayTarget) {',
+            '    vec3 ray = rayTarget - rayOrigin;',
+            '    vec2 radii = max(vec2(uColumnHalfWidth, uColumnHeight), vec2(0.001));',
+            '    vec2 originXY = (rayOrigin.xy - vec2(uColumnCenter.x, uColumnBaseY)) / radii;',
+            '    vec2 directionXY = ray.xy / radii;',
+            '    float a = dot(directionXY, directionXY);',
+            '    if (a < 0.000001) return false;',
+            '    float b = 2.0 * dot(originXY, directionXY);',
+            '    float c = dot(originXY, originXY) - 1.0;',
+            '    float discriminant = b * b - 4.0 * a * c;',
+            '    if (discriminant <= 0.0) return false;',
+            '    float root = sqrt(discriminant);',
+            '    float sideEnter = (-b - root) / (2.0 * a);',
+            '    float sideExit = (-b + root) / (2.0 * a);',
+            '    float axialEnter = 0.0;',
+            '    float axialExit = 1.0;',
+            '    float localZ = rayOrigin.z - uColumnCenter.y;',
+            '    if (abs(ray.z) < 0.00001) {',
+            '        if (abs(localZ) > uColumnHalfLength) return false;',
+            '    } else {',
+            '        float zA = (-uColumnHalfLength - localZ) / ray.z;',
+            '        float zB = (uColumnHalfLength - localZ) / ray.z;',
+            '        axialEnter = max(0.0, min(zA, zB));',
+            '        axialExit = min(1.0, max(zA, zB));',
+            '    }',
+            '    float hitEnter = max(max(sideEnter, 0.0), axialEnter);',
+            '    float hitExit = min(min(sideExit, 1.0), axialExit);',
+            '    return hitExit > hitEnter && hitEnter < 0.999;',
+            '}',
             'void main() {',
             '    vec2 worldXZ = vColumnShadowWorldXZ;',
             '    if (worldXZ.x < uColumnWallBounds.x || worldXZ.x > uColumnWallBounds.y || worldXZ.y < uColumnWallBounds.z || worldXZ.y > uColumnWallBounds.w) discard;',
             '    vec2 fromColumn = worldXZ - uColumnCenter;',
+            '    if (abs(fromColumn.x) <= uColumnHalfWidth * 1.08 && abs(fromColumn.y) <= uColumnHalfLength * 1.02) discard;',
+            '    vec3 wallPoint = vec3(worldXZ.x, uColumnBaseY, worldXZ.y);',
             '    float shadowAlpha = 0.0;',
             '    for (int lightIndex = 0; lightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; lightIndex++) {',
             '        if (lightIndex >= uColumnLightCount) break;',
             '        vec4 light = uColumnLights[lightIndex];',
-            '        if (light.w <= 0.0) continue;',
-            '        vec2 awayFromTorch = uColumnCenter - light.xz;',
-            '        float lightDistance = length(awayFromTorch);',
-            '        if (lightDistance < 1.0 || lightDistance >= light.w) continue;',
-            '        vec2 shadowDirection = awayFromTorch / lightDistance;',
-            '        vec2 sideDirection = vec2(-shadowDirection.y, shadowDirection.x);',
-            '        if (length(fromColumn) <= uColumnHalfWidth * 1.18) continue;',
-            '        float along = dot(fromColumn, shadowDirection);',
-            '        if (along <= -uColumnHeight * 0.22) continue;',
-            '        float lightHeight = max(light.y - ' + WALL_DIVIDER_LIFT.toFixed(4) + ', 3.0);',
-            '        float perspectiveLength = uColumnHeight * lightDistance / max(lightHeight - uColumnHeight * 0.62, uColumnHeight * 0.55);',
-            '        float shadowLength = clamp(perspectiveLength, uColumnHeight * 0.55, ' + (TILE_SIZE * 1.25).toFixed(2) + ');',
-            '        if (along >= shadowLength) continue;',
-            '        float widening = max(0.0, along) / max(shadowLength, 1.0);',
-            '        float halfWidth = uColumnHalfWidth * (0.88 + widening * 0.72);',
-            '        float across = abs(dot(fromColumn, sideDirection));',
-            '        float lateralFade = 1.0 - smoothstep(halfWidth * 0.42, halfWidth, across);',
-            '        float startFade = smoothstep(-uColumnHeight * 0.18, uColumnHeight * 0.18, along);',
-            '        float endFade = 1.0 - smoothstep(shadowLength * 0.68, shadowLength, along);',
-            '        float lightFade = 1.0 - smoothstep(light.w * 0.64, light.w, lightDistance);',
-            '        float heightResponse = clamp((lightHeight - uColumnHeight * 0.25) / max(lightHeight, 1.0), 0.28, 1.0);',
-            '        float contribution = lateralFade * startFade * endFade * lightFade * heightResponse * 0.58 * uColumnLightFlickers[lightIndex];',
-            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.62));',
+            '        if (light.w <= 0.0 || light.y <= uColumnBaseY + 1.0) continue;',
+            '        vec3 lightPosition = light.xyz;',
+            '        float lightDistance = length(lightPosition - vec3(uColumnCenter.x, uColumnBaseY + uColumnHeight * 0.45, uColumnCenter.y));',
+            '        if (lightDistance >= light.w) continue;',
+            '        float emitterRadius = clamp(light.w * 0.006, 0.18, 0.72);',
+            '        float diagonal = emitterRadius * 0.70710678;',
+            '        float rayCoverage = rayIntersectsUpperWallColumn(lightPosition, wallPoint) ? 0.40 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(-diagonal, 0.0, -diagonal), wallPoint) ? 0.15 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(diagonal, 0.0, -diagonal), wallPoint) ? 0.15 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(-diagonal, 0.0, diagonal), wallPoint) ? 0.15 : 0.0;',
+            '        rayCoverage += rayIntersectsUpperWallColumn(lightPosition + vec3(diagonal, 0.0, diagonal), wallPoint) ? 0.15 : 0.0;',
+            '        if (rayCoverage <= 0.0) continue;',
+            '        float lightFade = 1.0 - smoothstep(light.w * 0.58, light.w, lightDistance);',
+            '        float contribution = rayCoverage * lightFade * uColumnLightFlickers[lightIndex] * 0.76;',
+            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.72));',
             '    }',
             '    if (shadowAlpha < 0.008) discard;',
             '    gl_FragColor = vec4(uColumnShadowTint, shadowAlpha);',
             '}'
         ].join('\n')
     });
-    shadowMaterial.customProgramCacheKey = () => 'black-knight-live-wall-column-torch-shadow-v1';
+    shadowMaterial.customProgramCacheKey = () => 'black-knight-volume-raycast-wall-column-shadow-v2';
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
-    shadow.name = 'Live torch-cast wall shadow from engaged column ' + placement.id;
+    shadow.name = 'Volume-projected live torch shadow from full engaged column';
     shadow.position.set((minX + maxX) * 0.5, WALL_DIVIDER_LIFT + 0.0014, (minZ + maxZ) * 0.5);
-    // Keep the cast shadow visible over the torch glow without painting over the column.
+    // The projected silhouette is cast from the complete raised cylinder, not from its center point.
     shadow.renderOrder = Math.max(renderOrder + 0.1, 9.12);
     shadow.userData.dungeonColumn = true;
     shadow.userData.dungeonColumnShadow = true;
     shadow.userData.dynamicTorchShadow = true;
+    shadow.userData.volumeProjectedShadow = true;
     shadow.userData.columnId = placement.id;
     scene.add(shadow);
 }
-
 function addUpperWallColumnContours(placement, columnRoot) {
     const profile = createUpperWallColumnProfile(placement);
     const makeTube = (points, radius, color, opacity, name, order, closed = false) => {
