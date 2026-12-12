@@ -586,11 +586,6 @@
                 const silhouette = getShadowSilhouette(caster);
                 if (!anchor || !silhouette) continue;
 
-                shadowCasterProjected.copy(anchor).project(camera);
-                if (shadowCasterProjected.z < -1 || shadowCasterProjected.z > 1) continue;
-                const anchorX = (shadowCasterProjected.x * 0.5 + 0.5) * width;
-                const anchorY = (0.5 - shadowCasterProjected.y * 0.5) * height;
-
                 const geometry = caster.geometry?.parameters || {};
                 const casterScaleX = Number.isFinite(caster.scale?.x)
                     ? Math.abs(caster.scale.x)
@@ -615,9 +610,28 @@
                     const radius = source.glowSizeWorld || CONFIG.CORRIDOR_GLOW_SIZE_WORLD;
                     if (!Number.isFinite(distance) || distance >= radius) continue;
 
-                    // Project the emitter onto the floor plane for direction.
-                    // Its physical height controls brightness, not an artificial
-                    // screen-space vertical offset of the ground shadow.
+                    // Start a column's cast shadow at the silhouette's far edge,
+                    // not at its centre, so the screen-space overlay never darkens
+                    // the visible stone itself.
+                    let shadowAnchorX = anchor.x;
+                    let shadowAnchorZ = anchor.z;
+                    if (caster.userData?.shadowCenterAnchored === true && distance > 0.001) {
+                        const directionWorldX = worldDx / distance;
+                        const directionWorldZ = worldDz / distance;
+                        const supportRadius = Math.hypot(
+                            directionWorldX * (geometry.width || 0) * 0.5,
+                            directionWorldZ * (geometry.height || 0) * 0.5
+                        );
+                        shadowAnchorX += directionWorldX * supportRadius;
+                        shadowAnchorZ += directionWorldZ * supportRadius;
+                    }
+                    shadowCasterProjected.set(shadowAnchorX, anchor.y, shadowAnchorZ).project(camera);
+                    if (shadowCasterProjected.z < -1 || shadowCasterProjected.z > 1) continue;
+                    const anchorX = (shadowCasterProjected.x * 0.5 + 0.5) * width;
+                    const anchorY = (0.5 - shadowCasterProjected.y * 0.5) * height;
+
+                    // Project the emitter onto the same wall plane for direction.
+                    // Its physical height affects reach, not the 2D shadow angle.
                     shadowSourceFloor.set(light.x, anchor.y, light.z);
                     shadowSourceProjected.copy(shadowSourceFloor).project(camera);
                     if (shadowSourceProjected.z < -1 || shadowSourceProjected.z > 1) continue;
