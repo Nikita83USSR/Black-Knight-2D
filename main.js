@@ -2293,9 +2293,8 @@ function addUpperWallColumnCracks(placement, points, surfaceY, renderOrder) {
     }
 }
 
-function addUpperWallColumnMesh(placement) {
+function addUpperWallColumnMesh(placement, wallTexture) {
     const reliefHeight = placement.reliefHeight;
-    // The column is a shallow wall-mounted relief, not a free-standing vertical block.
     const bevelThickness = Math.min(1.2, reliefHeight * 0.13);
     const bevelSize = Math.min(1.0, placement.outerHalfWidth * 0.16);
     const geometry = createUpperWallColumnBandGeometry(
@@ -2304,33 +2303,37 @@ function addUpperWallColumnMesh(placement) {
         bevelSize
     );
 
-    const stoneMaps = getNicheStoneMaps();
+    // Reuse the exact upper-wall masonry albedo and its normal/roughness maps.
+    // Only a very subtle seeded tint varies each column, keeping the whole wall
+    // in one coherent stone palette instead of introducing a separate grey stone.
+    const columnTints = [0xf7f4ee, 0xf1f3f3, 0xf4f1e9, 0xf0f2f4];
+    const columnTint = columnTints[(placement.seed >>> 4) % columnTints.length];
     const frontBase = new THREE.MeshBasicMaterial({
-        map: stoneMaps.albedo,
-        color: 0xffffff,
+        map: wallTexture,
+        color: columnTint,
         side: THREE.DoubleSide,
         depthTest: false,
         depthWrite: false
     });
     const frontMaterials = createDungeonReliefMaterialPair(
         frontBase,
-        stoneMaps.normal,
-        stoneMaps.roughness,
-        'horizontal', 'wall', 'corner', null,
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'horizontal', 'wall', 'wall', null,
         { normalStrength: 3.0 }
     );
     const revealBase = new THREE.MeshBasicMaterial({
-        map: stoneMaps.albedo,
-        color: 0xffffff,
+        map: wallTexture,
+        color: columnTint,
         side: THREE.DoubleSide,
         depthTest: false,
         depthWrite: false
     });
     const revealMaterials = createDungeonReliefMaterialPair(
         revealBase,
-        stoneMaps.normal,
-        stoneMaps.roughness,
-        'vertical', 'wall', 'corner', null,
+        dungeonTextures.wallNormal,
+        dungeonTextures.wallRoughness,
+        'vertical', 'wall', 'wall', null,
         { normalStrength: 3.0, geometryNormalLighting: true }
     );
 
@@ -2921,7 +2924,7 @@ async function buildDungeonScene() {
                 const columnKey = run.line + ':' + run.startTile + ':' + run.endTile;
                 const wallColumns = gothicLayout ? [] : (columnsByWallRun.get(columnKey) || []);
                 for (const column of wallColumns) {
-                    addUpperWallColumnMesh(column);
+                    addUpperWallColumnMesh(column, texture);
                 }
                 for (const niche of wallNiches) {
                     addUpperWallNicheMeshes(niche, centerX, wallCenterZ);
