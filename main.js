@@ -2303,8 +2303,8 @@ function addUpperWallColumnMesh(placement) {
 
     const reliefHeight = placement.reliefHeight;
     // A full-size bevel gives the carved profile a visible silhouette at 2x camera scale.
-    const bevelThickness = Math.min(3.0, reliefHeight * 0.15);
-    const bevelSize = Math.min(placement.outerHalfWidth * 0.24, 1.8);
+    const bevelThickness = Math.min(4.0, reliefHeight * 0.12);
+    const bevelSize = Math.min(placement.outerHalfWidth * 0.22, 2.6);
     const extrusionDepth = Math.max(0.06, reliefHeight - bevelThickness * 2);
     const geometry = new THREE.ExtrudeGeometry(shape, {
         depth: extrusionDepth,
@@ -2353,7 +2353,7 @@ function addUpperWallColumnMesh(placement) {
 
     // The side faces must read as real projecting stone, not a flat albedo patch.
     // Keep the cap at the wall's normal tone and shade the exposed reveals separately.
-    const revealShade = 0.58;
+    const revealShade = 0.46;
     for (const material of [revealMaterials.legacy, revealMaterials.normalMapped]) {
         material.color.multiplyScalar(revealShade);
     }

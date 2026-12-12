@@ -93,7 +93,7 @@ try {
             assert.equal(target.visible, true);
             assert.ok(target.boundsSize.every(value => value > 0),
                 'pilaster mesh must have non-zero 3D bounds');
-            assert.ok(target.boundsSize[1] >= 18,
+            assert.ok(target.boundsSize[1] >= 38,
                 'pilaster relief must project as a clearly raised wall element, not a shallow patch');
             assert.ok(target.inViewport || target.intersectsFrustum,
                 'focused pilaster must be inside the camera view');

@@ -189,7 +189,7 @@
             const usableDepth = lowerPlinthZ - upperPlinthZ;
             if (usableDepth <= tileSize * 0.24) continue;
             const centerZ = (upperPlinthZ + lowerPlinthZ) * 0.5;
-            const halfDepth = Math.min(usableDepth * 0.42, tileSize * 0.21);
+            const halfDepth = Math.min(usableDepth * 0.42, tileSize * 0.30);
             const startX = segment.startTile * tileSize;
             const endX = segment.endTile * tileSize;
             const minX = startX + tileSize * 0.32;
@@ -208,9 +208,9 @@
                     maxX,
                     startX + (endX - startX) * fraction + jitter
                 ));
-                const outerHalfWidth = tileSize * (0.108 + random() * 0.012);
-                const shaftHalfWidth = outerHalfWidth * (0.52 + random() * 0.04);
-                const columnHalfDepth = halfDepth * (0.94 + random() * 0.04);
+                const outerHalfWidth = tileSize * (0.16 + random() * 0.02);
+                const shaftHalfWidth = outerHalfWidth * (0.40 + random() * 0.05);
+                const columnHalfDepth = halfDepth * (0.96 + random() * 0.03);
                 const clearanceX = tileSize * 0.08;
                 const clearanceZ = tileSize * 0.07;
                 const blocked = obstacles.some(obstacle =>
@@ -240,7 +240,7 @@
                     lowerPlinthZ,
                     // The relief must survive the camera's 2x world scale:
                     // sub-unit extrusion disappears to less than one screen pixel.
-                    reliefHeight: tileSize * (0.30 + random() * 0.05),
+                    reliefHeight: tileSize * (0.65 + random() * 0.10),
                     seed: placementSeed
                 });
                 placements.push(placement);
