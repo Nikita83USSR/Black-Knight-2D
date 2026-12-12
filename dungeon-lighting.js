@@ -283,6 +283,7 @@
         let torchGlowSources = [];
         let shadowCasters = [];
         const registeredCharacters = new Map();
+        const registeredShadowCasters = new Set();
         const shadowSilhouettesByImage = new WeakMap();
 
         function resizeLightMask(viewWidth, viewHeight) {
@@ -643,27 +644,56 @@
                     );
                     if (strength < 0.012) continue;
 
-                    const distanceScale = CONFIG.SHADOW_LENGTH_MIN +
-                        (CONFIG.SHADOW_LENGTH_MAX - CONFIG.SHADOW_LENGTH_MIN) *
-                        distanceProgress;
+                    const shadowProfile = caster.userData || {};
+                    const lengthMin = Number.isFinite(shadowProfile.shadowLengthMin)
+                        ? Math.max(0.05, shadowProfile.shadowLengthMin)
+                        : CONFIG.SHADOW_LENGTH_MIN;
+                    const lengthMax = Number.isFinite(shadowProfile.shadowLengthMax)
+                        ? Math.max(lengthMin, shadowProfile.shadowLengthMax)
+                        : CONFIG.SHADOW_LENGTH_MAX;
+                    const widthScale = Number.isFinite(shadowProfile.shadowWidthScale)
+                        ? Math.max(0.1, shadowProfile.shadowWidthScale)
+                        : CONFIG.SHADOW_WIDTH_SCALE;
+                    const strengthScale = Number.isFinite(shadowProfile.shadowStrengthScale)
+                        ? Math.max(0, shadowProfile.shadowStrengthScale)
+                        : 1;
+                    const distanceScale = lengthMin + (lengthMax - lengthMin) * distanceProgress;
                     const shadowLength = spriteHeight * distanceScale;
-                    const shadowWidth = spriteWidth * CONFIG.SHADOW_WIDTH_SCALE;
+                    const shadowWidth = spriteWidth * widthScale;
                     const angle = Math.atan2(directionX, -directionY);
 
                     context.save();
-                    // Nudge the whole shadow centre a couple of mask pixels
-                    // upward to balance the different upper/lower light views.
-                    context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX);
-                    context.rotate(angle);
-                    context.globalAlpha = strength;
-                    context.drawImage(
-                        silhouette.canvas,
-                        -shadowWidth / 2,
-                        -shadowLength + silhouette.bottomPaddingRatio * shadowLength +
-                            CONFIG.SHADOW_FOOT_OVERLAP_PX,
-                        shadowWidth,
-                        shadowLength
-                    );
+                    context.globalAlpha = strength * strengthScale;
+                    context.rotate(0);
+                    if (shadowProfile.shadowCenterAnchored === true) {
+                        // Column projections begin at the whole shaft's contact
+                        // centre and extend away from the torch, fading at the tip.
+                        const directionLength = Math.max(0.001, Math.hypot(directionX, directionY));
+                        context.translate(
+                            anchorX + directionX / directionLength * shadowLength * 0.5,
+                            anchorY + directionY / directionLength * shadowLength * 0.5
+                        );
+                        context.rotate(angle);
+                        context.drawImage(
+                            silhouette.canvas,
+                            -shadowWidth / 2,
+                            -shadowLength / 2,
+                            shadowWidth,
+                            shadowLength
+                        );
+                    } else {
+                        // Character shadows remain foot-anchored as before.
+                        context.translate(anchorX, anchorY - CONFIG.SHADOW_ORIGIN_LIFT_PX);
+                        context.rotate(angle);
+                        context.drawImage(
+                            silhouette.canvas,
+                            -shadowWidth / 2,
+                            -shadowLength + silhouette.bottomPaddingRatio * shadowLength +
+                                CONFIG.SHADOW_FOOT_OVERLAP_PX,
+                            shadowWidth,
+                            shadowLength
+                        );
+                    }
                     context.restore();
                 }
             }
@@ -798,6 +828,9 @@
                     if (!nextCasters.includes(mesh)) nextCasters.push(mesh);
                 }
             }
+            for (const caster of registeredShadowCasters) {
+                if (!nextCasters.includes(caster)) nextCasters.push(caster);
+            }
             shadowCasters = nextCasters;
         }
 
@@ -840,6 +873,26 @@
 
         function unregisterCharacter(character) {
             if (!registeredCharacters.delete(character)) return false;
+            refreshShadowCasters();
+            return true;
+        }
+
+        // Decorative world objects can reuse the exact character-shadow pass
+        // without receiving character lighting materials or being added to scene.
+        function registerShadowCaster(caster) {
+            if (!caster || typeof caster !== 'object') {
+                throw new TypeError('DungeonLighting.registerShadowCaster requires a shadow proxy object.');
+            }
+            if (registeredShadowCasters.has(caster)) {
+                return () => unregisterShadowCaster(caster);
+            }
+            registeredShadowCasters.add(caster);
+            refreshShadowCasters();
+            return () => unregisterShadowCaster(caster);
+        }
+
+        function unregisterShadowCaster(caster) {
+            if (!registeredShadowCasters.delete(caster)) return false;
             refreshShadowCasters();
             return true;
         }
@@ -995,6 +1048,7 @@
             shadowMaterial.dispose();
             shadowMaskTexture.dispose();
             registeredCharacters.clear();
+            registeredShadowCasters.clear();
             shadowCasters = [];
             if (glowMesh) {
                 scene.remove(glowMesh);
@@ -1015,6 +1069,8 @@
             unregisterSource,
             registerCharacter,
             unregisterCharacter,
+            registerShadowCaster,
+            unregisterShadowCaster,
             invalidateViewport,
             update,
             dispose
