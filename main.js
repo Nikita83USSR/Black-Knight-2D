@@ -1788,11 +1788,14 @@ function createDungeonReliefMaterialPair(
                     '}',
                     'if (floorLightWeight > 0.0001) {',
                     '    float normalizedRelief = floorReliefDelta / floorLightWeight;',
-                    '    float reliefResponse = clamp(normalizedRelief * 1.65, -0.34, 0.34);',
+                    '    float reliefResponse = clamp(normalizedRelief * ' +
+                        (options.columnVolumeLighting ? '2.25' : '1.65') +
+                        ', ' + (options.columnVolumeLighting ? '-0.46, 0.46' : '-0.34, 0.34') + ');',
                     '    float reliefBlend = clamp(floorLightWeight, 0.0, 1.0);',
                     '    diffuseColor.rgb *= 1.0 + reliefResponse * reliefBlend;',
                     '    if (floorPositiveRelief > 0.0001) {',
-                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 0.9, 0.0, 0.275);',
+                    '        float highlightMask = clamp((floorPositiveRelief / floorLightWeight) * 0.9, 0.0, ' +
+                        (options.columnVolumeLighting ? '0.38' : '0.275') + ');',
                     '        float torchPulse = clamp((floorPositiveReliefFlicker / floorPositiveRelief) * 4.0, -0.18, 0.18);',
                     '        diffuseColor.rgb *= 1.0 + highlightMask * (0.12 + torchPulse * 0.85);',
                     '    }',
@@ -1831,6 +1834,14 @@ function createDungeonReliefMaterialPair(
                     // A low-cost fixed soft key keeps carved relief visible on dry stone too.',
                     // Wet specular remains an extra layer; this response never depends on moisture or torch range.
                     'diffuseColor.rgb *= 1.0 + reliefAmbientResponse;',
+                    ...(options.columnVolumeLighting ? [
+                        'float columnFacing = dot(normalize(reliefWorldNormal), normalize(vec3(-0.58, 0.76, 0.28)));',
+                        'float columnKey = smoothstep(-0.58, 0.62, columnFacing);',
+                        'float columnVolumeShade = mix(0.43, 1.16, columnKey);',
+                        'float columnGrazingRim = pow(1.0 - abs(columnFacing), 3.0) * 0.06;',
+                        'diffuseColor.rgb *= columnVolumeShade;',
+                        'diffuseColor.rgb += vec3(0.13, 0.105, 0.075) * columnGrazingRim;'
+                    ] : []),
                     // Damp stone remains visible as a slightly darker patch even',
                     // when the torch/view angle does not produce a specular glint.
                     'if (surfaceWetness > 0.015) {',
@@ -1846,7 +1857,8 @@ function createDungeonReliefMaterialPair(
         return previousKey + '|black-knight-surface-relief-v22-mortarless-niche-bricks' +
             (options.gothicWindowCutouts === true ? '|gothic-window-floor-cutouts-v1' : '') +
             (normalUvMapping ? '|niche-normal-uv-v1' : '') +
-            (options.geometryNormalLighting === true ? '|geometry-normal-lighting-v1' : '');
+            (options.geometryNormalLighting === true ? '|geometry-normal-lighting-v1' : '') +
+            (options.columnVolumeLighting === true ? '|column-volume-lighting-v1' : '');
     };
     reliefMaterial.userData.blackKnightSurfaceRelief = true;
     reliefMaterial.userData.surfaceOrientation = orientation;
@@ -2293,72 +2305,124 @@ function createUpperWallColumnBandGeometry(placement) {
     return geometry;
 }
 
-let upperWallColumnShadowTexture = null;
-
-function getUpperWallColumnShadowTexture() {
-    if (upperWallColumnShadowTexture) return upperWallColumnShadowTexture;
-    const width = 96;
-    const height = 192;
-    const data = new Uint8Array(width * height * 4);
-    const smooth = (a, b, value) => {
-        const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
-        return t * t * (3 - 2 * t);
-    };
-    for (let y = 0; y < height; y++) {
-        const ny = ((y + 0.5) / height) * 2 - 1;
-        for (let x = 0; x < width; x++) {
-            const nx = ((x + 0.5) / width) * 2 - 1;
-            const distance = Math.sqrt(nx * nx * 1.45 + ny * ny * 0.72);
-            const alpha = Math.round((1 - smooth(0.18, 1.0, distance)) * 190);
-            const offset = (y * width + x) * 4;
-            data[offset] = 22;
-            data[offset + 1] = 25;
-            data[offset + 2] = 28;
-            data[offset + 3] = alpha;
-        }
-    }
-    upperWallColumnShadowTexture = new THREE.DataTexture(
-        data, width, height, THREE.RGBAFormat
-    );
-    upperWallColumnShadowTexture.colorSpace = THREE.NoColorSpace;
-    upperWallColumnShadowTexture.magFilter = THREE.LinearFilter;
-    upperWallColumnShadowTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    upperWallColumnShadowTexture.generateMipmaps = true;
-    upperWallColumnShadowTexture.wrapS = THREE.ClampToEdgeWrapping;
-    upperWallColumnShadowTexture.wrapT = THREE.ClampToEdgeWrapping;
-    upperWallColumnShadowTexture.needsUpdate = true;
-    return upperWallColumnShadowTexture;
-}
-
 function addUpperWallColumnContactShadow(placement, renderOrder) {
-    const shadowGeometry = new THREE.PlaneGeometry(
-        placement.outerHalfWidth * 3.2,
-        placement.halfDepth * 2.18
-    );
+    const shadowReach = Math.min(TILE_SIZE * 1.35, Math.max(TILE_SIZE * 0.58, placement.reliefHeight * 3.2));
+    const minX = Math.max(placement.wallLeftX, placement.centerX - shadowReach);
+    const maxX = Math.min(placement.wallRightX, placement.centerX + shadowReach);
+    const minZ = Math.max(placement.wallStart, placement.centerZ - shadowReach);
+    const maxZ = Math.min(placement.wallFaceEnd, placement.centerZ + shadowReach);
+    if (maxX - minX < 1 || maxZ - minZ < 1) return;
+    const shadowGeometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ);
     shadowGeometry.rotateX(-Math.PI / 2);
-    const shadow = new THREE.Mesh(
-        shadowGeometry,
-        new THREE.MeshBasicMaterial({
-            map: getUpperWallColumnShadowTexture(),
-            transparent: true,
-            opacity: 0.54,
-            depthTest: false,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            toneMapped: false
-        })
-    );
-    shadow.name = 'Soft contact shadow behind engaged wall column ' + placement.id;
-    shadow.position.set(
-        placement.centerX + placement.reliefHeight * 0.20,
-        WALL_DIVIDER_LIFT + 0.0015,
-        placement.centerZ + placement.reliefHeight * 0.30
-    );
+    const shadowMaterial = new THREE.ShaderMaterial({
+        transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+        uniforms: {
+            uColumnLights: { value: floorNormalLightVectors },
+            uColumnLightFlickers: { value: floorNormalLightFlickers },
+            uColumnLightCount: floorNormalLightCount,
+            uColumnCenter: { value: new THREE.Vector2(placement.centerX, placement.centerZ) },
+            uColumnWallBounds: { value: new THREE.Vector4(placement.wallLeftX, placement.wallRightX, placement.wallStart, placement.wallFaceEnd) },
+            uColumnHeight: { value: placement.reliefHeight },
+            uColumnHalfWidth: { value: placement.outerHalfWidth },
+            uColumnShadowTint: { value: new THREE.Color(0x171412) }
+        },
+        vertexShader: [
+            'varying vec2 vColumnShadowWorldXZ;',
+            'void main() {',
+            '    vec4 worldPosition = modelMatrix * vec4(position, 1.0);',
+            '    vColumnShadowWorldXZ = worldPosition.xz;',
+            '    gl_Position = projectionMatrix * viewMatrix * worldPosition;',
+            '}'
+        ].join('\n'),
+        fragmentShader: [
+            'uniform vec4 uColumnLights[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+            'uniform float uColumnLightFlickers[' + FLOOR_NORMAL_MAX_LIGHTS + '];',
+            'uniform int uColumnLightCount;',
+            'uniform vec2 uColumnCenter;',
+            'uniform vec4 uColumnWallBounds;',
+            'uniform float uColumnHeight;',
+            'uniform float uColumnHalfWidth;',
+            'uniform vec3 uColumnShadowTint;',
+            'varying vec2 vColumnShadowWorldXZ;',
+            'void main() {',
+            '    vec2 worldXZ = vColumnShadowWorldXZ;',
+            '    if (worldXZ.x < uColumnWallBounds.x || worldXZ.x > uColumnWallBounds.y || worldXZ.y < uColumnWallBounds.z || worldXZ.y > uColumnWallBounds.w) discard;',
+            '    vec2 fromColumn = worldXZ - uColumnCenter;',
+            '    float shadowAlpha = 0.0;',
+            '    for (int lightIndex = 0; lightIndex < ' + FLOOR_NORMAL_MAX_LIGHTS + '; lightIndex++) {',
+            '        if (lightIndex >= uColumnLightCount) break;',
+            '        vec4 light = uColumnLights[lightIndex];',
+            '        if (light.w <= 0.0) continue;',
+            '        vec2 awayFromTorch = uColumnCenter - light.xz;',
+            '        float lightDistance = length(awayFromTorch);',
+            '        if (lightDistance < 1.0 || lightDistance >= light.w) continue;',
+            '        vec2 shadowDirection = awayFromTorch / lightDistance;',
+            '        vec2 sideDirection = vec2(-shadowDirection.y, shadowDirection.x);',
+            '        float along = dot(fromColumn, shadowDirection);',
+            '        if (along <= -uColumnHeight * 0.22) continue;',
+            '        float lightHeight = max(light.y - ' + WALL_DIVIDER_LIFT.toFixed(4) + ', 3.0);',
+            '        float perspectiveLength = uColumnHeight * lightDistance / max(lightHeight - uColumnHeight * 0.62, uColumnHeight * 0.55);',
+            '        float shadowLength = clamp(perspectiveLength, uColumnHeight * 0.55, ' + (TILE_SIZE * 1.25).toFixed(2) + ');',
+            '        if (along >= shadowLength) continue;',
+            '        float widening = max(0.0, along) / max(shadowLength, 1.0);',
+            '        float halfWidth = uColumnHalfWidth * (0.88 + widening * 0.72);',
+            '        float across = abs(dot(fromColumn, sideDirection));',
+            '        float lateralFade = 1.0 - smoothstep(halfWidth * 0.42, halfWidth, across);',
+            '        float startFade = smoothstep(-uColumnHeight * 0.18, uColumnHeight * 0.18, along);',
+            '        float endFade = 1.0 - smoothstep(shadowLength * 0.68, shadowLength, along);',
+            '        float lightFade = 1.0 - smoothstep(light.w * 0.64, light.w, lightDistance);',
+            '        float heightResponse = clamp((lightHeight - uColumnHeight * 0.25) / max(lightHeight, 1.0), 0.28, 1.0);',
+            '        float contribution = lateralFade * startFade * endFade * lightFade * heightResponse * 0.58 * uColumnLightFlickers[lightIndex];',
+            '        shadowAlpha = 1.0 - (1.0 - shadowAlpha) * (1.0 - clamp(contribution, 0.0, 0.62));',
+            '    }',
+            '    if (shadowAlpha < 0.008) discard;',
+            '    gl_FragColor = vec4(uColumnShadowTint, shadowAlpha);',
+            '}'
+        ].join('\n')
+    });
+    shadowMaterial.customProgramCacheKey = () => 'black-knight-live-wall-column-torch-shadow-v1';
+    const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
+    shadow.name = 'Live torch-cast wall shadow from engaged column ' + placement.id;
+    shadow.position.set((minX + maxX) * 0.5, WALL_DIVIDER_LIFT + 0.0014, (minZ + maxZ) * 0.5);
     shadow.renderOrder = renderOrder - 0.12;
     shadow.userData.dungeonColumn = true;
     shadow.userData.dungeonColumnShadow = true;
+    shadow.userData.dynamicTorchShadow = true;
     shadow.userData.columnId = placement.id;
     scene.add(shadow);
+}
+
+function addUpperWallColumnContours(placement, columnRoot) {
+    const profile = createUpperWallColumnProfile(placement);
+    const makeTube = (points, radius, color, opacity, name, order, closed = false) => {
+        if (points.length < 2) return;
+        const curve = new THREE.CatmullRomCurve3(points, closed);
+        const mesh = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, Math.max(48, points.length * 10), radius, 5, closed),
+            new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+        );
+        mesh.name = name + ' ' + placement.id;
+        mesh.renderOrder = order;
+        mesh.userData.dungeonColumn = true;
+        mesh.userData.columnId = placement.id;
+        columnRoot.add(mesh);
+    };
+    for (const side of [-1, 1]) {
+        const edgePoints = profile.map(ring => new THREE.Vector3(side * ring.radiusX * 0.99, Math.max(0.16, ring.radiusY * 0.018), ring.z));
+        makeTube(edgePoints, 0.72, 0x292725, 0.86, 'Fine dark cylinder silhouette contour', columnRoot.renderOrder + 0.012);
+    }
+    const crownPoints = profile.map(ring => new THREE.Vector3(0, ring.radiusY * 0.975, ring.z));
+    makeTube(crownPoints, 0.48, 0xc8bda9, 0.42, 'Soft stone crown highlight contour', columnRoot.renderOrder + 0.014);
+    for (const ringIndex of [5, 6]) {
+        const ring = profile[ringIndex];
+        const points = [];
+        for (let segment = 0; segment <= 28; segment++) {
+            const angle = -Math.PI / 2 + Math.PI * segment / 28;
+            points.push(new THREE.Vector3(ring.radiusX * Math.sin(angle), ring.radiusY * Math.cos(angle) + 0.08, ring.z + (ringIndex === 5 ? -0.08 : 0.08)));
+        }
+        points.push(points[0].clone());
+        makeTube(points, 0.52, 0x655b50, 0.58, 'Carved moulding seam on column', columnRoot.renderOrder + 0.013, true);
+    }
 }
 
 function addUpperWallColumnMesh(placement) {
@@ -2379,7 +2443,11 @@ function addUpperWallColumnMesh(placement) {
         stoneMaps.normal,
         stoneMaps.roughness,
         'horizontal', 'wall', 'corner', null,
-        { normalStrength: 3.0, geometryNormalLighting: true }
+        {
+            normalStrength: 3.0,
+            geometryNormalLighting: true,
+            columnVolumeLighting: true
+        }
     );
     const revealBase = new THREE.MeshBasicMaterial({
         map: stoneMaps.albedo,
@@ -2391,7 +2459,11 @@ function addUpperWallColumnMesh(placement) {
         stoneMaps.normal,
         stoneMaps.roughness,
         'vertical', 'wall', 'corner', null,
-        { normalStrength: 3.0, geometryNormalLighting: true }
+        {
+            normalStrength: 3.0,
+            geometryNormalLighting: true,
+            columnVolumeLighting: true
+        }
     );
     for (const material of [revealMaterials.legacy, revealMaterials.normalMapped]) {
         material.color.multiplyScalar(placement.condition === 'chipped' ? 0.72 : 0.79);
@@ -2429,6 +2501,7 @@ function addUpperWallColumnMesh(placement) {
     band.userData.reliefHeight = placement.reliefHeight;
     registerDungeonReliefMesh(band, materials);
     columnRoot.add(band);
+    addUpperWallColumnContours(placement, columnRoot);
     scene.add(columnRoot);
 }
 
