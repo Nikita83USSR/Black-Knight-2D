@@ -595,7 +595,7 @@
         }
 
         function drawVerticalWallColumnShadow(
-            caster, anchor, source, distanceProgress,
+            caster, anchor, source, flicker, distanceProgress,
             strength, width, height
         ) {
             const profile = caster.userData?.shadowColumnProfile;
@@ -606,13 +606,14 @@
             // The upper-wall surface is the XZ plane. The half-cylinder's
             // cross-section is X/Y and its long axis follows Z.
             const baseY = anchor.y;
-            // Flicker changes only shadow opacity in the caller. Moving the
-            // source itself makes the tangent cross-section jump between
-            // sampled faces and causes the shadow to blink at certain angles.
-            const lightX = light.x;
-            const lightY = light.y;
-            const lightZ = light.z;
-            if (lightY <= baseY + 0.5) return;
+            // Let the flame's own low-amplitude flicker move the effective
+            // point source. Its visibility/falloff is handled separately so
+            // this motion cannot switch the entire shadow off at a range edge.
+            const pulse = Math.max(-0.4, Math.min(0.4, (flicker - 1) * 10));
+            const lightX = light.x + pulse * 1.8;
+            const lightY = light.y + pulse * 4.0;
+            const lightZ = light.z - pulse * 5.5;
+            if (light.y <= baseY + 0.5) return;
 
             const columnCenterX = anchor.x;
             const columnCenterZ = anchor.z;
@@ -643,7 +644,8 @@
                     caster.userData.shadowProjectionHeightScale
                 ))
                 : 0.32;
-            const effectiveProjectionHeightScale = configuredHeightScale;
+            const effectiveProjectionHeightScale = configuredHeightScale *
+                (1 + pulse * 0.10);
 
             const pushProjected = (target, worldX, worldY, worldZ) => {
                 shadowCasterProjected.set(worldX, worldY, worldZ).project(camera);
@@ -792,9 +794,9 @@
             const alpha = Math.max(0, Math.min(0.72,
                 strength * strengthScale * lengthFade
             ));
-            // Keep only a low numerical floor; flicker must never cross a hard
-            // alpha cutoff and switch a column shadow off for a frame.
-            if (alpha < 0.0005) return;
+            // Only zero alpha is discarded. The distance curve itself fades
+            // continuously to zero; there is no visible-range threshold snap.
+            if (alpha <= 0) return;
 
             const context = shadowMaskContext;
             context.save();
@@ -903,13 +905,14 @@
                         CONFIG.SHADOW_MAX_STRENGTH,
                         unmodulatedStrength * flicker
                     );
-                    // A column shadow's existence is governed by stable light
-                    // falloff, never by the current flame-flicker sample.
-                    if ((isVerticalWallColumn ? unmodulatedStrength : strength) < 0.012) continue;
+                    // Keep the normal character-shadow cutoff, but never hard-cut
+                    // a column shadow at a strength threshold: its alpha already
+                    // eases smoothly to zero through the torch's distance falloff.
+                    if (!isVerticalWallColumn && strength < 0.012) continue;
 
                     if (isVerticalWallColumn) {
                         drawVerticalWallColumnShadow(
-                            caster, anchor, source,
+                            caster, anchor, source, flicker,
                             distanceProgress, strength, width, height
                         );
                         continue;
