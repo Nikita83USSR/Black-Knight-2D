@@ -3148,6 +3148,11 @@ async function buildDungeonScene() {
                     map: edgeTexture,
                     color: 0xffffff,
                     side: THREE.DoubleSide,
+                    // Joint-stone plinths are the foreground finish: they must
+                    // cover the ends of wall columns instead of depth-testing
+                    // behind their raised half-cylinder relief.
+                    depthTest: false,
+                    depthWrite: false,
                     polygonOffset: true,
                     polygonOffsetFactor: -1,
                     polygonOffsetUnits: -2
@@ -3167,12 +3172,13 @@ async function buildDungeonScene() {
                 );
                 edgeRow.name = 'Upper wall ' + side + ' joint stone row ' +
                     run.startTile + '-' + run.endTile;
-                edgeRow.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.05;
+                edgeRow.renderOrder = WALL_CONTOUR_RENDER_ORDER + 0.08;
                 edgeRow.position.set(
                     centerX,
                     WALL_DIVIDER_LIFT,
                     bandStartZ + WALL_EDGE_BAND_WIDTH / 2
                 );
+                edgeRow.userData.upperWallPlinthRow = true;
                 edgeRow.userData.wallRun = {
                     side: 'top-' + side + '-joint',
                     startTile: run.startTile,
