@@ -2212,24 +2212,23 @@ function createUpperWallColumnProfile(placement, embedIntoJointStones = false) {
     const outer = placement.outerHalfWidth;
     const shaft = placement.shaftHalfWidth;
     const radiusY = placement.reliefHeight;
-    const endBlendLength = Math.min(TILE_SIZE * 0.30, halfLength * 0.34);
+    const endBlendLength = Math.min(TILE_SIZE * 0.18, halfLength * 0.22);
 
-    // Both ends taper into the upper/lower joint-stone courses. The narrow
-    // buried tips replace the old flat, oversized end faces and avoid a
-    // visible cut-off at either end of the wall column.
+    // The column ends are blunt architectural terminations, not pointed
+    // tenons. A short, rounded collar sits beneath each horizontal joint-stone
+    // course; the full semicircular end face stays substantial and is hidden
+    // naturally behind the masonry overlap.
     return [
-        { z: -halfLength, radiusX: outer * 0.10, radiusY: radiusY * 0.08 },
-        { z: -halfLength + endBlendLength * 0.14, radiusX: outer * 0.26, radiusY: radiusY * 0.20 },
-        { z: -halfLength + endBlendLength * 0.38, radiusX: outer * 0.62, radiusY: radiusY * 0.52 },
-        { z: -halfLength + endBlendLength * 0.70, radiusX: outer * 0.90, radiusY: radiusY * 0.82 },
-        { z: -halfLength + endBlendLength, radiusX: outer * 0.98, radiusY: radiusY * 0.94 },
+        { z: -halfLength, radiusX: outer * 0.90, radiusY: radiusY * 0.92 },
+        { z: -halfLength + endBlendLength * 0.20, radiusX: outer, radiusY: radiusY * 1.015 },
+        { z: -halfLength + endBlendLength * 0.48, radiusX: outer * 0.98, radiusY: radiusY },
+        { z: -halfLength + endBlendLength, radiusX: shaft * 1.06, radiusY: radiusY * 1.015 },
         { z: -halfLength + endBlendLength * 1.24, radiusX: shaft, radiusY },
         { z: halfLength - endBlendLength * 1.24, radiusX: shaft, radiusY },
-        { z: halfLength - endBlendLength, radiusX: outer * 0.98, radiusY: radiusY * 0.94 },
-        { z: halfLength - endBlendLength * 0.70, radiusX: outer * 0.90, radiusY: radiusY * 0.82 },
-        { z: halfLength - endBlendLength * 0.38, radiusX: outer * 0.62, radiusY: radiusY * 0.52 },
-        { z: halfLength - endBlendLength * 0.14, radiusX: outer * 0.26, radiusY: radiusY * 0.20 },
-        { z: halfLength, radiusX: outer * 0.10, radiusY: radiusY * 0.08 }
+        { z: halfLength - endBlendLength, radiusX: shaft * 1.06, radiusY: radiusY * 1.015 },
+        { z: halfLength - endBlendLength * 0.48, radiusX: outer * 0.98, radiusY: radiusY },
+        { z: halfLength - endBlendLength * 0.20, radiusX: outer, radiusY: radiusY * 1.015 },
+        { z: halfLength, radiusX: outer * 0.90, radiusY: radiusY * 0.92 }
     ];
 }
 function createUpperWallColumnBandGeometry(placement) {
@@ -2319,6 +2318,8 @@ function addUpperWallColumnContactShadow(placement, columnRoot) {
                 placement.centerZ
             ),
             shadowColumnProfile: createUpperWallColumnProfile(placement, true),
+            // Shorten cast reach through the projected geometry itself, not a hard edge clip.
+            shadowProjectionHeightScale: 0.32,
             shadowStrengthScale: 0.64,
             shadowTorchOnly: true,
             columnId: placement.id
