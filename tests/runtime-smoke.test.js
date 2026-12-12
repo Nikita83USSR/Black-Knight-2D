@@ -60,7 +60,7 @@ assert.match(main, /function createDungeonTexturesAsync\(THREE, seed\)/);
 assert.match(main, /dungeon-texture-worker\.js\?v=texture-worker-01/);
 assert.match(main, /const dungeonColumnPlan = dungeonColumns\.createPlan/);
 assert.match(main, /function createUpperWallColumnProfile\(/);
-assert.match(main, /The shaft occupies the entire wall panel/);
+assert.match(main, /Both ends taper into the upper\/lower joint-stone courses/);
 assert.match(main, /const shaft = placement\.shaftHalfWidth/);
 assert.match(main, /radiusX: shaft/);
 assert.match(main, /radiusY: radiusY/);
