@@ -69,28 +69,21 @@ try {
             const state = window.__BlackKnightBossTest.getState();
             return state.effects.waveActive && state.effects.fragmentCount > 0;
         }, null, { polling: 50, timeout: 7000 });
-        try {
-            await page.waitForFunction(() => {
-                const state = window.__BlackKnightBossTest.getState();
-                return state.effects.waveRadius > 1;
-            }, null, { timeout: 2000 });
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Crystal wave stopped before expanding: ' + JSON.stringify(diagnostics) +
-                '; pageErrors=' + JSON.stringify(pageErrors) + '\\n' + error.message);
-        }
-        const waveState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-        assert.ok(waveState.effects.shardTextureCount > 0, 'cyan shard textures must be extracted from the original atlas');
-        // The hit latch is stable after the narrow moving-front crossing; unlike
-        // the per-frame geometric intersection, it cannot disappear between browser polls.
+        // Wait for the stable hit latch instead of a short-lived per-frame radius sample.
+        // This proves the wave front travelled across the player AABB and applied damage.
         await page.waitForFunction(() => {
             const state = window.__BlackKnightBossTest.getState();
             return state.bossSlamHitPlayer === true;
-        }, null, { timeout: 4000 });
+        }, null, { polling: 50, timeout: 5000 });
         const collisionAfter = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-        assert.ok(collisionAfter.waveIntersectsPlayer || collisionAfter.playerHp < 100,
-            'the moving front must register a hit at the player AABB');
-        assert.ok(collisionAfter.playerHp < 100, 'the expanding wave must damage the player once');
+        assert.ok(collisionAfter.effects.shardTextureCount > 0,
+            'cyan shard textures must be extracted from the original atlas');
+        assert.ok(collisionAfter.playerHp < 100,
+            'the expanding wave must damage the player once');
+        assert.equal(collisionAfter.playerHp, 95,
+            'one ground-slam wave must deal exactly 5 HP once');
+        assert.equal(collisionAfter.bossSlamHitPlayer, true,
+            'the radial front must latch the AABB intersection');
         await page.screenshot({ path: outputDirectory + '/02-expanding-crystal-wave.png', animations: 'disabled' });
 
         // Keep the recovery phase observable; do not let the 9-second cooldown
