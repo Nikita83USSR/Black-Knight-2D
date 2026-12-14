@@ -8199,6 +8199,17 @@ if (BOSS_TEST_ENABLED) {
             dead: gameState.portalBoss.isDead,
             portalSealed: gameState.portalSealed,
             playerHp: gameState.player.hp,
+            playerDead: gameState.player.isDead,
+            playerCanReceiveDamage: gameState.player.canReceiveDamage,
+            playerBodyHitbox: combatSystem.getBodyHitbox(gameState.player),
+            bossSlamHitPlayer: gameState.portalBoss.slamHitPlayer,
+            wave: portalBossEffects.getWave(),
+            waveIntersectsPlayer: portalBossEffects.getWave()
+                ? crystalPenitentAI.intersectsExpandingWave(
+                    portalBossEffects.getWave(),
+                    combatSystem.getBodyHitbox(gameState.player)
+                )
+                : false,
             effects: portalBossEffects.getState()
         }),
         getHudState: () => ({
