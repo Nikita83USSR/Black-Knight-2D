@@ -8243,6 +8243,21 @@ if (BOSS_TEST_ENABLED) {
             playerDead: gameState.player.isDead,
             playerCanReceiveDamage: gameState.player.canReceiveDamage,
             playerBodyHitbox: combatSystem.getBodyHitbox(gameState.player),
+            playerPosition: { x: gameState.player.x, y: gameState.player.y },
+            bossPosition: { x: gameState.portalBoss.x, y: gameState.portalBoss.y },
+            bossToPlayerDistance: Math.hypot(
+                gameState.portalBoss.x + gameState.portalBoss.width / 2 -
+                    gameState.player.x - gameState.player.width / 2,
+                gameState.portalBoss.y + gameState.portalBoss.height / 2 -
+                    gameState.player.y - gameState.player.height / 2
+            ),
+            bossPlayerBodyGap: combatSystem.gapBetween(
+                combatSystem.getBodyHitbox(gameState.portalBoss),
+                combatSystem.getBodyHitbox(gameState.player)
+            ),
+            bossCanSeePlayer: monsterAI.isPlayerVisible(
+                gameState.portalBoss, gameState.player, gameState.monsterGrid, TILE_SIZE
+            ),
             bossSlamHitPlayer: gameState.portalBoss.slamHitPlayer,
             slamElapsedMs: gameState.portalBoss.slamElapsedMs,
             slamCooldownRemainingMs: gameState.portalBoss.slamCooldownRemainingMs,

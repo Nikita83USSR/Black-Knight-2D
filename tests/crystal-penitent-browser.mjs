@@ -99,7 +99,12 @@ try {
             test.resetCooldowns({ combo: 0, slam: 30000 });
             test.setPlayerDistance(42, 'south');
         });
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().animation === 'combo', null, { timeout: 7000 });
+        try {
+            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().animation === 'combo', null, { timeout: 7000 });
+        } catch (error) {
+            const state = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Two-hit combo did not start: ' + JSON.stringify(state) + '\\n' + error.message);
+        }
         await page.waitForFunction(() => window.__BlackKnightBossTest.getState().frame >= 4, null, { timeout: 4000 });
         await page.screenshot({ path: outputDirectory + '/03-two-hit-combo.png', animations: 'disabled' });
 
