@@ -7222,38 +7222,53 @@ function update(timestamp) {
             }
         }
 
-        if(isBoss){
-            if(aiResult.attackHitbox&&aiResult.attackHitIndex>=0&&
-                !monster.comboHitFlags[aiResult.attackHitIndex]&&
-                combatSystem.intersects(aiResult.attackHitbox,combatSystem.getBodyHitbox(p))){
-                crystalPenitentAI.markComboHit(monster,aiResult.attackHitIndex);
-                const damage=combatSystem.applyDamage(p,aiResult.attackDamage||crystalPenitentAI.PRESET.comboDamage);
-                if(damage.applied){
-                    knightAudio.play(damage.killed?'playerDeath':'playerDamage');
-                    if(!damage.killed)gameSfx.play('playerHurt');
-                    spawnBloodBurst(p,monster);
-                    if(damage.killed)beginPlayerDeathSequence(timestamp);
+        if (isBoss) {
+            if (aiResult.attackHitbox && aiResult.attackHitIndex >= 0 &&
+                !monster.comboHitFlags[aiResult.attackHitIndex] &&
+                combatSystem.intersects(
+                    aiResult.attackHitbox,
+                    combatSystem.getBodyHitbox(p)
+                )) {
+                crystalPenitentAI.markComboHit(monster, aiResult.attackHitIndex);
+                const damage = combatSystem.applyDamage(
+                    p,
+                    aiResult.attackDamage || crystalPenitentAI.PRESET.comboDamage
+                );
+                if (damage.applied) {
+                    knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                    if (!damage.killed) gameSfx.play('playerHurt');
+                    spawnBloodBurst(p, monster);
+                    if (damage.killed) beginPlayerDeathSequence(timestamp);
                 }
             }
-            if(aiResult.slamCircle&&crystalPenitentAI.intersectsCircleAabb(aiResult.slamCircle,combatSystem.getBodyHitbox(p))){
-                const damage=combatSystem.applyDamage(p,aiResult.slamDamage||crystalPenitentAI.PRESET.slamDamage);
-                if(damage.applied){
-                    knightAudio.play(damage.killed?'playerDeath':'playerDamage');
-                    if(!damage.killed)gameSfx.play('playerHurt');
-                    spawnBloodBurst(p,monster);
-                    if(damage.killed)beginPlayerDeathSequence(timestamp);
+
+            if (aiResult.slamCircle &&
+                crystalPenitentAI.intersectsCircleAabb(
+                    aiResult.slamCircle,
+                    combatSystem.getBodyHitbox(p)
+                )) {
+                const damage = combatSystem.applyDamage(
+                    p,
+                    aiResult.slamDamage || crystalPenitentAI.PRESET.slamDamage
+                );
+                if (damage.applied) {
+                    knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                    if (!damage.killed) gameSfx.play('playerHurt');
+                    spawnBloodBurst(p, monster);
+                    if (damage.killed) beginPlayerDeathSequence(timestamp);
                 }
             }
-        }else if(aiResult.attackHitbox&&monster.hitStunRemainingMs<=0&&!monster.attackHasHit&&
-            combatSystem.intersects(aiResult.attackHitbox,combatSystem.getBodyHitbox(p))){
-            const damage=combatSystem.applyDamage(p,monster.attackDamage);
-            if(damage.applied){
-                knightAudio.play(damage.killed?'playerDeath':'playerDamage');
-                if(!damage.killed)gameSfx.play('playerHurt');
-                spawnBloodBurst(p,monster);
-                if(damage.killed)beginPlayerDeathSequence(timestamp);
+        } else if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 &&
+            !monster.attackHasHit &&
+            combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
+            const damage = combatSystem.applyDamage(p, monster.attackDamage);
+            if (damage.applied) {
+                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                if (!damage.killed) gameSfx.play('playerHurt');
+                spawnBloodBurst(p, monster);
+                if (damage.killed) beginPlayerDeathSequence(timestamp);
             }
-            monster.attackHasHit=true;
+            monster.attackHasHit = true;
         }
         updateMonsterSprite(monster, dt);
     }
