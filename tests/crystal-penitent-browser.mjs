@@ -64,18 +64,15 @@ try {
         }, null, { timeout: 2000 });
         const waveState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.ok(waveState.effects.shardTextureCount > 0, 'cyan shard textures must be extracted from the original atlas');
-        let collisionState = null;
-        try {
-            await page.waitForFunction(() => {
-                const state = window.__BlackKnightBossTest.getState();
-                return state.waveIntersectsPlayer || state.playerHp < 100;
-            }, null, { timeout: 2500 });
-        } catch (error) {
-            collisionState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Shockwave never crossed the player hitbox: ' + JSON.stringify(collisionState) + '\\n' + error.message);
-        }
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().playerHp < 100, null, { timeout: 1500 });
+        // The hit latch is stable after the narrow moving-front crossing; unlike
+        // the per-frame geometric intersection, it cannot disappear between browser polls.
+        await page.waitForFunction(() => {
+            const state = window.__BlackKnightBossTest.getState();
+            return state.bossSlamHitPlayer === true;
+        }, null, { timeout: 4000 });
         const collisionAfter = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.ok(collisionAfter.waveIntersectsPlayer || collisionAfter.playerHp < 100,
+            'the moving front must register a hit at the player AABB');
         assert.ok(collisionAfter.playerHp < 100, 'the expanding wave must damage the player once');
         await page.screenshot({ path: outputDirectory + '/02-expanding-crystal-wave.png', animations: 'disabled' });
 
