@@ -8199,6 +8199,14 @@ if (BOSS_TEST_ENABLED) {
             if (!selected) {
                 throw new Error('Boss browser fixture could not find a clear player position inside the boss FOV/LOS.');
             }
+            // Skip only the initial idle/alert reaction in this integration fixture;
+            // attack choice, range checks, animation events and damage remain live AI.
+            boss.state = 'chase';
+            boss.stateTimerMs = 0;
+            boss.currentAnimation = 'idle';
+            boss.currentFrame = 0;
+            boss.animTime = 0;
+            boss.visualAnimationKey = '';
             updateCamera();
             return selected;
         },
