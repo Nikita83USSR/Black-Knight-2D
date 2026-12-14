@@ -8203,6 +8203,9 @@ if (BOSS_TEST_ENABLED) {
             playerCanReceiveDamage: gameState.player.canReceiveDamage,
             playerBodyHitbox: combatSystem.getBodyHitbox(gameState.player),
             bossSlamHitPlayer: gameState.portalBoss.slamHitPlayer,
+            slamElapsedMs: gameState.portalBoss.slamElapsedMs,
+            slamCooldownRemainingMs: gameState.portalBoss.slamCooldownRemainingMs,
+            comboCooldownRemainingMs: gameState.portalBoss.comboCooldownRemainingMs,
             wave: portalBossEffects.getWave(),
             waveIntersectsPlayer: portalBossEffects.getWave()
                 ? crystalPenitentAI.intersectsExpandingWave(

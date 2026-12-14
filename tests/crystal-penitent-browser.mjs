@@ -79,7 +79,18 @@ try {
         assert.ok(collisionAfter.playerHp < 100, 'the expanding wave must damage the player once');
         await page.screenshot({ path: outputDirectory + '/02-expanding-crystal-wave.png', animations: 'disabled' });
 
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state !== 'slam', null, { timeout: 7000 });
+        // Keep the recovery phase observable; do not let the 9-second cooldown
+        // schedule a second slam while this test is waiting for the first one to end.
+        await page.evaluate(() => window.__BlackKnightBossTest.resetCooldowns({
+            combo: 30000,
+            slam: 30000
+        }));
+        try {
+            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state !== 'slam', null, { timeout: 7000 });
+        } catch (error) {
+            const state = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Ground Slam did not recover: ' + JSON.stringify(state) + '\\n' + error.message);
+        }
         await page.evaluate(() => {
             const test = window.__BlackKnightBossTest;
             test.resetCooldowns({ combo: 0, slam: 30000 });
