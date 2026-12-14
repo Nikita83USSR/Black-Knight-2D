@@ -36,6 +36,37 @@ for (const testCase of cases) {
             tileSize: TILE_SIZE, seed: (dungeon.seed ^ 0x9e3779b9) >>> 0
         };
         const spawns = spawning.createSpawnPlan(options);
+        const excludedPortalRoomPlan = spawning.createSpawnPlan({
+            ...options,
+            excludedRoomIds: [dungeon.portalRoom.id]
+        });
+        assert.ok(excludedPortalRoomPlan.length > 0,
+            'seed ' + dungeonSeed + ': boss room reservation must not remove the rest of the level');
+        assert.ok(excludedPortalRoomPlan.every(spawn =>
+            spawn.roomId !== dungeon.portalRoom.id
+        ), 'seed ' + dungeonSeed + ': portal room must not receive regular mobs');
+
+        const bossSpawnOptions = {
+            grid: dungeon.grid,
+            room: dungeon.portalRoom,
+            portal: dungeon.portal,
+            tileSize: TILE_SIZE,
+            seed: (dungeon.seed ^ 0x43525953) >>> 0
+        };
+        const bossSpawn = spawning.createBossSpawn(bossSpawnOptions);
+        assert.equal(bossSpawn.roomId, dungeon.portalRoom.id);
+        assert.equal(bossSpawn.isBoss, true);
+        assert.equal(bossSpawn.monsterType, 'crystal-penitent');
+        assert.equal(bossSpawn.footprintWidthTiles, 2);
+        assert.equal(bossSpawn.footprintHeightTiles, 2);
+        for (let offsetY = 0; offsetY <= 2; offsetY++) {
+            for (let offsetX = 0; offsetX <= 2; offsetX++) {
+                assert.equal(dungeon.grid[bossSpawn.tileY + offsetY]?.[bossSpawn.tileX + offsetX], 1,
+                    'seed ' + dungeonSeed + ': boss requires a safe 3x3 floor patch');
+            }
+        }
+        assert.deepEqual(spawning.createBossSpawn(bossSpawnOptions), bossSpawn,
+            'seed ' + dungeonSeed + ': portal boss placement must be deterministic');
         assert.deepEqual(spawning.createSpawnPlan(options), spawns,
             'seed ' + dungeonSeed + ': skeleton placement must be deterministic');
         assert.ok(spawns.length > 0, 'seed ' + dungeonSeed + ': generated level has no skeletons');

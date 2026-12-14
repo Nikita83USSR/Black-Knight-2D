@@ -20,6 +20,8 @@ const texturesSource = fs.readFileSync(path.join(root, 'dungeon-textures.js'), '
 const textureWorkerSource = fs.readFileSync(path.join(root, 'dungeon-texture-worker.js'), 'utf8');
 const torchAnimation = require('../torch-animation.js');
 const monsterAnimation = require('../monster-animation.js');
+const crystalPenitentAI = require('../crystal-penitent-ai.js');
+const crystalPenitentAnimation = require('../crystal-penitent-animation.js');
 const impactEffects = require('../impact-effects.js');
 const bloodReflection = require('../blood-reflection.js');
 const characterRenderOrder = require('../character-render-order.js');
@@ -33,6 +35,9 @@ assert.equal(typeof ceilingReflectionLayout.buildTransitionMask, 'function');
 assert.equal(typeof ceilingReflectionLayout.getTransitionFade, 'function');
 assert.equal(typeof ceilingReflectionLayout.getRoomUv, 'function');
 assert.equal(typeof ceilingReflectionLayout.getCorridorUv, 'function');
+assert.equal(typeof crystalPenitentAI.createBoss, 'function');
+assert.equal(typeof crystalPenitentAI.findFootprintPath, 'function');
+assert.equal(typeof crystalPenitentAnimation.createAnimationSet, 'function');
 assert.equal(typeof dungeonHazards.createPlan, 'function');
 assert.equal(typeof dungeonHazards.createRuntime, 'function');
 assert.equal(typeof dungeonHazards.createPitPlan, 'function');
@@ -242,7 +247,7 @@ assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(html, /dungeon-niches\.js\?v=upper-wall-plinth-separated-decor-01/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
-assert.match(html, /main\.js\?v=wall-relief-flame-shadows-02/);
+assert.match(html, /main\.js\?v=portal-room-boss-01/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
@@ -1322,7 +1327,7 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
 assert.match(html, /dungeon-columns\.js\?v=upper-wall-columns-13-wall-shadow-bounds/);
-assert.match(html, /main\.js\?v=wall-relief-flame-shadows-02/);
+assert.match(html, /main\.js\?v=portal-room-boss-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
 assert.match(html, /style\.css\?v=dark-loading-screen-01/);
@@ -1637,3 +1642,12 @@ assert.ok(new Set(torchProfiles.map(profile => profile.flickerSpeedA)).size > 70
     'torch glows must have individual flicker speeds');
 assert.ok(new Set(torchProfiles.map(profile => profile.flickerPhaseA)).size > 70,
     'torch glows must have individual starting phases');
+
+
+assert.match(html, /crystal-penitent-ai\.js\?v=portal-room-boss-01/);
+assert.match(html, /crystal-penitent-animation\.js\?v=portal-room-boss-01/);
+assert.match(main, /gameState\.portalSealed/);
+assert.match(main, /setPortalSealed\(false\)/);
+assert.match(main, /!gameState\.portalSealed && !levelTransitionStarted/);
+assert.match(main, /crystalPenitentAI\.updateBoss/);
+assert.match(main, /crystalPenitentAtlasLoad/);

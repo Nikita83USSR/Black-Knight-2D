@@ -31,6 +31,8 @@ jobs:
           node --check monster-ai.js
           node --check monster-spawning.js
           node --check monster-animation.js
+          node --check crystal-penitent-ai.js
+          node --check crystal-penitent-animation.js
           node --check ghost-ai.js
           node --check menu-renderer.js
           node --check ceiling-reflection-layout.js
@@ -89,6 +91,8 @@ jobs:
           node tests/monster-ai.test.js
           node tests/monster-spawning.test.js
           node tests/monster-animation.test.js
+          node tests/crystal-penitent-ai.test.js
+          node tests/crystal-penitent-animation.test.js
           node tests/ghost-ai.test.js
           node tests/ghost-integration.test.js
           node tests/input-controls.test.js
