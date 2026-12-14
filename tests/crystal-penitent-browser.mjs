@@ -104,13 +104,20 @@ try {
             test.resetCooldowns({ combo: 0, slam: 30000 });
             test.setPlayerDistance(42, 'south');
         });
-        try {
-            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().animation === 'combo', null, { timeout: 7000 });
-        } catch (error) {
-            const state = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Two-hit combo did not start: ' + JSON.stringify(state) + '\\n' + error.message);
-        }
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().frame >= 4, null, { timeout: 4000 });
+        // Confirm both real contact windows through persistent player HP changes.
+        await page.waitForFunction(
+            () => window.__BlackKnightBossTest.getState().playerHp <= 92,
+            null,
+            { polling: 50, timeout: 6000 }
+        );
+        await page.waitForFunction(
+            () => window.__BlackKnightBossTest.getState().playerHp <= 89,
+            null,
+            { polling: 50, timeout: 5000 }
+        );
+        const comboState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(comboState.playerHp, 89, 'the first and second punches must each apply 3 damage');
+        assert.equal(comboState.animation, 'combo', 'the atlas combo should still be playing after the second contact');
         await page.screenshot({ path: outputDirectory + '/03-two-hit-combo.png', animations: 'disabled' });
 
         const threshold = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(200));
