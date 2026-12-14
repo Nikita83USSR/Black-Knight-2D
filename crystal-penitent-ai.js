@@ -4,10 +4,13 @@ const PRESET=Object.freeze({
  id:'crystal-penitent',name:'Кристальный кающийся',aggressionMode:'aggressive',
  detectionRadiusTiles:5,viewAngle:155,requiresLineOfSight:true,reactionDelayMs:260,targetMemoryMs:2800,
  moveSpeedFactor:0.55,maxHp:300,widthTiles:2,heightTiles:2,bodyWidthFactor:0.68,bodyHeightFactor:0.68,
- comboDamage:3,comboCooldownMs:3200,comboDurationMs:1420,
- comboWindows:Object.freeze([Object.freeze({start:300,end:520,index:0}),Object.freeze({start:780,end:1020,index:1})]),
- comboRangeTiles:1.55,comboWidthTiles:0.95,slamDamage:5,slamRadiusTiles:1.65,
- slamTriggerRangeTiles:2.6,slamMinimumRangeTiles:1.05,slamCooldownMs:9000,slamImpactMs:1000,slamDurationMs:1900
+ comboDamage:3,comboCooldownMs:3200,lowHealthComboCooldownMs:2450,comboDurationMs:1312,comboFrameDurationMs:82,
+ comboHitFrames:Object.freeze([Object.freeze({start:4,end:5,index:0}),Object.freeze({start:10,end:11,index:1})]),
+ comboRangeTiles:1.55,comboWidthTiles:0.95,
+ slamDamage:5,slamRadiusTiles:1.65,slamTriggerRangeTiles:2.6,slamMinimumRangeTiles:1.05,
+ slamCooldownMs:9000,lowHealthSlamCooldownMs:7000,slamImpactFrame:5,slamFrameDurationMs:200,
+ slamDurationMs:1800,slamWaveDurationMs:380,slamWaveBandWidth:15,
+ lowHealthRatio:0.35,stepSoundIntervalMs:390,presenceSoundIntervalMs:4400
 });
 let nextBossId=1;
 function clamp(v,min,max){return Math.max(min,Math.min(max,Number(v)||0));}
@@ -20,23 +23,21 @@ function faceTarget(m,x,y){
 }
 function createBoss(x,y,options={}){
  const tileSize=Number(options.tileSize)||64,playerMoveSpeed=Number(options.playerMoveSpeed)||300,room=options.room;
- if(!room||!Number.isFinite(room.x)||!Number.isFinite(room.y)||!Number.isFinite(room.w)||!Number.isFinite(room.h))
-  throw new TypeError('Crystal Penitent requires its portal-room bounds.');
+ if(!room||!Number.isFinite(room.x)||!Number.isFinite(room.y)||!Number.isFinite(room.w)||!Number.isFinite(room.h))throw new TypeError('Crystal Penitent requires its portal-room bounds.');
  return {
   id:PRESET.id+'-'+nextBossId++,presetId:PRESET.id,name:PRESET.name,preset:PRESET,
   aggressionMode:PRESET.aggressionMode,provoked:false,x,y,width:tileSize*2,height:tileSize*2,visualScale:2,
   spawnX:x,spawnY:y,roomBounds:{x:room.x,y:room.y,w:room.w,h:room.h},
   moveSpeed:playerMoveSpeed*PRESET.moveSpeedFactor,detectionRadius:PRESET.detectionRadiusTiles*tileSize,
-  hp:PRESET.maxHp,maxHp:PRESET.maxHp,canReceiveDamage:true,isDead:false,hitFlashMs:0,
+  hp:PRESET.maxHp,maxHp:PRESET.maxHp,canReceiveDamage:true,isDead:false,hitFlashMs:0,enraged:false,
   direction:'south',currentAnimation:'idle',currentFrame:0,animTime:0,visualAnimationKey:'',
   state:'idle',stateTimerMs:0,lastKnownTarget:null,targetMemoryRemainingMs:0,
   path:[],pathIndex:0,pathRefreshMs:0,pathTargetKey:'',
-  comboCooldownRemainingMs:0,comboElapsedMs:0,comboHitFlags:[false,false],attackDirection:'south',
-  slamCooldownRemainingMs:0,slamElapsedMs:0,slamResolved:false,slamCenterX:x+tileSize,slamCenterY:y+tileSize,
-  hitboxes:{
-   body:{width:tileSize*2*PRESET.bodyWidthFactor,height:tileSize*2*PRESET.bodyHeightFactor},
-   combo:{range:tileSize*PRESET.comboRangeTiles,crossWidth:tileSize*PRESET.comboWidthTiles,originAtCenter:true}
-  }
+  comboCooldownRemainingMs:0,comboElapsedMs:0,comboHitFlags:[false,false],comboSoundFlags:[false,false],attackDirection:'south',
+  slamCooldownRemainingMs:0,slamElapsedMs:0,slamResolved:false,slamHitPlayer:false,slamCenterX:x+tileSize,slamCenterY:y+tileSize,
+  stepSoundRemainingMs:0,presenceSoundRemainingMs:0,
+  hitboxes:{body:{width:tileSize*2*PRESET.bodyWidthFactor,height:tileSize*2*PRESET.bodyHeightFactor},
+   combo:{range:tileSize*PRESET.comboRangeTiles,crossWidth:tileSize*PRESET.comboWidthTiles,originAtCenter:true}}
  };
 }
 function getFootprint(entity,tileSize){return {width:Math.max(1,Math.ceil(entity.width/tileSize)),height:Math.max(1,Math.ceil(entity.height/tileSize))};}
@@ -60,27 +61,17 @@ function findPathToAnyFootprint(grid,sx,sy,targets,entity,world){
  while(head<tail){
   const current=queue[head++];if(targetKeys.has(current)){reached=current;break;}
   const cx=current%w,cy=Math.floor(current/w);
-  for(const [ox,oy] of offsets){
-   const nx=cx+ox,ny=cy+oy;if(!isFootprintWalkable(grid,nx,ny,entity,world))continue;
-   const next=ny*w+nx;if(previous[next]!==-1)continue;previous[next]=current;queue[tail++]=next;
-  }
+  for(const [ox,oy] of offsets){const nx=cx+ox,ny=cy+oy;if(!isFootprintWalkable(grid,nx,ny,entity,world))continue;const next=ny*w+nx;if(previous[next]!==-1)continue;previous[next]=current;queue[tail++]=next;}
  }
  if(reached<0)return null;
- const path=[];let cursor=reached;
- while(cursor!==start){path.push({x:cursor%w,y:Math.floor(cursor/w)});cursor=previous[cursor];}
+ const path=[];let cursor=reached;while(cursor!==start){path.push({x:cursor%w,y:Math.floor(cursor/w)});cursor=previous[cursor];}
  path.push({x:sx,y:sy});path.reverse();return {path,target:targetKeys.get(reached)};
 }
-function findFootprintPath(grid,sx,sy,tx,ty,entity,world){
- return findPathToAnyFootprint(grid,sx,sy,[{x:tx,y:ty}],entity,world)?.path||[];
-}
+function findFootprintPath(grid,sx,sy,tx,ty,entity,world){return findPathToAnyFootprint(grid,sx,sy,[{x:tx,y:ty}],entity,world)?.path||[];}
 function createApproachCandidates(target,size){
  const px=cellOf(target.x+target.width/2,size),py=cellOf(target.y+target.height/2,size);
- const raw=[
-  {x:px-2,y:py-1},{x:px-2,y:py},{x:px+1,y:py-1},{x:px+1,y:py},
-  {x:px-1,y:py-2},{x:px,y:py-2},{x:px-1,y:py+1},{x:px,y:py+1}
- ],unique=new Map();
- for(const p of raw)unique.set(p.x+':'+p.y,p);
- return [...unique.values()];
+ const raw=[{x:px-2,y:py-1},{x:px-2,y:py},{x:px+1,y:py-1},{x:px+1,y:py},{x:px-1,y:py-2},{x:px,y:py-2},{x:px-1,y:py+1},{x:px,y:py+1}],unique=new Map();
+ for(const p of raw)unique.set(p.x+':'+p.y,p);return [...unique.values()];
 }
 function moveTowardsTarget(m,target,dt,world){
  const size=world.tileSize,cx=cellOf(m.x,size),cy=cellOf(m.y,size);
@@ -88,114 +79,89 @@ function moveTowardsTarget(m,target,dt,world){
  m.pathRefreshMs-=dt;
  if(m.pathRefreshMs<=0||m.pathTargetKey!==key){
   const result=findPathToAnyFootprint(world.grid,cx,cy,createApproachCandidates(target,size),m,world);
-  m.path=result?.path||[];m.pathIndex=Math.min(1,Math.max(0,m.path.length-1));
-  m.pathTargetKey=key;m.pathRefreshMs=350;
+  m.path=result?.path||[];m.pathIndex=Math.min(1,Math.max(0,m.path.length-1));m.pathTargetKey=key;m.pathRefreshMs=350;
  }
  if(m.path.length<=1||m.pathIndex>=m.path.length)return false;
  let waypoint=m.path[m.pathIndex],wx=waypoint.x*size,wy=waypoint.y*size,dx=wx-m.x,dy=wy-m.y,distance=Math.hypot(dx,dy);
- if(distance<=size*0.16&&m.pathIndex<m.path.length-1){
-  m.pathIndex++;waypoint=m.path[m.pathIndex];wx=waypoint.x*size;wy=waypoint.y*size;
-  dx=wx-m.x;dy=wy-m.y;distance=Math.hypot(dx,dy);
- }
+ if(distance<=size*0.16&&m.pathIndex<m.path.length-1){m.pathIndex++;waypoint=m.path[m.pathIndex];wx=waypoint.x*size;wy=waypoint.y*size;dx=wx-m.x;dy=wy-m.y;distance=Math.hypot(dx,dy);}
  if(distance<0.5)return false;
  faceTarget(m,wx+m.width/2,wy+m.height/2);
  const step=Math.min(distance,m.moveSpeed*dt/1000);dx=dx/distance*step;dy=dy/distance*step;
  let movement={x:m.x+dx,y:m.y+dy};
- if(world.collision?.moveWithWallSlide)movement=world.collision.moveWithWallSlide(m,{dx,dy},world.grid,{
-  tileSize:size,epsilon:world.epsilon||0.001,upperWallSegments:world.upperWallSegments||[]
- });
- const moved=Math.hypot(movement.x-m.x,movement.y-m.y)>0.001;m.x=movement.x;m.y=movement.y;
- if(!moved)m.pathRefreshMs=0;return moved;
+ if(world.collision?.moveWithWallSlide)movement=world.collision.moveWithWallSlide(m,{dx,dy},world.grid,{tileSize:size,epsilon:world.epsilon||0.001,upperWallSegments:world.upperWallSegments||[]});
+ const moved=Math.hypot(movement.x-m.x,movement.y-m.y)>0.001;m.x=movement.x;m.y=movement.y;if(!moved)m.pathRefreshMs=0;return moved;
 }
 function getPlayerCenter(p){return {x:p.x+p.width/2,y:p.y+p.height/2};}
 function getCenterDistance(m,p){const t=getPlayerCenter(p);return Math.hypot(m.x+m.width/2-t.x,m.y+m.height/2-t.y);}
+function makeResult(extra={}){return Object.assign({seesPlayer:false,attackHitbox:null,attackHitIndex:-1,attackDamage:PRESET.comboDamage,slamCircle:null,moved:false},extra);}
 function beginCombo(m,p){
  const t=getPlayerCenter(p);faceTarget(m,t.x,t.y);m.attackDirection=m.direction;m.state='combo';m.currentAnimation='combo';
- m.comboElapsedMs=0;m.comboHitFlags=[false,false];m.comboCooldownRemainingMs=PRESET.comboCooldownMs;m.pathRefreshMs=0;
- return {seesPlayer:true,attackHitbox:null,attackHitIndex:-1,attackDamage:PRESET.comboDamage,slamCircle:null,moved:false};
+ m.comboElapsedMs=0;m.comboHitFlags=[false,false];m.comboSoundFlags=[false,false];
+ m.comboCooldownRemainingMs=m.enraged?PRESET.lowHealthComboCooldownMs:PRESET.comboCooldownMs;m.pathRefreshMs=0;
+ return makeResult({seesPlayer:true,comboStarted:true});
 }
 function beginSlam(m,p){
  const t=getPlayerCenter(p);faceTarget(m,t.x,t.y);m.attackDirection=m.direction;m.state='slam';m.currentAnimation='slam';
- m.slamElapsedMs=0;m.slamResolved=false;m.slamCenterX=m.x+m.width/2;m.slamCenterY=m.y+m.height/2;
- m.slamCooldownRemainingMs=PRESET.slamCooldownMs;m.pathRefreshMs=0;
- return {seesPlayer:true,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};
+ m.slamElapsedMs=0;m.slamResolved=false;m.slamHitPlayer=false;m.slamCenterX=m.x+m.width/2;m.slamCenterY=m.y+m.height/2;
+ m.slamCooldownRemainingMs=m.enraged?PRESET.lowHealthSlamCooldownMs:PRESET.slamCooldownMs;m.pathRefreshMs=0;
+ return makeResult({seesPlayer:true,slamStarted:true,slamCenterX:m.slamCenterX,slamCenterY:m.slamCenterY,slamRadius:PRESET.slamRadiusTiles*(m.width/PRESET.widthTiles)});
 }
-function updateCombo(m,dt,world){
- m.comboElapsedMs+=dt;let hitIndex=-1;
- for(const w of PRESET.comboWindows)if(m.comboElapsedMs>=w.start&&m.comboElapsedMs<=w.end&&!m.comboHitFlags[w.index]){hitIndex=w.index;break;}
- const hitbox=hitIndex>=0?world.combat.createDirectionalAttackHitbox(m,m.attackDirection,{
-  range:world.tileSize*PRESET.comboRangeTiles,crossWidth:world.tileSize*PRESET.comboWidthTiles,originAtCenter:true
- }):null;
- if(m.comboElapsedMs>=PRESET.comboDurationMs){m.state='chase';m.currentAnimation='idle';m.pathRefreshMs=0;}
- return {seesPlayer:true,attackHitbox:hitbox,attackHitIndex:hitIndex,attackDamage:PRESET.comboDamage,slamCircle:null,moved:false};
+function updateCombo(m,dt){m.comboElapsedMs+=dt;if(m.comboElapsedMs>=PRESET.comboDurationMs){m.state='chase';m.currentAnimation='idle';m.pathRefreshMs=0;}return makeResult({seesPlayer:true});}
+function updateSlam(m,dt){m.slamElapsedMs+=dt;if(m.slamElapsedMs>=PRESET.slamDurationMs){m.state='chase';m.currentAnimation='idle';m.pathRefreshMs=0;}return makeResult({seesPlayer:true});}
+function getComboAttack(m,p,world){
+ if(!m||m.isDead||m.state!=='combo'||!world?.combat)return null;
+ const hit=PRESET.comboHitFrames.find(entry=>m.currentFrame>=entry.start&&m.currentFrame<=entry.end);
+ if(!hit||m.comboHitFlags[hit.index])return null;
+ const soundStarted=!m.comboSoundFlags[hit.index];m.comboSoundFlags[hit.index]=true;
+ return {attackHitbox:world.combat.createDirectionalAttackHitbox(m,m.attackDirection,{range:world.tileSize*PRESET.comboRangeTiles,crossWidth:world.tileSize*PRESET.comboWidthTiles,originAtCenter:true}),attackHitIndex:hit.index,attackDamage:PRESET.comboDamage,soundStarted};
 }
-function updateSlam(m,dt){
- m.slamElapsedMs+=dt;let slamCircle=null;
- if(!m.slamResolved&&m.slamElapsedMs>=PRESET.slamImpactMs){
-  m.slamResolved=true;const size=m.width/PRESET.widthTiles;
-  slamCircle={x:m.slamCenterX,y:m.slamCenterY,radius:size*PRESET.slamRadiusTiles};
- }
- if(m.slamElapsedMs>=PRESET.slamDurationMs){m.state='chase';m.currentAnimation='idle';m.pathRefreshMs=0;}
- return {seesPlayer:true,attackHitbox:null,attackHitIndex:-1,slamCircle,slamDamage:PRESET.slamDamage,moved:false};
+function resolveSlamImpact(m){
+ if(!m||m.isDead||m.state!=='slam'||m.slamResolved||m.currentAnimation!=='slam'||m.currentFrame<PRESET.slamImpactFrame)return null;
+ m.slamResolved=true;return {x:m.slamCenterX,y:m.slamCenterY,radius:(m.width/PRESET.widthTiles)*PRESET.slamRadiusTiles,durationMs:PRESET.slamWaveDurationMs,halfWidth:PRESET.slamWaveBandWidth};
 }
-function canSeePlayer(m,p,world){
- const shared=root.BlackKnightMonsterAI;
- if(shared?.isPlayerVisible)return shared.isPlayerVisible(m,p,world.grid,world.tileSize);
- return getCenterDistance(m,p)<=m.detectionRadius;
-}
+function canSeePlayer(m,p,world){const shared=root.BlackKnightMonsterAI;if(shared?.isPlayerVisible)return shared.isPlayerVisible(m,p,world.grid,world.tileSize);return getCenterDistance(m,p)<=m.detectionRadius;}
 function updateBoss(m,p,deltaMs,world){
- if(!m)return {seesPlayer:false,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};
- if(m.isDead){m.state='dead';m.currentAnimation='death';return {seesPlayer:false,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};}
+ if(!m)return makeResult();if(m.isDead){m.state='dead';m.currentAnimation='death';return makeResult();}
  const dt=clamp(deltaMs,0,100);
- m.comboCooldownRemainingMs=Math.max(0,m.comboCooldownRemainingMs-dt);
- m.slamCooldownRemainingMs=Math.max(0,m.slamCooldownRemainingMs-dt);
+ m.comboCooldownRemainingMs=Math.max(0,m.comboCooldownRemainingMs-dt);m.slamCooldownRemainingMs=Math.max(0,m.slamCooldownRemainingMs-dt);
+ m.stepSoundRemainingMs=Math.max(0,m.stepSoundRemainingMs-dt);m.presenceSoundRemainingMs=Math.max(0,m.presenceSoundRemainingMs-dt);
  if(m.hitFlashMs>0)m.hitFlashMs=Math.max(0,m.hitFlashMs-dt);
- if(m.state==='combo')return updateCombo(m,dt,world);
- if(m.state==='slam')return updateSlam(m,dt);
- const sees=canSeePlayer(m,p,world);
- if(sees){m.lastKnownTarget=getPlayerCenter(p);m.targetMemoryRemainingMs=PRESET.targetMemoryMs;}
- else m.targetMemoryRemainingMs=Math.max(0,m.targetMemoryRemainingMs-dt);
- if(sees&&m.state==='idle'){
-  const target=getPlayerCenter(p);faceTarget(m,target.x,target.y);m.state='alert';m.stateTimerMs=0;m.currentAnimation='idle';
-  return {seesPlayer:sees,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};
- }
- if(m.state==='alert'){
-  if(!sees){m.state=m.targetMemoryRemainingMs>0?'search':'idle';m.stateTimerMs=0;}
-  else{
-   const target=getPlayerCenter(p);faceTarget(m,target.x,target.y);m.stateTimerMs+=dt;
-   if(m.stateTimerMs<PRESET.reactionDelayMs)return {seesPlayer:sees,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};
-   m.state='chase';
-  }
- }
+ let enteredEnrage=false;
+ if(!m.enraged&&m.hp/m.maxHp<=PRESET.lowHealthRatio){m.enraged=true;enteredEnrage=true;m.comboCooldownRemainingMs=Math.min(m.comboCooldownRemainingMs,PRESET.lowHealthComboCooldownMs);m.slamCooldownRemainingMs=Math.min(m.slamCooldownRemainingMs,PRESET.lowHealthSlamCooldownMs);}
+ const finish=result=>{if(enteredEnrage)result.enteredEnrage=true;return result;};
+ if(m.state==='combo')return finish(updateCombo(m,dt));if(m.state==='slam')return finish(updateSlam(m,dt));
+ const sees=canSeePlayer(m,p,world);if(sees){m.lastKnownTarget=getPlayerCenter(p);m.targetMemoryRemainingMs=PRESET.targetMemoryMs;}else m.targetMemoryRemainingMs=Math.max(0,m.targetMemoryRemainingMs-dt);
+ if(sees&&m.state==='idle'){const t=getPlayerCenter(p);faceTarget(m,t.x,t.y);m.state='alert';m.stateTimerMs=0;m.currentAnimation='idle';return finish(makeResult({seesPlayer:true,awakened:true}));}
+ if(m.state==='alert'){if(!sees){m.state=m.targetMemoryRemainingMs>0?'search':'idle';m.stateTimerMs=0;}else{const t=getPlayerCenter(p);faceTarget(m,t.x,t.y);m.stateTimerMs+=dt;if(m.stateTimerMs<PRESET.reactionDelayMs)return finish(makeResult({seesPlayer:true}));m.state='chase';}}
  if(m.state==='search'&&(!m.lastKnownTarget||m.targetMemoryRemainingMs<=0))m.state='idle';
- const hasTarget=sees||(m.targetMemoryRemainingMs>0&&m.lastKnownTarget);
- if(!hasTarget){m.state='idle';m.currentAnimation='idle';return {seesPlayer:sees,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved:false};}
+ const hasTarget=sees||(m.targetMemoryRemainingMs>0&&m.lastKnownTarget);if(!hasTarget){m.state='idle';m.currentAnimation='idle';return finish(makeResult());}
  const target=sees?p:{x:m.lastKnownTarget.x-p.width/2,y:m.lastKnownTarget.y-p.height/2,width:p.width,height:p.height};
- const distance=getCenterDistance(m,target);
- const gap=world.combat.gapBetween(world.combat.getBodyHitbox(m),world.combat.getBodyHitbox(target));
- if(sees&&m.slamCooldownRemainingMs<=0&&distance>=world.tileSize*PRESET.slamMinimumRangeTiles&&distance<=world.tileSize*PRESET.slamTriggerRangeTiles)return beginSlam(m,p);
- if(sees&&m.comboCooldownRemainingMs<=0&&gap<=world.tileSize*0.38)return beginCombo(m,p);
+ const distance=getCenterDistance(m,target),gap=world.combat.gapBetween(world.combat.getBodyHitbox(m),world.combat.getBodyHitbox(target));
+ if(sees&&m.slamCooldownRemainingMs<=0&&distance>=world.tileSize*PRESET.slamMinimumRangeTiles&&distance<=world.tileSize*PRESET.slamTriggerRangeTiles)return finish(beginSlam(m,p));
+ if(sees&&m.comboCooldownRemainingMs<=0&&gap<=world.tileSize*0.38)return finish(beginCombo(m,p));
  const moved=moveTowardsTarget(m,target,dt,world);m.currentAnimation=moved?'walk':'idle';
- return {seesPlayer:sees,attackHitbox:null,attackHitIndex:-1,slamCircle:null,moved};
+ const stepSound=Boolean(moved&&m.stepSoundRemainingMs<=0);if(stepSound)m.stepSoundRemainingMs=PRESET.stepSoundIntervalMs;
+ const presenceSound=Boolean(m.state==='chase'&&m.presenceSoundRemainingMs<=0);if(presenceSound)m.presenceSoundRemainingMs=PRESET.presenceSoundIntervalMs;
+ return finish(makeResult({seesPlayer:sees,moved,stepSound,presenceSound}));
 }
 function provoke(m,attacker){
  if(!m||m.isDead)return false;m.provoked=true;
- if(attacker&&Number.isFinite(attacker.x)&&Number.isFinite(attacker.y)){
-  const target=getPlayerCenter(attacker);m.lastKnownTarget=target;m.targetMemoryRemainingMs=PRESET.targetMemoryMs;
-  if(m.state==='idle')m.state='chase';
-  // Keep the committed attack direction stable while a punch or ground-slam tell is playing.
-  if(m.state!=='combo'&&m.state!=='slam')faceTarget(m,target.x,target.y);
- }
+ if(attacker&&Number.isFinite(attacker.x)&&Number.isFinite(attacker.y)){const t=getPlayerCenter(attacker);m.lastKnownTarget=t;m.targetMemoryRemainingMs=PRESET.targetMemoryMs;if(m.state==='idle')m.state='chase';if(m.state!=='combo'&&m.state!=='slam')faceTarget(m,t.x,t.y);}
  return true;
 }
-function markComboHit(m,index){
- if(!m||!Array.isArray(m.comboHitFlags)||(index!==0&&index!==1))return false;
- m.comboHitFlags[index]=true;return true;
-}
+function markComboHit(m,index){if(!m||!Array.isArray(m.comboHitFlags)||(index!==0&&index!==1))return false;m.comboHitFlags[index]=true;return true;}
+function clampPoint(value,min,max){return Math.max(min,Math.min(max,value));}
 function intersectsCircleAabb(circle,target){
  if(!circle||!target||!(circle.radius>0))return false;
- const x=clamp(circle.x,target.x,target.x+target.width),y=clamp(circle.y,target.y,target.y+target.height);
+ const x=clampPoint(circle.x,target.x,target.x+target.width),y=clampPoint(circle.y,target.y,target.y+target.height);
  const dx=circle.x-x,dy=circle.y-y;return dx*dx+dy*dy<=circle.radius*circle.radius;
 }
-return Object.freeze({PRESET,createBoss,updateBoss,provoke,markComboHit,isFootprintWalkable,findFootprintPath,createApproachCandidates,intersectsCircleAabb});
+function intersectsExpandingWave(wave,target){
+ if(!wave||!target||!(wave.radius>=0)||!(wave.halfWidth>0))return false;
+ const cx=Number(wave.x),cy=Number(wave.y),left=target.x,right=target.x+target.width,top=target.y,bottom=target.y+target.height;
+ const dx=Math.max(left-cx,0,cx-right),dy=Math.max(top-cy,0,cy-bottom),nearest=Math.hypot(dx,dy);
+ const farthest=Math.max(Math.hypot(left-cx,top-cy),Math.hypot(right-cx,top-cy),Math.hypot(left-cx,bottom-cy),Math.hypot(right-cx,bottom-cy));
+ const inner=Math.max(0,(Number(wave.previousRadius)||0)-wave.halfWidth);return nearest<=wave.radius+wave.halfWidth&&farthest>=inner;
+}
+return Object.freeze({PRESET,createBoss,updateBoss,provoke,markComboHit,getComboAttack,resolveSlamImpact,isFootprintWalkable,findFootprintPath,createApproachCandidates,intersectsCircleAabb,intersectsExpandingWave});
 });

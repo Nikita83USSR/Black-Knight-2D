@@ -120,6 +120,8 @@ const crystalPenitentAI = globalThis.BlackKnightCrystalPenitentAI;
 if (!crystalPenitentAI?.createBoss || !crystalPenitentAI?.updateBoss) throw new Error('Crystal Penitent boss AI module was not loaded.');
 const crystalPenitentAnimation = globalThis.BlackKnightCrystalPenitentAnimation;
 if (!crystalPenitentAnimation?.createAnimationSet || !crystalPenitentAnimation?.advance) throw new Error('Crystal Penitent animation module was not loaded.');
+const crystalPenitentEffects = globalThis.BlackKnightCrystalPenitentEffects;
+if (!crystalPenitentEffects?.createRuntime) throw new Error('Crystal Penitent effects module was not loaded.');
 const characterRenderOrder = globalThis.BlackKnightCharacterRenderOrder;
 if (!characterRenderOrder?.fromProjectedY) {
     throw new Error('Character depth-sorting module was not loaded.');
@@ -377,6 +379,9 @@ document.addEventListener('keydown', enterMainMenuFromGesture, true);
 // UI Elements
 const hpFill = document.getElementById('hp-fill');
 const goldDisplay = document.getElementById('gold-count');
+const bossHud = document.getElementById('boss-hud');
+const bossHpFill = document.getElementById('boss-hp-fill');
+const bossPhaseLabel = document.getElementById('boss-phase-label');
 const menuScreen = document.getElementById('menu-screen');
 const mainMenuOptions = document.getElementById('main-menu-options');
 const settingsScreen = document.getElementById('settings-screen');
@@ -393,6 +398,18 @@ const soundVolumeOutput = document.getElementById('sound-volume-value');
 const resolutionModeInput = document.getElementById('resolution-mode');
 const resolutionModeOutput = document.getElementById('resolution-mode-value');
 const resolutionSettingRow = document.getElementById('resolution-setting-row');
+
+function updateBossHud() {
+    const boss = gameState.portalBoss;
+    const visible = Boolean(boss && !boss.isDead && (boss.provoked || boss.state !== 'idle'));
+    bossHud?.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    const ratio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    if (bossHpFill) bossHpFill.style.width = (ratio * 100) + '%';
+    if (bossPhaseLabel) bossPhaseLabel.textContent =
+        (boss.enraged ? 'ЯРОСТЬ · ' : '') + Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.maxHp;
+    bossHud?.classList.toggle('is-enraged', Boolean(boss.enraged));
+}
 const mobileStickSettings = document.getElementById('mobile-stick-settings');
 const deathTitleWrap = document.getElementById('death-title-wrap');
 const deathMenuOptions = document.getElementById('death-menu-options');
@@ -766,6 +783,7 @@ if (GRAPHICS_DIAGNOSTICS_ENABLED) {
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x08090c);
+const portalBossEffects = crystalPenitentEffects.createRuntime(THREE, scene, { tileSize: TILE_SIZE });
 // One dedicated root keeps the Moon and future sky objects together for F3 preview mode.
 const skyLayer = new THREE.Group();
 skyLayer.name = 'Black Knight — sky layer';
@@ -3954,6 +3972,8 @@ async function loadCrystalPenitentAtlas() {
         }
         configureSpriteTexture(atlasTexture);
         crystalPenitentAtlasTexture=atlasTexture;crystalPenitentAnimationSet=animationSet;
+        const extractedShardCount=portalBossEffects.setAtlasTexture(atlasTexture);
+        if(extractedShardCount===0)console.warn('[Black Knight] Crystal Penitent atlas contained no extractable cyan shard fragments.');
         for(const monster of gameState.monsters){
             if(monster.presetId!==crystalPenitentAI.PRESET.id)continue;
             const visual=monster.visual;if(!visual)continue;
@@ -4223,6 +4243,7 @@ let bloodDropsVisible = true;
 let bloodStainsVisible = true;
 const BLOOD_TEST_ENABLED =
     BLOOD_PERF_ENABLED && new URLSearchParams(window.location.search).get('bloodTest') === '1';
+const BOSS_TEST_ENABLED = new URLSearchParams(window.location.search).get('bossTest') === '1';
 const BLOOD_TEST_SKIP_RENDER = BLOOD_TEST_ENABLED &&
     new URLSearchParams(window.location.search).get('bloodTestRender') !== '1';
 let bloodTestSession = null;
@@ -7133,6 +7154,7 @@ function update(timestamp) {
         )
         : null;
 
+    portalBossEffects.update(dt);
     for (const monster of gameState.monsters) {
         const isGhost = monster.presetId === ghostAI.PRESET.id;
         const isBoss = monster.presetId === crystalPenitentAI.PRESET.id;
@@ -7151,6 +7173,44 @@ function update(timestamp) {
             : (isBoss
                 ? crystalPenitentAI.updateBoss(monster, p, dt, world)
                 : monsterAI.updateMonster(monster, p, dt, world));
+
+        if (isBoss) {
+            if (aiResult.awakened) {
+                gameSfx.play('penitentWake');
+                gameSfx.play('penitentPresence', { gain: 0.62 });
+            }
+            if (aiResult.presenceSound) gameSfx.play('penitentPresence', { gain: 0.34 });
+            if (aiResult.stepSound) gameSfx.play('penitentStep');
+            if (aiResult.enteredEnrage) gameSfx.play('penitentEnrage');
+            if (aiResult.slamStarted) {
+                portalBossEffects.beginTell({
+                    x: aiResult.slamCenterX,
+                    y: aiResult.slamCenterY,
+                    radius: aiResult.slamRadius,
+                    durationMs: 1000
+                });
+                gameSfx.play('penitentSlamCharge');
+            }
+
+            // Advance the actual atlas frame before resolving frame-locked attacks.
+            updateMonsterSprite(monster, dt);
+            if (!monster.isDead) {
+                const comboAttack = crystalPenitentAI.getComboAttack(monster, p, world);
+                if (comboAttack) {
+                    aiResult.attackHitbox = comboAttack.attackHitbox;
+                    aiResult.attackHitIndex = comboAttack.attackHitIndex;
+                    aiResult.attackDamage = comboAttack.attackDamage;
+                    if (comboAttack.soundStarted) gameSfx.play('penitentPunchWhoosh');
+                }
+                const slamImpact = crystalPenitentAI.resolveSlamImpact(monster);
+                if (slamImpact) {
+                    portalBossEffects.beginWave(slamImpact);
+                    gameSfx.play('penitentSlamImpact');
+                    gameSfx.play('penitentWave', { gain: 0.88 });
+                    gameSfx.play('penitentShards', { gain: 0.66 });
+                }
+            }
+        }
 
         if (isGhost && aiResult.fireProjectile) spawnGhostBolt(monster);
         if (isGhost && aiResult.dissolved && !monster.dissolved) {
@@ -7177,11 +7237,11 @@ function update(timestamp) {
                     }
                 } else if (isBoss) {
                     // Boss attack tells must not be cancelled by the skeleton's generic hit-stun.
-                    crystalPenitentAI.provoke(monster,p);
-                    gameSfx.play('skeletonHit');
-                    if(damage.killed){
-                        gameSfx.play('skeletonDeath');
-                        knightAudio.playRandomKill();
+                    crystalPenitentAI.provoke(monster, p);
+                    gameSfx.play('penitentHit');
+                    if (damage.killed) {
+                        portalBossEffects.cancelTell();
+                        gameSfx.play('penitentDeath');
                         setPortalSealed(false);
                     }
                 } else {
@@ -7222,7 +7282,7 @@ function update(timestamp) {
             }
         }
 
-        if (isBoss) {
+        if (isBoss && !monster.isDead) {
             if (aiResult.attackHitbox && aiResult.attackHitIndex >= 0 &&
                 !monster.comboHitFlags[aiResult.attackHitIndex] &&
                 combatSystem.intersects(
@@ -7235,6 +7295,7 @@ function update(timestamp) {
                     aiResult.attackDamage || crystalPenitentAI.PRESET.comboDamage
                 );
                 if (damage.applied) {
+                    gameSfx.play('penitentPunchImpact');
                     knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
                     if (!damage.killed) gameSfx.play('playerHurt');
                     spawnBloodBurst(p, monster);
@@ -7242,14 +7303,16 @@ function update(timestamp) {
                 }
             }
 
-            if (aiResult.slamCircle &&
-                crystalPenitentAI.intersectsCircleAabb(
-                    aiResult.slamCircle,
+            const expandingWave = portalBossEffects.getWave();
+            if (expandingWave && !monster.slamHitPlayer && !p.isDead &&
+                crystalPenitentAI.intersectsExpandingWave(
+                    expandingWave,
                     combatSystem.getBodyHitbox(p)
                 )) {
+                monster.slamHitPlayer = true;
                 const damage = combatSystem.applyDamage(
                     p,
-                    aiResult.slamDamage || crystalPenitentAI.PRESET.slamDamage
+                    crystalPenitentAI.PRESET.slamDamage
                 );
                 if (damage.applied) {
                     knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
@@ -7258,7 +7321,7 @@ function update(timestamp) {
                     if (damage.killed) beginPlayerDeathSequence(timestamp);
                 }
             }
-        } else if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
+        } else if (!isBoss && aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
             combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
             const damage = combatSystem.applyDamage(p, monster.attackDamage);
             if (damage.applied) {
@@ -7269,7 +7332,7 @@ function update(timestamp) {
             }
             monster.attackHasHit = true;
         }
-        updateMonsterSprite(monster, dt);
+        if (!isBoss) updateMonsterSprite(monster, dt);
     }
     updateGhostBolts(dt, timestamp);
     updateGhostDissolveParticles(dt);
@@ -7312,6 +7375,7 @@ function update(timestamp) {
             knightAudio.stop();
             gameMusicPlayer.pause();
             hud.classList.add('hidden');
+            bossHud?.classList.add('hidden');
             pauseButton.classList.add('hidden');
 
             loadingScreen?.show('level');
@@ -7328,6 +7392,7 @@ function update(timestamp) {
     }
 
     hpFill.style.width = ((p.hp / p.maxHp) * 100) + "%";
+    updateBossHud();
     goldDisplay.innerText = gameState.gold;
 }
 
@@ -8060,5 +8125,83 @@ if (BLOOD_TEST_ENABLED) {
         },
         startScenario: startBloodTestScenario,
         getResult: () => bloodTestSession?.result ?? null
+    });
+}
+
+if (BOSS_TEST_ENABLED) {
+    window.__BlackKnightBossTest = Object.freeze({
+        isReady: () => bloodTestAssetsReady,
+        startGame: () => {
+            introScreen.classList.add('hidden');
+            menuScreen.classList.add('hidden');
+            menuScreen.inert = true;
+            menuScreen.setAttribute('aria-hidden', 'true');
+            hud.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
+            gamePaused = false;
+            gameState.running = true;
+            gameState.lastTime = performance.now();
+            inputControls.setGameplayActive(true);
+            return true;
+        },
+        setPlayerDistance: (distance, direction = 'south') => {
+            const boss = gameState.portalBoss;
+            const player = gameState.player;
+            const centerX = boss.x + boss.width / 2;
+            const centerY = boss.y + boss.height / 2;
+            const offset = Math.max(0, Number(distance) || 0);
+            const vectors = {
+                north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0]
+            };
+            const [dx, dy] = vectors[direction] || vectors.south;
+            player.x = centerX + dx * offset - player.width / 2;
+            player.y = centerY + dy * offset - player.height / 2;
+            player.vx = 0;
+            player.vy = 0;
+            updateCamera();
+            return true;
+        },
+        resetCooldowns: (values = {}) => {
+            const boss = gameState.portalBoss;
+            if (Number.isFinite(values.combo)) boss.comboCooldownRemainingMs = values.combo;
+            if (Number.isFinite(values.slam)) boss.slamCooldownRemainingMs = values.slam;
+            return {
+                combo: boss.comboCooldownRemainingMs,
+                slam: boss.slamCooldownRemainingMs
+            };
+        },
+        damageBoss: amount => {
+            const boss = gameState.portalBoss;
+            if (!boss || boss.isDead) return { applied: false, killed: Boolean(boss?.isDead), hp: boss?.hp ?? 0 };
+            const damage = combatSystem.applyDamage(boss, Math.max(0, Number(amount) || 0));
+            if (damage.applied) {
+                crystalPenitentAI.provoke(boss, gameState.player);
+                gameSfx.play(damage.killed ? 'penitentDeath' : 'penitentHit');
+                if (damage.killed) {
+                    portalBossEffects.cancelTell();
+                    setPortalSealed(false);
+                }
+            }
+            updateBossHud();
+            return { ...damage, hp: boss.hp, enraged: boss.enraged, portalSealed: gameState.portalSealed };
+        },
+        getState: () => ({
+            hp: gameState.portalBoss.hp,
+            maxHp: gameState.portalBoss.maxHp,
+            state: gameState.portalBoss.state,
+            frame: gameState.portalBoss.currentFrame,
+            animation: gameState.portalBoss.currentAnimation,
+            enraged: gameState.portalBoss.enraged,
+            dead: gameState.portalBoss.isDead,
+            portalSealed: gameState.portalSealed,
+            playerHp: gameState.player.hp,
+            effects: portalBossEffects.getState()
+        }),
+        getHudState: () => ({
+            visible: !bossHud?.classList.contains('hidden'),
+            hpWidth: bossHpFill?.style.width ?? '',
+            phase: bossPhaseLabel?.textContent ?? '',
+            enraged: bossHud?.classList.contains('is-enraged') ?? false
+        })
     });
 }

@@ -39,9 +39,9 @@
         .loading-retry { min-height: 38px; padding: 8px 14px; border: 1px solid rgba(190,74,79,.58); border-radius: 2px; background: rgba(75,14,23,.42); color: #e7c7bd; }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
     </style>
-    <link rel="preload" href="style.css?v=dark-loading-screen-01" as="style"
+    <link rel="preload" href="style.css?v=penitent-boss-hud-01" as="style"
         onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="style.css?v=dark-loading-screen-01"></noscript>
+    <noscript><link rel="stylesheet" href="style.css?v=penitent-boss-hud-01"></noscript>
 </head>
 <body class="game-body">
     <div id="loading-screen" class="loading-screen" role="status"
@@ -288,6 +288,15 @@
                 </div>
                 <div class="gold-display">Золото: <span id="gold-count">0</span></div>
             </div>
+            <div id="boss-hud" class="boss-hud hidden" aria-live="polite" aria-label="Здоровье босса">
+                <div class="boss-hud-heading">
+                    <span>КРИСТАЛЬНЫЙ КАЮЩИЙСЯ</span>
+                    <span id="boss-phase-label" class="boss-phase-label"></span>
+                </div>
+                <div class="boss-hp-track">
+                    <div id="boss-hp-fill" class="boss-hp-fill"></div>
+                </div>
+            </div>
 
             <button id="pause-button" class="pause-button hidden" type="button"
                 aria-label="Пауза" title="Пауза"><span aria-hidden="true">Ⅱ</span></button>
@@ -401,8 +410,9 @@
     <script src="monster-ai.js?v=hit-stun-01"></script>
     <script src="monster-spawning.js?v=room-density-02"></script>
     <script src="monster-animation.js?v=ashen-warden-atlas-01"></script>
-    <script src="crystal-penitent-ai.js?v=portal-room-boss-01"></script>
-    <script src="crystal-penitent-animation.js?v=portal-room-boss-01"></script>
+    <script src="crystal-penitent-ai.js?v=penitent-complete-01"></script>
+    <script src="crystal-penitent-animation.js?v=penitent-complete-01"></script>
+    <script src="crystal-penitent-effects.js?v=penitent-complete-01"></script>
     <script src="ghost-ai.js?v=ghost-ranged-ai-01"></script>
     <script src="character-render-order.js?v=screen-depth-order-01"></script>
     <script src="dungeon-generator.js?v=long-vertical-links-01"></script>
@@ -418,7 +428,7 @@
     <script src="input-controls.js?v=mobile-platform-controls-02"></script>
     <script src="music-player.js?v=pause-resume-01"></script>
     <script src="audio-manager.js?v=voice-volume-02"></script>
-    <script src="sfx-manager.js?v=procedural-sfx-05"></script>
+    <script src="sfx-manager.js?v=penitent-audio-01"></script>
     <script src="torch-animation.js?v=per-torch-flicker-01"></script>
     <script src="dungeon-lighting.js?v=wall-relief-flame-shadows-02"></script>
     <script src="ceiling-reflection-layout.js?v=ceiling-room-local-02"></script>
@@ -429,6 +439,6 @@
     <script src="sky-clouds.js?v=cloud-on-default-07"></script>
     <script src="sky-structures.js?v=cosmic-layer-toggle-01"></script>
     <script src="sky-phenomena.js?v=cosmic-layer-toggle-01"></script>
-    <script type="module" src="main.js?v=portal-room-boss-01"></script>
+    <script type="module" src="main.js?v=penitent-complete-01"></script>
 </body>
 </html>

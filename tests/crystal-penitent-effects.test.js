@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const effects = require('../crystal-penitent-effects.js');
+assert.equal(effects.getWaveRadius(0, 100), 0);
+assert.equal(effects.getWaveRadius(1, 100), 100);
+assert.ok(effects.getWaveRadius(0.5, 100) > 80);
+assert.equal(effects.isCrystalPixel(30, 180, 240, 255), true);
+assert.equal(effects.isCrystalPixel(90, 100, 120, 255), false);
+const wave = { x: 0, y: 0, previousRadius: 42, radius: 78, halfWidth: 15 };
+assert.equal(effects.intersectsExpandingWave(wave, { x: 65, y: -10, width: 24, height: 24 }), true);
+assert.equal(effects.intersectsExpandingWave(wave, { x: 112, y: -10, width: 20, height: 20 }), false);
+assert.equal(effects.intersectsExpandingWave(wave, { x: 2, y: 2, width: 12, height: 12 }), false);
+console.log('PASS: Crystal Penitent shockwave progression, cyan atlas-fragment filter and swept AABB collision.');

@@ -32,7 +32,7 @@ function createAnimationSet(manifest){
   });
   for(const d of CARDINAL_DIRECTIONS)if(!by[d])throw new Error('Crystal Penitent atlas is missing '+def.kind+' for '+d+'.');
  }
- return Object.freeze({animations,cellWidth:w,cellHeight:h,artworkWidth:character.size.width,artworkHeight:character.size.height});
+ return Object.freeze({animations,events:Object.freeze({comboHits:Object.freeze([{frame:4,endFrame:5},{frame:10,endFrame:11}]),slamImpactFrame:5}),cellWidth:w,cellHeight:h,artworkWidth:character.size.width,artworkHeight:character.size.height});
 }
 function advance(entity,set,deltaMs){
  const animations=set?.animations;if(!entity||!animations)return null;

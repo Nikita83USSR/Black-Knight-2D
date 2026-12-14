@@ -1,0 +1,47 @@
+name: Crystal Penitent boss battle browser test
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - main.js
+      - index.html
+      - style.css
+      - crystal-penitent-ai.js
+      - crystal-penitent-animation.js
+      - crystal-penitent-effects.js
+      - sfx-manager.js
+      - tests/crystal-penitent-browser.mjs
+      - .github/workflows/crystal-penitent-browser.yml
+  workflow_dispatch:
+
+concurrency:
+  group: crystal-penitent-battle-browser
+  cancel-in-progress: true
+
+jobs:
+  boss-battle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Run full boss battle in headless WebGL
+        run: node tests/crystal-penitent-browser.mjs
+      - name: Upload boss battle screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crystal-penitent-battle-${{ github.run_id }}
+          path: artifacts/crystal-penitent/*.png
+          if-no-files-found: warn

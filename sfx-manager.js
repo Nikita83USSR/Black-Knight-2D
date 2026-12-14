@@ -13,6 +13,18 @@
         ghostCrossbow: [{ duration: 0.28, gain: 0.68 }],
         ghostHit: [{ duration: 0.42, gain: 0.54 }],
         ghostDissolve: [{ duration: 1.16, gain: 0.72 }],
+        penitentPresence: [{ duration: 1.05, gain: 0.42 }],
+        penitentWake: [{ duration: 0.72, gain: 0.58 }],
+        penitentStep: [{ duration: 0.30, gain: 0.62 }, { duration: 0.32, gain: 0.60 }],
+        penitentPunchWhoosh: [{ duration: 0.34, gain: 0.52 }, { duration: 0.36, gain: 0.54 }],
+        penitentPunchImpact: [{ duration: 0.48, gain: 0.72 }],
+        penitentSlamCharge: [{ duration: 1.05, gain: 0.68 }],
+        penitentSlamImpact: [{ duration: 0.76, gain: 0.82 }],
+        penitentWave: [{ duration: 0.52, gain: 0.68 }],
+        penitentShards: [{ duration: 0.78, gain: 0.58 }, { duration: 0.82, gain: 0.60 }],
+        penitentHit: [{ duration: 0.42, gain: 0.66 }],
+        penitentEnrage: [{ duration: 0.96, gain: 0.74 }],
+        penitentDeath: [{ duration: 1.24, gain: 0.82 }],
         footstep: [{ duration: 0.19, gain: 0.55 }, { duration: 0.21, gain: 0.53 }],
         itemPickup: [{ duration: 0.72, gain: 0.55 }],
         menuOpen: [{ duration: 0.52, gain: 0.40 }],
@@ -40,7 +52,10 @@
         const activeSources = new Set();
         const lastVariant = new Map();
         const lastPlayedAt = new Map();
-        const cooldowns = Object.freeze({ menuHover: 0.045, footstep: 0.085 });
+        const cooldowns = Object.freeze({
+            menuHover: 0.045, footstep: 0.085, penitentStep: 0.13,
+            penitentPresence: 2.5, penitentShards: 0.16
+        });
 
         function getContext() {
             if (context) return context;
@@ -212,6 +227,111 @@
                     const lowUndertone = Math.sin(2 * Math.PI * (92 - progress * 28) * time)
                         * Math.exp(-time * 3.8);
                     sample = spectralTail + airyBreath + lowUndertone * 0.18;
+                } else if (name === 'penitentPresence') {
+                    phaseA += Math.PI * 2 * (420 + 95 * Math.sin(time * 2.2)) / sampleRate;
+                    phaseB += Math.PI * 2 * 683 / sampleRate;
+                    phaseC += Math.PI * 2 * 1170 / sampleRate;
+                    const core = Math.sin(2 * Math.PI * 47 * time) * Math.exp(-time * 1.35);
+                    const crystal = (Math.sin(phaseA) * 0.24 + Math.sin(phaseB) * 0.12
+                        + Math.sin(phaseC) * 0.07) * Math.exp(-time * 1.9);
+                    sample = core * 0.58 + crystal + slowNoise * Math.exp(-time * 2.5) * 0.16;
+                } else if (name === 'penitentWake') {
+                    const rise = 1 - Math.exp(-time * 5.5);
+                    phaseA += Math.PI * 2 * (220 + rise * 560) / sampleRate;
+                    phaseB += Math.PI * 2 * (440 + rise * 420) / sampleRate;
+                    const glass = (Math.sin(phaseA) * 0.28 + Math.sin(phaseB) * 0.16) * Math.exp(-time * 2.8);
+                    const breath = bandNoise * Math.exp(-time * 2.7) * 0.32;
+                    const core = Math.sin(2 * Math.PI * (54 - progress * 12) * time) * Math.exp(-time * 3.5);
+                    sample = glass + breath + core * 0.42;
+                } else if (name === 'penitentStep') {
+                    const impact = Math.exp(-time * 23) * (1 - Math.exp(-time * 115));
+                    const thud = Math.sin(2 * Math.PI * (variant ? 67 : 59) * time) * Math.exp(-time * 13);
+                    phaseA += Math.PI * 2 * (variant ? 730 : 590) / sampleRate;
+                    phaseB += Math.PI * 2 * (variant ? 1180 : 940) / sampleRate;
+                    const crystalTick = (Math.sin(phaseA) * 0.14 + Math.sin(phaseB) * 0.07) * Math.exp(-time * 19);
+                    sample = thud * 0.72 + bandNoise * impact * 0.40 + crystalTick;
+                } else if (name === 'penitentPunchWhoosh') {
+                    const envelope = Math.exp(-time * (variant ? 8.2 : 7.2)) * (1 - Math.exp(-time * 24));
+                    const sweepHz = (variant ? 1250 : 1020) - progress * (variant ? 690 : 560);
+                    phaseA += Math.PI * 2 * sweepHz / sampleRate;
+                    phaseB += Math.PI * 2 * (sweepHz * 1.73) / sampleRate;
+                    const glassAir = Math.sin(phaseA) * 0.22 + Math.sin(phaseB) * 0.08;
+                    sample = (bandNoise * 0.72 + glassAir) * envelope;
+                } else if (name === 'penitentPunchImpact') {
+                    const crack = Math.exp(-time * 51) * (1 - Math.exp(-time * 280));
+                    const body = Math.sin(2 * Math.PI * (78 - progress * 24) * time) * Math.exp(-time * 12);
+                    phaseA += Math.PI * 2 * 740 / sampleRate;
+                    phaseB += Math.PI * 2 * 1185 / sampleRate;
+                    phaseC += Math.PI * 2 * 1920 / sampleRate;
+                    const shards = (Math.sin(phaseA) * 0.28 + Math.sin(phaseB) * 0.2
+                        + Math.sin(phaseC) * 0.12) * Math.exp(-time * 7.5);
+                    sample = bandNoise * crack * 0.86 + body * 0.56 + shards;
+                } else if (name === 'penitentSlamCharge') {
+                    const swell = progress * progress;
+                    const pressure = Math.sin(2 * Math.PI * (42 + swell * 34) * time) * Math.exp(-time * 1.65);
+                    phaseA += Math.PI * 2 * (118 + swell * 490) / sampleRate;
+                    phaseB += Math.PI * 2 * (280 + swell * 680) / sampleRate;
+                    const core = Math.sin(phaseA) * 0.22 + Math.sin(phaseB) * 0.10;
+                    const grit = bandNoise * (0.16 + swell * 0.38) * Math.exp(-time * 1.35);
+                    sample = pressure * 0.72 + core * (0.28 + swell * 0.62) + grit;
+                } else if (name === 'penitentSlamImpact') {
+                    const strike = Math.exp(-time * 22) * (1 - Math.exp(-time * 180));
+                    const sub = Math.sin(2 * Math.PI * (48 - progress * 17) * time) * Math.exp(-time * 5.5);
+                    const stone = bandNoise * Math.exp(-time * 5.2) * 0.82;
+                    phaseA += Math.PI * 2 * 360 / sampleRate;
+                    phaseB += Math.PI * 2 * 610 / sampleRate;
+                    phaseC += Math.PI * 2 * 940 / sampleRate;
+                    const glass = (Math.sin(phaseA) * 0.26 + Math.sin(phaseB) * 0.18
+                        + Math.sin(phaseC) * 0.10) * Math.exp(-time * 3.2);
+                    sample = strike * (fastNoise * 0.52 + sub * 0.56) + stone * strike + glass;
+                } else if (name === 'penitentWave') {
+                    const envelope = Math.exp(-time * 4.2) * (1 - Math.exp(-time * 18));
+                    const sweep = 150 + progress * 980;
+                    phaseA += Math.PI * 2 * sweep / sampleRate;
+                    phaseB += Math.PI * 2 * (sweep * 1.49) / sampleRate;
+                    const airyRing = Math.sin(phaseA) * 0.22 + Math.sin(phaseB) * 0.08;
+                    const low = Math.sin(2 * Math.PI * (64 - progress * 22) * time) * Math.exp(-time * 5);
+                    sample = (bandNoise * 0.52 + airyRing + low * 0.18) * envelope;
+                } else if (name === 'penitentShards') {
+                    let ticks = 0;
+                    for (let hit = 0; hit < 8; hit++) {
+                        const at = 0.025 + hit * 0.071 + ((hit % 3) - 1) * 0.008;
+                        const local = time - at;
+                        if (local >= 0 && local < 0.17) {
+                            const frequency = 720 + ((hit * 379 + variant * 163) % 1700);
+                            const env = Math.exp(-local * 24);
+                            ticks += (Math.sin(2 * Math.PI * frequency * local) * 0.34
+                                + bandNoise * 0.25) * env;
+                        }
+                    }
+                    sample = ticks + fastNoise * Math.exp(-time * 4.8) * 0.10;
+                } else if (name === 'penitentHit') {
+                    const crack = Math.exp(-time * 48) * (1 - Math.exp(-time * 320));
+                    phaseA += Math.PI * 2 * 940 / sampleRate;
+                    phaseB += Math.PI * 2 * 1530 / sampleRate;
+                    phaseC += Math.PI * 2 * 2470 / sampleRate;
+                    const glass = (Math.sin(phaseA) * 0.34 + Math.sin(phaseB) * 0.21
+                        + Math.sin(phaseC) * 0.13) * Math.exp(-time * 7.2);
+                    const core = Math.sin(2 * Math.PI * 102 * time) * Math.exp(-time * 20);
+                    sample = bandNoise * crack * 0.90 + glass + core * 0.22;
+                } else if (name === 'penitentEnrage') {
+                    const rise = progress * progress;
+                    phaseA += Math.PI * 2 * (280 + rise * 760) / sampleRate;
+                    phaseB += Math.PI * 2 * (560 + rise * 1030) / sampleRate;
+                    const dissonance = Math.sin(phaseA) * 0.25 + Math.sin(phaseB) * 0.14;
+                    const core = Math.sin(2 * Math.PI * (52 + rise * 26) * time) * Math.exp(-time * 2.1);
+                    sample = dissonance * Math.exp(-time * 2.3) + core * 0.54
+                        + bandNoise * Math.exp(-time * 2.6) * (0.12 + rise * 0.16);
+                } else if (name === 'penitentDeath') {
+                    const fall = Math.max(0, 1 - progress);
+                    phaseA += Math.PI * 2 * (1180 - progress * 760) / sampleRate;
+                    phaseB += Math.PI * 2 * (790 - progress * 480) / sampleRate;
+                    phaseC += Math.PI * 2 * (420 - progress * 220) / sampleRate;
+                    const crystal = (Math.sin(phaseA) * 0.25 + Math.sin(phaseB) * 0.21
+                        + Math.sin(phaseC) * 0.16) * Math.exp(-time * 2.4);
+                    const collapse = bandNoise * Math.exp(-time * 4.2) * (time < 0.3 ? 0.68 : 0.30);
+                    const core = Math.sin(2 * Math.PI * (58 - progress * 17) * time) * Math.exp(-time * 2.6);
+                    sample = crystal + collapse + core * 0.5 * fall;
                 } else if (name === 'footstep') {
                     const impact = Math.exp(-time * 28) * (1 - Math.exp(-time * 150));
                     const low = Math.sin(2 * Math.PI * (variant ? 83 : 96) * time) * Math.exp(-time * 17);

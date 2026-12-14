@@ -46,18 +46,20 @@ const context = new FakeAudioContext();
 const manager = createSoundEffectsManager({
     audioContextFactory: () => context,
     random: () => 0,
-    maxVoices: 24,
+    maxVoices: 40,
     volume: 0.6
 });
 
-assert.equal(manager.preload(), 21, 'all sound variants are synthesized and cached');
+assert.equal(manager.preload(), 36, 'all sound variants are synthesized and cached');
 assert.deepEqual(soundNames, [
     'swordSwing', 'swordImpact', 'skeletonHit', 'skeletonDeath', 'playerHurt',
     'trapWarning', 'dartLaunch', 'pitCollapse', 'pitWarning', 'pitFall',
     'ghostCrossbow', 'ghostHit', 'ghostDissolve',
+    'penitentPresence', 'penitentWake', 'penitentStep', 'penitentPunchWhoosh', 'penitentPunchImpact',
+    'penitentSlamCharge', 'penitentSlamImpact', 'penitentWave', 'penitentShards', 'penitentHit', 'penitentEnrage', 'penitentDeath',
     'footstep', 'itemPickup', 'menuOpen', 'menuHover', 'menuConfirm', 'menuBack'
 ]);
-assert.equal(context.buffers.length, 21);
+assert.equal(context.buffers.length, 36);
 assert.ok(context.buffers.every(entry => entry.data.every(Number.isFinite)), 'samples must be finite');
 assert.ok(context.buffers.every(entry => entry.data.some(sample => Math.abs(sample) > 0.001)),
     'every sound must contain an audible signal');
@@ -112,6 +114,11 @@ assert.equal(manager.play('pitFall'), true);
 assert.equal(manager.play('ghostCrossbow'), true);
 assert.equal(manager.play('ghostHit'), true);
 assert.equal(manager.play('ghostDissolve'), true);
+for (const name of [
+    'penitentPresence', 'penitentWake', 'penitentStep', 'penitentPunchWhoosh',
+    'penitentPunchImpact', 'penitentSlamCharge', 'penitentSlamImpact', 'penitentWave',
+    'penitentShards', 'penitentHit', 'penitentEnrage', 'penitentDeath'
+]) assert.equal(manager.play(name), true, name + ' must be synthesized and playable');
 assert.equal(manager.play('itemPickup'), true);
 assert.equal(manager.play('menuOpen'), true);
 assert.equal(manager.play('menuHover'), true);
@@ -119,7 +126,7 @@ assert.equal(manager.play('menuConfirm'), true);
 assert.equal(manager.play('menuBack'), true);
 
 assert.equal(manager.setVolume(0.4), 0.4);
-assert.equal(manager.getState().loadedSounds, 21);
+assert.equal(manager.getState().loadedSounds, 36);
 assert.equal(manager.getState().activeVoices, context.sources.length);
 manager.stopAll();
 assert.equal(manager.getState().activeVoices, 0);

@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+
+const port = 4175;
+const origin = 'http://127.0.0.1:' + port;
+const outputDirectory = 'artifacts/crystal-penitent';
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { stdio: 'ignore' });
+let browser;
+
+async function waitForServer() {
+    for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+            const response = await fetch(origin);
+            if (response.ok) return;
+        } catch {}
+        await delay(250);
+    }
+    throw new Error('Local game server did not start.');
+}
+
+try {
+    await mkdir(outputDirectory, { recursive: true });
+    await waitForServer();
+    browser = await chromium.launch({
+        headless: true,
+        args: [
+            '--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle',
+            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'
+        ]
+    });
+    const context = await browser.newContext({ viewport: { width: 1365, height: 768 }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+
+    try {
+        await page.goto(origin + '/?seed=42817&nextLevel=1&bossTest=1', { waitUntil: 'load', timeout: 90000 });
+        await page.waitForFunction(() => window.__BlackKnightBossTest?.isReady() === true, null, { timeout: 90000 });
+        await page.evaluate(() => window.__BlackKnightBossTest.startGame());
+        const initial = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(initial.hp, 300);
+        assert.equal(initial.portalSealed, true);
+
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.resetCooldowns({ combo: 30000, slam: 0 });
+            test.setPlayerDistance(82, 'south');
+        });
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state === 'slam', null, { timeout: 12000 });
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().effects.tellVisible, null, { timeout: 3000 });
+        await page.waitForTimeout(320);
+        await page.screenshot({ path: outputDirectory + '/01-smash-warning.png', animations: 'disabled' });
+
+        await page.waitForFunction(() => {
+            const state = window.__BlackKnightBossTest.getState();
+            return state.effects.waveActive && state.effects.fragmentCount > 0;
+        }, null, { timeout: 7000 });
+        const waveState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.ok(waveState.effects.shardTextureCount > 0, 'cyan shard textures must be extracted from the original atlas');
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().playerHp < 100, null, { timeout: 4000 });
+        await page.screenshot({ path: outputDirectory + '/02-expanding-crystal-wave.png', animations: 'disabled' });
+
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state !== 'slam', null, { timeout: 7000 });
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.resetCooldowns({ combo: 0, slam: 30000 });
+            test.setPlayerDistance(42, 'south');
+        });
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().animation === 'combo', null, { timeout: 7000 });
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().frame >= 4, null, { timeout: 4000 });
+        await page.screenshot({ path: outputDirectory + '/03-two-hit-combo.png', animations: 'disabled' });
+
+        const threshold = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(200));
+        assert.equal(threshold.hp, 100);
+        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().enraged === true, null, { timeout: 4000 });
+        const hud = await page.evaluate(() => window.__BlackKnightBossTest.getHudState());
+        assert.equal(hud.visible, true);
+        assert.equal(hud.enraged, true);
+        assert.match(hud.phase, /ЯРОСТЬ/);
+        await page.screenshot({ path: outputDirectory + '/04-enrage-health-bar.png', animations: 'disabled' });
+
+        const fatal = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(100));
+        assert.equal(fatal.killed, true);
+        assert.equal(fatal.portalSealed, false);
+        await page.waitForFunction(() => {
+            const state = window.__BlackKnightBossTest.getState();
+            return state.dead === true && state.portalSealed === false;
+        }, null, { timeout: 3000 });
+        const finalState = await page.evaluate(() => ({
+            state: window.__BlackKnightBossTest.getState(),
+            hud: window.__BlackKnightBossTest.getHudState()
+        }));
+        assert.equal(finalState.state.hp, 0);
+        assert.equal(finalState.state.portalSealed, false);
+        assert.equal(finalState.hud.visible, false);
+        assert.deepEqual(pageErrors, [], 'full boss battle must not throw JavaScript errors');
+        process.stdout.write('CRYSTAL_PENITENT_BROWSER_PASS=' + JSON.stringify({
+            initial, wave: waveState.effects, playerHpAfterWave: waveState.playerHp,
+            enrageHud: hud, final: finalState
+        }) + '\n');
+    } finally {
+        await context.close();
+    }
+} catch (error) {
+    process.stderr.write((error?.stack || String(error)) + '\n');
+    process.exitCode = 1;
+} finally {
+    if (browser) await browser.close();
+    server.kill('SIGTERM');
+}
