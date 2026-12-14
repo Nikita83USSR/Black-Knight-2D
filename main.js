@@ -7200,6 +7200,13 @@ function update(timestamp) {
                     aiResult.attackHitbox = comboAttack.attackHitbox;
                     aiResult.attackHitIndex = comboAttack.attackHitIndex;
                     aiResult.attackDamage = comboAttack.attackDamage;
+                    monster.comboDebugFrame = monster.currentFrame;
+                    monster.comboDebugHitIndex = comboAttack.attackHitIndex;
+                    monster.comboDebugHitbox = comboAttack.attackHitbox;
+                    monster.comboDebugIntersects = combatSystem.intersects(
+                        comboAttack.attackHitbox,
+                        combatSystem.getBodyHitbox(p)
+                    );
                     if (comboAttack.soundStarted) gameSfx.play('penitentPunchWhoosh');
                 }
                 const slamImpact = crystalPenitentAI.resolveSlamImpact(monster);
@@ -7289,11 +7296,15 @@ function update(timestamp) {
                     aiResult.attackHitbox,
                     combatSystem.getBodyHitbox(p)
                 )) {
+                monster.comboDebugDamageAttempted = true;
+                monster.comboDebugDamageIndex = aiResult.attackHitIndex;
                 crystalPenitentAI.markComboHit(monster, aiResult.attackHitIndex);
                 const damage = combatSystem.applyDamage(
                     p,
                     aiResult.attackDamage || crystalPenitentAI.PRESET.comboDamage
                 );
+                monster.comboDebugDamageApplied = damage.applied;
+                monster.comboDebugHpAfter = p.hp;
                 if (damage.applied) {
                     gameSfx.play('penitentPunchImpact');
                     knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
@@ -8272,6 +8283,16 @@ if (BOSS_TEST_ENABLED) {
                 gameState.portalBoss, gameState.player, gameState.monsterGrid, TILE_SIZE
             ),
             bossSlamHitPlayer: gameState.portalBoss.slamHitPlayer,
+            comboHitFlags: gameState.portalBoss.comboHitFlags,
+            comboSoundFlags: gameState.portalBoss.comboSoundFlags,
+            comboDebugFrame: gameState.portalBoss.comboDebugFrame,
+            comboDebugHitIndex: gameState.portalBoss.comboDebugHitIndex,
+            comboDebugHitbox: gameState.portalBoss.comboDebugHitbox,
+            comboDebugIntersects: gameState.portalBoss.comboDebugIntersects,
+            comboDebugDamageAttempted: gameState.portalBoss.comboDebugDamageAttempted,
+            comboDebugDamageIndex: gameState.portalBoss.comboDebugDamageIndex,
+            comboDebugDamageApplied: gameState.portalBoss.comboDebugDamageApplied,
+            comboDebugHpAfter: gameState.portalBoss.comboDebugHpAfter,
             slamElapsedMs: gameState.portalBoss.slamElapsedMs,
             slamCooldownRemainingMs: gameState.portalBoss.slamCooldownRemainingMs,
             comboCooldownRemainingMs: gameState.portalBoss.comboCooldownRemainingMs,

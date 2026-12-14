@@ -104,16 +104,28 @@ try {
             test.setPlayerDistance(42, 'south');
         });
         // Confirm both real contact windows through persistent player HP changes.
-        await page.waitForFunction(
-            () => window.__BlackKnightBossTest.getState().playerHp <= 92,
-            null,
-            { polling: 50, timeout: 6000 }
-        );
-        await page.waitForFunction(
-            () => window.__BlackKnightBossTest.getState().playerHp <= 89,
-            null,
-            { polling: 50, timeout: 5000 }
-        );
+        try {
+            await page.waitForFunction(
+                () => window.__BlackKnightBossTest.getState().playerHp <= 92,
+                null,
+                { polling: 50, timeout: 6000 }
+            );
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('First combo contact did not damage player: ' + JSON.stringify(diagnostics) +
+                '\\n' + error.message);
+        }
+        try {
+            await page.waitForFunction(
+                () => window.__BlackKnightBossTest.getState().playerHp <= 89,
+                null,
+                { polling: 50, timeout: 5000 }
+            );
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Second combo contact did not damage player: ' + JSON.stringify(diagnostics) +
+                '\\n' + error.message);
+        }
         const comboState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(comboState.playerHp, 89, 'the first and second punches must each apply 3 damage');
         assert.equal(comboState.animation, 'combo', 'the atlas combo should still be playing after the second contact');
