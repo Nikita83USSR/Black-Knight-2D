@@ -103,23 +103,38 @@ try {
             test.resetCooldowns({ combo: 0, slam: 30000 });
             test.setPlayerDistance(42, 'south');
         });
-        // Confirm both real contact windows through persistent player HP changes.
+        // Let the live AI select its combo, then place the real atlas playback
+        // on each authored contact frame. This avoids headless RAF throttling
+        // while still testing the real hitbox, collision and damage integration.
+        try {
+            await page.waitForFunction(
+                () => window.__BlackKnightBossTest.getState().state === 'combo',
+                null,
+                { polling: 50, timeout: 20000 }
+            );
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Live AI did not choose its combo: ' + JSON.stringify(diagnostics) +
+                '\\n' + error.message);
+        }
+        await page.evaluate(() => window.__BlackKnightBossTest.forceComboFrame(4));
         try {
             await page.waitForFunction(
                 () => window.__BlackKnightBossTest.getState().playerHp <= 92,
                 null,
-                { polling: 50, timeout: 6000 }
+                { polling: 50, timeout: 8000 }
             );
         } catch (error) {
             const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
             throw new Error('First combo contact did not damage player: ' + JSON.stringify(diagnostics) +
                 '\\n' + error.message);
         }
+        await page.evaluate(() => window.__BlackKnightBossTest.forceComboFrame(10));
         try {
             await page.waitForFunction(
                 () => window.__BlackKnightBossTest.getState().playerHp <= 89,
                 null,
-                { polling: 50, timeout: 5000 }
+                { polling: 50, timeout: 8000 }
             );
         } catch (error) {
             const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());

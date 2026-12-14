@@ -8230,6 +8230,18 @@ if (BOSS_TEST_ENABLED) {
                 slam: boss.slamCooldownRemainingMs
             };
         },
+        forceComboFrame: frame => {
+            const boss = gameState.portalBoss;
+            if (boss.state !== 'combo') {
+                throw new Error('Boss must enter its live combo before forcing an atlas contact frame.');
+            }
+            if (![4, 10].includes(frame)) throw new RangeError('Only the two authored contact frames may be tested.');
+            boss.currentAnimation = 'combo';
+            boss.currentFrame = frame;
+            boss.animTime = 0;
+            boss.visualAnimationKey = 'combo:' + boss.direction;
+            return { frame: boss.currentFrame, state: boss.state, direction: boss.direction };
+        },
         damageBoss: amount => {
             const boss = gameState.portalBoss;
             if (!boss || boss.isDead) return { applied: false, killed: Boolean(boss?.isDead), hp: boss?.hp ?? 0 };
