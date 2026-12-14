@@ -7134,13 +7134,23 @@ function update(timestamp) {
         : null;
 
     for (const monster of gameState.monsters) {
-        const isGhost=monster.presetId===ghostAI.PRESET.id;
-        const isBoss=monster.presetId===crystalPenitentAI.PRESET.id;
-        const world={tileSize:TILE_SIZE,grid:gameState.monsterGrid,collision:dungeonCollision,
-            upperWallSegments,epsilon:COLLISION_EPSILON,combat:combatSystem};
-        if(isBoss)world.room=gameState.portalRoom;
-        const aiResult=isGhost?ghostAI.updateGhost(monster,p,dt,world):
-            (isBoss?crystalPenitentAI.updateBoss(monster,p,dt,world):monsterAI.updateMonster(monster,p,dt,world));
+        const isGhost = monster.presetId === ghostAI.PRESET.id;
+        const isBoss = monster.presetId === crystalPenitentAI.PRESET.id;
+        const world = {
+            tileSize: TILE_SIZE,
+            grid: gameState.monsterGrid,
+            collision: dungeonCollision,
+            upperWallSegments,
+            epsilon: COLLISION_EPSILON,
+            combat: combatSystem
+        };
+        if (isBoss) world.room = gameState.portalRoom;
+
+        const aiResult = isGhost
+            ? ghostAI.updateGhost(monster, p, dt, world)
+            : (isBoss
+                ? crystalPenitentAI.updateBoss(monster, p, dt, world)
+                : monsterAI.updateMonster(monster, p, dt, world));
 
         if (isGhost && aiResult.fireProjectile) spawnGhostBolt(monster);
         if (isGhost && aiResult.dissolved && !monster.dissolved) {
