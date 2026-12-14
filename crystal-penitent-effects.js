@@ -107,7 +107,7 @@ function createRuntime(THREE,scene,options={}){
    if(progress>=1||(fragment.mesh.position.y<=0.081&&fragment.vy<0)){scene.remove(fragment.mesh);fragment.material.dispose();fragments.splice(index,1);}}
  }
  function getWave(){if(!wave||wave.elapsedMs>wave.durationMs+180)return null;return {x:wave.x,y:wave.z,radius:wave.currentRadius,previousRadius:wave.previousRadius,halfWidth:wave.halfWidth};}
- function getState(){return {tellVisible:tellGroup.visible,tellProgress:tell?clamp(tell.elapsedMs/tell.durationMs,0,1):0,waveActive:Boolean(getWave()),waveRadius:wave?.currentRadius||0,fragmentCount:fragments.length,shardTextureCount:shardTextures.length};}
+ function getState(){return {tellVisible:tellGroup.visible,tellProgress:tell?clamp(tell.elapsedMs/tell.durationMs,0,1):0,waveActive:Boolean(getWave()),waveRadius:wave?.currentRadius||0,waveElapsedMs:wave?.elapsedMs||0,fragmentCount:fragments.length,shardTextureCount:shardTextures.length};}
  function dispose(){cancelTell();wave=null;waveGroup.visible=false;for(const f of fragments){scene.remove(f.mesh);f.material.dispose();}fragments.length=0;for(const t of shardTextures)t.dispose();shardTextures=[];scene.remove(tellGroup,waveGroup);warningFillGeometry.dispose();warningRingGeometry.dispose();warningInnerGeometry.dispose();waveRingGeometry.dispose();waveInnerGeometry.dispose();discGeometry.dispose();fragmentGeometry.dispose();warningFillMaterial.dispose();warningRingMaterial.dispose();warningInnerMaterial.dispose();waveRingMaterial.dispose();waveInnerMaterial.dispose();waveGlowMaterial.dispose();}
  return Object.freeze({setAtlasTexture,beginTell,beginWave,cancelTell,update,getWave,getState,dispose});
 }

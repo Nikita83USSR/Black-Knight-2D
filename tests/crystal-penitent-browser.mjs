@@ -58,10 +58,16 @@ try {
             const state = window.__BlackKnightBossTest.getState();
             return state.effects.waveActive && state.effects.fragmentCount > 0;
         }, null, { timeout: 7000 });
-        await page.waitForFunction(() => {
-            const state = window.__BlackKnightBossTest.getState();
-            return state.effects.waveRadius > 1;
-        }, null, { timeout: 2000 });
+        try {
+            await page.waitForFunction(() => {
+                const state = window.__BlackKnightBossTest.getState();
+                return state.effects.waveRadius > 1;
+            }, null, { timeout: 2000 });
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Crystal wave stopped before expanding: ' + JSON.stringify(diagnostics) +
+                '; pageErrors=' + JSON.stringify(pageErrors) + '\\n' + error.message);
+        }
         const waveState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.ok(waveState.effects.shardTextureCount > 0, 'cyan shard textures must be extracted from the original atlas');
         // The hit latch is stable after the narrow moving-front crossing; unlike
