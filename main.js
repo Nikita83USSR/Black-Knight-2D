@@ -8251,6 +8251,11 @@ if (BOSS_TEST_ENABLED) {
                 gameState.portalBoss.y + gameState.portalBoss.height / 2 -
                     gameState.player.y - gameState.player.height / 2
             ),
+            bossStateTimerMs: gameState.portalBoss.stateTimerMs,
+            bossTargetMemoryRemainingMs: gameState.portalBoss.targetMemoryRemainingMs,
+            bossLastKnownTarget: gameState.portalBoss.lastKnownTarget,
+            bossMoveSpeed: gameState.portalBoss.moveSpeed,
+            portalRoom: gameState.portalRoom,
             bossPlayerBodyGap: combatSystem.gapBetween(
                 combatSystem.getBodyHitbox(gameState.portalBoss),
                 combatSystem.getBodyHitbox(gameState.player)

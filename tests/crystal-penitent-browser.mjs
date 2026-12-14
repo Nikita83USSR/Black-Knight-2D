@@ -49,7 +49,12 @@ try {
             test.resetCooldowns({ combo: 30000, slam: 0 });
             test.setPlayerDistance(82, 'south');
         });
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state === 'slam', null, { timeout: 12000 });
+        try {
+            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state === 'slam', null, { timeout: 12000 });
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Boss did not enter Ground Slam: ' + JSON.stringify(diagnostics) + '\\n' + error.message);
+        }
         await page.waitForFunction(() => window.__BlackKnightBossTest.getState().effects.tellVisible, null, { timeout: 3000 });
         await page.waitForTimeout(320);
         await page.screenshot({ path: outputDirectory + '/01-smash-warning.png', animations: 'disabled' });
