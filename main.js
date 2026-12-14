@@ -8149,20 +8149,58 @@ if (BOSS_TEST_ENABLED) {
             const player = gameState.player;
             const centerX = boss.x + boss.width / 2;
             const centerY = boss.y + boss.height / 2;
-            const offset = Math.max(0, Number(distance) || 0);
+            const requestedOffset = Math.max(0, Number(distance) || 0);
             const vectors = {
                 north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0]
             };
-            const facingDirection = Object.prototype.hasOwnProperty.call(vectors, direction) ? direction : 'south';
-            const [dx, dy] = vectors[facingDirection];
-            // The browser fixture approaches from the chosen front sector so LOS/FOV are deterministic.
-            boss.direction = facingDirection;
-            player.x = centerX + dx * offset - player.width / 2;
-            player.y = centerY + dy * offset - player.height / 2;
-            player.vx = 0;
-            player.vy = 0;
+            const preferred = Object.prototype.hasOwnProperty.call(vectors, direction) ? direction : 'south';
+            const directions = [...new Set([preferred, 'south', 'north', 'west', 'east'])];
+            const offsets = [...new Set([
+                requestedOffset, requestedOffset + 12, requestedOffset - 10,
+                72, 82, 96, 112, 128
+            ])].filter(value => value >= 58 && value <= Math.min(boss.detectionRadius - 8, TILE_SIZE * 2.5));
+            let selected = null;
+
+            for (const facingDirection of directions) {
+                const [dx, dy] = vectors[facingDirection];
+                for (const offset of offsets) {
+                    player.x = centerX + dx * offset - player.width / 2;
+                    player.y = centerY + dy * offset - player.height / 2;
+                    player.vx = 0;
+                    player.vy = 0;
+                    boss.direction = facingDirection;
+
+                    const leftTile = Math.floor(player.x / TILE_SIZE);
+                    const topTile = Math.floor(player.y / TILE_SIZE);
+                    const rightTile = Math.floor((player.x + player.width - 0.001) / TILE_SIZE);
+                    const bottomTile = Math.floor((player.y + player.height - 0.001) / TILE_SIZE);
+                    let clearFootprint = true;
+                    for (let tileY = topTile; tileY <= bottomTile && clearFootprint; tileY++) {
+                        for (let tileX = leftTile; tileX <= rightTile; tileX++) {
+                            if (gameState.monsterGrid[tileY]?.[tileX] !== 1) {
+                                clearFootprint = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!clearFootprint) continue;
+
+                    const visible = monsterAI.isPlayerVisible(
+                        boss, player, gameState.monsterGrid, TILE_SIZE
+                    );
+                    if (visible) {
+                        selected = { x: player.x, y: player.y, direction: facingDirection, distance: offset };
+                        break;
+                    }
+                }
+                if (selected) break;
+            }
+
+            if (!selected) {
+                throw new Error('Boss browser fixture could not find a clear player position inside the boss FOV/LOS.');
+            }
             updateCamera();
-            return true;
+            return selected;
         },
         resetCooldowns: (values = {}) => {
             const boss = gameState.portalBoss;
