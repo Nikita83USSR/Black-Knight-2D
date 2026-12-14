@@ -8153,7 +8153,10 @@ if (BOSS_TEST_ENABLED) {
             const vectors = {
                 north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0]
             };
-            const [dx, dy] = vectors[direction] || vectors.south;
+            const facingDirection = Object.prototype.hasOwnProperty.call(vectors, direction) ? direction : 'south';
+            const [dx, dy] = vectors[facingDirection];
+            // The browser fixture approaches from the chosen front sector so LOS/FOV are deterministic.
+            boss.direction = facingDirection;
             player.x = centerX + dx * offset - player.width / 2;
             player.y = centerY + dy * offset - player.height / 2;
             player.vx = 0;
@@ -8191,6 +8194,7 @@ if (BOSS_TEST_ENABLED) {
             state: gameState.portalBoss.state,
             frame: gameState.portalBoss.currentFrame,
             animation: gameState.portalBoss.currentAnimation,
+            direction: gameState.portalBoss.direction,
             enraged: gameState.portalBoss.enraged,
             dead: gameState.portalBoss.isDead,
             portalSealed: gameState.portalSealed,
