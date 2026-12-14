@@ -50,19 +50,25 @@ try {
             test.setPlayerDistance(82, 'south');
         });
         try {
-            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state === 'slam', null, { timeout: 12000 });
+            await page.waitForFunction(
+                () => window.__BlackKnightBossTest.getState().effects.tellVisible,
+                null,
+                { polling: 50, timeout: 12000 }
+            );
         } catch (error) {
             const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Boss did not enter Ground Slam: ' + JSON.stringify(diagnostics) + '\\n' + error.message);
+            throw new Error('Ground Slam telegraph did not appear: ' + JSON.stringify(diagnostics) +
+                '; pageErrors=' + JSON.stringify(pageErrors) + '\\n' + error.message);
         }
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().effects.tellVisible, null, { timeout: 3000 });
+        const tellState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(tellState.state, 'slam', 'warning ring must be tied to the real boss Slam state');
         await page.waitForTimeout(320);
         await page.screenshot({ path: outputDirectory + '/01-smash-warning.png', animations: 'disabled' });
 
         await page.waitForFunction(() => {
             const state = window.__BlackKnightBossTest.getState();
             return state.effects.waveActive && state.effects.fragmentCount > 0;
-        }, null, { timeout: 7000 });
+        }, null, { polling: 50, timeout: 7000 });
         try {
             await page.waitForFunction(() => {
                 const state = window.__BlackKnightBossTest.getState();
