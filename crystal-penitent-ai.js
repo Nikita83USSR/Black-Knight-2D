@@ -182,7 +182,9 @@ function provoke(m,attacker){
  if(!m||m.isDead)return false;m.provoked=true;
  if(attacker&&Number.isFinite(attacker.x)&&Number.isFinite(attacker.y)){
   const target=getPlayerCenter(attacker);m.lastKnownTarget=target;m.targetMemoryRemainingMs=PRESET.targetMemoryMs;
-  if(m.state==='idle')m.state='chase';faceTarget(m,target.x,target.y);
+  if(m.state==='idle')m.state='chase';
+  // Keep the committed attack direction stable while a punch or ground-slam tell is playing.
+  if(m.state!=='combo'&&m.state!=='slam')faceTarget(m,target.x,target.y);
  }
  return true;
 }

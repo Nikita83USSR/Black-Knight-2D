@@ -81,6 +81,19 @@ assert.equal(comboBoss.comboHitFlags[0], true);
 assert.equal(bossAI.markComboHit(comboBoss, 1), true);
 assert.equal(comboBoss.comboHitFlags[1], true);
 
+// Taking a sword hit during the slam must not rotate the sprite and restart its tell.
+const lockedDirectionBoss = bossAI.createBoss(4 * tile, 4 * tile, {
+    tileSize: tile, playerMoveSpeed: 300, room: combatWorld.room
+});
+lockedDirectionBoss.direction = 'south';
+lockedDirectionBoss.attackDirection = 'south';
+lockedDirectionBoss.state = 'slam';
+assert.equal(bossAI.provoke(lockedDirectionBoss, {
+    x: 2 * tile, y: 4 * tile, width: tile, height: tile
+}), true);
+assert.equal(lockedDirectionBoss.direction, 'south',
+    'boss direction remains locked during the ground-slam tell');
+
 const slamBoss = bossAI.createBoss(4 * tile, 4 * tile, {
     tileSize: tile, playerMoveSpeed: 300, room: combatWorld.room
 });
