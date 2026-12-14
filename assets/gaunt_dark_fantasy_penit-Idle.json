@@ -1,0 +1,173 @@
+{
+  "character": {
+    "id": "6807c7e6-2ce9-4165-8e09-ca442e86a05e",
+    "name": "Idle",
+    "prompt": "gaunt dark fantasy penitent monster, pale skinny humanoid wearing a dark tattered loincloth, jagged blue stained-glass shards protruding from its back and shoulders, glowing faint cyan light inside chest, crown of thorns, long sharp claws, dark souls style, crisp pixel edges, solid dark gray background, full body, single character",
+    "size": {
+      "width": 64,
+      "height": 64
+    },
+    "directions": 8,
+    "view": "high top-down"
+  },
+  "spritesheet": {
+    "path": "gaunt_dark_fantasy_penit-Idle.png",
+    "cell_size": {
+      "width": 84,
+      "height": 84
+    },
+    "sheet_size": {
+      "width": 1344,
+      "height": 1428
+    },
+    "columns": 16,
+    "pivot": "cell-center",
+    "rows": [
+      {
+        "row": 0,
+        "type": "rotations",
+        "frame_count": 8,
+        "directions": [
+          "south",
+          "south-east",
+          "east",
+          "north-east",
+          "north",
+          "north-west",
+          "west",
+          "south-west"
+        ]
+      },
+      {
+        "row": 1,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "stagger backward sharply and collapse flat onto the back on the floor with arms spread out wide and shoulders coming to a settled stop",
+        "animation_group_id": "08cf8a88-8d14-42d7-b16c-7e692a6bf803",
+        "direction": "south"
+      },
+      {
+        "row": 2,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "stagger backward sharply and collapse flat onto the back on the floor with arms spread out wide and shoulders coming to a settled stop",
+        "animation_group_id": "08cf8a88-8d14-42d7-b16c-7e692a6bf803",
+        "direction": "east"
+      },
+      {
+        "row": 3,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "stagger backward sharply and collapse flat onto the back on the floor with arms spread out wide and shoulders coming to a settled stop",
+        "animation_group_id": "08cf8a88-8d14-42d7-b16c-7e692a6bf803",
+        "direction": "north"
+      },
+      {
+        "row": 4,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "stagger backward sharply and collapse flat onto the back on the floor with arms spread out wide and shoulders coming to a settled stop",
+        "animation_group_id": "08cf8a88-8d14-42d7-b16c-7e692a6bf803",
+        "direction": "west"
+      },
+      {
+        "row": 5,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Walking",
+        "animation_group_id": "566e229b-bb75-42ee-9f2c-cece669949fc",
+        "direction": "south"
+      },
+      {
+        "row": 6,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Walking",
+        "animation_group_id": "566e229b-bb75-42ee-9f2c-cece669949fc",
+        "direction": "east"
+      },
+      {
+        "row": 7,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Walking",
+        "animation_group_id": "566e229b-bb75-42ee-9f2c-cece669949fc",
+        "direction": "north"
+      },
+      {
+        "row": 8,
+        "type": "animation",
+        "frame_count": 8,
+        "animation": "Walking",
+        "animation_group_id": "566e229b-bb75-42ee-9f2c-cece669949fc",
+        "direction": "west"
+      },
+      {
+        "row": 9,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up and smash both fists directly down onto the ground, unleashing a massive expanding explosion of jagged rock debris and radiating bright blue shockwaves. Recover upward into the original upright standing pose as the remaining shockwaves and floating particles rapidly dissipate into nothingness.",
+        "animation_group_id": "96a59d60-d8e4-4b5d-b285-86921ba81cdd",
+        "direction": "south"
+      },
+      {
+        "row": 10,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up and smash both fists directly down onto the ground, unleashing a massive expanding explosion of jagged rock debris and radiating bright blue shockwaves. Recover upward into the original upright standing pose as the remaining shockwaves and floating particles rapidly dissipate into nothingness.",
+        "animation_group_id": "96a59d60-d8e4-4b5d-b285-86921ba81cdd",
+        "direction": "east"
+      },
+      {
+        "row": 11,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up and smash both fists directly down onto the ground, unleashing a massive expanding explosion of jagged rock debris and radiating bright blue shockwaves. Recover upward into the original upright standing pose as the remaining shockwaves and floating particles rapidly dissipate into nothingness.",
+        "animation_group_id": "96a59d60-d8e4-4b5d-b285-86921ba81cdd",
+        "direction": "north"
+      },
+      {
+        "row": 12,
+        "type": "animation",
+        "frame_count": 9,
+        "animation": "Wind up and smash both fists directly down onto the ground, unleashing a massive expanding explosion of jagged rock debris and radiating bright blue shockwaves. Recover upward into the original upright standing pose as the remaining shockwaves and floating particles rapidly dissipate into nothingness.",
+        "animation_group_id": "96a59d60-d8e4-4b5d-b285-86921ba81cdd",
+        "direction": "west"
+      },
+      {
+        "row": 13,
+        "type": "animation",
+        "frame_count": 16,
+        "animation": "Two Punch Combo",
+        "animation_group_id": "c312c132-cc1f-4367-bbcf-3b253903d683",
+        "direction": "south"
+      },
+      {
+        "row": 14,
+        "type": "animation",
+        "frame_count": 16,
+        "animation": "Two Punch Combo",
+        "animation_group_id": "c312c132-cc1f-4367-bbcf-3b253903d683",
+        "direction": "east"
+      },
+      {
+        "row": 15,
+        "type": "animation",
+        "frame_count": 16,
+        "animation": "Two Punch Combo",
+        "animation_group_id": "c312c132-cc1f-4367-bbcf-3b253903d683",
+        "direction": "north"
+      },
+      {
+        "row": 16,
+        "type": "animation",
+        "frame_count": 16,
+        "animation": "Two Punch Combo",
+        "animation_group_id": "c312c132-cc1f-4367-bbcf-3b253903d683",
+        "direction": "west"
+      }
+    ]
+  },
+  "export_version": "1.0",
+  "export_date": "2026-12-14T19:33:08.809102+00:00"
+}
