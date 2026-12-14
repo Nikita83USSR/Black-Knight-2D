@@ -1344,7 +1344,7 @@ assert.match(html, /dungeon-decoration\.js\?v=beam-aware-torch-relocation-01/);
 assert.match(html, /torch-animation\.js\?v=per-torch-flicker-01/);
 assert.match(html, /music-player\.js\?v=pause-resume-01/);
 assert.match(html, /audio-manager\.js\?v=voice-volume-02/);
-assert.match(html, /sfx-manager\.js\?v=procedural-sfx-\d+/);
+assert.match(html, /sfx-manager\.js\?v=penitent-audio-01/);
 assert.match(main, /dungeonIntro: 'Голос по описанию\.mp3'/);
 assert.match(main, /playerDeath: 'смерть\.mp3'/);
 assert.match(main, /knightAudio\.play\('dungeonIntro'\)/,
