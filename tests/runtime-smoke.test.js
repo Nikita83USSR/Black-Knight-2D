@@ -518,7 +518,7 @@ assert.match(starsSource, /function setLayerVisible\(layerId, enabled\)/);
 assert.match(starsSource, /milkyWayNebula\.visible = visible && milkyWayTextureLoaded/);
 assert.match(starsSource, /ready: milkyWayReady/);
 assert.match(main, /skyStars\.ready/);
-assert.match(main, /completedStartupAssetCount \/ 8/);
+assert.match(main, /completedStartupAssetCount \/ 9/);
 assert.match(structuresSource, /addPointLayer\(\s*'binaries'/);
 assert.match(structuresSource, /addPointLayer\(\s*'clusters'/);
 assert.match(structuresSource, /id: 'constellations'/);
@@ -841,7 +841,7 @@ assert.match(main, /sideContour\.renderOrder = WALL_CONTOUR_RENDER_ORDER/);
 assert.match(main, /wall dimensions and collision stay untouched/);
 assert.match(main, /dungeonWalls\.getUpperWallSegments\(\s*gameState\.grid,\s*TILE_SIZE/);
 assert.match(main, /rooms: gameState\.rooms,\s*gothicHeightMultiplier: 2\.5/);
-assert.match(main, /monsterSpawns: gameState\.monsterSpawnPlan,\s*upperWallSegments\s*\n\}\);/);
+assert.match(main, /monsterSpawns:\s*\[\.\.\.gameState\.monsterSpawnPlan,\s*gameState\.portalBossSpawn\],\s*upperWallSegments\s*\n\}\);/);
 assert.match(main, /halfBrickDepth:\s*TOP_WALL_DEPTH_LIMIT/);
 
 assert.match(main, /const WALL_CONTOUR_RENDER_ORDER = 8/);
