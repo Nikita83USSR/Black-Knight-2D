@@ -116,6 +116,10 @@ const ghostAI = globalThis.BlackKnightGhostAI;
 if (!ghostAI?.createGhost || !ghostAI?.updateGhost || !ghostAI?.createAnimationSet) {
     throw new Error('Flying ghost AI module was not loaded.');
 }
+const crystalPenitentAI = globalThis.BlackKnightCrystalPenitentAI;
+if (!crystalPenitentAI?.createBoss || !crystalPenitentAI?.updateBoss) throw new Error('Crystal Penitent boss AI module was not loaded.');
+const crystalPenitentAnimation = globalThis.BlackKnightCrystalPenitentAnimation;
+if (!crystalPenitentAnimation?.createAnimationSet || !crystalPenitentAnimation?.advance) throw new Error('Crystal Penitent animation module was not loaded.');
 const characterRenderOrder = globalThis.BlackKnightCharacterRenderOrder;
 if (!characterRenderOrder?.fromProjectedY) {
     throw new Error('Character depth-sorting module was not loaded.');
@@ -486,6 +490,10 @@ const gameState = {
     monsterGrid: [],
     monsterSpawnPlan: [],
     portal: null,
+    portalRoom: null,
+    portalBossSpawn: null,
+    portalBoss: null,
+    portalSealed: true,
     startRoom: null,
     dungeonSeed: 0,
     camera: { x: 0, y: 0, zoom: ACTIVE_CAMERA_ZOOM }
@@ -584,6 +592,7 @@ gameState.grid = dungeonData.grid;
 gameState.rooms = dungeonData.rooms;
 gameState.connections = dungeonData.connections;
 gameState.portal = dungeonData.portal;
+gameState.portalRoom = dungeonData.portalRoom;
 gameState.startRoom = dungeonData.startRoom;
 gameState.dungeonSeed = dungeonData.seed;
 // Trap placement uses its own deterministic stream; adding hazards never changes room or monster seeds.
@@ -602,9 +611,18 @@ gameState.monsterSpawnPlan = monsterSpawning.createSpawnPlan({
     grid: gameState.grid,
     rooms: gameState.rooms,
     startRoom: gameState.startRoom,
+    excludedRoomIds: [gameState.portalRoom.id],
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x9e3779b9) >>> 0
 });
+gameState.portalBossSpawn = monsterSpawning.createBossSpawn({
+    grid: gameState.grid,
+    room: gameState.portalRoom,
+    portal: gameState.portal,
+    tileSize: TILE_SIZE,
+    seed: (gameState.dungeonSeed ^ 0x43525953) >>> 0
+});
+gameState.portalSealed = true;
 // Cache upper-wall runs before hazard planning. Movement collision and pit
 // placement now consume the same geometry-aware segment list.
 const wallRuns = dungeonWalls.getRuns(gameState.grid, TILE_SIZE);
@@ -630,7 +648,7 @@ gameState.pitPlan = dungeonHazards.createPitPlan({
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
     wallDartPlan: gameState.hazardPlan,
-    monsterSpawns: gameState.monsterSpawnPlan,
+    monsterSpawns: [...gameState.monsterSpawnPlan, gameState.portalBossSpawn],
     upperWallSegments
 });
 gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
@@ -1339,7 +1357,7 @@ gameState.pitPlan = dungeonHazards.createPitPlan({
     tileSize: TILE_SIZE,
     seed: (gameState.dungeonSeed ^ 0x50495453) >>> 0,
     wallDartPlan: gameState.hazardPlan,
-    monsterSpawns: gameState.monsterSpawnPlan,
+    monsterSpawns: [...gameState.monsterSpawnPlan, gameState.portalBossSpawn],
     upperWallSegments
 });
 gameState.pitTileKeys = new Set(gameState.pitPlan.blockedTileKeys);
@@ -3594,6 +3612,23 @@ for (const spawn of skeletonSpawnPlan) {
     }
     gameState.monsters.push(monster);
 }
+const portalBoss = crystalPenitentAI.createBoss(gameState.portalBossSpawn.x, gameState.portalBossSpawn.y, {
+    tileSize:TILE_SIZE,playerMoveSpeed:gameState.player.moveSpeed,room:gameState.portalRoom
+});
+portalBoss.spawnRoomId=gameState.portalBossSpawn.roomId;
+portalBoss.spawnTileX=gameState.portalBossSpawn.tileX;
+portalBoss.spawnTileY=gameState.portalBossSpawn.tileY;
+const portalBossDx=gameState.player.x+gameState.player.width/2-(portalBoss.x+portalBoss.width/2);
+const portalBossDy=gameState.player.y+gameState.player.height/2-(portalBoss.y+portalBoss.height/2);
+portalBoss.direction=Math.abs(portalBossDx)>Math.abs(portalBossDy)
+ ? (portalBossDx>=0?'east':'west') : (portalBossDy>=0?'south':'north');
+gameState.portalBoss=portalBoss;
+gameState.portalSealed=true;
+gameState.monsters.push(portalBoss);
+console.info('[Black Knight] Portal-room boss spawn:',{
+ roomId:portalBoss.spawnRoomId,tile:[portalBoss.spawnTileX,portalBoss.spawnTileY],
+ footprint:[portalBoss.width,portalBoss.height],hp:portalBoss.maxHp
+});
 console.info('[Black Knight] Flying ghost replacements:', {
     rooms: ghostReplacementSpawns.length,
     chancePerRoom: 0.2
@@ -3609,6 +3644,8 @@ let ashenWardenAnimationSet = null;
 let monsterAtlasTexture = null;
 let ghostAnimationSet = null;
 let ghostAtlasTexture = null;
+let crystalPenitentAnimationSet = null;
+let crystalPenitentAtlasTexture = null;
 let ghostArrowTexture = null;
 let ghostBoltGeometry = null;
 let ghostBoltMaterial = null;
@@ -3633,7 +3670,9 @@ function createMonsterVisual(monster) {
     );
     sprite.name = (monster.presetId === ghostAI.PRESET.id
         ? 'Floating Ghost Crossbow PixelLab billboard '
-        : 'Ashen Warden PixelLab billboard ') + monster.id;
+        : (monster.presetId === crystalPenitentAI.PRESET.id
+            ? 'Crystal Penitent PixelLab boss billboard '
+            : 'Ashen Warden PixelLab billboard ')) + monster.id;
     sprite.visible = false;
     sprite.renderOrder = PLAYER_SPRITE_RENDER_ORDER;
     sprite.userData.baseY = TILE_SIZE / 2;
@@ -3686,8 +3725,9 @@ function updateMonsterSprite(monster, dt = 0) {
     if (!visual) return;
     const { sprite, material, floorAnchor } = visual;
     const isGhost = monster.presetId === ghostAI.PRESET.id;
-    const activeAtlas = isGhost ? ghostAtlasTexture : monsterAtlasTexture;
-    const activeAnimationSet = isGhost ? ghostAnimationSet : ashenWardenAnimationSet;
+    const isBoss = monster.presetId === crystalPenitentAI.PRESET.id;
+    const activeAtlas = isGhost ? ghostAtlasTexture : (isBoss ? crystalPenitentAtlasTexture : monsterAtlasTexture);
+    const activeAnimationSet = isGhost ? ghostAnimationSet : (isBoss ? crystalPenitentAnimationSet : ashenWardenAnimationSet);
     if (!activeAtlas || !activeAnimationSet || monster.dissolved) {
         sprite.visible = false;
         return;
@@ -3704,7 +3744,8 @@ function updateMonsterSprite(monster, dt = 0) {
 
     const frame = isGhost
         ? ghostAI.getFrame(monster, activeAnimationSet)
-        : monsterAnimation.advance(monster, ashenWardenAnimationSet, dt);
+        : (isBoss ? crystalPenitentAnimation.advance(monster, crystalPenitentAnimationSet, dt)
+            : monsterAnimation.advance(monster, ashenWardenAnimationSet, dt));
     const image = material.map?.image;
     if (frame && image?.width && image?.height) {
         const frameKey = [frame.x, frame.y, frame.w, frame.h].join(':');
@@ -3724,6 +3765,10 @@ function updateMonsterSprite(monster, dt = 0) {
         material.opacity = opacity;
         material.color.setHex(monster.hitFlashMs > 0 ? 0xd9fbff : 0xffffff);
         sprite.visible = opacity > 0.01;
+    } else if (isBoss) {
+        material.opacity = 1;
+        material.color.setHex(monster.hitFlashMs > 0 ? 0xb9f8ff : 0xffffff);
+        sprite.visible = true;
     } else {
         material.opacity = 1;
         material.color.setHex(monster.hitFlashMs > 0 ? 0xffedb5 : 0xffffff);
@@ -3893,6 +3938,46 @@ async function loadFloatingGhostAtlas() {
 }
 
 const floatingGhostAtlasLoad = loadFloatingGhostAtlas();
+
+async function loadCrystalPenitentAtlas() {
+    try {
+        const manifestUrl = new URL('./assets/gaunt_dark_fantasy_penit-Idle.json?v=crystal-penitent-atlas-01',window.location.href);
+        const response = await fetch(manifestUrl.href);
+        if(!response.ok)throw new Error('Crystal Penitent atlas manifest request failed: '+response.status);
+        const manifest=await response.json();
+        const animationSet=crystalPenitentAnimation.createAnimationSet(manifest);
+        const sheet=manifest.spritesheet,imageUrl=new URL(sheet.path,manifestUrl);
+        imageUrl.searchParams.set('v','crystal-penitent-atlas-01');
+        const atlasTexture=await new Promise((resolve,reject)=>new THREE.TextureLoader().load(imageUrl.href,resolve,undefined,reject));
+        if(atlasTexture.image.width!==sheet.sheet_size.width||atlasTexture.image.height!==sheet.sheet_size.height){
+            atlasTexture.dispose();throw new Error('Crystal Penitent PNG dimensions do not match its manifest.');
+        }
+        configureSpriteTexture(atlasTexture);
+        crystalPenitentAtlasTexture=atlasTexture;crystalPenitentAnimationSet=animationSet;
+        for(const monster of gameState.monsters){
+            if(monster.presetId!==crystalPenitentAI.PRESET.id)continue;
+            const visual=monster.visual;if(!visual)continue;
+            const scale=Number(monster.visualScale)||2;
+            const spriteWidth=animationSet.cellWidth*PIXEL_ART_SCALE/CAMERA_ZOOM*scale;
+            const spriteHeight=animationSet.cellHeight*PIXEL_ART_SCALE/CAMERA_ZOOM*scale;
+            const previousGeometry=visual.sprite.geometry;
+            visual.sprite.geometry=new THREE.PlaneGeometry(spriteWidth,spriteHeight);
+            visual.baseUvs=Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+            visual.sprite.userData.baseY=animationSet.artworkHeight*PIXEL_ART_SCALE/(2*CAMERA_ZOOM)*scale;
+            visual.material.map=crystalPenitentAtlasTexture;visual.material.needsUpdate=true;
+            visual.uvFrameKey='';monster.visualAnimationKey='';monster.currentFrame=0;monster.animTime=0;
+            updateMonsterSprite(monster,0);previousGeometry.dispose();
+        }
+        console.info('Loaded Crystal Penitent PixelLab boss atlas:',{
+            bosses:gameState.monsters.filter(m=>m.presetId===crystalPenitentAI.PRESET.id).length,
+            idleRotations:Object.keys(animationSet.animations.idle.byDirection).length,
+            walkFrames:animationSet.animations.walk.length,comboFrames:animationSet.animations.combo.length,
+            slamFrames:animationSet.animations.slam.length,deathFrames:animationSet.animations.death.length,
+            cellWidth:animationSet.cellWidth,cellHeight:animationSet.cellHeight,visibleArtworkWorldSize:[128,128]
+        });
+    }catch(error){console.error('Could not load required Crystal Penitent PixelLab boss atlas.',error);throw error;}
+}
+const crystalPenitentAtlasLoad=loadCrystalPenitentAtlas();
 
 function spawnGhostBolt(ghost) {
     if (!ghostBoltGeometry || !ghostBoltMaterial || !ghostArrowTexture) return false;
@@ -6225,6 +6310,13 @@ async function loadPixelLabPlayerAtlas() {
 const playerAtlasLoad = loadPixelLabPlayerAtlas();
 
 const portalGroup=new THREE.Group();
+let portalSealMesh=null;
+let portalRingMaterial=null;
+function setPortalSealed(sealed){
+ gameState.portalSealed=Boolean(sealed);
+ if(portalSealMesh)portalSealMesh.visible=gameState.portalSealed;
+ if(portalRingMaterial)portalRingMaterial.color.setHex(gameState.portalSealed?0x4b6b78:0xb66bff);
+}
 if(gameState.portal) {
     const base=new THREE.Mesh(
         new THREE.CylinderGeometry(
@@ -6237,18 +6329,23 @@ if(gameState.portal) {
     );
     base.position.y = WORLD_SCALE.PORTAL_BASE_Y;
     portalGroup.add(base);
-    const ring=new THREE.Mesh(
-        new THREE.TorusGeometry(
-            WORLD_SCALE.PORTAL_RING_RADIUS,
-            WORLD_SCALE.PORTAL_RING_TUBE,
-            10,
-            48
-        ),
-        new THREE.MeshBasicMaterial({ color: 0xb66bff })
+    const sealMaterial=new THREE.MeshBasicMaterial({
+        color:0x07131a,transparent:true,opacity:0.94,depthWrite:false,side:THREE.DoubleSide
+    });
+    portalSealMesh=new THREE.Mesh(
+        new THREE.CircleGeometry(WORLD_SCALE.PORTAL_RING_RADIUS*0.84,48),sealMaterial
     );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = WORLD_SCALE.PORTAL_RING_Y;
+    portalSealMesh.rotation.x=-Math.PI/2;
+    portalSealMesh.position.y=WORLD_SCALE.PORTAL_RING_Y;
+    portalGroup.add(portalSealMesh);
+    portalRingMaterial=new THREE.MeshBasicMaterial({color:0x4b6b78});
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(
+        WORLD_SCALE.PORTAL_RING_RADIUS,WORLD_SCALE.PORTAL_RING_TUBE,10,48
+    ),portalRingMaterial);
+    ring.rotation.x=Math.PI/2;
+    ring.position.y=WORLD_SCALE.PORTAL_RING_Y;
     portalGroup.add(ring);
+    setPortalSealed(gameState.portalSealed);
     portalGroup.position.set(gameState.portal.x,0,gameState.portal.y);
     scene.add(portalGroup);
 }
@@ -7037,23 +7134,13 @@ function update(timestamp) {
         : null;
 
     for (const monster of gameState.monsters) {
-        const isGhost = monster.presetId === ghostAI.PRESET.id;
-        const aiResult = isGhost
-            ? ghostAI.updateGhost(monster, p, dt, {
-                tileSize: TILE_SIZE,
-                grid: gameState.monsterGrid,
-                collision: dungeonCollision,
-                upperWallSegments,
-                epsilon: COLLISION_EPSILON
-            })
-            : monsterAI.updateMonster(monster, p, dt, {
-                tileSize: TILE_SIZE,
-                grid: gameState.monsterGrid,
-                collision: dungeonCollision,
-                upperWallSegments,
-                epsilon: COLLISION_EPSILON,
-                combat: combatSystem
-            });
+        const isGhost=monster.presetId===ghostAI.PRESET.id;
+        const isBoss=monster.presetId===crystalPenitentAI.PRESET.id;
+        const world={tileSize:TILE_SIZE,grid:gameState.monsterGrid,collision:dungeonCollision,
+            upperWallSegments,epsilon:COLLISION_EPSILON,combat:combatSystem};
+        if(isBoss)world.room=gameState.portalRoom;
+        const aiResult=isGhost?ghostAI.updateGhost(monster,p,dt,world):
+            (isBoss?crystalPenitentAI.updateBoss(monster,p,dt,world):monsterAI.updateMonster(monster,p,dt,world));
 
         if (isGhost && aiResult.fireProjectile) spawnGhostBolt(monster);
         if (isGhost && aiResult.dissolved && !monster.dissolved) {
@@ -7077,6 +7164,15 @@ function update(timestamp) {
                     } else {
                         ghostAI.interruptOnHit(monster, p);
                         gameSfx.play('ghostHit');
+                    }
+                } else if (isBoss) {
+                    // Boss attack tells must not be cancelled by the skeleton's generic hit-stun.
+                    crystalPenitentAI.provoke(monster,p);
+                    gameSfx.play('skeletonHit');
+                    if(damage.killed){
+                        gameSfx.play('skeletonDeath');
+                        knightAudio.playRandomKill();
+                        setPortalSealed(false);
                     }
                 } else {
                     gameSfx.play('skeletonHit');
@@ -7116,16 +7212,38 @@ function update(timestamp) {
             }
         }
 
-        if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
-            combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
-            const damage = combatSystem.applyDamage(p, monster.attackDamage);
-            if (damage.applied) {
-                knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
-                if (!damage.killed) gameSfx.play('playerHurt');
-                spawnBloodBurst(p, monster);
-                if (damage.killed) beginPlayerDeathSequence(timestamp);
+        if(isBoss){
+            if(aiResult.attackHitbox&&aiResult.attackHitIndex>=0&&
+                !monster.comboHitFlags[aiResult.attackHitIndex]&&
+                combatSystem.intersects(aiResult.attackHitbox,combatSystem.getBodyHitbox(p))){
+                crystalPenitentAI.markComboHit(monster,aiResult.attackHitIndex);
+                const damage=combatSystem.applyDamage(p,aiResult.attackDamage||crystalPenitentAI.PRESET.comboDamage);
+                if(damage.applied){
+                    knightAudio.play(damage.killed?'playerDeath':'playerDamage');
+                    if(!damage.killed)gameSfx.play('playerHurt');
+                    spawnBloodBurst(p,monster);
+                    if(damage.killed)beginPlayerDeathSequence(timestamp);
+                }
             }
-            monster.attackHasHit = true;
+            if(aiResult.slamCircle&&crystalPenitentAI.intersectsCircleAabb(aiResult.slamCircle,combatSystem.getBodyHitbox(p))){
+                const damage=combatSystem.applyDamage(p,aiResult.slamDamage||crystalPenitentAI.PRESET.slamDamage);
+                if(damage.applied){
+                    knightAudio.play(damage.killed?'playerDeath':'playerDamage');
+                    if(!damage.killed)gameSfx.play('playerHurt');
+                    spawnBloodBurst(p,monster);
+                    if(damage.killed)beginPlayerDeathSequence(timestamp);
+                }
+            }
+        }else if(aiResult.attackHitbox&&monster.hitStunRemainingMs<=0&&!monster.attackHasHit&&
+            combatSystem.intersects(aiResult.attackHitbox,combatSystem.getBodyHitbox(p))){
+            const damage=combatSystem.applyDamage(p,monster.attackDamage);
+            if(damage.applied){
+                knightAudio.play(damage.killed?'playerDeath':'playerDamage');
+                if(!damage.killed)gameSfx.play('playerHurt');
+                spawnBloodBurst(p,monster);
+                if(damage.killed)beginPlayerDeathSequence(timestamp);
+            }
+            monster.attackHasHit=true;
         }
         updateMonsterSprite(monster, dt);
     }
@@ -7159,7 +7277,8 @@ function update(timestamp) {
         const playerCenterX = p.x + p.width / 2;
         const playerCenterY = p.y + p.height / 2;
         const dist = Math.hypot(playerCenterX - gameState.portal.x, playerCenterY - gameState.portal.y);
-        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS && !levelTransitionStarted) {
+        if (dist < WORLD_SCALE.PORTAL_ACTIVATION_RADIUS &&
+            !gameState.portalSealed && !levelTransitionStarted) {
             levelTransitionStarted = true;
             gameState.running = false;
             gamePaused = true;
@@ -7682,13 +7801,14 @@ let completedStartupAssetCount = 0;
 const reportStartupAssetReady = label => {
     completedStartupAssetCount++;
     updateLoadingScreen(
-        66 + Math.round(completedStartupAssetCount / 8 * 10),
+        66 + Math.round(completedStartupAssetCount / 9 * 10),
         'Загружено: ' + label
     );
 };
 const requiredStartupAssets = Promise.all([
     ashenWardenAtlasLoad.then(() => reportStartupAssetReady('атлас скелета')),
     floatingGhostAtlasLoad.then(() => reportStartupAssetReady('атлас призрака и спрайт болта')),
+    crystalPenitentAtlasLoad.then(() => reportStartupAssetReady('атлас босса портальной комнаты')),
     dungeonTorchFixturesLoad.then(() => reportStartupAssetReady('спрайты факелов')),
     playerAtlasLoad.then(() => reportStartupAssetReady('атлас игрока')),
     ceilingTexturesLoad.then(() => reportStartupAssetReady('текстуры потолка')),
@@ -7709,7 +7829,7 @@ requiredStartupAssets.catch(() => {});
 async function completeGameStartup() {
     try {
         updateLoadingScreen(76, 'Загружаем ресурсы уровня',
-            'Проверяем атласы скелета и призрака, факелы, потолочные текстуры, туманность и карты облаков');
+            'Проверяем атласы скелета, призрака и босса, факелы, потолочные текстуры и небо');
         await requiredStartupAssets;
 
         updateLoadingScreen(86, 'Подготавливаем игровую сцену');
