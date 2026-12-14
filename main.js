@@ -7258,8 +7258,7 @@ function update(timestamp) {
                     if (damage.killed) beginPlayerDeathSequence(timestamp);
                 }
             }
-        } else if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 &&
-            !monster.attackHasHit &&
+        } else if (aiResult.attackHitbox && monster.hitStunRemainingMs <= 0 && !monster.attackHasHit &&
             combatSystem.intersects(aiResult.attackHitbox, combatSystem.getBodyHitbox(p))) {
             const damage = combatSystem.applyDamage(p, monster.attackDamage);
             if (damage.applied) {
