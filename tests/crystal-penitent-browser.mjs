@@ -171,7 +171,7 @@ try {
         assert.equal(finalState.hud.visible, false);
         assert.deepEqual(pageErrors, [], 'full boss battle must not throw JavaScript errors');
         process.stdout.write('CRYSTAL_PENITENT_BROWSER_PASS=' + JSON.stringify({
-            initial, wave: waveState.effects, playerHpAfterWave: waveState.playerHp,
+            initial, wave: collisionAfter.effects, playerHpAfterWave: collisionAfter.playerHp,
             enrageHud: hud, final: finalState
         }) + '\n');
     } finally {
