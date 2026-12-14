@@ -640,7 +640,7 @@ assert.match(html, /id="debug-player-vulnerability"/);
 assert.match(html, /id="debug-monster-vulnerability"/);
 assert.match(html, /id="debug-blood-drops"/);
 assert.match(html, /id="debug-blood-stains"/);
-assert.match(html, /style\.css\?v=dark-loading-screen-01/);
+assert.match(html, /style\.css\?v=penitent-boss-hud-01/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(css, /\.debug-panel[\s\S]*?pointer-events: auto/);
 assert.match(css, /\.debug-panel\s*\{[^}]*z-index:\s*120/s,
@@ -1333,11 +1333,11 @@ assert.match(html, /dungeon-columns\.js\?v=upper-wall-columns-13-wall-shadow-bou
 assert.match(html, /main\.js\?v=penitent-complete-01/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
-assert.match(html, /style\.css\?v=dark-loading-screen-01/);
+assert.match(html, /style\.css\?v=penitent-boss-hud-01/);
 assert.match(html, /dungeon-lighting\.js\?v=wall-relief-flame-shadows-02/);
 assert.match(main, /import\(.*menu-renderer\.js\?v=death-wipe-top-down-01/);
 assert.doesNotMatch(html, /menu-renderer\.js/);
-assert.match(html, /rel="preload" href="style\.css\?v=dark-loading-screen-01" as="style"/);
+assert.match(html, /rel="preload" href="style\.css\?v=penitent-boss-hud-01" as="style"/);
 assert.match(css, /#gameCanvas[\s\S]*?width: 100%;[\s\S]*?height: 100%/);
 assert.match(css, /center center \/ cover no-repeat/);
 assert.match(html, /dungeon-decoration\.js\?v=beam-aware-torch-relocation-01/);
