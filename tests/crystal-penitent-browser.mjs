@@ -203,7 +203,8 @@ try {
             const visibility = await page.evaluate(() => document.visibilityState);
             throw new Error('Crystal slide lane did not intersect the player. setup=' +
                 JSON.stringify(slideSetup) + '; state=' + JSON.stringify(diagnostics) +
-                '; visibility=' + visibility + '\\n' + error.message);
+                '; visibility=' + visibility + '; pageErrors=' + JSON.stringify(pageErrors) +
+                '\\n' + error.message);
         }
         const slideDamageState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(slideDamageState.playerHp, 85,
