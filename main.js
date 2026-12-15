@@ -7955,7 +7955,9 @@ function updateMobileRenderProfile(timestamp) {
     mobilePerfSlowFrameCount = 0;
 }
 
+let gameLoopFrameCount = 0;
 function gameLoop(timestamp) {
+    gameLoopFrameCount++;
     if (webglContextLost) {
         requestAnimationFrame(gameLoop);
         return;
@@ -8491,6 +8493,7 @@ if (BOSS_TEST_ENABLED) {
             gameRunning: gameState.running,
             gamePaused,
             gameLastTime: gameState.lastTime,
+            gameLoopFrameCount,
             webglContextLost,
             rendererContextLost: Boolean(renderer.getContext?.()?.isContextLost?.()),
             playerHp: gameState.player.hp,

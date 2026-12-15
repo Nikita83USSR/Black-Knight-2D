@@ -28,7 +28,9 @@ try {
         headless: true,
         args: [
             '--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle',
-            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'
+            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage',
+            '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+            '--disable-backgrounding-occluded-windows'
         ]
     });
     const context = await browser.newContext({ viewport: { width: 1365, height: 768 }, deviceScaleFactor: 1 });
@@ -80,6 +82,7 @@ try {
         await page.goto(origin + '/?seed=42817&nextLevel=1&bossTest=1', { waitUntil: 'load', timeout: 90000 });
         await page.waitForFunction(() => window.__BlackKnightBossTest?.isReady() === true, null, { timeout: 90000 });
         await page.bringToFront();
+        await page.evaluate(() => window.focus());
         await page.evaluate(() => window.__BlackKnightBossTest.startGame());
         const initial = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(initial.hp, 300);
@@ -217,7 +220,9 @@ try {
             const visibility = await page.evaluate(() => document.visibilityState);
             throw new Error('Crystal slide lane did not intersect the player. setup=' +
                 JSON.stringify(slideSetup) + '; state=' + JSON.stringify(diagnostics) +
-                '; visibility=' + visibility + '; pageErrors=' + JSON.stringify(pageErrors) +
+                '; visibility=' + visibility + '; hasFocus=' +
+                await page.evaluate(() => document.hasFocus()) +
+                '; pageErrors=' + JSON.stringify(pageErrors) +
                 '; consoleMessages=' + JSON.stringify(consoleMessages) +
                 '\\n' + error.message);
         }
