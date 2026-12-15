@@ -106,10 +106,18 @@ try {
         await page.waitForTimeout(320);
         await page.screenshot({ path: outputDirectory + '/01-smash-warning.png', animations: 'disabled' });
 
-        await page.waitForFunction(() => {
-            const state = window.__BlackKnightBossTest.getState();
-            return state.effects.waveActive && state.effects.fragmentCount > 0;
-        }, null, { polling: 50, timeout: 7000 });
+        try {
+            await page.waitForFunction(() => {
+                const state = window.__BlackKnightBossTest.getState();
+                return state.effects.waveActive && state.effects.fragmentCount > 0;
+            }, null, { polling: 50, timeout: 7000 });
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Ground Slam wave did not activate after warning. state=' +
+                JSON.stringify(diagnostics) + '; pageErrors=' + JSON.stringify(pageErrors) +
+                '; consoleMessages=' + JSON.stringify(consoleMessages) +
+                '\\n' + error.message);
+        }
         // Wait for the stable hit latch instead of a short-lived per-frame radius sample.
         // This proves the wave front travelled across the player AABB and applied damage.
         await page.waitForFunction(() => {
