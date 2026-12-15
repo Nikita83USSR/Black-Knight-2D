@@ -8485,6 +8485,18 @@ if (BOSS_TEST_ENABLED) {
             slideHitPlayer: gameState.portalBoss.slideHitPlayer,
             slideFinisherHit: gameState.portalBoss.slideFinisherHit,
             slideCooldownRemainingMs: gameState.portalBoss.slideCooldownRemainingMs,
+            slidePhase: gameState.portalBoss.slidePhase,
+            slidePhaseRemainingMs: gameState.portalBoss.slidePhaseRemainingMs,
+            slideTravelled: gameState.portalBoss.slideTravelled,
+            slideTravelDistance: gameState.portalBoss.slideTravelDistance,
+            slideLane: crystalPenitentAI.getSlideLane(gameState.portalBoss),
+            slideLaneIntersectsPlayer: (() => {
+                const lane = crystalPenitentAI.getSlideLane(gameState.portalBoss);
+                return Boolean(lane && crystalPenitentAI.intersectsSlideLane(
+                    lane,
+                    combatSystem.getBodyHitbox(gameState.player)
+                ));
+            })(),
             portalRoom: gameState.portalRoom,
             bossPlayerBodyGap: combatSystem.gapBetween(
                 combatSystem.getBodyHitbox(gameState.portalBoss),

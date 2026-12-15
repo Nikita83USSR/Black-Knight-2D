@@ -250,7 +250,7 @@ assert.match(html, /player-atlas\.js\?v=hero-atlas-parser-02/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(html, /dungeon-niches\.js\?v=upper-wall-plinth-separated-decor-01/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
-assert.match(html, /main\.js\?v=penitent-complete-01/);
+assert.match(html, /main\.js\?v=penitent-combat-02/);
 assert.match(main, /dungeonNiches\.createPlan\(/);
 assert.match(main, /dungeonNiches\.createBlockedArchPlan\(/);
 assert.match(main, /dungeonNiches\.createSlenderArchPlan\(/);
@@ -461,7 +461,7 @@ assert.match(html, /monster-animation\.js\?v=ashen-warden-atlas-01/);
 assert.match(html, /character-render-order\.js\?v=screen-depth-order-01/);
 assert.match(html, /main\.js\?v=[a-z0-9-]+/);
 assert.match(html, /dungeon-lighting\.js\?v=wall-relief-flame-shadows-02/);
-assert.match(html, /monster-spawning\.js\?v=room-density-02/);
+assert.match(html, /monster-spawning\.js\?v=portal-ambush-01/);
 assert.equal(typeof monsterAnimation.createAnimationSet, 'function');
 assert.match(main, /attack: \{ range: TILE_SIZE \* 0\.6175, crossWidth: TILE_SIZE \* 0\.828, originAtCenter: true \}/,
     'player attack must originate at the body center like monster attacks');
@@ -1330,7 +1330,7 @@ assert.match(html, /<canvas id="gameCanvas"/);
 assert.match(html, /world-scale\.js\?v=upper-wall-face-down-02/);
 assert.match(html, /dungeon-walls\.js\?v=gothic-north-wall-08/);
 assert.match(html, /dungeon-columns\.js\?v=upper-wall-columns-13-wall-shadow-bounds/);
-assert.match(html, /main\.js\?v=penitent-complete-01/);
+assert.match(html, /main\.js\?v=penitent-combat-02/);
 assert.match(html, /dungeon-collision\.js\?v=upper-wall-side-entry-06/);
 assert.match(html, /dungeon-textures\.js\?v=wall-style-stone-cracks-03/);
 assert.match(html, /style\.css\?v=penitent-boss-hud-01/);
@@ -1647,14 +1647,14 @@ assert.ok(new Set(torchProfiles.map(profile => profile.flickerPhaseA)).size > 70
     'torch glows must have individual starting phases');
 
 
-assert.match(html, /crystal-penitent-ai\.js\?v=penitent-complete-01/);
-assert.match(html, /crystal-penitent-animation\.js\?v=penitent-complete-01/);
+assert.match(html, /crystal-penitent-ai\.js\?v=penitent-combat-02/);
+assert.match(html, /crystal-penitent-animation\.js\?v=penitent-combat-02/);
 assert.match(main, /gameState\.portalSealed/);
 assert.match(main, /setPortalSealed\(false\)/);
 assert.match(main, /!gameState\.portalSealed && !levelTransitionStarted/);
 assert.match(main, /crystalPenitentAI\.updateBoss/);
 assert.match(main, /crystalPenitentAtlasLoad/);
-assert.match(html, /crystal-penitent-effects\.js\?v=penitent-complete-01/);
+assert.match(html, /crystal-penitent-effects\.js\?v=penitent-combat-02/);
 assert.match(main, /portalBossEffects\.beginTell/);
 assert.match(main, /portalBossEffects\.beginWave/);
 assert.match(main, /crystalPenitentAI\.getComboAttack/);

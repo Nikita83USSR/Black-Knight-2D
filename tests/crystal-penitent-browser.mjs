@@ -181,19 +181,31 @@ try {
         await page.screenshot({ path: outputDirectory + '/03-two-hit-combo.png', animations: 'disabled' });
 
 
-        await page.evaluate(() => {
+        const slideSetup = await page.evaluate(() => {
             const test = window.__BlackKnightBossTest;
             test.resetCooldowns({ combo: 30000, slam: 30000, slide: 0 });
-            test.setPlayerDistance(220, 'south', 96);
+            return test.setPlayerDistance(220, 'south', 96);
         });
+        assert.ok(slideSetup.distance >= 2.65 * 64,
+            'slide fixture must place the player inside the authored medium-range band');
         await page.waitForFunction(
             () => window.__BlackKnightBossTest.getState().state === 'slide',
             null, { polling: 50, timeout: 12000 }
         );
-        await page.waitForFunction(
-            () => window.__BlackKnightBossTest.getState().playerHp <= 85,
-            null, { polling: 50, timeout: 8000 }
-        );
+        try {
+            await page.waitForFunction(
+                () => window.__BlackKnightBossTest.getState().slideHitPlayer === true,
+                null, { polling: 50, timeout: 8000 }
+            );
+        } catch (error) {
+            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+            throw new Error('Crystal slide lane did not intersect the player. setup=' +
+                JSON.stringify(slideSetup) + '; state=' + JSON.stringify(diagnostics) +
+                '\\n' + error.message);
+        }
+        const slideDamageState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(slideDamageState.playerHp, 85,
+            'the full slide lane must apply its four damage once');
         const slideLaneState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(slideLaneState.slideHitPlayer, true,
             'the lunge must apply its one-time damage across the full travelled lane');
