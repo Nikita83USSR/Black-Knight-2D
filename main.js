@@ -8520,6 +8520,8 @@ if (BOSS_TEST_ENABLED) {
             slideCooldownRemainingMs: gameState.portalBoss.slideCooldownRemainingMs,
             slidePhase: gameState.portalBoss.slidePhase,
             slidePhaseRemainingMs: gameState.portalBoss.slidePhaseRemainingMs,
+            slideElapsedMs: gameState.portalBoss.slideElapsedMs,
+            slideFinisherElapsedMs: gameState.portalBoss.slideFinisherElapsedMs,
             slideTravelled: gameState.portalBoss.slideTravelled,
             slideTravelDistance: gameState.portalBoss.slideTravelDistance,
             slideLane: crystalPenitentAI.getSlideLane(gameState.portalBoss),
