@@ -10,6 +10,8 @@ assert.equal(bossAI.PRESET.slamRadiusTiles, 2);
 assert.equal(bossAI.PRESET.slamWaveDurationMs, 520);
 assert.equal(bossAI.PRESET.slideDamage, 4);
 assert.equal(bossAI.PRESET.slideFinisherDamage, 5);
+assert.equal(bossAI.PRESET.slideMinimumRangeTiles, 2.65,
+    'slide must be reserved for medium range so Ground Smash remains a distinct close-range choice');
 assert.equal(boss.hitboxes.body.width, 128 * 0.68);
 const grid = Array.from({ length: 16 }, () => Array(16).fill(0));
 for (let y = 2; y <= 10; y++) for (let x = 4; x <= 6; x++) grid[y][x] = 1;

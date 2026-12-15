@@ -10,7 +10,7 @@ const PRESET=Object.freeze({
  slamDamage:5,slamRadiusTiles:2.0,slamTriggerRangeTiles:2.6,slamMinimumRangeTiles:1.05,
  slamCooldownMs:8000,lowHealthSlamCooldownMs:6200,slamImpactFrame:5,slamFrameDurationMs:200,
  slamDurationMs:1800,slamWaveDurationMs:520,slamWaveBandWidth:18,
- slideDamage:4,slideFinisherDamage:5,slideMinimumRangeTiles:1.5,slideMaximumRangeTiles:4.75,
+ slideDamage:4,slideFinisherDamage:5,slideMinimumRangeTiles:2.65,slideMaximumRangeTiles:4.75,
  slideMaximumDistanceTiles:4.45,slideStopOffsetTiles:0.36,slideSpeedFactor:1.75,
  slideCooldownMs:7600,lowHealthSlideCooldownMs:5600,slideWindupMs:320,
  slideFinisherDurationMs:680,slideFinisherRangeTiles:1.15,slideFinisherWidthTiles:1.05,
