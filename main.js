@@ -3794,6 +3794,129 @@ function updateMonsterSprite(monster, dt = 0) {
     }
 }
 
+
+function applyLoadedMonsterAtlas(monster) {
+    const visual = monster?.visual;
+    if (!visual) return false;
+    const isGhost = monster.presetId === ghostAI.PRESET.id;
+    const atlas = isGhost ? ghostAtlasTexture : monsterAtlasTexture;
+    const animationSet = isGhost ? ghostAnimationSet : ashenWardenAnimationSet;
+    if (!atlas || !animationSet) return false;
+
+    const width = animationSet.cellWidth * PIXEL_ART_SCALE / CAMERA_ZOOM;
+    const height = animationSet.cellHeight * PIXEL_ART_SCALE / CAMERA_ZOOM;
+    const previousGeometry = visual.sprite.geometry;
+    visual.sprite.geometry = new THREE.PlaneGeometry(width, height);
+    visual.baseUvs = Float32Array.from(visual.sprite.geometry.getAttribute('uv').array);
+    visual.sprite.userData.baseY =
+        animationSet.artworkHeight * PIXEL_ART_SCALE / (2 * CAMERA_ZOOM);
+    visual.material.map = atlas;
+    visual.material.needsUpdate = true;
+    visual.uvFrameKey = '';
+    monster.visualAnimationKey = '';
+    monster.currentFrame = 0;
+    monster.animTime = 0;
+    updateMonsterSprite(monster, 0);
+    previousGeometry.dispose();
+    return true;
+}
+
+function spawnBossReinforcements(boss, player) {
+    if (!boss || boss.reinforcementsSpawned || boss.isDead) return [];
+    boss.reinforcementsSpawned = true;
+    const plan = monsterSpawning.createBossReinforcementSpawns({
+        grid: gameState.monsterGrid,
+        room: gameState.portalRoom,
+        player,
+        boss,
+        tileSize: TILE_SIZE,
+        seed: (gameState.dungeonSeed ^ 0x5245494e) >>> 0
+    });
+    if (plan.length !== 3) {
+        console.warn('[Black Knight] Portal boss reinforcement plan could not fit all three enemies:', {
+            roomId: gameState.portalRoom?.id,
+            planned: plan.length
+        });
+        return [];
+    }
+
+    const target = {
+        x: player.x + player.width / 2,
+        y: player.y + player.height / 2
+    };
+    const spawned = [];
+    for (const spawn of plan) {
+        const isGhost = spawn.monsterType === ghostAI.PRESET.id;
+        const spawnSeed = (
+            gameState.dungeonSeed ^
+            Math.imul((spawn.tileX + 1) >>> 0, 0x9e3779b1) ^
+            Math.imul((spawn.tileY + 1) >>> 0, 0x85ebca6b) ^
+            0x42535352
+        ) >>> 0;
+        const monster = isGhost
+            ? ghostAI.createGhost(spawn.x, spawn.y, {
+                tileSize: TILE_SIZE,
+                playerMoveSpeed: player.moveSpeed,
+                seed: spawnSeed
+            })
+            : monsterAI.createMonster('ashenWarden', spawn.x, spawn.y, {
+                tileSize: TILE_SIZE,
+                playerMoveSpeed: player.moveSpeed
+            });
+
+        monster.spawnRoomId = spawn.roomId;
+        monster.spawnTileX = spawn.tileX;
+        monster.spawnTileY = spawn.tileY;
+        monster.bossReinforcement = true;
+        monster.lastKnownTarget = { ...target };
+        monster.targetMemoryRemainingMs = Math.max(
+            Number(monster.targetMemoryMs) || 0,
+            crystalPenitentAI.PRESET.targetMemoryMs
+        );
+        monster.provoked = true;
+        const dx = target.x - (monster.x + monster.width / 2);
+        const dy = target.y - (monster.y + monster.height / 2);
+        monster.direction = Math.abs(dx) > Math.abs(dy)
+            ? (dx >= 0 ? 'east' : 'west')
+            : (dy >= 0 ? 'south' : 'north');
+
+        if (isGhost) {
+            const angle = Math.atan2(dy, dx);
+            const idleDirections = [
+                'east', 'south-east', 'south', 'south-west',
+                'west', 'north-west', 'north', 'north-east'
+            ];
+            monster.idleDirection = idleDirections[
+                (Math.round(angle / (Math.PI / 4)) + 8) % 8
+            ];
+            monster.aimAxis = Math.abs(dy) >= Math.abs(dx) * 0.72
+                ? 'vertical' : 'horizontal';
+            monster.aimSign = monster.aimAxis === 'vertical'
+                ? (dy >= 0 ? 1 : -1)
+                : (dx >= 0 ? 1 : -1);
+            monster.attackCooldownRemainingMs = 0;
+            monster.state = 'hover';
+        } else {
+            monsterAI.provoke(monster, player);
+            // Bypass the normal idle-alert pause: the ambush attacks on spawn.
+            monster.state = 'chase';
+            monster.targetMemoryRemainingMs = crystalPenitentAI.PRESET.targetMemoryMs;
+        }
+
+        gameState.monsters.push(monster);
+        createMonsterVisual(monster);
+        applyLoadedMonsterAtlas(monster);
+        spawned.push(monster);
+    }
+
+    console.info('[Black Knight] Crystal Penitent summoned its portal-room reinforcements:', {
+        ghost: spawned.filter(monster => monster.presetId === ghostAI.PRESET.id).length,
+        skeletons: spawned.filter(monster => monster.presetId === 'ashenWarden').length,
+        roomId: gameState.portalRoom?.id
+    });
+    return spawned;
+}
+
 async function loadAshenWardenAtlas() {
     try {
         const manifestUrl = new URL(
@@ -7176,6 +7299,7 @@ function update(timestamp) {
 
         if (isBoss) {
             if (aiResult.awakened) {
+                spawnBossReinforcements(monster, p);
                 gameSfx.play('penitentWake');
                 gameSfx.play('penitentPresence', { gain: 0.62 });
             }
@@ -7190,6 +7314,15 @@ function update(timestamp) {
                     durationMs: 1000
                 });
                 gameSfx.play('penitentSlamCharge');
+            }
+            if (aiResult.slideStarted) {
+                portalBossEffects.beginSlide(aiResult.slidePath);
+                gameSfx.play('penitentPunchWhoosh', { gain: 0.9 });
+            }
+            if (aiResult.slideTravelStarted) gameSfx.play('penitentPunchWhoosh', { gain: 0.75 });
+            if (aiResult.slideFinisherStarted) {
+                portalBossEffects.finishSlide();
+                gameSfx.play('penitentPunchWhoosh');
             }
 
             // Advance the actual atlas frame before resolving frame-locked attacks.
@@ -7209,6 +7342,9 @@ function update(timestamp) {
                     );
                     if (comboAttack.soundStarted) gameSfx.play('penitentPunchWhoosh');
                 }
+                const slideLane = crystalPenitentAI.getSlideLane(monster);
+                if (slideLane) portalBossEffects.updateSlide(slideLane);
+
                 const slamImpact = crystalPenitentAI.resolveSlamImpact(monster);
                 if (slamImpact) {
                     portalBossEffects.beginWave(slamImpact);
@@ -7248,6 +7384,7 @@ function update(timestamp) {
                     gameSfx.play('penitentHit');
                     if (damage.killed) {
                         portalBossEffects.cancelTell();
+                        portalBossEffects.cancelSlide();
                         gameSfx.play('penitentDeath');
                         setPortalSealed(false);
                     }
@@ -7290,6 +7427,41 @@ function update(timestamp) {
         }
 
         if (isBoss && !monster.isDead) {
+            const slideLane = crystalPenitentAI.getSlideLane(monster);
+            if (slideLane && !monster.slideHitPlayer && !p.isDead &&
+                crystalPenitentAI.intersectsSlideLane(
+                    slideLane,
+                    combatSystem.getBodyHitbox(p)
+                )) {
+                crystalPenitentAI.markSlideHit(monster);
+                const damage = combatSystem.applyDamage(p, slideLane.damage);
+                if (damage.applied) {
+                    gameSfx.play('penitentWave', { gain: 0.9 });
+                    knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                    if (!damage.killed) gameSfx.play('playerHurt');
+                    spawnBloodBurst(p, monster);
+                    if (damage.killed) beginPlayerDeathSequence(timestamp);
+                }
+            }
+
+            const slideFinisher = crystalPenitentAI.getSlideFinisherAttack(monster, world);
+            if (slideFinisher && !monster.slideFinisherHit && !p.isDead &&
+                combatSystem.intersects(
+                    slideFinisher.attackHitbox,
+                    combatSystem.getBodyHitbox(p)
+                )) {
+                crystalPenitentAI.markSlideFinisherHit(monster);
+                monster.slideFinisherSoundPlayed = true;
+                const damage = combatSystem.applyDamage(p, slideFinisher.attackDamage);
+                if (damage.applied) {
+                    gameSfx.play('penitentPunchImpact');
+                    knightAudio.play(damage.killed ? 'playerDeath' : 'playerDamage');
+                    if (!damage.killed) gameSfx.play('playerHurt');
+                    spawnBloodBurst(p, monster);
+                    if (damage.killed) beginPlayerDeathSequence(timestamp);
+                }
+            }
+
             if (aiResult.attackHitbox && aiResult.attackHitIndex >= 0 &&
                 !monster.comboHitFlags[aiResult.attackHitIndex] &&
                 combatSystem.intersects(
@@ -8155,7 +8327,7 @@ if (BOSS_TEST_ENABLED) {
             inputControls.setGameplayActive(true);
             return true;
         },
-        setPlayerDistance: (distance, direction = 'south') => {
+        setPlayerDistance: (distance, direction = 'south', minimumOffset = 58) => {
             const boss = gameState.portalBoss;
             const player = gameState.player;
             const centerX = boss.x + boss.width / 2;
@@ -8169,7 +8341,8 @@ if (BOSS_TEST_ENABLED) {
             const offsets = [...new Set([
                 requestedOffset, requestedOffset + 12, requestedOffset - 10,
                 72, 82, 96, 112, 128
-            ])].filter(value => value >= 58 && value <= Math.min(boss.detectionRadius - 8, TILE_SIZE * 2.5));
+            ])].filter(value => value >= Math.max(58, Number(minimumOffset) || 58) &&
+                value <= Math.min(boss.detectionRadius - 8, TILE_SIZE * 4.5));
             let selected = null;
 
             for (const facingDirection of directions) {
@@ -8225,10 +8398,24 @@ if (BOSS_TEST_ENABLED) {
             const boss = gameState.portalBoss;
             if (Number.isFinite(values.combo)) boss.comboCooldownRemainingMs = values.combo;
             if (Number.isFinite(values.slam)) boss.slamCooldownRemainingMs = values.slam;
+            if (Number.isFinite(values.slide)) boss.slideCooldownRemainingMs = values.slide;
             return {
                 combo: boss.comboCooldownRemainingMs,
-                slam: boss.slamCooldownRemainingMs
+                slam: boss.slamCooldownRemainingMs,
+                slide: boss.slideCooldownRemainingMs
             };
+        },
+        resetBossToIdle: () => {
+            const boss = gameState.portalBoss;
+            boss.state = 'idle';
+            boss.currentAnimation = 'idle';
+            boss.currentFrame = 0;
+            boss.animTime = 0;
+            boss.visualAnimationKey = '';
+            boss.lastKnownTarget = null;
+            boss.targetMemoryRemainingMs = 0;
+            boss.stateTimerMs = 0;
+            return true;
         },
         forceComboFrame: frame => {
             const boss = gameState.portalBoss;
@@ -8251,6 +8438,7 @@ if (BOSS_TEST_ENABLED) {
                 gameSfx.play(damage.killed ? 'penitentDeath' : 'penitentHit');
                 if (damage.killed) {
                     portalBossEffects.cancelTell();
+                    portalBossEffects.cancelSlide();
                     setPortalSealed(false);
                 }
             }
@@ -8286,6 +8474,17 @@ if (BOSS_TEST_ENABLED) {
             bossTargetMemoryRemainingMs: gameState.portalBoss.targetMemoryRemainingMs,
             bossLastKnownTarget: gameState.portalBoss.lastKnownTarget,
             bossMoveSpeed: gameState.portalBoss.moveSpeed,
+            bossReinforcementsSpawned: gameState.portalBoss.reinforcementsSpawned,
+            reinforcementCount: gameState.monsters.filter(monster => monster.bossReinforcement).length,
+            reinforcements: gameState.monsters.filter(monster => monster.bossReinforcement).map(monster => ({
+                presetId: monster.presetId,
+                state: monster.state,
+                provoked: monster.provoked,
+                targetMemoryRemainingMs: monster.targetMemoryRemainingMs
+            })),
+            slideHitPlayer: gameState.portalBoss.slideHitPlayer,
+            slideFinisherHit: gameState.portalBoss.slideFinisherHit,
+            slideCooldownRemainingMs: gameState.portalBoss.slideCooldownRemainingMs,
             portalRoom: gameState.portalRoom,
             bossPlayerBodyGap: combatSystem.gapBetween(
                 combatSystem.getBodyHitbox(gameState.portalBoss),

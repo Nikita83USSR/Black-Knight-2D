@@ -47,6 +47,10 @@ function createRuntime(THREE,scene,options={}){
  if(!THREE||!scene)throw new TypeError('Crystal Penitent effects require THREE and a scene.');
  const tileSize=Number(options.tileSize)||64;let shardTextures=[],tell=null,wave=null;const fragments=[];
  const fragmentGeometry=new THREE.PlaneGeometry(1,1);
+ const slideFillGeometry=new THREE.BufferGeometry();
+ slideFillGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(18),3));
+ const slideEdgeGeometry=new THREE.BufferGeometry();
+ slideEdgeGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(12),3));
  const warningFillGeometry=new THREE.CircleGeometry(1,72),warningRingGeometry=new THREE.RingGeometry(0.965,1,88),warningInnerGeometry=new THREE.RingGeometry(0.72,0.735,88);
  const waveRingGeometry=new THREE.RingGeometry(0.86,1,96),waveInnerGeometry=new THREE.RingGeometry(0.65,0.675,96),discGeometry=new THREE.CircleGeometry(1,96);
  const warningFillMaterial=new THREE.MeshBasicMaterial({color:0x0e99b8,transparent:true,opacity:0.11,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
@@ -55,6 +59,8 @@ function createRuntime(THREE,scene,options={}){
  const waveRingMaterial=new THREE.MeshBasicMaterial({color:0x55edff,transparent:true,opacity:0.92,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
  const waveInnerMaterial=new THREE.MeshBasicMaterial({color:0x13b9e2,transparent:true,opacity:0.54,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
  const waveGlowMaterial=new THREE.MeshBasicMaterial({color:0x0d9eba,transparent:true,opacity:0.13,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+ const slideFillMaterial=new THREE.MeshBasicMaterial({color:0x087f9e,transparent:true,opacity:0.23,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+ const slideEdgeMaterial=new THREE.LineBasicMaterial({color:0x62efff,transparent:true,opacity:0.92,depthWrite:false,toneMapped:false});
  function makeFloorMesh(geometry,material,name){const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.name=name;mesh.renderOrder=8.7;mesh.frustumCulled=false;return mesh;}
  const tellGroup=new THREE.Group();tellGroup.name='Crystal Penitent ground-slam warning area';tellGroup.visible=false;
  const tellFill=makeFloorMesh(warningFillGeometry,warningFillMaterial,'Ground-slam danger fill'),tellOuter=makeFloorMesh(warningRingGeometry,warningRingMaterial,'Ground-slam danger boundary'),tellInner=makeFloorMesh(warningInnerGeometry,warningInnerMaterial,'Ground-slam inner warning ring');
@@ -62,6 +68,28 @@ function createRuntime(THREE,scene,options={}){
  const waveGroup=new THREE.Group();waveGroup.name='Crystal Penitent expanding crystal shockwave';waveGroup.visible=false;
  const waveGlow=makeFloorMesh(discGeometry,waveGlowMaterial,'Crystal shockwave floor glow'),waveOuter=makeFloorMesh(waveRingGeometry,waveRingMaterial,'Expanding crystal shockwave front'),waveInner=makeFloorMesh(waveInnerGeometry,waveInnerMaterial,'Secondary crystal shockwave front');
  waveGroup.add(waveGlow,waveOuter,waveInner);scene.add(waveGroup);
+ const slideGroup=new THREE.Group();slideGroup.name='Crystal Penitent straight-line slide strike';slideGroup.visible=false;
+ const slideFill=new THREE.Mesh(slideFillGeometry,slideFillMaterial);slideFill.name='Crystal slide damage lane';
+ const slideEdges=new THREE.LineSegments(slideEdgeGeometry,slideEdgeMaterial);slideEdges.name='Crystal slide lane borders';
+ slideFill.renderOrder=8.82;slideEdges.renderOrder=8.86;slideFill.frustumCulled=false;slideEdges.frustumCulled=false;
+ slideGroup.add(slideFill,slideEdges);scene.add(slideGroup);
+ let slide=null;
+ function setSlideGeometry(data){
+  const x1=Number(data?.x1),z1=Number(data?.y1),x2=Number(data?.x2),z2=Number(data?.y2);
+  const width=Math.max(1,Number(data?.width)||tileSize);
+  const dx=x2-x1,dz=z2-z1,length=Math.hypot(dx,dz);
+  if(!Number.isFinite(length)||length<0.01)return false;
+  const px=-dz/length*width/2,pz=dx/length*width/2;
+  const ax=x1+px,az=z1+pz,bx=x2+px,bz=z2+pz,cx=x2-px,cz=z2-pz,dx2=x1-px,dz2=z1-pz;
+  const fill=slideFillGeometry.attributes.position.array;
+  fill.set([ax,0,az,bx,0,bz,cx,0,cz,ax,0,az,cx,0,cz,dx2,0,dz2]);
+  slideFillGeometry.attributes.position.needsUpdate=true;slideFillGeometry.computeVertexNormals();
+  const edge=slideEdgeGeometry.attributes.position.array;
+  edge.set([ax,0.002,az,bx,0.002,bz,dx2,0.002,dz2,cx,0.002,cz]);
+  slideEdgeGeometry.attributes.position.needsUpdate=true;
+  slideFillGeometry.computeBoundingSphere();slideEdgeGeometry.computeBoundingSphere();
+  slideGroup.position.set(0,0.052,0);return true;
+ }
  function setRadius(mesh,radius){mesh.scale.set(Math.max(0.001,radius),Math.max(0.001,radius),1);}
  function setAtlasTexture(texture){for(const old of shardTextures)old.dispose();shardTextures=extractShardTextures(THREE,texture);console.info('[Black Knight] Crystal Penitent extracted atlas fragments:',shardTextures.length);return shardTextures.length;}
  function beginTell(data){
@@ -86,14 +114,43 @@ function createRuntime(THREE,scene,options={}){
   }
  }
  function beginWave(data){
-  cancelTell();const x=Number(data?.x)||0,z=Number(data?.y)||0,radius=Number(data?.radius)||tileSize*1.65;
+  cancelTell();const x=Number(data?.x)||0,z=Number(data?.y)||0,radius=Number(data?.radius)||tileSize*2.0;
   if(!(radius>0))return false;
   wave={x,z,radius,durationMs:Number(data?.durationMs)||380,halfWidth:Number(data?.halfWidth)||15,elapsedMs:0,previousRadius:0,currentRadius:0};
   waveGroup.position.set(x,0.065,z);waveGroup.visible=true;setRadius(waveGlow,1);setRadius(waveOuter,0.001);setRadius(waveInner,0.001);
   waveGlowMaterial.opacity=0.17;waveRingMaterial.opacity=0.96;waveInnerMaterial.opacity=0.55;spawnFragments(x,z,34);return true;
  }
+ function beginSlide(data){
+  if(!data||!setSlideGeometry(data))return false;
+  slide={elapsedMs:0,finished:false,fadeRemainingMs:0,width:Number(data.width)||tileSize};
+  slideGroup.visible=true;slideFillMaterial.opacity=0.2;slideEdgeMaterial.opacity=0.96;
+  return true;
+ }
+ function updateSlide(lane){
+  if(!slide||!lane)return false;
+  return setSlideGeometry(lane);
+ }
+ function finishSlide(){
+  if(!slide)return false;
+  slide.finished=true;slide.fadeRemainingMs=220;
+  return true;
+ }
+ function cancelSlide(){
+  slide=null;slideGroup.visible=false;slideFillMaterial.opacity=0;slideEdgeMaterial.opacity=0;
+ }
  function update(deltaMs){
   const dt=clamp(deltaMs,0,100);
+  if(slide){
+   slide.elapsedMs+=dt;
+   if(slide.finished){
+    slide.fadeRemainingMs=Math.max(0,slide.fadeRemainingMs-dt);
+    const fade=slide.fadeRemainingMs/220;slideFillMaterial.opacity=0.2*fade;slideEdgeMaterial.opacity=0.96*fade;
+    if(slide.fadeRemainingMs<=0)cancelSlide();
+   }else{
+    const pulse=0.5+0.5*Math.sin(slide.elapsedMs*0.022);
+    slideFillMaterial.opacity=0.15+pulse*0.09;slideEdgeMaterial.opacity=0.72+pulse*0.25;
+   }
+  }
   if(tell){tell.elapsedMs+=dt;const progress=clamp(tell.elapsedMs/tell.durationMs,0,1),pulse=0.5+0.5*Math.sin(tell.elapsedMs*0.014);
    warningFillMaterial.opacity=0.07+progress*0.075+pulse*0.025;warningRingMaterial.opacity=0.54+progress*0.32+pulse*0.12;warningInnerMaterial.opacity=0.24+progress*0.3+pulse*0.08;tellGroup.visible=true;}
   if(wave){wave.previousRadius=wave.currentRadius;wave.elapsedMs+=dt;const progress=clamp(wave.elapsedMs/wave.durationMs,0,1);wave.currentRadius=getWaveRadius(progress,wave.radius);
@@ -107,9 +164,9 @@ function createRuntime(THREE,scene,options={}){
    if(progress>=1||(fragment.mesh.position.y<=0.081&&fragment.vy<0)){scene.remove(fragment.mesh);fragment.material.dispose();fragments.splice(index,1);}}
  }
  function getWave(){if(!wave||wave.elapsedMs>wave.durationMs+180)return null;return {x:wave.x,y:wave.z,radius:wave.currentRadius,previousRadius:wave.previousRadius,halfWidth:wave.halfWidth};}
- function getState(){return {tellVisible:tellGroup.visible,tellProgress:tell?clamp(tell.elapsedMs/tell.durationMs,0,1):0,waveActive:Boolean(getWave()),waveRadius:wave?.currentRadius||0,waveElapsedMs:wave?.elapsedMs||0,fragmentCount:fragments.length,shardTextureCount:shardTextures.length};}
- function dispose(){cancelTell();wave=null;waveGroup.visible=false;for(const f of fragments){scene.remove(f.mesh);f.material.dispose();}fragments.length=0;for(const t of shardTextures)t.dispose();shardTextures=[];scene.remove(tellGroup,waveGroup);warningFillGeometry.dispose();warningRingGeometry.dispose();warningInnerGeometry.dispose();waveRingGeometry.dispose();waveInnerGeometry.dispose();discGeometry.dispose();fragmentGeometry.dispose();warningFillMaterial.dispose();warningRingMaterial.dispose();warningInnerMaterial.dispose();waveRingMaterial.dispose();waveInnerMaterial.dispose();waveGlowMaterial.dispose();}
- return Object.freeze({setAtlasTexture,beginTell,beginWave,cancelTell,update,getWave,getState,dispose});
+ function getState(){return {tellVisible:tellGroup.visible,tellProgress:tell?clamp(tell.elapsedMs/tell.durationMs,0,1):0,waveActive:Boolean(getWave()),waveRadius:wave?.currentRadius||0,waveElapsedMs:wave?.elapsedMs||0,slideActive:Boolean(slide),slideFinished:Boolean(slide?.finished),slideFillOpacity:slideFillMaterial.opacity,slideEdgeOpacity:slideEdgeMaterial.opacity,fragmentCount:fragments.length,shardTextureCount:shardTextures.length};}
+ function dispose(){cancelTell();cancelSlide();wave=null;waveGroup.visible=false;for(const f of fragments){scene.remove(f.mesh);f.material.dispose();}fragments.length=0;for(const t of shardTextures)t.dispose();shardTextures=[];scene.remove(tellGroup,waveGroup,slideGroup);warningFillGeometry.dispose();warningRingGeometry.dispose();warningInnerGeometry.dispose();waveRingGeometry.dispose();waveInnerGeometry.dispose();discGeometry.dispose();fragmentGeometry.dispose();slideFillGeometry.dispose();slideEdgeGeometry.dispose();warningFillMaterial.dispose();warningRingMaterial.dispose();warningInnerMaterial.dispose();waveRingMaterial.dispose();waveInnerMaterial.dispose();waveGlowMaterial.dispose();slideFillMaterial.dispose();slideEdgeMaterial.dispose();}
+ return Object.freeze({setAtlasTexture,beginTell,beginWave,beginSlide,updateSlide,finishSlide,cancelSlide,cancelTell,update,getWave,getState,dispose});
 }
 return Object.freeze({getWaveRadius,intersectsExpandingWave,isCrystalPixel,extractShardTextures,createRuntime});
 });

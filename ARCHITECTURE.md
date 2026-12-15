@@ -342,3 +342,12 @@
 - На 35% HP включается Enrage: cooldown комбо сокращается с 3.2 до 2.45 сек., Smash — с 9 до 7 сек.; урон и скорость передвижения не увеличиваются.
 - Босс использует отдельную SFX-подсистему внутри общего Web Audio mixer. Синтезируются присутствие/пробуждение, шаги, два свиста и удары комбо, заряд/контакт/волна/осколки Smash, получение урона, Enrage и смерть. Речевые реплики не воспроизводятся и остаются для будущего voice pack.
 - HUD босса активируется при обнаружении/агрессии и скрывается после смерти; Enrage визуально отражается в полосе здоровья.
+
+
+## Crystal Penitent: upgraded encounter and slide strike (2026-12-15)
+
+The Crystal Penitent now tracks the player in all directions when line of sight is clear; changing its facing during room-bounded pathfinding no longer drops aggro. Target memory is 5 seconds, and movement is 65% of player speed. Combo and Smash recovery intervals are shorter, while the existing damage values remain unchanged.
+
+Ground Smash uses a 2-tile radius and a 520 ms expanding front. The new Slide attack has a short telegraph, then moves in a straight line using the first six frames of the authored two-punch atlas row. Its damage query is a swept strip from the slide start to the current boss position; one target can be hit once by that lane. At the end, a separate seven-frame clip reuses the second half of the two-punch row and applies a directional finisher hit on its authored contact frames.
+
+When the boss first wakes, a deterministic spawn planner places one floating ghost and two Ashen Wardens on safe floor tiles inside the portal room. Each receives the player's current position as its aggro target and skips the ordinary idle reaction delay. Reinforcements are spawned once per encounter; regular room spawning remains excluded from the portal room.

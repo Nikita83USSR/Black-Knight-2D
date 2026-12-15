@@ -12,6 +12,8 @@ function createAnimationSet(manifest){
   idle:{byDirection:{},length:1,speed:180,loop:true},
   walk:{byDirection:{},length:8,speed:105,loop:true},
   combo:{byDirection:{},length:16,speed:82,loop:false},
+  slide:{byDirection:{},length:6,speed:60,loop:false},
+  slideFinisher:{byDirection:{},length:7,speed:82,loop:false},
   slam:{byDirection:{},length:9,speed:200,loop:false},
   death:{byDirection:{},length:9,speed:120,loop:false}
  };
@@ -32,7 +34,16 @@ function createAnimationSet(manifest){
   });
   for(const d of CARDINAL_DIRECTIONS)if(!by[d])throw new Error('Crystal Penitent atlas is missing '+def.kind+' for '+d+'.');
  }
- return Object.freeze({animations,events:Object.freeze({comboHits:Object.freeze([{frame:4,endFrame:5},{frame:10,endFrame:11}]),slamImpactFrame:5}),cellWidth:w,cellHeight:h,artworkWidth:character.size.width,artworkHeight:character.size.height});
+ for(const d of CARDINAL_DIRECTIONS){
+  animations.slide.byDirection[d]=animations.combo.byDirection[d].slice(0,6);
+  animations.slideFinisher.byDirection[d]=animations.combo.byDirection[d].slice(9,16);
+ }
+ return Object.freeze({animations,events:Object.freeze({
+  comboHits:Object.freeze([{frame:4,endFrame:5},{frame:10,endFrame:11}]),
+  slideFirstPunchFrames:Object.freeze([0,1,2,3,4,5]),
+  slideFinisherFrames:Object.freeze([9,10,11,12,13,14,15]),
+  slamImpactFrame:5
+ }),cellWidth:w,cellHeight:h,artworkWidth:character.size.width,artworkHeight:character.size.height});
 }
 function advance(entity,set,deltaMs){
  const animations=set?.animations;if(!entity||!animations)return null;

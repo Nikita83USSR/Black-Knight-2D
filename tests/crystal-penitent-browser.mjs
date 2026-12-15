@@ -37,6 +37,40 @@ try {
     page.on('pageerror', error => pageErrors.push(error.message));
 
     try {
+
+        // Run the portal-room ambush in an isolated page so it cannot alter
+        // the health/timing assertions in the main boss combat scenario.
+        const addPage = await context.newPage();
+        const addPageErrors = [];
+        addPage.on('pageerror', error => addPageErrors.push(error.message));
+        await addPage.goto(origin + '/?seed=42817&nextLevel=1&bossTest=1', {
+            waitUntil: 'load', timeout: 90000
+        });
+        await addPage.waitForFunction(() => window.__BlackKnightBossTest?.isReady() === true,
+            null, { timeout: 90000 });
+        await addPage.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.startGame();
+            test.setPlayerDistance(96, 'south');
+            test.resetBossToIdle();
+        });
+        await addPage.waitForFunction(() => {
+            const state = window.__BlackKnightBossTest.getState();
+            return state.bossReinforcementsSpawned && state.reinforcementCount === 3;
+        }, null, { polling: 50, timeout: 12000 });
+        const ambush = await addPage.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.deepEqual(ambush.reinforcements.map(enemy => enemy.presetId).sort(),
+            ['ashenWarden', 'ashenWarden', 'floating-ghost'].sort());
+        assert.ok(ambush.reinforcements.every(enemy =>
+            enemy.provoked === true && enemy.targetMemoryRemainingMs > 0
+        ), 'all three portal reinforcements must aggro the player immediately');
+        await addPage.screenshot({
+            path: outputDirectory + '/00-portal-room-ambush.png',
+            animations: 'disabled'
+        });
+        assert.deepEqual(addPageErrors, [], 'portal ambush must not throw JavaScript errors');
+        await addPage.close();
+
         await page.goto(origin + '/?seed=42817&nextLevel=1&bossTest=1', { waitUntil: 'load', timeout: 90000 });
         await page.waitForFunction(() => window.__BlackKnightBossTest?.isReady() === true, null, { timeout: 90000 });
         await page.evaluate(() => window.__BlackKnightBossTest.startGame());
@@ -145,6 +179,37 @@ try {
         assert.equal(comboState.playerHp, 89, 'the first and second punches must each apply 3 damage');
         assert.equal(comboState.animation, 'combo', 'the atlas combo should still be playing after the second contact');
         await page.screenshot({ path: outputDirectory + '/03-two-hit-combo.png', animations: 'disabled' });
+
+
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.resetCooldowns({ combo: 30000, slam: 30000, slide: 0 });
+            test.setPlayerDistance(220, 'south', 96);
+        });
+        await page.waitForFunction(
+            () => window.__BlackKnightBossTest.getState().state === 'slide',
+            null, { polling: 50, timeout: 12000 }
+        );
+        await page.waitForFunction(
+            () => window.__BlackKnightBossTest.getState().playerHp <= 85,
+            null, { polling: 50, timeout: 8000 }
+        );
+        const slideLaneState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(slideLaneState.slideHitPlayer, true,
+            'the lunge must apply its one-time damage across the full travelled lane');
+        assert.ok(slideLaneState.effects.slideActive,
+            'the luminous cyan slide lane must remain visible during its finishing strike');
+        await page.screenshot({
+            path: outputDirectory + '/05-crystal-slide-lane.png',
+            animations: 'disabled'
+        });
+        await page.waitForFunction(
+            () => window.__BlackKnightBossTest.getState().playerHp <= 80,
+            null, { polling: 50, timeout: 5000 }
+        );
+        const slideFinisherState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(slideFinisherState.slideFinisherHit, true,
+            'the second hand strike must hit at the end of the slide');
 
         const threshold = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(200));
         assert.equal(threshold.hp, 100);

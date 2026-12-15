@@ -134,6 +134,90 @@ assert.ok(multiMonsterRooms / checkedRooms >= 0.45,
     'at least 45% of populated rooms should hold multiple skeletons');
 assert.ok(tripleMonsterRooms > 0, 'large rooms should receive groups of three skeletons');
 
+
+const reinforcementDungeon = new DungeonGenerator(64, 42, { seed: 918273, tileSize: TILE_SIZE }).generate();
+const reinforcementBossSpawn = spawning.createBossSpawn({
+    grid: reinforcementDungeon.grid,
+    room: reinforcementDungeon.portalRoom,
+    portal: reinforcementDungeon.portal,
+    tileSize: TILE_SIZE,
+    seed: 88
+});
+const reinforcementPlayer = {
+    x: reinforcementDungeon.portal.x - TILE_SIZE / 2,
+    y: reinforcementDungeon.portal.y - TILE_SIZE / 2,
+    width: TILE_SIZE,
+    height: TILE_SIZE
+};
+const reinforcementBoss = {
+    x: reinforcementBossSpawn.x, y: reinforcementBossSpawn.y,
+    width: TILE_SIZE * 2, height: TILE_SIZE * 2
+};
+const reinforcementOptions = {
+    grid: reinforcementDungeon.grid,
+    room: reinforcementDungeon.portalRoom,
+    player: reinforcementPlayer,
+    boss: reinforcementBoss,
+    tileSize: TILE_SIZE,
+    seed: 0x5245494e
+};
+const reinforcementPlan = spawning.createBossReinforcementSpawns(reinforcementOptions);
+assert.equal(reinforcementPlan.length, 3, 'boss awakening should have one ghost and two skeleton reinforcements');
+assert.deepEqual(reinforcementPlan.map(spawn => spawn.monsterType),
+    ['floating-ghost', 'ashenWarden', 'ashenWarden']);
+assert.deepEqual(spawning.createBossReinforcementSpawns(reinforcementOptions), reinforcementPlan,
+    'boss reinforcement positions must be deterministic');
+for (const spawn of reinforcementPlan) {
+    assert.equal(spawn.roomId, reinforcementDungeon.portalRoom.id);
+    assert.equal(spawn.isBossReinforcement, true);
+    assert.equal(reinforcementDungeon.grid[spawn.tileY]?.[spawn.tileX], 1);
+    assert.ok(spawn.tileX > reinforcementDungeon.portalRoom.x &&
+        spawn.tileX < reinforcementDungeon.portalRoom.x + reinforcementDungeon.portalRoom.w - 1);
+    assert.ok(spawn.tileY > reinforcementDungeon.portalRoom.y &&
+        spawn.tileY < reinforcementDungeon.portalRoom.y + reinforcementDungeon.portalRoom.h - 1);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        assert.equal(reinforcementDungeon.grid[spawn.tileY + oy]?.[spawn.tileX + ox], 1,
+            'reinforcement must have a safe 3x3 floor patch');
+    }
+}
+for (let first = 0; first < reinforcementPlan.length; first++) {
+    for (let second = first + 1; second < reinforcementPlan.length; second++) {
+        const a = reinforcementPlan[first], b = reinforcementPlan[second];
+        assert.ok(Math.hypot(a.tileX - b.tileX, a.tileY - b.tileY) >= 1.25,
+            'reinforcements must not overlap or stack');
+    }
+}
+
+
+for (let seed = 1; seed <= 24; seed++) {
+    const generated = new DungeonGenerator(64, 42, {
+        seed: seed * 7919 + 4321,
+        tileSize: TILE_SIZE
+    }).generate();
+    const bossSpawn = spawning.createBossSpawn({
+        grid: generated.grid,
+        room: generated.portalRoom,
+        portal: generated.portal,
+        tileSize: TILE_SIZE,
+        seed: generated.seed ^ 0x43525953
+    });
+    const plan = spawning.createBossReinforcementSpawns({
+        grid: generated.grid,
+        room: generated.portalRoom,
+        player: {
+            x: generated.portal.x - TILE_SIZE / 2,
+            y: generated.portal.y - TILE_SIZE / 2,
+            width: TILE_SIZE,
+            height: TILE_SIZE
+        },
+        boss: { x: bossSpawn.x, y: bossSpawn.y, width: TILE_SIZE * 2, height: TILE_SIZE * 2 },
+        tileSize: TILE_SIZE,
+        seed: generated.seed ^ 0x5245494e
+    });
+    assert.equal(plan.length, 3,
+        'seed ' + generated.seed + ': boss must have one ghost and two skeleton reinforcements');
+}
+
 console.log('PASS: ' + checkedLevels + ' procedural levels; start rooms empty; ' +
     checkedRooms + ' populated rooms; ' + multiMonsterRooms + ' rooms with 2+ skeletons; ' +
     tripleMonsterRooms + ' rooms with 3 skeletons; ' + minimumMonsters + '-' + maximumMonsters +

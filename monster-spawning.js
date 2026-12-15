@@ -82,6 +82,125 @@
         };
     }
 
+    function createBossReinforcementSpawns(options = {}) {
+        const grid = options.grid;
+        const room = options.room;
+        const player = options.player;
+        const boss = options.boss;
+        const tileSize = Number(options.tileSize) || 64;
+        if (!Array.isArray(grid) || !grid.length || !room ||
+            !Number.isFinite(player?.x) || !Number.isFinite(player?.y) ||
+            !Number.isFinite(boss?.x) || !Number.isFinite(boss?.y) || tileSize <= 0) {
+            return [];
+        }
+
+        const random = createRandom(options.seed);
+        const playerCenter = {
+            x: player.x + (Number(player.width) || tileSize) / 2,
+            y: player.y + (Number(player.height) || tileSize) / 2
+        };
+        const bossRect = {
+            left: boss.x,
+            top: boss.y,
+            right: boss.x + (Number(boss.width) || tileSize * 2),
+            bottom: boss.y + (Number(boss.height) || tileSize * 2)
+        };
+        const bossCenter = {
+            x: (bossRect.left + bossRect.right) / 2,
+            y: (bossRect.top + bossRect.bottom) / 2
+        };
+        const minimumPlayerDistance = tileSize * 1.35;
+        const maximumPlayerDistance = tileSize * 5.25;
+        const bossClearance = tileSize * 0.48;
+        const candidates = [];
+
+        for (let tileY = room.y + 1; tileY < room.y + room.h - 1; tileY++) {
+            for (let tileX = room.x + 1; tileX < room.x + room.w - 1; tileX++) {
+                if (!isSafeInteriorTile(grid, room, tileX, tileY)) continue;
+                const x = (tileX + 0.5) * tileSize;
+                const y = (tileY + 0.5) * tileSize;
+                const playerDistance = Math.hypot(x - playerCenter.x, y - playerCenter.y);
+                if (playerDistance < minimumPlayerDistance ||
+                    playerDistance > maximumPlayerDistance) continue;
+                const nearestBossX = Math.max(bossRect.left, Math.min(x, bossRect.right));
+                const nearestBossY = Math.max(bossRect.top, Math.min(y, bossRect.bottom));
+                if (Math.hypot(x - nearestBossX, y - nearestBossY) < bossClearance) continue;
+                candidates.push({ tileX, tileY, x: tileX * tileSize, y: tileY * tileSize,
+                    centerX: x, centerY: y, playerDistance });
+            }
+        }
+
+        if (candidates.length < 3) return [];
+
+        // Place the ambush as a loose three-point arc around the player rather
+        // than stacking all reinforcements on one tile or inside the boss.
+        const awayFromBoss = Math.atan2(playerCenter.y - bossCenter.y, playerCenter.x - bossCenter.x);
+        const desiredRadius = tileSize * 2.55;
+        const desiredAngles = [awayFromBoss, awayFromBoss + Math.PI * 2 / 3,
+            awayFromBoss - Math.PI * 2 / 3];
+        const selected = [];
+        const minimumSpacing = tileSize * 1.25;
+
+        for (const angle of desiredAngles) {
+            const idealX = playerCenter.x + Math.cos(angle) * desiredRadius;
+            const idealY = playerCenter.y + Math.sin(angle) * desiredRadius;
+            let best = null;
+            let bestScore = Infinity;
+            for (const candidate of candidates) {
+                if (selected.some(chosen => Math.hypot(
+                    candidate.centerX - chosen.centerX,
+                    candidate.centerY - chosen.centerY
+                ) < minimumSpacing)) continue;
+                const score = Math.hypot(candidate.centerX - idealX, candidate.centerY - idealY) +
+                    Math.abs(candidate.playerDistance - desiredRadius) * 0.18 +
+                    random() * 0.01;
+                if (score < bestScore) {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            if (!best) break;
+            selected.push(best);
+        }
+
+        // Very compact portal rooms can constrain the ideal arc. Relax only the
+        // spacing, never the floor, player-clearance or boss-clearance checks.
+        while (selected.length < 3) {
+            let best = null;
+            let bestScore = Infinity;
+            for (const candidate of candidates) {
+                if (selected.includes(candidate)) continue;
+                const nearest = selected.length
+                    ? Math.min(...selected.map(chosen => Math.hypot(
+                        candidate.centerX - chosen.centerX,
+                        candidate.centerY - chosen.centerY
+                    )))
+                    : desiredRadius;
+                if (nearest < tileSize * 0.82) continue;
+                const score = Math.abs(candidate.playerDistance - desiredRadius) +
+                    random() * 0.02;
+                if (score < bestScore) {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            if (!best) return [];
+            selected.push(best);
+        }
+
+        const types = ['floating-ghost', 'ashenWarden', 'ashenWarden'];
+        return selected.map((tile, index) => ({
+            roomId: room.id,
+            roomSpawnIndex: index,
+            tileX: tile.tileX,
+            tileY: tile.tileY,
+            x: tile.x,
+            y: tile.y,
+            monsterType: types[index],
+            isBossReinforcement: true
+        }));
+    }
+
     function createSpawnPlan(options = {}) {
         const rooms = options.rooms;
         const grid = options.grid;
@@ -154,7 +273,7 @@
         return spawns;
     }
 
-    const api = Object.freeze({ DEFAULTS, getRoomTargetCount, createBossSpawn, createSpawnPlan });
+    const api = Object.freeze({ DEFAULTS, getRoomTargetCount, createBossSpawn, createBossReinforcementSpawns, createSpawnPlan });
     root.BlackKnightMonsterSpawning = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
