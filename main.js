@@ -8491,6 +8491,8 @@ if (BOSS_TEST_ENABLED) {
             gameRunning: gameState.running,
             gamePaused,
             gameLastTime: gameState.lastTime,
+            webglContextLost,
+            rendererContextLost: Boolean(renderer.getContext?.()?.isContextLost?.()),
             playerHp: gameState.player.hp,
             playerDead: gameState.player.isDead,
             playerCanReceiveDamage: gameState.player.canReceiveDamage,

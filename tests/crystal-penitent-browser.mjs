@@ -34,7 +34,13 @@ try {
     const context = await browser.newContext({ viewport: { width: 1365, height: 768 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const pageErrors = [];
+    const consoleMessages = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => {
+        if (message.type() === 'error' || message.type() === 'warning') {
+            consoleMessages.push(message.type() + ': ' + message.text());
+        }
+    });
 
     try {
 
@@ -204,6 +210,7 @@ try {
             throw new Error('Crystal slide lane did not intersect the player. setup=' +
                 JSON.stringify(slideSetup) + '; state=' + JSON.stringify(diagnostics) +
                 '; visibility=' + visibility + '; pageErrors=' + JSON.stringify(pageErrors) +
+                '; consoleMessages=' + JSON.stringify(consoleMessages) +
                 '\\n' + error.message);
         }
         const slideDamageState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
