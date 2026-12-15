@@ -8329,6 +8329,31 @@ if (BOSS_TEST_ENABLED) {
             inputControls.setGameplayActive(true);
             return true;
         },
+        advanceSimulation: (frames = 1, deltaMs = 100) => {
+            if (!gameState.running || gamePaused) {
+                throw new Error('Start the boss test game before manually advancing simulation.');
+            }
+            const frameCount = Math.max(1, Math.min(120, Math.floor(Number(frames) || 1)));
+            const stepMs = Math.max(1, Math.min(100, Number(deltaMs) || 16));
+            let advanced = 0;
+            for (; advanced < frameCount && gameState.running && !gamePaused; advanced++) {
+                const timestamp = (Number(gameState.lastTime) || performance.now()) + stepMs;
+                update(timestamp);
+            }
+            // Return the clock to wall time so the real RAF loop can resume without
+            // a negative delta after this test-only deterministic stepping helper.
+            gameState.lastTime = performance.now();
+            draw(gameState.lastTime);
+            return {
+                advanced,
+                gameLoopFrameCount,
+                bossState: gameState.portalBoss.state,
+                playerHp: gameState.player.hp,
+                bossHp: gameState.portalBoss.hp,
+                webglContextLost,
+                rendererContextLost: Boolean(renderer.getContext?.()?.isContextLost?.())
+            };
+        },
         setPlayerDistance: (distance, direction = 'south', minimumOffset = 58, requireStraightPath = false) => {
             const boss = gameState.portalBoss;
             const player = gameState.player;

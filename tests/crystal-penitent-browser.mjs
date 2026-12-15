@@ -61,11 +61,11 @@ try {
             test.startGame();
             test.setPlayerDistance(96, 'south');
             test.resetBossToIdle();
+            test.advanceSimulation(1, 100);
         });
-        await addPage.waitForFunction(() => {
-            const state = window.__BlackKnightBossTest.getState();
-            return state.bossReinforcementsSpawned && state.reinforcementCount === 3;
-        }, null, { polling: 50, timeout: 12000 });
+        const ambushReady = await addPage.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(ambushReady.bossReinforcementsSpawned, true);
+        assert.equal(ambushReady.reinforcementCount, 3);
         const ambush = await addPage.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.deepEqual(ambush.reinforcements.map(enemy => enemy.presetId).sort(),
             ['ashenWarden', 'ashenWarden', 'floating-ghost'].sort());
@@ -92,41 +92,21 @@ try {
             const test = window.__BlackKnightBossTest;
             test.resetCooldowns({ combo: 30000, slam: 0 });
             test.setPlayerDistance(82, 'south');
+            test.advanceSimulation(4, 100);
         });
-        try {
-            await page.waitForFunction(
-                () => window.__BlackKnightBossTest.getState().effects.tellVisible,
-                null,
-                { polling: 50, timeout: 12000 }
-            );
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Ground Slam telegraph did not appear: ' + JSON.stringify(diagnostics) +
-                '; pageErrors=' + JSON.stringify(pageErrors) + '\\n' + error.message);
-        }
         const tellState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(tellState.effects.tellVisible, true,
+            'deterministic updates must enter the real Ground Slam warning state');
         assert.equal(tellState.state, 'slam', 'warning ring must be tied to the real boss Slam state');
-        await page.waitForTimeout(320);
         await page.screenshot({ path: outputDirectory + '/01-smash-warning.png', animations: 'disabled' });
-
-        try {
-            await page.waitForFunction(() => {
-                const state = window.__BlackKnightBossTest.getState();
-                return state.effects.waveActive && state.effects.fragmentCount > 0;
-            }, null, { polling: 50, timeout: 7000 });
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Ground Slam wave did not activate after warning. state=' +
-                JSON.stringify(diagnostics) + '; pageErrors=' + JSON.stringify(pageErrors) +
-                '; consoleMessages=' + JSON.stringify(consoleMessages) +
-                '\\n' + error.message);
-        }
-        // Wait for the stable hit latch instead of a short-lived per-frame radius sample.
-        // This proves the wave front travelled across the player AABB and applied damage.
-        await page.waitForFunction(() => {
-            const state = window.__BlackKnightBossTest.getState();
-            return state.bossSlamHitPlayer === true;
-        }, null, { polling: 50, timeout: 5000 });
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(7, 100));
+        const slamProgress = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(slamProgress.effects.waveActive, true,
+            'Ground Slam should create its expanding wave at the authored impact frame');
+        assert.equal(slamProgress.bossSlamHitPlayer, true,
+            'the shockwave should cross the player body hitbox in the real update path');
+        // The sweep is advanced in seven 100 ms update ticks, not by a wall-clock wait,
+        // so software WebGL frame throttling cannot create a false-negative browser test.
         const collisionAfter = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.ok(collisionAfter.effects.shardTextureCount > 0,
             'cyan shard textures must be extracted from the original atlas');
@@ -140,59 +120,35 @@ try {
 
         // Keep the recovery phase observable; do not let the 9-second cooldown
         // schedule a second slam while this test is waiting for the first one to end.
-        await page.evaluate(() => window.__BlackKnightBossTest.resetCooldowns({
-            combo: 30000,
-            slam: 30000
-        }));
-        try {
-            await page.waitForFunction(() => window.__BlackKnightBossTest.getState().state !== 'slam', null, { timeout: 7000 });
-        } catch (error) {
-            const state = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Ground Slam did not recover: ' + JSON.stringify(state) + '\\n' + error.message);
-        }
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.resetCooldowns({ combo: 30000, slam: 30000 });
+            test.advanceSimulation(10, 100);
+        });
+        const slamRecovery = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.notEqual(slamRecovery.state, 'slam', 'Ground Slam must recover after its animation duration');
         await page.evaluate(() => {
             const test = window.__BlackKnightBossTest;
             test.resetCooldowns({ combo: 0, slam: 30000 });
             test.setPlayerDistance(42, 'south');
+            test.advanceSimulation(1, 100);
         });
-        // Let the live AI select its combo, then place the real atlas playback
-        // on each authored contact frame. This avoids headless RAF throttling
-        // while still testing the real hitbox, collision and damage integration.
-        try {
-            await page.waitForFunction(
-                () => window.__BlackKnightBossTest.getState().state === 'combo',
-                null,
-                { polling: 50, timeout: 20000 }
-            );
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Live AI did not choose its combo: ' + JSON.stringify(diagnostics) +
-                '\\n' + error.message);
-        }
-        await page.evaluate(() => window.__BlackKnightBossTest.forceComboFrame(4));
-        try {
-            await page.waitForFunction(
-                () => window.__BlackKnightBossTest.getState().playerHp <= 92,
-                null,
-                { polling: 50, timeout: 8000 }
-            );
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('First combo contact did not damage player: ' + JSON.stringify(diagnostics) +
-                '\\n' + error.message);
-        }
-        await page.evaluate(() => window.__BlackKnightBossTest.forceComboFrame(10));
-        try {
-            await page.waitForFunction(
-                () => window.__BlackKnightBossTest.getState().playerHp <= 89,
-                null,
-                { polling: 50, timeout: 8000 }
-            );
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            throw new Error('Second combo contact did not damage player: ' + JSON.stringify(diagnostics) +
-                '\\n' + error.message);
-        }
+        const comboStart = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(comboStart.state, 'combo', 'live AI should choose its combo at close range');
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.forceComboFrame(4);
+            test.advanceSimulation(1, 100);
+        });
+        assert.equal((await page.evaluate(() => window.__BlackKnightBossTest.getState())).playerHp, 92,
+            'first authored combo contact must apply exactly 3 damage');
+        await page.evaluate(() => {
+            const test = window.__BlackKnightBossTest;
+            test.forceComboFrame(10);
+            test.advanceSimulation(1, 100);
+        });
+        assert.equal((await page.evaluate(() => window.__BlackKnightBossTest.getState())).playerHp, 89,
+            'second authored combo contact must apply exactly 3 damage');
         const comboState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(comboState.playerHp, 89, 'the first and second punches must each apply 3 damage');
         assert.equal(comboState.animation, 'combo', 'the atlas combo should still be playing after the second contact');
@@ -206,26 +162,13 @@ try {
         });
         assert.ok(slideSetup.distance >= 2.65 * 64,
             'slide fixture must place the player inside the authored medium-range band');
-        await page.waitForFunction(
-            () => window.__BlackKnightBossTest.getState().state === 'slide',
-            null, { polling: 50, timeout: 12000 }
-        );
-        try {
-            await page.waitForFunction(
-                () => window.__BlackKnightBossTest.getState().slideHitPlayer === true,
-                null, { polling: 50, timeout: 8000 }
-            );
-        } catch (error) {
-            const diagnostics = await page.evaluate(() => window.__BlackKnightBossTest.getState());
-            const visibility = await page.evaluate(() => document.visibilityState);
-            throw new Error('Crystal slide lane did not intersect the player. setup=' +
-                JSON.stringify(slideSetup) + '; state=' + JSON.stringify(diagnostics) +
-                '; visibility=' + visibility + '; hasFocus=' +
-                await page.evaluate(() => document.hasFocus()) +
-                '; pageErrors=' + JSON.stringify(pageErrors) +
-                '; consoleMessages=' + JSON.stringify(consoleMessages) +
-                '\\n' + error.message);
-        }
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(1, 100));
+        assert.equal((await page.evaluate(() => window.__BlackKnightBossTest.getState())).slidePhase,
+            'windup', 'Slide should begin with its warning tell');
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(4, 100));
+        assert.equal((await page.evaluate(() => window.__BlackKnightBossTest.getState())).slidePhase,
+            'travel', 'Slide should transition from warning to straight-line travel');
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(5, 100));
         const slideDamageState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(slideDamageState.playerHp, 85,
             'the full slide lane must apply its four damage once');
@@ -238,17 +181,18 @@ try {
             path: outputDirectory + '/05-crystal-slide-lane.png',
             animations: 'disabled'
         });
-        await page.waitForFunction(
-            () => window.__BlackKnightBossTest.getState().playerHp <= 80,
-            null, { polling: 50, timeout: 5000 }
-        );
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(2, 100));
         const slideFinisherState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
         assert.equal(slideFinisherState.slideFinisherHit, true,
             'the second hand strike must hit at the end of the slide');
+        assert.equal(slideFinisherState.playerHp, 80,
+            'the slide lane and finishing hand strike must apply 4 + 5 damage exactly once');
 
         const threshold = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(200));
         assert.equal(threshold.hp, 100);
-        await page.waitForFunction(() => window.__BlackKnightBossTest.getState().enraged === true, null, { timeout: 4000 });
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(1, 100));
+        assert.equal((await page.evaluate(() => window.__BlackKnightBossTest.getState())).enraged, true,
+            'boss should enter Enrage when the live update observes the 35% threshold');
         const hud = await page.evaluate(() => window.__BlackKnightBossTest.getHudState());
         assert.equal(hud.visible, true);
         assert.equal(hud.enraged, true);
@@ -258,10 +202,10 @@ try {
         const fatal = await page.evaluate(() => window.__BlackKnightBossTest.damageBoss(100));
         assert.equal(fatal.killed, true);
         assert.equal(fatal.portalSealed, false);
-        await page.waitForFunction(() => {
-            const state = window.__BlackKnightBossTest.getState();
-            return state.dead === true && state.portalSealed === false;
-        }, null, { timeout: 3000 });
+        await page.evaluate(() => window.__BlackKnightBossTest.advanceSimulation(1, 100));
+        const deathState = await page.evaluate(() => window.__BlackKnightBossTest.getState());
+        assert.equal(deathState.dead, true);
+        assert.equal(deathState.portalSealed, false);
         const finalState = await page.evaluate(() => ({
             state: window.__BlackKnightBossTest.getState(),
             hud: window.__BlackKnightBossTest.getHudState()
