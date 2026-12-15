@@ -8327,7 +8327,7 @@ if (BOSS_TEST_ENABLED) {
             inputControls.setGameplayActive(true);
             return true;
         },
-        setPlayerDistance: (distance, direction = 'south', minimumOffset = 58) => {
+        setPlayerDistance: (distance, direction = 'south', minimumOffset = 58, requireStraightPath = false) => {
             const boss = gameState.portalBoss;
             const player = gameState.player;
             const centerX = boss.x + boss.width / 2;
@@ -8368,6 +8368,39 @@ if (BOSS_TEST_ENABLED) {
                         }
                     }
                     if (!clearFootprint) continue;
+
+                    if (requireStraightPath) {
+                        const directionLength = Math.hypot(dx, dy) || 1;
+                        const directionX = dx / directionLength;
+                        const directionY = dy / directionLength;
+                        const startX = boss.x;
+                        const startY = boss.y;
+                        const playerDistance = Math.hypot(
+                            player.x + player.width / 2 - centerX,
+                            player.y + player.height / 2 - centerY
+                        );
+                        const travelDistance = Math.max(
+                            0,
+                            playerDistance - TILE_SIZE * crystalPenitentAI.PRESET.slideStopOffsetTiles
+                        );
+                        let pathClear = true;
+                        const sampleStep = TILE_SIZE * 0.2;
+                        for (let distanceAlong = 0;
+                            distanceAlong <= travelDistance && pathClear;
+                            distanceAlong += sampleStep) {
+                            const footprintX = Math.floor((startX + directionX * distanceAlong) / TILE_SIZE);
+                            const footprintY = Math.floor((startY + directionY * distanceAlong) / TILE_SIZE);
+                            for (let offsetY = 0; offsetY < 2 && pathClear; offsetY++) {
+                                for (let offsetX = 0; offsetX < 2; offsetX++) {
+                                    if (gameState.monsterGrid[footprintY + offsetY]?.[footprintX + offsetX] !== 1) {
+                                        pathClear = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (!pathClear) continue;
+                    }
 
                     const visible = monsterAI.isPlayerVisible(
                         boss, player, gameState.monsterGrid, TILE_SIZE

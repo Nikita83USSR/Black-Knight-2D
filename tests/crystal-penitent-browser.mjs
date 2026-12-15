@@ -184,7 +184,7 @@ try {
         const slideSetup = await page.evaluate(() => {
             const test = window.__BlackKnightBossTest;
             test.resetCooldowns({ combo: 30000, slam: 30000, slide: 0 });
-            return test.setPlayerDistance(220, 'south', 96);
+            return test.setPlayerDistance(220, 'south', 96, true);
         });
         assert.ok(slideSetup.distance >= 2.65 * 64,
             'slide fixture must place the player inside the authored medium-range band');
